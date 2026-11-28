@@ -3024,12 +3024,12 @@ exports.ewSymposiumRsvp = onRequest(
 const questMirrorAt={};
 async function mirrorQuestRows(sb,quest,rows) {
   if(!Array.isArray(rows)||!rows.length||Date.now()-(questMirrorAt[quest]||0)<600000) return;
+  // Only cells with a player's name: the open ones can never count (questMirrorRows).
+  const worked=require('./sheet-policy').questMirrorRows(rows);
+  if(!worked.length) return;
   questMirrorAt[quest]=Date.now();
   try {
-    await sb("rpc/ew_quest_mirror",{method:"POST",body:JSON.stringify({p_quest:quest,
-      // A quest held for review (sheet-policy REVIEW_HOLDS) is copied with no
-      // status, so the weekly count leaves it out until the player sends their update.
-      p_rows:rows.map(r=>({segment_id:r.segmentId,annotator:r.annotator,status:r.held?"":r.status,date:r.date}))})});
+    await sb("rpc/ew_quest_mirror",{method:"POST",body:JSON.stringify({p_quest:quest,p_rows:worked})});
   } catch(e) { console.warn("[ewSheetSync] quest copy not saved",String(e&&e.message||e).slice(0,200)); }
 }
 exports.ewSheetSync = onRequest(
