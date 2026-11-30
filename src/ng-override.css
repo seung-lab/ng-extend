@@ -2227,3 +2227,10 @@ label.perspective-panel-show-slice-views:has(input.nge-slice-opacity:not([style*
 .neuroglancer-segment-list-entry.nge-seg-labelled .neuroglancer-segment-list-entry-id.nge-id-nick::after {
   content: '\2726  ' attr(data-nge-label);
 }
+
+/* The spin button in the 3D view's corner (util/view_spin.ts, reports 651
+   and 653), beside the layout buttons and drawn like them. Lit while the
+   view turns. */
+.neuroglancer-data-panel-layout-controls > button.nge-spin-btn { padding: 0; cursor: pointer; }
+.neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { display: block; }
+.neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on { color: #6ff; border-color: #6ff; background-color: rgba(0, 60, 70, 0.7); }

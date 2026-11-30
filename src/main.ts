@@ -36,6 +36,7 @@ import { startPulseKey } from './util/pulse_key';
 import { startTwoDColorKey } from './util/two_d_color_key';
 import { startViewerPerf } from './util/viewer_perf';
 import { startThreeDControls } from './util/three_d_controls';
+import { startViewSpin } from './util/view_spin';
 import { startRightHoldDelta } from './util/right_hold_delta';
 import { startKeepToolAcrossViews } from './util/keep_tool_across_views';
 import { startCutPreview } from './util/cut_preview';
@@ -501,6 +502,9 @@ function setupViewer() {
   recoverCellHistory();
   startAnnotationClickSelect(viewer);
   startThreeDControls(viewer);
+  // The 3D view turns slowly on load until the first touch, and the spin
+  // button in its corner turns it on demand (reports 651, 653).
+  startViewSpin();
   startRightHoldDelta();
   // Merge or cut mode keeps working in a view loaded in place (Nseraf #203).
   startKeepToolAcrossViews();
