@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, toRaw, watch } from 'vue';
 import { useSplitMergeOverlayStore, useUserPreferencesStore } from 'src/store';
 import { ngeCutPointScale } from 'neuroglancer/annotation/point';
 import { useTutorialStore } from '../store-pyr';
@@ -326,7 +326,9 @@ function setQueueMin(on: boolean) {
 // point can go without the Graph tab or a Clear of them all. The points are
 // neuroglancer's (graphene frontend.ts MulticutState: sinks red, sources blue).
 interface CutPointRow { key: string; color: 'red' | 'blue'; n: number; seg: string; sel: any }
-const cutPoints = ref<CutPointRow[]>([]);
+// shallowRef: the rows keep neuroglancer's own point objects, not Vue copies of
+// them, or the × asked the set to delete a copy it never had (Ames 2026-11-30).
+const cutPoints = shallowRef<CutPointRow[]>([]);
 function multicutState(): any {
   try { return (currentSegLayer()?.layer as any)?.graphConnection?.value?.state?.multicutState ?? null; } catch { return null; }
 }
@@ -354,7 +356,7 @@ function removeCutPoint(p: CutPointRow) {
   if (!ms) return;
   // The last point gone reads to the bar's watcher like a cut sent: say it was a clear.
   if ((ms.sinks?.size ?? 0) + (ms.sources?.size ?? 0) <= 1) store.markCleared();
-  try { (p.color === 'red' ? ms.sinks : ms.sources).delete(p.sel); } catch (e) { console.warn('[cut] could not remove the point:', e); }
+  try { (p.color === 'red' ? ms.sinks : ms.sources).delete(toRaw(p.sel)); } catch (e) { console.warn('[cut] could not remove the point:', e); }
   store.updatePointCounts(ms.sinks?.size ?? 0, ms.sources?.size ?? 0);
   readCutPoints();
 }
