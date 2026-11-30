@@ -38,8 +38,10 @@ const HANG: [number, number, number][] = [
 /** Nanometres between bulbs, and each bulb's size. */
 const SPACING_NM = 4200;   // Ames 2026-11-27: "a little more spaced apart"
 const BULB_NM = 3200;      // and "a little bit larger"
-/** How bright each bulb's halo is next to its core. */
-const HALO = 0.32;
+/** How bright each bulb's core, halo and bloom are (added light). */
+const CORE = 1.7;
+const HALO = 0.7;
+const BLOOM = 0.2;
 /** The cell's color while it wears the lights (Ames 2026-11-27: "change the
  *  default color of the neuron to purple?"): purple, so the warm white pops ("looks really nice with purple").
  *  Packed as neuroglancer wants it, 0xBBGGRR. Recoloring it after is left alone. */
@@ -142,19 +144,24 @@ function buildGlow(per: [number, number, number]): NgeGlow {
       bright.push(0.78 + 0.22 * (((pts.length / 3) * 0.618) % 1));
     }
   }
-  // Each bulb twice: a bright core, and a wide soft halo around it
-  // (Ames 2026-11-27: "these need more glow").
-  const bulbs = pts.length / 3, count = bulbs * 2;
+  // Each bulb three times: a hot core, a halo, and a wide faint bloom
+  // (Ames 2026-11-27: "these need more glow"; 2026-11-30: over black they
+  // only glowed where the soma was behind them, "the bloom is not working").
+  // The glow is added onto the picture, so on black it needs its own light:
+  // a core past full white burns a wider white center, and the bloom reaches
+  // well past the bulb.
+  const bulbs = pts.length / 3, count = bulbs * 3;
   const positions = new Float32Array(count * 3);
-  positions.set(pts, 0);
-  positions.set(pts, bulbs * 3);
+  for (let k = 0; k < 3; k++) positions.set(pts, bulbs * 3 * k);
   const colors = new Float32Array(count * 4), sizes = new Float32Array(count);
   for (let i = 0; i < bulbs; i++) {
     const b = bright[i];
-    colors.set([WARM[0] * b, WARM[1] * b, WARM[2] * b, 1], i * 4);
+    colors.set([WARM[0] * b * CORE, WARM[1] * b * CORE, WARM[2] * b * CORE, 1], i * 4);
     sizes[i] = BULB_NM * (0.85 + 0.3 * b);
-    colors.set([WARM[0] * b * HALO, WARM[1] * b * HALO, WARM[2] * b * HALO, HALO], (bulbs + i) * 4);
-    sizes[bulbs + i] = BULB_NM * 3.2;
+    colors.set([WARM[0] * b * HALO, WARM[1] * b * HALO * 0.95, WARM[2] * b * HALO * 0.8, 1], (bulbs + i) * 4);
+    sizes[bulbs + i] = BULB_NM * 3.4;
+    colors.set([WARM[0] * b * BLOOM, WARM[1] * b * BLOOM * 0.9, WARM[2] * b * BLOOM * 0.7, 1], (bulbs * 2 + i) * 4);
+    sizes[bulbs * 2 + i] = BULB_NM * 8;
   }
   return {positions, colors, sizesNm: sizes, count, nmRight: [1 / per[0], 0, 0]};
 }
