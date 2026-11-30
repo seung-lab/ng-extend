@@ -33,6 +33,8 @@ import { currentDatasetTag } from '../datasets';
 import { huntNoteNow } from '../hunt';
 import { pumpkinUi, togglePumpkin, pumpkinSeason, visitPumpkinPatch, smashPumpkins } from '../util/pumpkin';
 import PumpkinPatchPrompt from './PumpkinPatchPrompt.vue';
+import HolidayLightsPrompt from './HolidayLightsPrompt.vue';
+import { visitLitNeuron } from '../util/neuron_lights';
 import { turkeySeason, toggleTurkey, turkeyHidden } from '../util/turkey';
 import { leavesSeason, toggleLeaves, leavesHidden } from '../util/leaves';
 import { holidaySeason } from '../util/season';
@@ -67,7 +69,12 @@ function leavesTitle(): string { return leavesHidden() ? 'Bring back the falling
 const showLightsBtn = holidaySeason();
 function lightsHidden(): boolean { return useUserPreferencesStore().prefs.hideLights === true; }
 function toggleLights() { try { useUserPreferencesStore().save({ hideLights: !lightsHidden() }); } catch { /* not signed in */ } }
-function lightsTitle(): string { return lightsHidden() ? 'Turn the holiday lights on' : 'Turn the holiday lights off'; }
+// It opens the lights card (Ames 2026-11-30: "a pop-up ... that can take you
+// to a neuron that has Christmas lights on it, or can turn lights on the top").
+const askLights = ref(false);
+function lightsTitle(): string { return 'Holiday lights: see the lit neuron, or turn the lights off and on'; }
+function lightsToggle() { askLights.value = false; toggleLights(); }
+function lightsVisit() { askLights.value = false; void visitLitNeuron(); }
 function turkeyTitle(): string { return turkeyHidden() ? 'Bring the turkey back' : 'Send the turkey away'; }
 
 const emit = defineEmits({ hide: null });
@@ -2110,10 +2117,10 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                  the turkey on and off, grey while off, as the pumpkin's is. -->
             <button v-if="showTurkeyBtn" class="nge-chat-share-btn nge-chat-pumpkin-btn" :class="{ off: turkeyHidden() }"
                     @mousedown.prevent @click.stop="toggleTurkey()" :title="turkeyTitle()" :aria-label="turkeyTitle()">🦃</button>
-            <!-- The lights button (Ames 2026-11-27), in the holidays: the top
-                 bar's lights off and on, grey while off. -->
+            <!-- The lights button (Ames 2026-11-27), in the holidays: opens the
+                 lights card (see the lit neuron, lights off and on); grey while off. -->
             <button v-if="showLightsBtn" class="nge-chat-share-btn nge-chat-pumpkin-btn" :class="{ off: lightsHidden() }"
-                    @mousedown.prevent @click.stop="toggleLights()" :title="lightsTitle()" :aria-label="lightsTitle()">
+                    @mousedown.prevent @click.stop="askLights = true" :title="lightsTitle()" :aria-label="lightsTitle()">
               <!-- a little green Christmas bulb (Ames 2026-11-27: "make the chat button a christmas light") -->
               <svg class="nge-chat-bulb" viewBox="0 0 14 22" width="12" height="19" aria-hidden="true">
                 <defs><radialGradient id="nge-bulb-glass" cx="42%" cy="45%" r="65%">
@@ -2125,6 +2132,7 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                 <path d="M4 18 H10 M4 19.8 H10" stroke="#5d6878" stroke-width="0.7" />
               </svg>
             </button>
+            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" @visit="lightsVisit()" @toggle="lightsToggle()" @close="askLights = false" />
           </div>
         </div>
         <ScreenshotDialog v-if="showShareShot" :show="showShareShot" mode="attach"

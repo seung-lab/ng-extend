@@ -21,6 +21,8 @@ import {useUserPreferencesStore} from '../store';
 import {setStatedColor} from '../widgets/widget_utils';
 import {holidaySeason} from './season';
 import {cameraAxes} from './starship';
+import {Uint64} from 'neuroglancer/util/uint64';
+import {findDatasetBySegName, switchToDataset} from '../datasets';
 
 /** The cell, and its ids (Sandbox cells get new ids when edited, so the
  *  supervoxel at the first hanging point finds it again after any edit). */
@@ -52,6 +54,9 @@ const SANDBOX_LAYER_URL = '/table/pinky_nf';
 const ROOT_EVERY_MS = 120_000;
 const GROUP = 'neuron-lights';
 const SV_KEY = 'nge.neuronLights.sv';
+const SANDBOX_LAYER = 'pinky_nf_v2';
+/** A trip to the lit neuron in progress (visitLitNeuron), across a page load. */
+const TRIP_KEY = 'nge-lights-trip';
 
 let viewer: any = null;
 let supervoxel: string | null = (() => { try { return localStorage.getItem(SV_KEY); } catch { return null; } })();
@@ -181,10 +186,52 @@ function check() {
   try { viewer.display?.scheduleRedraw(); } catch { /* nothing to redraw */ }
 }
 
+/** Take the player to the lit neuron (Ames 2026-11-30: "a pop-up that can
+ *  take you to a neuron that has Christmas lights on it"): to the Sandbox if
+ *  need be, the cell alone, the 3D view full screen, the whole string in view
+ *  and the right way up (the bulbs hang down). Turns the lights on if off. */
+export async function visitLitNeuron(): Promise<boolean> {
+  try { sessionStorage.setItem(TRIP_KEY, String(Date.now())); } catch { /* fine */ }
+  try { if (lightsHidden()) useUserPreferencesStore().save({ hideLights: false }); } catch { /* not signed in */ }
+  const isSandbox = (ml: any) => !ml?.archived && String(ml?.layer?.dataSources?.[0]?.spec?.url ?? '').includes(SANDBOX_LAYER_URL);
+  if (!viewer?.layerManager?.managedLayers?.some(isSandbox)) {
+    const ds = findDatasetBySegName(SANDBOX_LAYER);
+    if (!ds || !(await switchToDataset(ds, {forJump: true}))) return false;
+  }
+  for (let tries = 0; tries < 40; tries++) {
+    const ml = (viewer?.layerManager?.managedLayers ?? []).find((m: any) => isSandbox(m) && m.layer?.displayState?.segmentationGroupState?.value?.visibleSegments);
+    if (ml) {
+      await Promise.race([resolveCurrent(), new Promise(r => setTimeout(r, 4000))]);
+      try {
+        ml.setVisible?.(true);
+        const g = ml.layer.displayState.segmentationGroupState.value;
+        g.visibleSegments.clear();
+        for (const id of current.length ? current : CELL_IDS) g.visibleSegments.add(Uint64.parseString(id));
+        viewer.layout.restoreState('3d');
+        viewer.projectionOrientation.restoreState([0, 0, 0, 1]);
+        const lo = [0, 1, 2].map(k => Math.min(...HANG.map(p => p[k]))), hi = [0, 1, 2].map(k => Math.max(...HANG.map(p => p[k])));
+        viewer.navigationState.position.value = Float32Array.from([0, 1, 2].map(k => (lo[k] + hi[k]) / 2 + (k === 1 ? 2500 : 0)));
+        viewer.projectionScale.value = 150000;
+      } catch (e) { console.warn('[lights] could not open the lit neuron:', e); return false; }
+      try { sessionStorage.removeItem(TRIP_KEY); } catch { /* fine */ }
+      setTimeout(check, 300);
+      return true;
+    }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  return false;
+}
+
 /** Call once the viewer exists. */
 export function startNeuronLights(v: any) {
   if (viewer) return;
   viewer = v;
+  // A trip that switched datasets, cut short by the page loading again.
+  try {
+    const at = Number(sessionStorage.getItem(TRIP_KEY) || 0);
+    sessionStorage.removeItem(TRIP_KEY);
+    if (at && Date.now() - at < 60_000 && holidaySeason()) setTimeout(() => { void visitLitNeuron(); }, 1500);
+  } catch { /* fine */ }
   check();
   setInterval(check, 2000);
   document.addEventListener('visibilitychange', check);
