@@ -1118,10 +1118,12 @@ function parseChampions(notif: any): ChampionsView | null {
   const title = String(notif?.title || '');
   // Weekly, or Monthly from scripts/monthly-champions.mjs (same body shape).
   // Weekly, Monthly, or the Pyr Year (scripts/monthly-champions.mjs RECAP_PERIOD=year).
-  const kind = /year champions/i.test(title) ? 'Pyr Year Champions' : /monthly champions/i.test(title) ? 'Monthly Champions' : 'Weekly Champions';
-  if (!/(weekly|monthly|year) champions/i.test(title)) return null;
+  // A one day podium like Black Friday's (Ames 2026-11-30: "a stylized mini leaderboard").
+  const kind = /year champions/i.test(title) ? 'Pyr Year Champions' : /monthly champions/i.test(title) ? 'Monthly Champions'
+    : /black friday champions/i.test(title) ? 'Black Friday Champions' : 'Weekly Champions';
+  if (!/(weekly|monthly|year|black friday) champions/i.test(title)) return null;
   try {
-    const range = cleanCopy(title.replace(/^[\s\S]*?(weekly|monthly|year) champions/i, ''))
+    const range = cleanCopy(title.replace(/^[\s\S]*?(weekly|monthly|year|black friday) champions/i, ''))
       .replace(/^[\s,:;·|-]+/, '')
       .trim();
 
@@ -1189,10 +1191,12 @@ const CHAMP_TROPHY: Record<string, string | null> = { 'Weekly Champions': weekly
 const CHAMP_CHEER = 'Big Congratulations! Thanks for contributing to neuroscience!';
 /** The Pyr year's anniversary (Sep 28, the day the first testers came in 2026). */
 const YEAR_CHEER = 'Happy birthday, Pyr! Thank you for a whole year of neuroscience!';
-const champCheer = computed(() => champions.value?.kind === 'Pyr Year Champions' ? YEAR_CHEER : CHAMP_CHEER);
+const champCheer = computed(() => champions.value?.kind === 'Pyr Year Champions' ? YEAR_CHEER
+  : champions.value?.kind === 'Black Friday Champions' ? (champions.value.intro || CHAMP_CHEER) : CHAMP_CHEER);
 /** Longer than a week: the gold and violet card. */
 const champGrand = computed(() => champions.value?.kind === 'Monthly Champions' || champions.value?.kind === 'Pyr Year Champions');
-const champSpan = computed(() => champions.value?.kind === 'Pyr Year Champions' ? 'year' : champions.value?.kind === 'Monthly Champions' ? 'month' : 'week');
+const champSpan = computed(() => champions.value?.kind === 'Pyr Year Champions' ? 'year' : champions.value?.kind === 'Monthly Champions' ? 'month'
+  : champions.value?.kind === 'Black Friday Champions' ? 'day' : 'week');
 const YEAR_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 /** "Year One" → "Sep 28, 2026 to Sep 27, 2027". */
 const champYearDates = computed(() => {
