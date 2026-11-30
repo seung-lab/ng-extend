@@ -11,7 +11,7 @@
  * friendly"): a soft night-sky card with a string of lights draped across
  * its top edge, lighting up one after another as it opens.
  *
- *  - See the lit neuron: off to the lit cell (util/neuron_lights.ts).
+ *  - Jump to the decked neuron: off to the lit cell (util/neuron_lights.ts).
  *  - Top bar lights: a switch for the string along the top bar alone.
  *  - Lights out / Turn the lights on: every light off, or all back on,
  *    the top bar's too.
@@ -55,8 +55,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 
         <div class="nge-glow-row nge-glow-btns" style="--i: 3">
           <button ref="goEl" class="nge-glow-go" @click="emit('visit')">
-            <span class="nge-glow-go-bulbs" aria-hidden="true"><i style="--c: #e8264f"></i><i style="--c: #129a55"></i><i style="--c: #1f6fe0"></i></span>
-            See the lit neuron
+            <span class="nge-glow-go-face">Jump to the decked neuron<span class="nge-glow-go-arrow" aria-hidden="true">→</span></span>
           </button>
         </div>
 
@@ -140,23 +139,51 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 }
 .nge-glow-x:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 
-/* the main button: a lit bulb's warm gold, with its own little string of
-   lights that glow brighter on hover (Ames 2026-11-30: the blue one
-   "looks generic") */
-.nge-glow-btns { display: flex; }
+/* the main button (Ames 2026-11-30: "generic and lame! give it an oddly
+   satisfying hover and click state"): a chunky gold key on a deeper ledge.
+   Hover lifts it on its ledge with a slow shine across and the arrow
+   leaning ahead; a press squashes it flat onto the ledge, and letting go
+   springs it back with a little bounce. */
+.nge-glow-btns { display: flex; padding-bottom: 6px; }
 .nge-glow-go {
-  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-  font: inherit; font-size: 15.5px; font-weight: 700; padding: 11px 16px; border-radius: 999px; cursor: pointer;
-  color: #2a1600; background: #ffd27a; border: 0;
-  box-shadow: 0 0 0 1px rgba(255, 236, 190, 0.6) inset, 0 0 22px rgba(255, 200, 100, 0.35), 0 6px 16px rgba(0, 0, 0, 0.35);
-  transition: background 0.15s, transform 0.15s, box-shadow 0.2s;
+  --ledge: 5px;
+  flex: 1; position: relative; padding: 0; border: 0; border-radius: 14px; cursor: pointer;
+  font: inherit; background: #b97a10;   /* the ledge */
+  box-shadow: 0 var(--ledge) 0 #b97a10, 0 calc(var(--ledge) + 6px) 16px rgba(0, 0, 0, 0.45);
+  transform: translateY(0);
+  transition: transform 0.35s cubic-bezier(.3, 1.8, .5, 1), box-shadow 0.35s cubic-bezier(.3, 1.8, .5, 1);
 }
-.nge-glow-go:hover { background: #ffdc92; transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(255, 240, 200, 0.8) inset, 0 0 32px rgba(255, 205, 110, 0.6), 0 8px 20px rgba(0, 0, 0, 0.35); }
-.nge-glow-go:active { transform: none; }
-.nge-glow-go-bulbs { display: inline-flex; gap: 4px; align-items: flex-end; }
-.nge-glow-go-bulbs i { width: 6px; height: 9px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; background: var(--c); box-shadow: 0 0 4px var(--c); transition: box-shadow 0.2s; }
-.nge-glow-go-bulbs i:nth-child(2) { transform: translateY(2px); }
-.nge-glow-go:hover .nge-glow-go-bulbs i { box-shadow: 0 0 9px var(--c), 0 0 3px #fff; }
+.nge-glow-go-face {
+  position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 16px; border-radius: 14px;
+  font-size: 15.5px; font-weight: 800; letter-spacing: 0.01em; color: #2b1700;
+  background: #ffc847;
+  box-shadow: inset 0 2px 0 rgba(255, 245, 210, 0.75), inset 0 -2px 0 rgba(190, 120, 10, 0.35);
+  transition: background 0.2s;
+}
+/* the slow shine across the face */
+.nge-glow-go-face::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: skewX(-20deg); opacity: 0;
+}
+.nge-glow-go-arrow { display: inline-block; transition: transform 0.35s cubic-bezier(.3, 1.8, .5, 1); }
+.nge-glow-go:hover {
+  --ledge: 7px;
+  transform: translateY(-2px);
+}
+.nge-glow-go:hover .nge-glow-go-face { background: #ffd060; }
+.nge-glow-go:hover .nge-glow-go-face::after { animation: nge-glow-shine 0.9s cubic-bezier(.3, 0, .2, 1) both; }
+.nge-glow-go:hover .nge-glow-go-arrow { transform: translateX(4px); }
+@keyframes nge-glow-shine { 0% { left: -60%; opacity: 0; } 20% { opacity: 1; } 100% { left: 130%; opacity: 0; } }
+/* the press: flat onto the ledge, squashed a touch */
+.nge-glow-go:active {
+  --ledge: 1px;
+  transform: translateY(4px) scale(1.015, 0.96);
+  transition-duration: 0.06s;
+}
+.nge-glow-go:active .nge-glow-go-face { background: #ffbe32; box-shadow: inset 0 3px 6px rgba(150, 90, 0, 0.35); }
+.nge-glow-go:active .nge-glow-go-arrow { transform: translateX(8px); transition-duration: 0.06s; }
 
 /* the quieter controls below it */
 .nge-glow-opts { display: flex; gap: 10px; margin-top: 12px; }
@@ -179,10 +206,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 }
 .nge-glow-switch[aria-checked="true"] .nge-glow-switch-track { background: #ffc94d; box-shadow: 0 0 10px rgba(255, 201, 77, 0.5); }
 .nge-glow-switch[aria-checked="true"] .nge-glow-switch-knob { transform: translateX(14px); }
-.nge-glow-go:focus-visible, .nge-glow-switch:focus-visible, .nge-glow-out:focus-visible, .nge-glow-x:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
+.nge-glow-go:focus-visible .nge-glow-go-face { outline: 2px solid #fff3cf; outline-offset: 2px; }
+.nge-glow-switch:focus-visible, .nge-glow-out:focus-visible, .nge-glow-x:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .nge-glow, .nge-glow-backdrop, .nge-glow-row { animation: none; }
+  .nge-glow-go-face::after { display: none; }
   .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 40%, #fff 0 14%, var(--c) 60%); box-shadow: 0 2px 8px var(--c); }
 }
 body.nge-calm .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 40%, #fff 0 14%, var(--c) 60%); box-shadow: 0 2px 8px var(--c); }
