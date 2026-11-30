@@ -21,6 +21,9 @@ export interface FragmentDraft {
   note: string; cellType: string; cellTypeCustom: string;
   /** Other finished cells it split into (Nseraf, report 614). */
   pieces?: FragmentPiece[];
+  /** The split cells box open, even with none added yet (report 639). */
+  piecesOpen?: boolean;
+  nucId?: string; noNucleus?: boolean;
 }
 export interface FragmentPiece { root: string; pt: [number, number, number]; cellType: string; cellTypeCustom: string }
 /** Like a claimed cell (Ames 2026-11-21): anchor is a supervoxel inside the

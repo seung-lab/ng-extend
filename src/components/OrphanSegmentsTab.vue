@@ -399,8 +399,12 @@ async function restoreDraft() {
     active.value = row;
     shownRoot.value = d.root || row.id;
     resetForm(saves[row.id]);
-    if (d.form && !saves[row.id]) Object.assign(form, d.form);
-    else if (!saves[row.id]) applyDraft(row.id);
+    // The saved draft first: it has the split cells and the cell type, which
+    // this tab's copy does not (Nseraf, report 639). Then this tab's ticks.
+    if (!saves[row.id]) {
+      applyDraft(row.id);
+      if (d.form) Object.assign(form, d.form);
+    }
     lastSnap.set(row.id, JSON.stringify(currentDraft()));
   } catch { /* nothing kept */ }
 }
@@ -582,10 +586,12 @@ const progressNote = ref('');
 function currentDraft(): FragmentDraft {
   return { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point ? [...form.point] as [number, number, number] : null,
     pointOk: form.pointOk, note: form.note, cellType: form.cellType, cellTypeCustom: form.cellTypeCustom,
-    pieces: pieces.list.map(p => ({ root: p.root, pt: [...p.pt] as [number, number, number], cellType: p.cellType, cellTypeCustom: p.cellTypeCustom })) };
+    pieces: pieces.list.map(p => ({ root: p.root, pt: [...p.pt] as [number, number, number], cellType: p.cellType, cellTypeCustom: p.cellTypeCustom })),
+    piecesOpen: pieces.open, nucId: form.nucId.trim(), noNucleus: form.noNucleus };
 }
 const lastSnap = new Map<string, string>();
-const draftWork = (d: FragmentDraft) => d.fixed || d.ends || !!d.point || !!d.note.trim() || !!d.cellType || !!d.cellTypeCustom.trim() || !!d.pieces?.length;
+const draftWork = (d: FragmentDraft) => d.fixed || d.ends || !!d.point || !!d.note.trim() || !!d.cellType || !!d.cellTypeCustom.trim() || !!d.pieces?.length
+  || !!d.nucId || !!d.noNucleus;
 /** The newest saved work for a fragment, from the server's claim or this browser. */
 function applyDraft(id: string) {
   const h = heldOf(id), loc = localDrafts()[id];
@@ -593,8 +599,10 @@ function applyDraft(id: string) {
   if (d) {
     Object.assign(form, { fixed: !!d.fixed, ends: !!d.ends, where: d.where === 'soma' ? 'soma' : 'dendrite',
       point: d.point || null, pointOk: !!(d.point && d.pointOk), note: d.note || '',
-      cellType: d.cellType || '', cellTypeCustom: d.cellTypeCustom || '' });
+      cellType: d.cellType || '', cellTypeCustom: d.cellTypeCustom || '',
+      nucId: d.nucId || '', noNucleus: !!d.noNucleus });
     resetPieces(Array.isArray(d.pieces) ? d.pieces : []);
+    if (d.piecesOpen) pieces.open = true;
     form.pointMsg = d.point ? `Saved at ${d.point.join(', ')}.` : '';
   }
   lastSnap.set(id, JSON.stringify(currentDraft()));
@@ -650,6 +658,7 @@ async function sendProgress(id: string, body: { draft?: FragmentDraft; anchorSv?
   }
 }
 watch(() => [form.fixed, form.ends, form.where, form.point, form.pointOk, form.note, form.cellType, form.cellTypeCustom,
+  form.nucId, form.noNucleus, pieces.open,
   pieces.list.map(p => `${p.root}|${p.cellType}|${p.cellTypeCustom}`).join(',')], queueProgress);
 onMounted(() => window.addEventListener('pagehide', flushProgress));
 onUnmounted(() => { window.removeEventListener('pagehide', flushProgress); void flushProgress(); });
@@ -823,6 +832,10 @@ function skip() {
     freshNext = true;
     skippedHere.add(a.id);
     void secureWrite('fragments.release', { fragmentId: a.id }).catch(() => undefined);
+    // Nothing of it comes back on a reload: the ticks, notes and split cells go too.
+    resetForm();
+    lastSnap.set(a.id, JSON.stringify(currentDraft()));
+    saveDraft();
   }
   void playNext();
 }
