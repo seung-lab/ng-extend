@@ -35,6 +35,13 @@ const HANG: [number, number, number][] = [
   [84325, 65492, 1709], [82822, 61723, 1074], [72303, 62305, 549], [60109, 63522, 1188],
   [79704, 68984, 1253],
 ];
+/** A second string across the top branches (Ames 2026-11-30: "add some more
+ *  lines at the top"), through her next five points, oldest to newest. */
+const HANG_TOP: [number, number, number][] = [
+  [80799, 41060, 1008], [77325, 40706, 617], [64220, 41295, 962], [74338, 42441, 1609], [71961, 36766, 1411],
+];
+const STRANDS = [HANG, HANG_TOP];
+const ALL_POINTS = STRANDS.flat();
 /** Nanometres between bulbs, and each bulb's size. */
 const SPACING_NM = 4200;   // Ames 2026-11-27: "a little more spaced apart"
 const BULB_NM = 3200;      // and "a little bit larger"
@@ -52,8 +59,9 @@ const packed = (hex: number) => ((hex >> 16) & 0xff) | (hex & 0xff00) | ((hex & 
 const painted = new Set<string>();
 /** How far a swag sags, as a share of the gap it spans. */
 const SAG = 0.22;
-/** Warm white, as in Ames's picture, a little golden so it is not too white. */
-const WARM: [number, number, number] = [1, 0.8, 0.5];
+/** Warm white, as in Ames's picture: between white and gold (Ames
+ *  2026-11-30: "too white", then "too warm, a little less warm"). */
+const WARM: [number, number, number] = [1, 0.87, 0.64];
 /** The string lights up from the bottom to the top, once the cell is drawn
  *  (Ames 2026-11-30: "load the neuron first, and then animate the lights in
  *  from the bottom to the top"). */
@@ -170,7 +178,7 @@ function nmPerUnit(): [number, number, number] | null {
  *  the lowest bulb to the highest, for the string to light up in that order. */
 function buildGlows(per: [number, number, number]) {
   const pts: number[][] = [];
-  for (let i = 0; i + 1 < HANG.length; i++) {
+  for (const HANG of STRANDS) for (let i = 0; i + 1 < HANG.length; i++) {
     const a = HANG[i].map((v, k) => v * per[k]), b = HANG[i + 1].map((v, k) => v * per[k]);
     const span = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     const n = Math.max(2, Math.round(span / SPACING_NM));
@@ -293,9 +301,9 @@ export async function visitLitNeuron(): Promise<boolean> {
         for (const id of current.length ? current : CELL_IDS) g.visibleSegments.add(Uint64.parseString(id));
         viewer.layout.restoreState('3d');
         viewer.projectionOrientation.restoreState([0, 0, 0, 1]);
-        const lo = [0, 1, 2].map(k => Math.min(...HANG.map(p => p[k]))), hi = [0, 1, 2].map(k => Math.max(...HANG.map(p => p[k])));
+        const lo = [0, 1, 2].map(k => Math.min(...ALL_POINTS.map(p => p[k]))), hi = [0, 1, 2].map(k => Math.max(...ALL_POINTS.map(p => p[k])));
         viewer.navigationState.position.value = Float32Array.from([0, 1, 2].map(k => (lo[k] + hi[k]) / 2 + (k === 1 ? 2500 : 0)));
-        viewer.projectionScale.value = 75000;  // the whole string, filling the view
+        viewer.projectionScale.value = 85000;  // the whole string, filling the view
       } catch (e) { console.warn('[lights] could not open the lit neuron:', e); return false; }
       try { sessionStorage.removeItem(TRIP_KEY); } catch { /* fine */ }
       setTimeout(check, 300);
