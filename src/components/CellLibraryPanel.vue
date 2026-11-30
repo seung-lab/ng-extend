@@ -56,7 +56,7 @@ import { orphanName } from '../data/orphan-segments';
 import { fragmentsToDo } from '../util/fragment_milestones';
 import { secureWrite as fragmentsWrite } from '../secure_write';
 import { CAST, CAST_DATASET, setCastClaimHooks } from '../retina_cast';
-import { QUEST_DATASET, questState, questOpenCount, listQuests, questWork } from '../annotation_quests';
+import { QUEST_DATASET, questState, questOpenCount, listQuests, questWork, questOnScreen } from '../annotation_quests';
 import { pendingCompleteRequest } from '../util/complete_claim';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { ensureMecLayers, SUPER_QUEST_LAYERS, SUPER_QUEST_DROP } from '../util/mec_layers';
@@ -176,8 +176,15 @@ const filter = ref<'mine' | 'all' | 'available' | 'completed' | 'claimed' | 'hun
   // chose in Settings, else My Cells.
   // Lost Fragments open when the library closed (or being played) opens it
   // again there (Ames 2026-11-19: reopening took her to My Cells).
-  (props.initialTab as any) || (orphansWereOpen() ? 'orphans' : '') || useUserPreferencesStore().prefs.cellLibraryStartTab || 'mine',
+  (props.initialTab as any) || (orphansWereOpen() ? 'orphans' : '') || (questUnderWay() ? 'quests' : '') || useUserPreferencesStore().prefs.cellLibraryStartTab || 'mine',
 );
+/** A Cilia Quest cell is open on screen: the library opens on Quests, at that
+ *  cell, ready to submit (wolfryder101, report 630). */
+function questUnderWay(): boolean {
+  const a = questWork.active;
+  if (!a || play.on) return false;
+  try { return canonicalDataset(getCurrentDatasetName()) === QUEST_DATASET && questOnScreen(a.segmentId); } catch { return false; }
+}
 function orphansWereOpen(): boolean {
   if (play.on === 'fragments') return true;
   try { return sessionStorage.getItem('nge_cl_orphans_open') === '1'; } catch { return false; }
