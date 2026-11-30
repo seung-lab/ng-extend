@@ -278,3 +278,10 @@ test('a researcher from the labs posts in chat as researcher (a gold name), with
   assert.equal(authorizeData({ table: 'chat_messages', method: 'POST', query: '', body: { text: 'hi', rank: 'admin' } }, jan).body.rank, 'researcher');
   assert.throws(() => authorizeData({ table: 'chat_messages', method: 'POST', query: '', body: { text: 'hi', notification_id: 5 } }, jan), /admin/);
 });
+test('site issues can carry a screen recording uploaded through Pyr, nothing else',()=>{
+ const ok='https://javthknksdcrlhiaaptj.supabase.co/storage/v1/object/public/admin-uploads/help-videos/0123456789abcdef01234567/11111111-2222-4333-8444-555555555555.webm';
+ assert.equal(plan('site_issues','POST','',{category:'Bug',message:'m',video_url:ok}).body.video_url,ok);
+ assert.throws(()=>plan('site_issues','POST','',{category:'Bug',message:'m',video_url:'https://evil.example/x.webm'}),/uploaded through Pyr/);
+ assert.throws(()=>plan('site_issues','POST','',{category:'Bug',message:'m',video_url:ok.replace('help-videos','help-screenshots')}),/uploaded through Pyr/);
+ assert.equal(plan('site_issues','POST','',{category:'Bug',message:'m',video_expired_at:'2026-01-01'}).body.video_expired_at,undefined);
+});

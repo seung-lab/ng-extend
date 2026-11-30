@@ -53,6 +53,7 @@ import { isShowcaseHash, showcaseOpened } from "../showcase";
 import { mintShortStateLink } from "../util/state_link";
 import { fullViewUrl } from "../util/local_view";
 import FeedbackModal from "components/FeedbackModal.vue";
+import { installShotKey, QUICK_SHOT_EVENT } from "../util/report_capture";
 import NurroProfile from "components/NurroProfile.vue";
 import NotificationFeedPanel from "components/NotificationFeedPanel.vue";
 import HuntPanel from "components/HuntPanel.vue";
@@ -502,6 +503,23 @@ function openWeekRecap() {
 }
 const showRecap = ref(false);
 const showFeedback = ref(false);
+// The screenshot key (F9 or Alt+Shift+S, report 644): the page is copied on
+// the key press, then the report form opens with it (util/report_capture.ts).
+const quickShot = ref<HTMLCanvasElement | null>(null);
+const onQuickShot = ((e: CustomEvent) => {
+  if (!(e.detail instanceof HTMLCanvasElement)) return;
+  quickShot.value = e.detail;
+  showFeedback.value = true;
+}) as EventListener;
+let removeShotKey: (() => void) | null = null;
+onMounted(() => {
+  removeShotKey = installShotKey();
+  document.addEventListener(QUICK_SHOT_EVENT, onQuickShot);
+});
+onUnmounted(() => {
+  removeShotKey?.();
+  document.removeEventListener(QUICK_SHOT_EVENT, onQuickShot);
+});
 // Nurro's joke profile, opened from Nurro's name in chat.
 const showNurroProfile = ref(false);
 document.addEventListener('nge:open-nurro-profile', () => { showNurroProfile.value = true; });
@@ -1451,7 +1469,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <beta-gate />
   <principles-gate />
   <user-profile-panel v-if="showProfile" :key="profileKey" :view-user-id="profileUserId" :initial-tab="profileInitialTab" @hide="onProfileHide" @open-settings="profileInitialTab = 'settings'; showProfile = true" />
-  <feedback-modal v-if="showFeedback" @hide="showFeedback = false" />
+  <feedback-modal v-if="showFeedback" :quick-shot="quickShot" @hide="showFeedback = false; quickShot = null" />
   <nurro-profile v-if="showNurroProfile" @hide="showNurroProfile = false" />
   <!-- Always a peek on desktop (Ames 2026-09-30): no dim, the site stays usable, a click elsewhere puts it away (except on the bug report, #512). Phones keep the sheet. -->
   <leaderboard-panel v-if="showLeaderboard" :peek="leaderboardPeek || !isMobileRef" @hide="showLeaderboard = false; leaderboardPeek = false" />

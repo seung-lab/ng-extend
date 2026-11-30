@@ -49,6 +49,11 @@ function loadFontCss(): Promise<string> {
   return fontCss;
 }
 
+/** Fetch the fonts ahead of time, so a picture taken with the bug report
+ *  key (util/report_capture.ts, report 644) starts copying the page at once
+ *  instead of after the font download, while the bug is still on screen. */
+export function warmPageCapture(): void { void loadFontCss(); }
+
 /** A picture cannot load files from the network, so each font file the
  *  stylesheet points at is fetched and written into it as data. */
 async function inlineFontFiles(css: string): Promise<string> {

@@ -18,8 +18,14 @@ import ScreenshotDialog from 'components/ScreenshotDialog.vue';
 import GrowingNeuron from 'components/GrowingNeuron.vue';
 import { useProofreadingBackendStore } from '../store';
 import { mintShortStateLink } from '../util/state_link';
+import { SHOT_KEY_LABEL, SHOT_KEY_ALT_LABEL, REC_MAX_S, REC_MAX_BYTES, canRecord, getRecordingStream, startRecording, type Recording } from '../util/report_capture';
+import { fixVideoDuration } from '../util/video_duration';
+import { secureUpload } from '../secure_upload';
 
 const emit = defineEmits({ hide: null });
+/** A picture taken with the screenshot key (F9, util/report_capture.ts): the
+ *  page as it was the moment the key went down (report 644). */
+const props = defineProps<{ quickShot?: HTMLCanvasElement | null }>();
 const backend = useProofreadingBackendStore();
 
 const ISSUE_URL =
@@ -170,6 +176,132 @@ function onScreenshotAttached(payload: { url: string }) {
 function clearScreenshot(i: number) {
   screenshotUrls.value = screenshotUrls.value.filter((_, k) => k !== i);
 }
+// ── The screenshot key (report 644, synapse123: bugs that vanish when the
+// mouse moves to the Screenshot button). The picture was taken on the key
+// press; here it is uploaded and attached as it is, no dialog.
+const shotUploading = ref(0);
+async function attachQuickShot(canvas: HTMLCanvasElement) {
+  if (screenshotUrls.value.length >= MAX_SHOTS) { error.value = `You can attach up to ${MAX_SHOTS} screenshots.`; return; }
+  shotUploading.value++;
+  try {
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(b => b ? resolve(b) : reject(new Error('The picture could not be saved.')), 'image/png'));
+    onScreenshotAttached({ url: await backend.uploadHelpScreenshot(blob) });
+  } catch (e: any) {
+    error.value = `The screenshot did not attach. ${e?.message || ''}`.trim();
+  } finally {
+    shotUploading.value--;
+  }
+}
+watch(() => props.quickShot, c => { if (c) void attachQuickShot(c); }, { immediate: true });
+
+// ── A short video of the bug (report 644; Ames 2026-11-30: "make it load and
+// process quickly and delete or compress them after 7 days"). The form steps
+// aside, a 3 second count gives time to get ready, then up to REC_MAX_S
+// seconds of the tab are recorded (util/report_capture.ts). The clip comes
+// back here to watch before sending, and starts uploading at once so Submit
+// does not wait. Kept 7 days (scripts/cleanup-screenshots.mjs).
+const recordable = canRecord();
+type RecState = 'idle' | 'countdown' | 'recording' | 'ready';
+const recState = ref<RecState>('idle');
+const recCount = ref(3);
+const recSecs = ref(0);
+const videoPreview = ref('');
+const videoSize = ref(0);
+const videoUrl = ref('');
+const videoUploading = ref(false);
+const videoError = ref('');
+let videoBlob: Blob | null = null;
+let videoUpload: Promise<string> | null = null;
+let recording: Recording | null = null;
+let recStream: MediaStream | null = null;
+let countTimer = 0;
+const recClock = computed(() => `0:${String(Math.floor(recSecs.value)).padStart(2, '0')}`);
+const videoMb = computed(() => (videoSize.value / 1048576).toFixed(1));
+
+async function startVideo() {
+  error.value = '';
+  videoError.value = '';
+  try {
+    recStream = (await getRecordingStream()).stream;
+  } catch (e: any) {
+    // Cancelled in the browser's own box: nothing to say.
+    if (e?.name !== 'NotAllowedError' && e?.name !== 'AbortError') error.value = `Could not start recording. ${e?.message || ''}`.trim();
+    return;
+  }
+  // Sharing stopped from the browser's bar during the count: back to the form.
+  recStream.getVideoTracks().forEach(t => t.addEventListener('ended', () => { if (recState.value === 'countdown') cancelVideo(); }));
+  recCount.value = 3;
+  recState.value = 'countdown';
+  countTimer = window.setInterval(() => {
+    recCount.value--;
+    if (recCount.value > 0) return;
+    clearInterval(countTimer);
+    beginRecording();
+  }, 1000);
+}
+function beginRecording() {
+  if (!recStream) return;
+  recSecs.value = 0;
+  recState.value = 'recording';
+  recording = startRecording(recStream, s => { recSecs.value = s; });
+  recording.done.then(blob => {
+    recording = null; recStream = null;
+    if (blob.size > REC_MAX_BYTES) {
+      recState.value = 'idle';
+      error.value = 'That video is too large to send. Try a shorter one.';
+      return;
+    }
+    setVideo(blob);
+  }).catch((e: any) => {
+    recording = null; recStream = null;
+    recState.value = 'idle';
+    error.value = `The recording did not work. ${e?.message || ''}`.trim();
+  });
+}
+function stopVideo() { recording?.stop(); }
+function cancelVideo() {
+  clearInterval(countTimer);
+  recStream?.getTracks().forEach(t => t.stop());
+  recStream = null;
+  recState.value = 'idle';
+}
+function setVideo(blob: Blob) {
+  videoBlob = blob;
+  videoSize.value = blob.size;
+  if (videoPreview.value) URL.revokeObjectURL(videoPreview.value);
+  videoPreview.value = URL.createObjectURL(blob);
+  recState.value = 'ready';
+  uploadVideo();
+}
+function uploadVideo() {
+  if (!videoBlob) return;
+  const blob = videoBlob;
+  videoUrl.value = '';
+  videoError.value = '';
+  videoUploading.value = true;
+  const job = secureUpload(blob, 'help-video');
+  videoUpload = job;
+  job.then(url => { if (videoUpload === job) videoUrl.value = url; })
+    .catch((e: any) => { if (videoUpload === job) videoError.value = e?.message || 'The video did not upload.'; })
+    .finally(() => { if (videoUpload === job) videoUploading.value = false; });
+}
+function removeVideo() {
+  videoBlob = null;
+  videoUpload = null;
+  if (videoPreview.value) URL.revokeObjectURL(videoPreview.value);
+  videoPreview.value = '';
+  videoUrl.value = '';
+  videoError.value = '';
+  videoUploading.value = false;
+  recState.value = 'idle';
+}
+const onVideoMeta = (e: Event) => fixVideoDuration(e.target as HTMLVideoElement);
+onBeforeUnmount(() => {
+  cancelVideo();
+  recording?.stop();
+  if (videoPreview.value) URL.revokeObjectURL(videoPreview.value);
+});
 // ── Set up the screen first (Celia #446, Ames 2026-11-09) ──
 // The form steps out of the way and a small bar waits at the top of the
 // screen. Open whatever the picture should show (Profile, Settings, the Admin
@@ -222,10 +354,18 @@ async function submit() {
     if (!heading) error.value = 'Write a few words about it first.';
     return;
   }
+  // A video still going up is waited for; one that failed must be dealt with first.
+  if (recState.value === 'ready' && videoError.value) { error.value = 'The video did not upload. Press Try again, or remove it.'; return; }
+  if (shotUploading.value) { error.value = 'Wait a moment, the screenshot is still attaching.'; return; }
   sending.value = true;
   neuronSeed.value = Math.floor(Math.random() * 1e9);
   error.value = '';
   try {
+    let video = '';
+    if (recState.value === 'ready' && videoUpload) {
+      try { video = await videoUpload; }
+      catch (e: any) { throw new Error(`The video did not upload. ${e?.message || ''}`.trim()); }
+    }
     // NEVER send window.location.href: the hash carries the full viewer
     // state (multiple KB) and relays like Slack truncate it, leaving a link
     // that dies with "Error parsing state: Unterminated string in JSON".
@@ -253,6 +393,7 @@ async function submit() {
     // the function learns to read it.
     const consoleLog = attachConsole.value && recentConsoleCount() ? recentConsoleText() : '';
     let slackText = shot ? `${text}\n\nScreenshot: ${shot}` : text;
+    if (video) slackText += `\n\nVideo (kept 7 days): ${video}`;
     // The log itself stays in Admin Hub; Slack just says it's there.
     if (consoleLog) slackText += `\n\nConsole: ${recentConsoleCount()} recent warnings/errors attached (Admin Hub > Triage)`;
     // A report must never be lost to a failed relay (Ames 2026-10-02: "Could
@@ -303,6 +444,7 @@ async function submit() {
         user_name: backend.userName || null,
       };
       if (shot) row.screenshot_url = shot;
+      if (video) row.video_url = video;
       if (consoleLog) row.console_log = consoleLog;
       let { error: insErr } = await supabase.from('site_issues').insert(row);
       // Until supabase-site-issues-screenshot.sql runs, the column is
@@ -323,6 +465,13 @@ async function submit() {
         if (details) row.message = `${heading}\n\n${row.message}`;
         ({ error: insErr } = await supabase.from('site_issues').insert(row));
       }
+      // Until supabase-report-videos.sql runs, the video link rides in the message.
+      if (insErr && 'video_url' in row &&
+          (insErr.code === 'PGRST204' || /video_url/.test(insErr.message || ''))) {
+        delete row.video_url;
+        row.message = `${row.message}\n\nVideo: ${video}`;
+        ({ error: insErr } = await supabase.from('site_issues').insert(row));
+      }
       // Until supabase-site-issues-console.sql runs, drop the log rather than the report.
       if (insErr && 'console_log' in row &&
           (insErr.code === 'PGRST204' || /console_log/.test(insErr.message || ''))) {
@@ -341,6 +490,7 @@ async function submit() {
       { k: 'View', v: shortLink ? 'attached' : 'position only' },
       { k: 'Console', v: consoleLog ? `${recentConsoleCount()} lines` : 'none' },
       { k: 'Screenshot', v: screenshotUrls.value.length > 1 ? `${screenshotUrls.value.length} attached` : shot ? 'attached' : 'none' },
+      ...(video ? [{ k: 'Video', v: 'attached' }] : []),
     ];
     done.value = true;
     setTimeout(() => emit('hide'), 4200);
@@ -521,8 +671,20 @@ onBeforeUnmount(() => {
       <button class="nge-fb-setup-go" type="button" @click="takeSetupShot">📸 Take screenshot</button>
       <button class="nge-fb-setup-back" type="button" @click="endSetup">Back to report</button>
     </div>
+    <!-- Recording a video: the form steps aside, this small bar counts. -->
+    <div v-if="recState === 'countdown' || recState === 'recording'" class="nge-fb-setup-bar nge-fb-rec-bar" role="status" aria-live="polite">
+      <template v-if="recState === 'countdown'">
+        <span class="nge-fb-setup-text">Get ready. Recording starts in <b class="nge-fb-rec-count">{{ recCount }}</b></span>
+        <button class="nge-fb-setup-back" type="button" @click="cancelVideo">Cancel</button>
+      </template>
+      <template v-else>
+        <span class="nge-fb-rec-dot" aria-hidden="true"></span>
+        <span class="nge-fb-setup-text">Recording {{ recClock }} of 0:{{ REC_MAX_S }}</span>
+        <button class="nge-fb-setup-go" type="button" @click="stopVideo">Stop</button>
+      </template>
+    </div>
   </Teleport>
-  <modal-overlay id="nge-feedback-modal" class="nge-feedback-modal" :class="{ 'nge-fb-hidden': settingUp }" @hide="outsideClick">
+  <modal-overlay id="nge-feedback-modal" class="nge-feedback-modal" :class="{ 'nge-fb-hidden': settingUp || recState === 'countdown' || recState === 'recording' }" @hide="outsideClick">
     <div class="nge-fb-shell">
       <canvas ref="fxCanvas" class="nge-fb-fx" aria-hidden="true"></canvas>
       <button class="nge-fb-exit" @click="emit('hide')">×</button>
@@ -627,6 +789,7 @@ onBeforeUnmount(() => {
             <button class="nge-fb-shot-remove" :disabled="sending" title="Remove screenshot"
                     aria-label="Remove screenshot" @click="clearScreenshot(i)">×</button>
           </div>
+          <div v-if="shotUploading" class="nge-fb-shot-preview nge-fb-shot-pending" role="status">Attaching…</div>
           <button
             v-if="screenshotUrls.length < MAX_SHOTS"
             class="nge-fb-chip nge-fb-shot-btn"
@@ -644,6 +807,29 @@ onBeforeUnmount(() => {
           <button v-if="screenshotUrls.length < MAX_SHOTS" class="nge-fb-setup-link" type="button" :disabled="sending"
                   title="Close this for a moment, open what the picture should show (Profile, Settings...), then take it"
                   @click="startSetup">or set up the screen first</button>
+        </div>
+        <!-- The screenshot key (report 644): for bugs that vanish when the mouse moves. -->
+        <div class="nge-fb-keyhint">Tip: press <kbd>{{ SHOT_KEY_LABEL }}</kbd> or <kbd>{{ SHOT_KEY_ALT_LABEL }}</kbd> any time in Pyr. It takes the screenshot right away, without moving the mouse, and opens this form.</div>
+
+        <!-- A short video of the bug (report 644). -->
+        <div v-if="recordable || recState === 'ready'" class="nge-fb-video">
+          <button v-if="recState === 'idle'" class="nge-fb-chip nge-fb-shot-btn" type="button" :disabled="sending"
+                  :title="`Record up to ${REC_MAX_S} seconds of Pyr to show what the bug does`" @click="startVideo">
+            <span class="nge-fb-rec-dot nge-fb-rec-dot--still" aria-hidden="true"></span>
+            <span>Record a video</span>
+          </button>
+          <span v-if="recState === 'idle'" class="nge-fb-video-note">Up to {{ REC_MAX_S }} seconds. Your browser asks which tab to share: pick this one. Kept for 7 days.</span>
+          <div v-if="recState === 'ready' && videoPreview" class="nge-fb-video-preview">
+            <video :src="videoPreview" controls muted playsinline preload="metadata" @loadedmetadata="onVideoMeta"></video>
+            <div class="nge-fb-video-row">
+              <span v-if="videoUploading" class="nge-fb-video-note">Uploading ({{ videoMb }} MB)…</span>
+              <span v-else-if="videoError" class="nge-fb-video-note nge-fb-video-note--err">{{ videoError }}</span>
+              <span v-else-if="videoUrl" class="nge-fb-video-note">✓ Video ready ({{ videoMb }} MB)</span>
+              <button v-if="videoError" class="nge-fb-setup-link" type="button" @click="uploadVideo">Try again</button>
+              <button class="nge-fb-setup-link" type="button" :disabled="sending" @click="removeVideo(); startVideo()">Record again</button>
+              <button class="nge-fb-setup-link" type="button" :disabled="sending" @click="removeVideo">Remove</button>
+            </div>
+          </div>
         </div>
 
         <div v-if="error" class="nge-fb-err">{{ error }}</div>
@@ -845,6 +1031,31 @@ onBeforeUnmount(() => {
   font-size: 0.8em; color: #8fa0c8; text-decoration: underline; text-underline-offset: 3px;
 }
 .nge-fb-setup-link:hover:not(:disabled) { color: #c8d4ff; }
+/* The screenshot key, and the video (report 644). */
+.nge-fb-keyhint { margin-top: 8px; font-size: 0.78em; line-height: 1.45; color: #8fa0c8; }
+.nge-fb-keyhint kbd {
+  display: inline-block; padding: 0 5px; border-radius: 4px; font: 11px/1.5 'Inter', sans-serif; color: #dfe6ff;
+  background: rgba(120, 140, 255, 0.14); border: 1px solid rgba(120, 140, 255, 0.35);
+}
+.nge-fb-shot-pending { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; line-height: 1; font-size: 0.8em; color: #aab6d8; }
+.nge-fb-video { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.nge-fb-video-note { font-size: 0.78em; line-height: 1.4; color: #8fa0c8; flex: 1 1 160px; }
+.nge-fb-video-note--err { color: #ff9a9a; }
+.nge-fb-video-preview { width: 100%; }
+.nge-fb-video-preview video {
+  display: block; width: 100%; max-height: min(220px, 30vh); background: #000; border-radius: 8px;
+  border: 1px solid rgba(120, 140, 255, 0.3);
+}
+.nge-fb-video-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin-top: 6px; }
+.nge-fb-video-row .nge-fb-setup-link:first-of-type { margin-left: 0; }
+.nge-fb-rec-dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #ff4d5e; flex: none;
+  box-shadow: 0 0 8px rgba(255, 77, 94, 0.8); animation: nge-fb-rec-blink 1s steps(2, start) infinite;
+}
+.nge-fb-rec-dot--still { animation: none; box-shadow: none; }
+@keyframes nge-fb-rec-blink { to { opacity: 0.25; } }
+.nge-fb-rec-bar { max-width: calc(100vw - 32px); flex-wrap: wrap; justify-content: center; }
+.nge-fb-rec-count { color: #fff; font-size: 1.15em; }
 /* While the screen is set up, the form (and its dim backdrop) steps aside. */
 .nge-feedback-modal.nge-fb-hidden { display: none; }
 .nge-fb-setup-bar {

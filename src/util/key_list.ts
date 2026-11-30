@@ -60,6 +60,7 @@ export interface PyrKey {
 export const PYR_KEYS: PyrKey[] = [
   { keys: ['mod+keyk'], label: 'Ask Nurro, or search for a command', group: 'Panels', owner: 'ExtensionBar' },
   { keys: ['shift+slash'], shown: '?', label: 'This list of keys', group: 'Panels', owner: 'ExtensionBar' },
+  { keys: ['f9', 'alt+shift+keys'], label: 'Screenshot for a bug report, taken the moment you press it', group: 'Panels', owner: 'report_capture' },
   { keys: ['shift+keyt'], label: 'Scout Tag mode', group: 'Tools', owner: 'ExtensionBar' },
   { keys: ['keyh', 'shift+keyh'], label: 'Highlight mode (H opens it, Shift+H also closes it)', group: 'Tools', owner: 'ExtensionBar' },
   { keys: ['keym'], label: 'Quick merge: point at a piece and press M, then the other piece and M', group: 'Editing', owner: 'graphene MergeSegmentsTool', where: 'With Quick merge on in Settings', scoped: true },

@@ -12,6 +12,8 @@
  * days once their report is closed, see cleanReplyImages below. Files on To do
  * cards go 7 days after the card is Done, see cleanTodoFiles, and so do
  * pictures on them, see cleanTodoImages. Cards themselves are never deleted.
+ * Bug report videos (admin-uploads/help-videos/) go after 7 days, see
+ * cleanReportVideos; the report keeps its link, marked expired.
  *
  * Only the folder admin-uploads/help-screenshots/ is shrunk. Achievement
  * art, notification images and blog images live in other folders.
@@ -360,5 +362,48 @@ async function cleanTodoImages() {
   console.log(`[cleanup] marked ${marked} cards`);
 }
 
-// Player screenshots first, then reply images, then To do files and pictures; one failing stops the run.
-main().then(cleanReplyImages).then(cleanTodoFiles).then(cleanTodoImages).catch(e => { console.error('[cleanup] stopped, nothing more done:', e.message); process.exit(1); });
+// ── Bug report videos (report 644; Ames 2026-11-30: "delete or compress
+// them after 7 days") ──
+// admin-uploads/help-videos/<owner>/<id>.webm, uploaded by ewSecureUpload
+// (kind help-video). Every video older than REPORT_VIDEO_DAYS is deleted
+// through the Storage API, which removes the file itself (deleting the
+// storage.objects row in SQL would leave the bytes behind). The report keeps
+// its video_url, and video_expired_at is set, so the Admin Hub triage card
+// says "Video expired" (supabase-report-videos.sql adds the columns).
+const VIDEO_FOLDER = 'help-videos';
+const REPORT_VIDEO_DAYS = Number(process.env.REPORT_VIDEO_DAYS || 7);
+
+async function cleanReportVideos() {
+  const files = [];
+  for (const owner of await listFolder(VIDEO_FOLDER)) {
+    if (owner.id) continue;   // nothing is written straight into the folder
+    for (const f of await listFolder(`${VIDEO_FOLDER}/${owner.name}`)) {
+      if (f.id) files.push({ path: `${VIDEO_FOLDER}/${owner.name}/${f.name}`, created: f.created_at, size: f.metadata?.size || 0 });
+    }
+  }
+  const doomed = files.filter(f => (now - new Date(f.created).getTime()) / DAY > REPORT_VIDEO_DAYS);
+  console.log(`[cleanup] ${files.length} report videos stored, ${mb(files.reduce((a, f) => a + f.size, 0))}; ${DELETE ? 'deleting' : 'would delete'} ${doomed.length} older than ${REPORT_VIDEO_DAYS} days, ${mb(doomed.reduce((a, f) => a + f.size, 0))}`);
+  if (!DELETE || !doomed.length) return;
+  const gone = [];
+  for (let i = 0; i < doomed.length; i += 100) {
+    const batch = doomed.slice(i, i + 100).map(f => f.path);
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}`, { method: 'DELETE', headers: HEADERS, body: JSON.stringify({ prefixes: batch }) });
+    if (!res.ok) throw new Error(`report video delete failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    gone.push(...batch);
+  }
+  console.log(`[cleanup] deleted ${gone.length} report videos`);
+  // The report keeps its link, marked expired.
+  let marked = 0;
+  const stamp = new Date(now).toISOString();
+  for (const p of gone) {
+    const url = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${p}`;
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/site_issues?video_url=eq.${encodeURIComponent(url)}&video_expired_at=is.null`, {
+      method: 'PATCH', headers: { ...HEADERS, Prefer: 'return=representation' }, body: JSON.stringify({ video_expired_at: stamp }),
+    });
+    if (res.ok) marked += (await res.json()).length; else console.warn(`[cleanup] could not mark the report for ${p}: ${res.status}`);
+  }
+  console.log(`[cleanup] marked ${marked} reports "Video expired"`);
+}
+
+// Player screenshots first, then reply images, then To do files and pictures, then report videos; one failing stops the run.
+main().then(cleanReplyImages).then(cleanTodoFiles).then(cleanTodoImages).then(cleanReportVideos).catch(e => { console.error('[cleanup] stopped, nothing more done:', e.message); process.exit(1); });

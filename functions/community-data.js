@@ -40,7 +40,8 @@ const columns = {
   // Who is in chat right now. Public: usernames are already public in chat.
   chat_presence: 'user_id,name,last_seen_at,joined_at,dataset',
   feedback_triage: 'id,source,source_id,source_excerpt,recommendation,rationale,proposed_message,spec,status,reviewed_by,reviewed_at,created_at,slack_channel,slack_ts,result_note,done_slack_ts,approver_slack_id,approver_note,decision_slack_ts,impl_state,impl_branch,impl_summary,impl_run_url,impl_attempts,impl_started_at,preview_url,feedback_log,last_reply_ts,last_nag_at,nag_count,tested_by,tested_at',
-  site_issues: 'id,category,title,message,url,dataset,user_id,user_name,created_at,screenshot_url,console_log',
+  // video_url, video_expired_at: supabase-report-videos.sql (report 644).
+  site_issues: 'id,category,title,message,url,dataset,user_id,user_name,created_at,screenshot_url,console_log,video_url,video_expired_at',
   user_groups: 'id,name,description,color,created_at,created_by',
   user_group_members: 'id,group_id,user_id,added_at,added_by',
   chat_messages: 'id,user_id,name,rank,text,created_at,dataset,notification_id,reply_to',
@@ -86,7 +87,7 @@ const writable = {
   notification_reads: 'notification_id,dismissed,dismissed_at',
   user_groups: 'name,description,color',
   user_group_members: 'group_id,user_id',
-  site_issues: 'category,title,message,url,dataset,screenshot_url,console_log',
+  site_issues: 'category,title,message,url,dataset,screenshot_url,console_log,video_url',
   chat_messages: 'text,dataset,notification_id,reply_to',
   chat_reactions: 'message_id,emoji',
   user_settings: 'settings,updated_at',
@@ -296,6 +297,11 @@ function authorizeData(input, ctx) {
       row.user_id=own(); row.user_name=me.display_name || 'Player';
       if (row.console_log != null && (typeof row.console_log !== 'string' || row.console_log.length > 40000)) fail(400, 'Console log too large.');
       if (row.title != null && (typeof row.title !== 'string' || row.title.length > 120)) fail(400, 'Title too long.');
+      // A screen recording, uploaded through ewSecureUpload (kind help-video) only.
+      if (row.video_url != null && (typeof row.video_url !== 'string' || row.video_url.length > 1024 ||
+          !/^admin-uploads\/help-videos\/[a-f0-9]{24}\/[a-f0-9-]{36}\.(webm|mp4)$/.test(row.video_url.startsWith(OWN_STORAGE) ? row.video_url.slice(OWN_STORAGE.length) : ''))) {
+        fail(400, 'Videos must be uploaded through Pyr.');
+      }
     }
     if (table === 'chat_messages') {
       if (typeof row.text !== 'string' || !row.text.trim() || row.text.length > 5000) fail(400,'Message must contain 1–5000 characters.');
