@@ -197,7 +197,7 @@ const clock = computed(() => {
           </div>
         </header>
 
-        <p class="nge-race-blurb">These cells need proofreading, but the proofreading manager is on vacation! Map as many as you can before she's back on Wednesday and sends these off to the Princeton Tracers.</p>
+        <p class="nge-race-blurb">These cells need proofreading, but the proofreading manager is on vacation! Map as many as you can before Wednesday!</p>
         <!-- How to (Ames 2026-11-30), folded until asked for. -->
         <details class="nge-race-how">
           <summary>How to race</summary>
