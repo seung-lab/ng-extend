@@ -140,6 +140,7 @@ function buildStaticReference(): string {
     "- The Cilia Quests list shows the first 50 open cells (more appear as those are claimed) and the player's own cells; cells other players hold or submitted are counted, not listed.",
     "- In the Cell Library, the claimed cell the player is working on has a green Active tag by its name, like the quest being worked on in the Quests tab. Save view saves to that cell.",
     "- Letter shortcuts follow the letter printed on the key, so on a French (AZERTY) or German keyboard M still merges, C cuts, and so on.",
+    "- In the Highlight box, the Click switch has a Chain choice: Ctrl + click point after point along a branch, and each new point marks the stretch from the point before. A straight line shows at once and the stretch colors in when it is traced, so there is no waiting between points. Undo removes the last point, and Done or Esc ends the chain.",
     "- In Highlight mode, with a start point placed, S marks the way back to the soma (To soma) and B marks every branch beyond the point (Beyond). Clear all asks first; Enter confirms. It removes only highlights, never segments or lab marks.",
     "- A player chooses a username when they request beta access (3 to 20 letters, numbers or underscores). It is how they appear in chat and how others tag them with @. If their sign-in has no name, it is also the name on the leaderboard. It can be changed any time in Profile > Settings.",
     "",
