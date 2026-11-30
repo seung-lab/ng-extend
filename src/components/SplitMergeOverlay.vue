@@ -131,6 +131,8 @@ const isPendingClose = computed(() => store.pendingClose);
 const hasResult = computed(() => store.resultFlash !== '');
 const resultIsSuccess = computed(() => store.resultFlash === 'success');
 const resultIsError = computed(() => store.resultFlash === 'error');
+/** A hint, not an error: blue, with no retry (Nseraf, reports 631 and 642). */
+const resultIsInfo = computed(() => store.resultFlash === 'info');
 // Show inline result on bar (merge mode stays open, shows temporary result)
 const hasInlineResult = computed(() => hasResult.value && !store.pendingClose);
 const hasMergeSegments = computed(() => store.mergeSegments.length > 0);
@@ -638,8 +640,8 @@ function cancelTool() {
 
     <!-- Holographic result flash (shows below bar for inline results during merge) -->
     <transition name="flash-pop">
-      <div v-if="hasInlineResult" class="nge-smo-result-flash" :class="{ success: resultIsSuccess, error: resultIsError }">
-        <span class="nge-smo-result-icon">{{ resultIsSuccess ? '✓' : '✗' }}</span>
+      <div v-if="hasInlineResult" class="nge-smo-result-flash" :class="{ success: resultIsSuccess, error: resultIsError, info: resultIsInfo }" :role="resultIsError ? 'alert' : 'status'">
+        <span class="nge-smo-result-icon">{{ resultIsSuccess ? '✓' : resultIsInfo ? 'i' : '✗' }}</span>
         <div class="nge-smo-result-body">
           <span class="nge-smo-result-text">{{ store.resultText }}</span>
           <div v-if="resultIsError" class="nge-smo-result-actions">
@@ -1315,6 +1317,20 @@ function cancelTool() {
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px rgba(84, 112, 255, 0.15);
   text-shadow: 0 0 6px rgba(84, 112, 255, 0.4);
   animation: smo-result-glow-green 2s ease-in-out infinite;
+}
+
+/* ── HINT (not an error): blue ── */
+.nge-smo-result-flash.info {
+  background-color: rgba(8, 18, 40, 0.92);
+  border: 1px solid rgba(79, 207, 255, 0.35);
+  color: #cfeaff;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px rgba(79, 207, 255, 0.12);
+  text-shadow: 0 0 6px rgba(79, 207, 255, 0.3);
+}
+.nge-smo-result-flash.info .nge-smo-result-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid currentColor;
+  font: 700 12px/1 'Inter', sans-serif; font-style: italic; flex-shrink: 0;
 }
 
 /* ── ERROR ── */

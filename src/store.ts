@@ -3491,8 +3491,8 @@ export const useSplitMergeOverlayStore = defineStore('splitMergeOverlay', () => 
   const submitting = ref(false);
   /** Status message scraped from neuroglancer's tool UI */
   const statusMessage = ref('');
-  /** Result flash: 'success' | 'error' | '' */
-  const resultFlash = ref<'success' | 'error' | ''>('');
+  /** Result flash: 'success' | 'error' | 'info' (a hint, in blue) | '' */
+  const resultFlash = ref<'success' | 'error' | 'info' | ''>('');
   const resultText = ref('');
   /** When true, bar holds visible in success/error state before closing */
   const pendingClose = ref(false);
@@ -3564,7 +3564,9 @@ export const useSplitMergeOverlayStore = defineStore('splitMergeOverlay', () => 
   }
 
   /** Show inline result on the bar (merge tool stays active after) */
-  function showResult(type: 'success' | 'error', text: string, durationMs = 4000) {
+  function showResult(type: 'success' | 'error' | 'info', text: string, durationMs = 4000) {
+    // A hint never covers an error still up (Nseraf, reports 631 and 642).
+    if (type === 'info' && resultFlash.value === 'error') return;
     resultFlash.value = type;
     resultText.value = text;
     submitting.value = false;

@@ -101,6 +101,7 @@ import pyrTriageIconUrl from './images/pyr-icon-triage.png';
 // The Access page's own gem, purple, so its tab stands apart from Triage's (Ames 2026-11-12).
 import pyrAccessIconUrl from './images/pyr-icon-access.png';
 import {clearStaleCutPoints} from './util/stale_cut_points';
+import {statusWords} from './util/status_words';
 import {startStarshipFlyby} from './util/starship_flyby';
 
 declare var NEUROGLANCER_DEFAULT_STATE_FRAGMENT: string|undefined;
@@ -1077,11 +1078,25 @@ function observeSplitMergeTools() {
     const container = document.getElementById('statusContainer');
     if (!container) { setTimeout(watchStatusLines, 1000); return; }
     new MutationObserver(() => {
-      if (!store.toolActive && !store.pendingClose) return;
+      const toolOn = !!store.toolActive || store.pendingClose;
       for (const child of Array.from(container.children)) {
         const el = child as HTMLElement;
         if (shownErrorLines.has(el)) continue;
         const text = el.textContent?.trim() || '';
+        // Raw lines with words of our own (src/util/status_words.ts), in or
+        // out of cut and merge mode: the pop-up says them, the line goes, and
+        // nothing at the bottom is lifted (Nseraf, reports 631 and 642).
+        if (el.style.display !== 'none' && !el.classList.contains('neuroglancer-tool-status')) {
+          const said = statusWords(text);
+          if (said) {
+            shownErrorLines.add(el);
+            el.classList.add('nge-status-taken');
+            el.style.display = 'none';
+            store.showResult(said.kind, said.text, said.ms);
+            continue;
+          }
+        }
+        if (!toolOn) continue;
         const lower = text.toLowerCase();
         // Progress lines the bar already says ("Splitting...", "Merged.",
         // the root lookup while a merge point is placed) are kept out of
@@ -1409,7 +1424,7 @@ function observeSplitMergeTools() {
       prevSinkCount = 0;
       prevSourceCount = 0;
       store.showResult('success', 'Cut complete', 1500);
-    } else if (!store.resultFlash) {
+    } else if (!store.resultFlash || store.resultFlash === 'info') {
       store.submitting = false;
       store.setStatusMessage('');
     }
