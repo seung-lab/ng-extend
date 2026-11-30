@@ -16,7 +16,7 @@
  * on a timer: the bulbs hold still, so they are drawn with the rest of the view.
  */
 import {setNgeGlow, type NgeGlow} from 'neuroglancer/perspective_view/nge_props';
-import {getRootFromSupervoxel, latestDescendants} from '../widgets/pcg_service';
+import {latestDescendants} from '../widgets/pcg_service';
 import {useUserPreferencesStore} from '../store';
 import {setStatedColor} from '../widgets/widget_utils';
 import {holidaySeason} from './season';
@@ -24,8 +24,8 @@ import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
 
-/** The cell, and its ids (Sandbox cells get new ids when edited, so the
- *  supervoxel at the first hanging point finds it again after any edit). */
+/** The cell, and its ids (Sandbox cells get new ids when edited; its
+ *  lineage finds the id it has now). */
 const CELL_IDS = ['648518346351212485'];
 /** Where the string hangs from, in order, in the viewer's coordinates
  *  (4 x 4 x 40 nm voxels): Ames's annotation points, first to last. */
@@ -80,7 +80,11 @@ const SANDBOX_LAYER = 'pinky_nf_v2';
 const TRIP_KEY = 'nge-lights-trip';
 
 let viewer: any = null;
-let supervoxel: string | null = (() => { try { return localStorage.getItem(SV_KEY); } catch { return null; } })();
+// The cell is followed by its lineage alone (Ames 2026-11-30: "lost the
+// neuron"): the supervoxel read at the first hanging point could belong to
+// a neighbor, and the trip then showed that neighbor's id instead. The old
+// stored supervoxel is cleared.
+try { localStorage.removeItem(SV_KEY); } catch { /* fine */ }
 let current: string[] = [];
 let askedAt = 0;
 /** The bulbs (oblong, shape 1) and their round glow, bottom bulb first. */
@@ -107,26 +111,9 @@ function sandboxLayers(): any[] {
   });
 }
 
-function readSupervoxel(layers: any[]) {
-  if (supervoxel) return;
-  const p = Float32Array.from(HANG[0]);
-  for (const ml of layers) for (const rl of ml.layer.renderLayers ?? []) {
-    try {
-      const got = rl.getValueAt?.(p);
-      const sv = got == null ? '' : String(Array.isArray(got) ? got[0] : got);
-      if (sv && sv !== '0' && Math.floor(Number(sv) / 2 ** 56) === 1) {
-        supervoxel = sv;
-        try { localStorage.setItem(SV_KEY, sv); } catch { /* private window */ }
-        return;
-      }
-    } catch { /* not loaded yet */ }
-  }
-}
-
 async function resolveCurrent() {
   askedAt = Date.now();
   try {
-    if (supervoxel) { const r = await getRootFromSupervoxel(supervoxel); if (r) { current = [r]; return; } }
     const ends = await latestDescendants(CELL_IDS[0]);
     if (ends?.length) current = ends;
   } catch { /* keep the last answer */ }
@@ -149,7 +136,6 @@ function meshDrawn(ml: any, seg: any): boolean {
 
 /** The lit cell, if it is shown: its layer and id. */
 function cellOnScreen(layers: any[]): {ml: any, seg: any} | null {
-  readSupervoxel(layers);
   if (Date.now() - askedAt > ROOT_EVERY_MS) void resolveCurrent();
   const wanted = new Set([...CELL_IDS, ...current]);
   for (const ml of layers) for (const s of ml.layer.displayState.segmentationGroupState.value.visibleSegments) {
