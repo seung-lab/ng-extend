@@ -237,9 +237,13 @@ async function checkOther() {
   try {
     const at = await cellAtCrosshair();
     if (!at.root) { other.msg = at.problem || 'There is no cell under the crosshairs.'; other.err = true; return; }
-    const mineNow = at.root === shownRoot.value || at.root === row.id
-      || !!(await ancestorAmong(at.root, [shownRoot.value, row.id].filter(Boolean) as string[]).catch(() => undefined));
-    if (mineNow) { other.msg = 'The crosshairs are in this fragment. Put them in the other cell.'; other.err = true; return; }
+    // Only the fragment itself is refused, as in addPiece. The other cell has
+    // the piece merged in by now, so its history leads back to the fragment
+    // and the old ancestor check refused every cell (annkri, report 654).
+    // Its ID now, after any edits, so a stale one does not let it through.
+    const cur = await followRoot(row).catch(() => null);
+    if (active.value?.id !== row.id) return;
+    if (at.root === (cur || shownRoot.value || row.id)) { other.msg = 'The crosshairs are in this fragment. Put them in the other cell.'; other.err = true; return; }
     other.root = at.root; other.pt = at.position;
     const server = activeCaveServer();
     const st = server ? await getCellStatus(server, at.root).catch(() => null) : null;
