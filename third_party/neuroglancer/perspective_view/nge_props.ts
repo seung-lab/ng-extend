@@ -74,6 +74,10 @@ export interface NgeGlow {
   /** One nanometre across the screen (toward the camera's right), in global
    *  coordinates: how the sprites get their size on screen. */
   nmRight: [number, number, number];
+  /** 1: each point an oblong Christmas bulb hanging from its top, round
+   *  at the shoulder and coming to a point below (the holiday lights);
+   *  0 or left out: a round glow. */
+  shape?: number;
 }
 const glows = new Map<string, NgeGlow>();
 export function setNgeGlow(glow: NgeGlow|null, group = 'starship') {
@@ -337,8 +341,15 @@ const GLOW_FRAGMENT = `#version 300 es
 precision highp float;
 in vec4 vColor;
 layout(location = 0) out vec4 out_color;
+uniform float uShape;
 void main() {
-  float d = length(gl_PointCoord - 0.5) * 2.0;
+  vec2 p = gl_PointCoord * 2.0 - 1.0;   // y runs down the screen
+  if (uShape > 0.5) {
+    // a C9 bulb: wide near its top, narrowing to a point at the bottom
+    float w = 0.5 - 0.2 * p.y;
+    p = vec2(p.x / w, (p.y + 0.08) * 1.05);
+  }
+  float d = length(p);
   if (d >= 1.0) discard;
   // a hot core and a soft halo
   float k = exp(-d * d * 5.0) * (1.0 - d * d);
@@ -366,7 +377,7 @@ function buildGlow(gl: GL): GlowGpu {
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, T.LINK_STATUS)) { console.warn('[glow] program did not link:', gl.getProgramInfoLog(program)); return state; }
   state.program = program;
-  for (const n of ['uViewProjection', 'uNmRight', 'uViewport']) state.u[n] = gl.getUniformLocation(program, n);
+  for (const n of ['uViewProjection', 'uNmRight', 'uViewport', 'uShape']) state.u[n] = gl.getUniformLocation(program, n);
   state.vao = gl.createVertexArray();
   gl.bindVertexArray(state.vao);
   [[0, 3], [1, 4], [2, 1]].forEach(([loc, size]) => {
@@ -406,6 +417,7 @@ export function drawNgeGlow(gl: GL, viewProjectionMat: mat4) {
   gl.bindVertexArray(st.vao);
   for (const g of glows.values()) {
     gl.uniform3f(st.u.uNmRight, g.nmRight[0], g.nmRight[1], g.nmRight[2]);
+    gl.uniform1f(st.u.uShape, g.shape ?? 0);
     gl.bindBuffer(T.ARRAY_BUFFER, st.buffers[0]);
     gl.bufferData(T.ARRAY_BUFFER, g.positions.subarray(0, g.count * 3), T.DYNAMIC_DRAW);
     gl.bindBuffer(T.ARRAY_BUFFER, st.buffers[1]);
