@@ -2164,8 +2164,10 @@ body.nge-cursor-xl .nge-3d-panel.neuroglancer-rendered-data-panel {
 }
 .nge-lb-note-box {
   display: block; width: 100%; box-sizing: border-box; resize: vertical; padding: 6px; border-radius: 5px;
+  /* Bigger, and it can be dragged taller (toknow, report 648). */
+  min-height: 84px; max-height: 45vh;
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(140, 180, 235, 0.3); color: #fff;
-  font: 12px Inter, system-ui, sans-serif; outline: none;
+  font: 12px/1.4 Inter, system-ui, sans-serif; outline: none;
 }
 .nge-lb-note-box:focus { border-color: rgba(140, 180, 235, 0.8); }
 .nge-lb-note-foot {
