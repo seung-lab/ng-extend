@@ -2521,6 +2521,7 @@ const questsHere = computed(() => canonicalDataset(activeDataset.value || getCur
  *  on the Retina only. */
 const raceShown = raceOpen() || ON_TEST_SITE;
 function openRace() { document.dispatchEvent(new Event('nge:open-race-the-lab')); }
+function raceNumber(segId: string): string { const i = RACE_CELLS.findIndex(c => c.listed === segId || c.now === segId); return i < 0 ? '' : String(i + 1); }
 const castHere = computed(() => canonicalDataset(activeDataset.value || getCurrentDatasetName()) === CAST_DATASET);
 /** Orphan segments mockup: Retina, and never on the live site until Ames says so. */
 // Lost Fragments: test sites, and admins on live (Ames 2026-11-19: "Admins only").
@@ -3852,7 +3853,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('nge:cm-cell-ask', onCmAsk);
   document.dispatchEvent(new CustomEvent('nge:cm-library-gone'));
 });
-import { raceOpen } from '../data/race-the-lab';
+import { raceOpen, RACE_CELLS } from '../data/race-the-lab';
 </script>
 
 <template>
@@ -4946,9 +4947,12 @@ import { raceOpen } from '../data/race-the-lab';
                   <span v-if="cell.aiType" class="nge-cl-badge nge-cl-ai-type" :title="aiTypeTitle(cell.aiType)">AI: {{ cell.aiType }}</span>
                   <span v-if="cell.quest" class="nge-cl-badge nge-cl-giant-cell" title="A Super Quest: one at a time, for up to 2 months, and Pyr counts your active time on it.">Super Quest</span>
                   <span v-if="cell.quest && cell.questCategory" class="nge-cl-notes nge-cl-giant-cat" :title="cell.questCategory">{{ cell.questCategory }}</span>
+                  <!-- A Race the Lab cell says so, and which one (Ames 2026-11-30: "it's not clear which cell is my Race the Lab cell"). -->
+                  <span v-if="cell.questCategory === 'Race the Lab'" class="nge-cl-badge nge-cl-race-badge" title="A Race the Lab cell: open Race the Lab to see the race">
+                    <span class="nge-cl-race-flag" aria-hidden="true"></span>Race the Lab · Mystery Cell {{ raceNumber(cell.segId) }}</span>
                   <span v-if="/^Hunt (cell|candidate)/.test(cell.notes || '')" class="nge-cl-badge nge-cl-hunt-cell" title="Proofread this one fully, to every end. It may become a Hunt. A claim on it is let go 24 hours after you claim it.">Hunt candidate</span>
                   <!-- The Hunt candidate tag says it (its tooltip has the note) -->
-                  <span v-if="cell.notes && !/^Hunt (cell|candidate)/.test(cell.notes)" class="nge-cl-notes">{{ cell.notes }}</span>
+                  <span v-if="cell.notes && !/^Hunt (cell|candidate)/.test(cell.notes) && cell.questCategory !== 'Race the Lab'" class="nge-cl-notes">{{ cell.notes }}</span>
                 </div>
                 <div v-if="questEndsSoon(cell)" class="nge-cl-time nge-cl-quest-ends">{{ questEndsSoon(cell) }}</div>
                 <div v-if="isMyClaim(cell) && claimTimeLabel(cell.taskId)" class="nge-cl-time" :class="{ 'nge-cl-time--on': claimTime.running === cell.taskId }"
@@ -7442,4 +7446,6 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
   background: linear-gradient(100deg, rgba(255, 211, 110, 0.16), rgba(201, 166, 255, 0.1)); }
 .ng-extend .nge-cl-race-tab:hover { border-color: #ffd36e; color: #fff; background: linear-gradient(100deg, rgba(255, 211, 110, 0.26), rgba(201, 166, 255, 0.16)); }
 .nge-cl-race-flag { width: 14px; height: 11px; border-radius: 2px; transform: skewX(-12deg); background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 5.5px 5.5px; }
+.ng-extend .nge-cl-race-badge { display: inline-flex; align-items: center; gap: 5px; color: #1a1430; background: linear-gradient(90deg, #ffd36e, #ffb36e); border-color: #ffd36e; font-weight: 700; }
+.nge-cl-race-badge .nge-cl-race-flag { width: 11px; height: 8px; background: conic-gradient(#1a1430 25%, #fff 0 50%, #1a1430 0 75%, #fff 0) 0 0 / 4px 4px; }
 </style>

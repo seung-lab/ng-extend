@@ -199,10 +199,10 @@ const clock = computed(() => {
         <details class="nge-race-how">
           <summary>How to race</summary>
           <ol>
-            <li>Proofread the cell and mark it Complete.</li>
-            <li>If it's a glia, just remove the mergers, and then you may mark it Complete.</li>
-            <li>Feel free to add the cell type if you know it.</li>
+            <li>Proofread the cell. If it's a glia, just remove the mergers.</li>
             <li>Place the crosshairs in the soma, or as close a point as can be found.</li>
+            <li>Mark it Complete.</li>
+            <li>Feel free to add the cell type if you know it.</li>
           </ol>
         </details>
 
@@ -263,7 +263,7 @@ const clock = computed(() => {
 <style>
 .nge-race-screen { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center; justify-content: center; padding: 16px;
   background: radial-gradient(ellipse at 50% 40%, rgba(40, 70, 140, 0.35), rgba(4, 8, 20, 0.7)); backdrop-filter: blur(3px); }
-.nge-race { position: relative; width: min(720px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 24px 26px 18px; border-radius: 18px; isolation: isolate;
+.nge-race { position: relative; width: min(720px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: auto; scrollbar-color: rgba(255, 211, 110, 0.55) rgba(255, 255, 255, 0.05); padding: 24px 26px 18px; border-radius: 18px; isolation: isolate;
   font-family: Roboto, Inter, sans-serif; color: #e9f2ff;
   background: linear-gradient(165deg, rgba(24, 40, 82, 0.97), rgba(12, 18, 44, 0.98) 55%, rgba(30, 20, 60, 0.97));
   border: 1px solid rgba(127, 224, 255, 0.4);
@@ -356,8 +356,8 @@ const clock = computed(() => {
   border-radius: 99px; cursor: pointer; font: 800 12px/1.3 Roboto, Inter, sans-serif; letter-spacing: 0.02em; text-transform: none; color: #eaf8ff;
   border: 1px solid rgba(127, 224, 255, 0.75); background: linear-gradient(90deg, rgba(127, 224, 255, 0.22), rgba(201, 166, 255, 0.22)); box-shadow: none; transition: background 0.15s, box-shadow 0.15s; }
 .nge-race .nge-race-go span { transition: transform 0.15s; }
-.nge-race-btns { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
-.nge-race-btns .nge-race-go { margin-top: 0; }
+.nge-race-btns { display: flex; align-items: stretch; gap: 6px; margin-top: auto; padding-top: 6px; }
+.nge-race-btns .nge-race-go, .nge-race-btns .nge-race-jump { margin: 0; height: 26px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
 .nge-race .nge-race-jump { box-sizing: border-box; height: auto; min-width: 0; margin: 0; padding: 4px 10px; border-radius: 99px; cursor: pointer; font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none;
   color: rgba(220, 235, 255, 0.85); background: transparent; border: 1px solid rgba(200, 215, 235, 0.3); box-shadow: none; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .nge-race .nge-race-jump:hover, .nge-race .nge-race-jump:focus-visible { color: #fff; border-color: rgba(200, 215, 235, 0.7); background: rgba(255, 255, 255, 0.08); outline: none; }
@@ -382,4 +382,8 @@ const clock = computed(() => {
 .nge-race-pop-enter-from .nge-race { transform: scale(0.92) translateY(10px); }
 @media (max-width: 600px) { .nge-race-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nge-race { padding: 20px 16px 16px; } .nge-race-title { font-size: 28px; } }
 @media (prefers-reduced-motion: reduce) { .nge-race *, .nge-race *::after, .nge-race-stars { animation: none !important; transition: none !important; } }
+.nge-race::-webkit-scrollbar { width: 10px; }
+.nge-race::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); border-radius: 10px; margin: 14px 0; }
+.nge-race::-webkit-scrollbar-thumb { background: rgba(255, 211, 110, 0.5); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+.nge-race::-webkit-scrollbar-thumb:hover { background: rgba(255, 211, 110, 0.8); background-clip: padding-box; }
 </style>
