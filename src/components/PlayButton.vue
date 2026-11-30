@@ -39,7 +39,10 @@ const where = computed(() => mappingWhere());
 const busy = ref(false);
 /** Settings, Screen: "Show the Play button" (Ames 2026-11-12). */
 const prefs = useUserPreferencesStore();
-const hidden = computed(() => prefs.prefs.hidePlayButton === true);
+/** Right-click hides it until the page reloads (annkri, report 652; Ames
+ *  2026-11-30: it should mostly be there). Settings hides it for good. */
+const hiddenNow = ref(false);
+const hidden = computed(() => prefs.prefs.hidePlayButton === true || hiddenNow.value);
 // On the Sandbox the button is big (Ames 2026-11-14: in EyeWire players said
 // they did not know what to do), and it stays away while a tutorial is on
 // screen, where the tutorial says what to do. Both read from the page, as the
@@ -202,8 +205,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
   <Teleport to="body">
     <Transition name="nge-play-fade">
     <div v-if="dockShown" class="nge-play-dock" :class="{ 'nge-play-dock--big': onSandbox }">
-    <button class="nge-play-btn" :class="{ 'is-launch': launching, 'is-loading': loading && !launching }" @click="onButton"
-            :aria-busy="loading" title="Play: Pyr teleports you to a neuron to work on. After each one, the next.">
+    <button class="nge-play-btn" :class="{ 'is-launch': launching, 'is-loading': loading && !launching }" @click="onButton" @contextmenu.prevent="hiddenNow = true"
+            :aria-busy="loading" title="Play: Pyr takes you back to the cell you were last working on, or teleports you to a new one. Right-click to hide this button until you reload.">
       <span class="nge-play-key" aria-hidden="true"><svg class="nge-play-icon" viewBox="0 0 12 12"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg></span>
       <span class="nge-play-label" :class="{ 'is-searching': searching }"><span class="nge-play-word">{{ searching ? 'Teleporting' : 'Play' }}</span><canvas v-if="searching" ref="loaderCv" class="nge-play-loader" aria-hidden="true"></canvas></span>
       <span class="nge-play-fx" aria-hidden="true">

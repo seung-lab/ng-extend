@@ -1595,6 +1595,10 @@ async function submitComplete(cell: CellRow) {
     // claimed and you are taken there: the cell you land on is yours (Ames
     // 2026-11-09: "it should just take you there").
     if (await nextClaimAfter(cell, claimsBefore)) showStartNote('Your next cell');
+    // Only Play claims a new cell for you (annkri, report 652; Ames
+    // 2026-11-30 "ok"): Mark complete outside Play leaves you with no claim,
+    // for a break or another dataset.
+    else if (!play.on) { if (slim.value) { slimSeg.value = null; slimEmpty.value = true; } }
     else {
       await claimNewCell();
       if (myOpenClaims.value.length) showStartNote('Your new cell');
