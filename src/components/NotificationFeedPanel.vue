@@ -361,6 +361,8 @@ function markAllRead() {
   const list = markReadList.value;
   return backend.markAllNotificationsRead(list.map(n => n.id));
 }
+const digestOn = computed(() => useUserPreferencesStore().prefs.showDailyDigest !== false);
+function toggleDigest() { useUserPreferencesStore().save({ showDailyDigest: !digestOn.value }); }
 // "Show Today in Pyr" switched in Settings: read the feed again with it.
 watch(() => useUserPreferencesStore().prefs.showDailyDigest, () => { void backend.loadNotifications(); });
 watch([showAccessTab, showAdminTab, showTriageTab, showHuntTab], () => {
@@ -1288,6 +1290,10 @@ function padRank(rank: number): string {
            doesn't have a tooltip"; beside Delete all it read as part of it). -->
       <button class="nge-notif-close" title="Close notifications" aria-label="Close notifications" @click.stop="emit('hide')">×</button>
       <div class="nge-notif-topbar-actions">
+        <!-- Today in Pyr on or off right here, the same switch as Settings
+             (Ames 2026-11-30: "filter out Today in Pyr"). -->
+        <button class="nge-notif-digest" :class="{ 'nge-notif-digest--off': !digestOn }" :aria-pressed="digestOn" @click="toggleDigest"
+                :title="digestOn ? 'Hide Today in Pyr, the daily note on what changed' : 'Show Today in Pyr again'">{{ digestOn ? 'Hide Today in Pyr' : 'Show Today in Pyr' }}</button>
         <!-- With the two admin tabs showing, this marks the tab you are on. -->
         <button
           v-if="showFeedTabs ? unreadIn(markReadList) > 0 : backend.unreadNotificationCount > 0"
@@ -1801,6 +1807,10 @@ function padRank(rank: number): string {
 .nge-notif-topbar-actions { display: flex; align-items: center; gap: 6px; }
 .nge-notif-topbar { flex-wrap: wrap; row-gap: 6px; }
 .nge-notif-mark-all, .nge-notif-delete-all { white-space: nowrap; }
+.nge-notif-digest { white-space: nowrap; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(127, 190, 255, 0.35); background: rgba(74, 158, 255, 0.1);
+  color: #a9c3e0; font: 500 12px Inter, sans-serif; cursor: pointer; }
+.nge-notif-digest:hover { color: #fff; border-color: rgba(143, 214, 255, 0.7); }
+.nge-notif-digest--off { color: #ffd35a; border-color: rgba(255, 211, 90, 0.5); background: rgba(255, 211, 90, 0.08); }
 
 .nge-notif-mark-all {
   background: rgba(74, 158, 255, 0.08);
