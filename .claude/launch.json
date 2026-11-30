@@ -12,7 +12,7 @@
     },
     {
       "name": "dist-static",
-      "runtimeExecutable": "python3",
+      "runtimeExecutable": "python",
       "runtimeArgs": [
         "-m",
         "http.server",
@@ -21,6 +21,18 @@
         "dist/min"
       ],
       "port": 8931
+    },
+    {
+      "name": "vltest",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8932",
+        "--directory",
+        "C:/Users/amyle/AppData/Local/Temp/claude/f0b50bff226e9d01/f7752486-f3a3-461e-a920-dca2edc68e17/scratchpad/vltest"
+      ],
+      "port": 8932
     }
   ]
 }
