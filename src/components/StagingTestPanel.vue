@@ -29,8 +29,8 @@ function flyNurro() { void flyNurroAcross(); }
 function openRace() { document.dispatchEvent(new Event('nge:open-race-the-lab')); }
 /** The Race the Lab notification, as it will open full screen (Ames 2026-11-30). */
 function raceNotif() {
-  document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif: { id: -1, title: '🏁 Race the Lab is on!', image_url: RACE_IMAGE,
-    body: "These cells need proofreading, but the proofreading manager is on vacation! 18 Mystery Cells in the retina's ganglion cell layer go to the Princeton Tracers on **Wednesday at 10 am Eastern**.\n\nComplete one first, name it, and it goes on the class list as a Science Fair cell, done in Pyr.\n\n[Race the Lab](#nge-race-the-lab)" } } }));
+  document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif: { id: -1, title: 'Race the Lab is on!', image_url: RACE_IMAGE,
+    body: "The proofreading manager is on vacation! Map as many as you can before she's back on **Wednesday at 10 am Eastern** and sends these off to the Princeton Tracers.\n\n[Race the Lab](#nge-race-the-lab)" } } }));
 }
 import { steps as advancedSteps } from '../tutorial-2';
 import { steps as mergeSteps } from '../tutorial-3';

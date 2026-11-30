@@ -13,7 +13,7 @@ import { DATASETS, switchToDataset } from '../datasets';
 import { datasetHere } from '../util/play';
 import { getCellStatus, activeCaveServer } from '../widgets/lightbulb_service';
 import { ON_TEST_SITE } from '../hunt';
-import { RACE_NAME, RACE_DATASET, RACE_ENDS, RACE_FROM, RACE_CELLS, type RaceCell } from '../data/race-the-lab';
+import { RACE_NAME, RACE_DATASET, RACE_ENDS, RACE_FROM, RACE_CELLS, raceClaimToOpen, type RaceCell } from '../data/race-the-lab';
 import nurroArt from '../../static/nurro/nurro-super-v2.png';
 
 const backend = useProofreadingBackendStore();
@@ -131,11 +131,14 @@ async function mapIt(r: Row) {
     } else if (r.state === 'open' && preview.value) {
       note.value = 'Preview: on the live site this takes the cell for you. Here it only flies you to it.';
     }
-    history.jumpToCell(r.now, r.point);
     if (r.taskId != null && (r.mine || r.state === 'open')) {
+      // The Cell Library opens it as your working claim, as its own ↗ does:
+      // saves the cell you were on, then shows this one, marked Active.
       open.value = false;
+      raceClaimToOpen.taskId = r.taskId;
       document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } }));
-    }
+      document.dispatchEvent(new Event('nge:race-claim'));
+    } else history.jumpToCell(r.now, r.point);
   } finally { busy.value = 0; }
 }
 

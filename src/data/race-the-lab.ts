@@ -41,4 +41,9 @@ export const RACE_CELLS: RaceCell[] = [
   { listed: '720575940584485629', now: '720575940584485629', point: [28946, 14650, 1087] },
 ];
 
+/** A Race the Lab claim for the Cell Library to open as the working claim
+ *  (Ames 2026-11-30: Map it left her Lost Fragment Active and "it's not clear
+ *  which cell is my Race the Lab cell"). Taken by CellLibraryPanel. */
+export const raceClaimToOpen = { taskId: 0 };
+
 export function raceOpen(now = Date.now()): boolean { return now >= RACE_FROM && now < RACE_ENDS; }

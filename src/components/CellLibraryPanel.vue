@@ -2521,6 +2521,18 @@ const questsHere = computed(() => canonicalDataset(activeDataset.value || getCur
  *  on the Retina only. */
 const raceShown = raceOpen() || ON_TEST_SITE;
 function openRace() { document.dispatchEvent(new Event('nge:open-race-the-lab')); }
+/** Map it on Race the Lab: open that claim as the working one, once its row is here. */
+function takeRaceClaim() {
+  const id = raceClaimToOpen.taskId;
+  if (!id) return;
+  const cell = cells.value.find(c => c.taskId === id);
+  if (!cell) { void backend.loadMyActiveClaims().catch(() => null); return; }
+  raceClaimToOpen.taskId = 0;
+  void switchToClaim(cell);
+}
+watch(() => cells.value.length, () => takeRaceClaim());
+onMounted(() => { document.addEventListener('nge:race-claim', takeRaceClaim); setTimeout(takeRaceClaim, 600); });
+onBeforeUnmount(() => document.removeEventListener('nge:race-claim', takeRaceClaim));
 function raceNumber(segId: string): string { const i = RACE_CELLS.findIndex(c => c.listed === segId || c.now === segId); return i < 0 ? '' : String(i + 1); }
 const castHere = computed(() => canonicalDataset(activeDataset.value || getCurrentDatasetName()) === CAST_DATASET);
 /** Orphan segments mockup: Retina, and never on the live site until Ames says so. */
@@ -3853,7 +3865,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('nge:cm-cell-ask', onCmAsk);
   document.dispatchEvent(new CustomEvent('nge:cm-library-gone'));
 });
-import { raceOpen, RACE_CELLS } from '../data/race-the-lab';
+import { raceOpen, RACE_CELLS, raceClaimToOpen } from '../data/race-the-lab';
 </script>
 
 <template>

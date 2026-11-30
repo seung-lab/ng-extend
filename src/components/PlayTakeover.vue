@@ -16,7 +16,6 @@ import { useProofreadingBackendStore } from '../store';
 import { startPlay, canQuest, settleAccess } from '../util/play';
 import { flyNurroAcross } from '../util/nurro_fly';
 import { RACE_ENDS } from '../data/race-the-lab';
-import nurroCape from '../../static/nurro/nurro-cape-card.png';
 
 const backend = useProofreadingBackendStore();
 const PLAY_LINK = '#nge-play=lost-fragments';
@@ -113,7 +112,6 @@ watch(current, c => {
         <div class="nge-tk-inner">
           <button class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race }" :title="race ? 'Race the Lab' : 'Play Lost Fragments'" @click="race ? goRace() : play()">
             <img :src="current.image_url || current.thumbnail_url" :alt="current.title" />
-            <img v-if="race && (current.image_url || current.thumbnail_url) !== nurroCape && !String(current.image_url || '').includes('nurro-cape')" class="nge-tk-cape" :src="nurroCape" alt="" />
           </button>
           <div class="nge-tk-text">
             <h2 class="nge-tk-title">{{ current.title }}</h2>
