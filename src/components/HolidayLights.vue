@@ -15,7 +15,8 @@ import { holidaySeason } from '../util/season';
 
 const prefs = useUserPreferencesStore();
 const inSeason = holidaySeason();
-const on = computed(() => inSeason && prefs.prefs.hideLights !== true);
+// All the lights off (hideLights), or only this string (hideBarLights, the lights card's switch).
+const on = computed(() => inSeason && prefs.prefs.hideLights !== true && prefs.prefs.hideBarLights !== true);
 
 const SPAN = 46;                      // px between bulbs
 const COLORS = ['#ff4d6d', '#ffd24a', '#3ee08f', '#4fb6ff', '#c77dff', '#ff9f43'];

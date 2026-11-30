@@ -1142,6 +1142,9 @@ export interface UserPreferences {
   /** Hide the holiday lights along the top bar (src/components/HolidayLights.vue).
    *  Defaults to false: they hang there in December. */
   hideLights?: boolean;
+  /** Hide only the top bar's string of lights, the neuron's lights still
+   *  shown (the holiday lights card, Ames 2026-11-30). Defaults to false. */
+  hideBarLights?: boolean;
   /** The tab the Cell Library opens on (Nik 2026-10-09). Unset: My Cells. */
   cellLibraryStartTab?: 'mine' | 'available' | 'claimed' | 'all' | 'help' | 'links';
   /** Jumping to a cell ADDS it to the view instead of replacing what is
