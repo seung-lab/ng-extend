@@ -211,7 +211,7 @@ export async function visitLitNeuron(): Promise<boolean> {
         viewer.projectionOrientation.restoreState([0, 0, 0, 1]);
         const lo = [0, 1, 2].map(k => Math.min(...HANG.map(p => p[k]))), hi = [0, 1, 2].map(k => Math.max(...HANG.map(p => p[k])));
         viewer.navigationState.position.value = Float32Array.from([0, 1, 2].map(k => (lo[k] + hi[k]) / 2 + (k === 1 ? 2500 : 0)));
-        viewer.projectionScale.value = 150000;
+        viewer.projectionScale.value = 75000;  // the whole string, filling the view
       } catch (e) { console.warn('[lights] could not open the lit neuron:', e); return false; }
       try { sessionStorage.removeItem(TRIP_KEY); } catch { /* fine */ }
       setTimeout(check, 300);
