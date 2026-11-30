@@ -3036,7 +3036,7 @@ button.nge-hunt-pill.nge-hunt-pill--live:hover, button.nge-hunt-pill.nge-hunt-pi
    goes. body.nge-bar-tucked: it is up, out of sight. `top` slides it rather
    than a transform, so the bar's fixed position children (share toast) keep
    the window as their frame. */
-body.nge-bar-autohide .ng-extend {
+body.nge-bar-autohide #vueMain > .ng-extend {
   position: relative;
   flex: 0 0 0;
   height: 0;
