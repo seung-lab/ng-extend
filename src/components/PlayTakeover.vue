@@ -127,13 +127,15 @@ watch(current, c => {
 </template>
 
 <style scoped>
-.nge-tk { position: fixed; inset: 0; z-index: 20000; display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box;
+/* Above every bar and panel (merge bar, Training Sim), and it scrolls: on a
+   1920x1080 screen the bottom with the Play button was out of reach (Kfay, report 633). */
+.nge-tk { position: fixed; inset: 0; z-index: 100002; display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px; box-sizing: border-box;
   background: radial-gradient(ellipse at 50% 40%, rgba(10, 24, 54, 0.88), rgba(2, 5, 14, 0.96)); backdrop-filter: blur(6px); overflow-y: auto; }
-.nge-tk-inner { width: min(1100px, 100%); display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.nge-tk-inner { margin: auto 0; width: min(1100px, 100%); display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .nge-tk-picture { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0;
   filter: drop-shadow(0 0 40px rgba(74, 158, 255, 0.35)); transition: transform 0.25s ease, filter 0.25s ease; }
 .nge-tk-picture:hover { transform: scale(1.01); filter: drop-shadow(0 0 56px rgba(110, 200, 255, 0.55)); }
-.nge-tk-picture img { width: 100%; max-height: 62vh; object-fit: contain; }
+.nge-tk-picture img { width: 100%; max-height: min(62vh, calc(100vh - 340px)); min-height: 160px; object-fit: contain; }
 .nge-tk-text { width: min(860px, 100%); text-align: center; color: #cfe4fa; }
 .nge-tk-title { margin: 0 0 10px; font: 700 26px/1.25 'Orbitron', Inter, sans-serif; letter-spacing: 0.03em; color: #fff; text-shadow: 0 0 16px rgba(126, 210, 255, 0.5); }
 .nge-tk-p { margin: 0 0 8px; font: 400 16px/1.55 Inter, system-ui, sans-serif; }
