@@ -1081,6 +1081,7 @@ const opName = (e: RecentEdit) => {
             </template>
             <div v-else-if="typeof grades[open.rq.id] === 'string' && grades[open.rq.id] !== 'loading'" class="ah-panel-meta">{{ grades[open.rq.id] }}</div>
             <button type="button" class="ah-btn" :disabled="grades[open.rq.id] === 'loading'" @click="gradeExamples(open.rq.id)">{{ grades[open.rq.id] === 'loading' ? 'Grading…' : grades[open.rq.id] ? 'Grade again' : 'Grade with the answer key' }}</button>
+            <div v-if="grades[open.rq.id] === 'loading'" class="ah-panel-meta">Checking each example against the answer key, about 15 seconds the first time.</div>
           </div>
           <!-- Ames 2026-11-19: "I can't figure out how to grant their retina
                access from this page". The same grant as Admin Hub's. -->

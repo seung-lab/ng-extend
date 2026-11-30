@@ -201,6 +201,11 @@ async function operationDetails(io, ids) {
   return parseBig(await r.text());
 }
 
+/** Grades by request and its examples' save times: an edit never changes,
+ *  so the same examples grade the same (this function instance only). */
+const memo = new Map();
+const MEMO_MAX = 100;
+
 async function gradeRequest(io, {requestId, isAdmin}) {
   if (!isAdmin) fail(403, 'Admins only.');
   const id = Number(requestId);
@@ -209,6 +214,8 @@ async function gradeRequest(io, {requestId, isAdmin}) {
   if (!rq) fail(404, 'No such request.');
   const items = (await io.sb(`access_request_items?request_id=eq.${id}&select=kind,slot,dataset,points,saved_at&order=kind.asc,slot.asc`) || [])
     .filter(it => it.dataset === SANDBOX.table && (it.kind === 'cut' || it.kind === 'merge'));
+  const memoKey = `${id}:${items.map(it => `${it.kind}${it.slot}@${it.saved_at}`).join(',')}`;
+  if (memo.has(memoKey)) return memo.get(memoKey);
   const examples = items.map(it => ({kind: it.kind, slot: it.slot}));
   if (!items.length) return {requestId: id, score: null, graded: 0, total: 0, examples, note: 'No Sandbox examples to grade.'};
 
@@ -250,8 +257,9 @@ async function gradeRequest(io, {requestId, isAdmin}) {
   // A cut with its two pieces is judged by volume; anything else by its links.
   const cg = cave(io);
   const byVolume = new Map();
-  for (const {it, op} of plans) {
-    if (it.kind !== 'cut' || !op || op.roots.length !== 2) continue;
+  // Three cuts at a time (Ames 2026-11-30: "grading takes a while eh?").
+  const cuts = plans.filter(({it, op}) => it.kind === 'cut' && op && op.roots.length === 2);
+  for (let i = 0; i < cuts.length; i += 3) await Promise.all(cuts.slice(i, i + 3).map(async ({it, op}) => {
     try {
       const pieces = await Promise.all(op.roots.map(r => cg.leaves(SANDBOX, r)));
       const samples = pieces.map(set => sampleOf(set));
@@ -265,7 +273,7 @@ async function gradeRequest(io, {requestId, isAdmin}) {
       });
       byVolume.set(`${it.kind}:${it.slot}`, cutByVolume(a, b));
     } catch (e) { console.warn('[example-grade] by volume failed', op.id, e.message); }
-  }
+  }));
   const rows = plans.map(({it, op, edges, sources, sinks}) => {
     const v = byVolume.get(`${it.kind}:${it.slot}`) || ((op || edges.length || (sources.length && sinks.length))
       ? verdictOf(it.kind, {edges, sources, sinks}, truthOf)
@@ -273,9 +281,12 @@ async function gradeRequest(io, {requestId, isAdmin}) {
     return {kind: it.kind, slot: it.slot, operation: op ? op.id : null, from: op ? 'edit' : 'points', ...v};
   });
   const graded = rows.filter(r => r.verdict).length;
-  return {requestId: id, score: scoreOf(rows), graded, total: rows.length,
+  const out = {requestId: id, score: scoreOf(rows), graded, total: rows.length,
     right: rows.filter(r => r.verdict === 'right').length, close: rows.filter(r => r.verdict === 'close').length,
     wrong: rows.filter(r => r.verdict === 'wrong').length, examples: rows, truthAt: TRUTH.at};
+  if (memo.size >= MEMO_MAX) memo.delete(memo.keys().next().value);
+  memo.set(memoKey, out);
+  return out;
 }
 
-module.exports = {gradeRequest, matchOps, verdictOf, cutByVolume, sampleOf, uniqueEdges, scoreOf, parseBig, CUT_RIGHT, CUT_CLOSE, MATCH_VOX};
+module.exports = {_reset() { memo.clear(); }, gradeRequest, matchOps, verdictOf, cutByVolume, sampleOf, uniqueEdges, scoreOf, parseBig, CUT_RIGHT, CUT_CLOSE, MATCH_VOX};
