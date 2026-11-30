@@ -575,6 +575,16 @@ function openAccessForm() {
   emit('hide');
   document.dispatchEvent(new CustomEvent('nge:access-open'));
 }
+/** The Champions card's Go to Quests button: Cilia Quest play on Retina, or
+ *  the access page for a player who cannot quest yet (Ames 2026-11-30). */
+async function goQuests() {
+  if (!canQuest()) await settleAccess().catch(() => undefined);
+  if (!canQuest()) { openAccessForm(); return; }
+  closeDetail();
+  emit('hide');
+  void flyNurroAcross();
+  void startPlay('quests');
+}
 async function onDetailBodyClick(e: MouseEvent) {
   const a = (e.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
   // "[Play Lost Fragments](#nge-play=lost-fragments)" in a notification: a big
@@ -582,7 +592,9 @@ async function onDetailBodyClick(e: MouseEvent) {
   // 2026-11-20: "make the notification awesome and take them to Nugget play mode"; the name stayed Lost Fragments).
   const msLink = milestoneFrom(a?.getAttribute('href') || '');
   if (msLink) { e.preventDefault(); openMilestone(msLink); return; }
-  if (a?.getAttribute('href') === '#nge-play=lost-fragments') {
+  // "[Go to Quests](#nge-play=quests)" does the same for Cilia Quests (Ames 2026-11-30).
+  const playHref = a?.getAttribute('href');
+  if (playHref === '#nge-play=lost-fragments' || playHref === '#nge-play=quests') {
     e.preventDefault();
     // Lost Fragments needs edit access on Retina. Without it, say so here and
     // point to the access form (Ames 2026-11-20: "if someone receives the
@@ -593,7 +605,7 @@ async function onDetailBodyClick(e: MouseEvent) {
     closeDetail();
     emit('hide');
     void flyNurroAcross();
-    void startPlay('fragments');
+    void startPlay(playHref === '#nge-play=quests' ? 'quests' : 'fragments');
     return;
   }
   // A tutorial edit to approve: its before and after show here, and this
@@ -1097,7 +1109,7 @@ function cleanCopy(text: string): string {
    detail view falls back to the ordinary Markdown rendering. */
 interface ChampEntry { rank: number; name: string; count: string; unit: string }
 interface ChampSection { label: string; entries: ChampEntry[]; empty: boolean }
-interface ChampionsView { kind: string; range: string; intro: string; sections: ChampSection[]; outro: string }
+interface ChampionsView { kind: string; range: string; intro: string; sections: ChampSection[]; outro: string; playQuests: boolean }
 
 const CHAMP_MEDALS = ['🥇', '🥈', '🥉'];
 const CHAMP_HEAD_RE = /^(?:\*\*([^*]+?)\*\*:?|#{1,4}\s+(.+))$/;
@@ -1129,12 +1141,15 @@ function parseChampions(notif: any): ChampionsView | null {
 
     const intro: string[] = [];
     const outro: string[] = [];
+    let playQuests = false;
     const sections: ChampSection[] = [];
     let current: ChampSection | null = null;
 
     for (const raw of String(notif?.body || '').split(/\r?\n/)) {
       const line = raw.trim();
       if (!line) continue;
+      // "[Go to Quests](#nge-play=quests)": a button under the podium (Ames 2026-11-30).
+      if (/\]\(#nge-play=quests\)/.test(line)) { playQuests = true; continue; }
 
       const head = outro.length === 0 ? line.match(CHAMP_HEAD_RE) : null;
       if (head) {
@@ -1176,6 +1191,7 @@ function parseChampions(notif: any): ChampionsView | null {
       intro: stripMd(intro.join(' ')),
       sections,
       outro: stripMd(outro.join(' ')),
+      playQuests,
     };
   } catch {
     return null;
@@ -1554,6 +1570,9 @@ function padRank(rank: number): string {
                   </div>
 
                   <p v-if="champions.outro" class="nge-champs-outro">{{ champions.outro }}</p>
+                  <div v-if="champions.playQuests" class="nge-champs-play-row">
+                    <button type="button" class="nge-champs-play" @click="goQuests">Go to Quests</button>
+                  </div>
                 </template>
 
                 <template v-else>
@@ -2515,11 +2534,14 @@ span.nge-notif-reply-part { cursor: default; }
 .nge-notif-blocked-go:hover { background: rgba(74, 158, 255, 0.4); }
 .nge-notif-blocked-no { padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(127, 190, 255, 0.28); background: transparent; color: #a9c3e0; font: 500 13px Inter, sans-serif; cursor: pointer; }
 /* The Play Lost Fragments link, drawn as a big gold button. */
-.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]) { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 11px 22px;
+.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]), .nge-notif-detail-body :deep(a[href="#nge-play=quests"]),
+.nge-champs-play { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 11px 22px;
   border-radius: 10px; border: 1px solid rgba(255, 211, 90, 0.8); background: linear-gradient(180deg, #ffd35a, #e6a91f);
   color: #1a1203 !important; font: 700 15px/1 Inter, system-ui, sans-serif; letter-spacing: 0.02em; text-decoration: none !important;
   box-shadow: 0 0 0 3px rgba(255, 211, 90, 0.15), 0 6px 22px rgba(255, 190, 40, 0.35); cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
-.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]):hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
+.nge-champs-play:hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
+.nge-champs-play-row { display: flex; justify-content: center; margin-top: 14px; }
+.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]):hover, .nge-notif-detail-body :deep(a[href="#nge-play=quests"]):hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
 .nge-notif-detail-body :deep(strong) { color: #eef4fb; font-weight: 650; }
 /* No thin italic on a dark background: emphasis reads as colour instead. */
 .nge-notif-detail-body :deep(em) { font-style: normal; font-weight: 500; color: rgb(var(--nd-cyan) / 0.9); }
