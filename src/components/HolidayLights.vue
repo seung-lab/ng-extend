@@ -18,7 +18,7 @@ const inSeason = holidaySeason();
 // All the lights off (hideLights), or only this string (hideBarLights, the lights card's switch).
 const on = computed(() => inSeason && prefs.prefs.hideLights !== true && prefs.prefs.hideBarLights !== true);
 
-const SPAN = 46;                      // px between bulbs
+const SPAN = 40;                      // px between bulbs
 const COLORS = ['#ff4d6d', '#ffd24a', '#3ee08f', '#4fb6ff', '#c77dff', '#ff9f43'];
 const width = ref(window.innerWidth);
 /** Where the top bar's buttons are, left and right edges in px: no bulb hangs
@@ -39,15 +39,26 @@ function measure() {
   // and its wide wrappers are free space.
   const spans: [number, number][] = [];
   let from = -1;
+  // Only real controls count: a button, link, icon or labelled thing no
+  // wider than a big button. A wide wrapper (the neuroglancer row, whose
+  // width changes with what it holds) used to count as one huge button,
+  // and then no gap was left and the lights vanished (Ames 2026-11-30:
+  // "top bar lights keep disappearing").
+  const CONTROL = 'button, a, input, select, img, svg, [role="button"], [title], .neuroglancer-icon';
   for (let x = 0; x <= width.value; x += 4) {
     const taken = [12, 28].some(y => {
-      const el = document.elementsFromPoint(left + x, top + y)[0] as HTMLElement | undefined;
-      return !!el && el.getBoundingClientRect().width < window.innerWidth * 0.6;
+      const hit = document.elementsFromPoint(left + x, top + y)[0] as HTMLElement | undefined;
+      const el = hit?.closest?.(CONTROL) as HTMLElement | null;
+      return !!el && bar.contains(el) && el.getBoundingClientRect().width < 360;
     });
     if (taken && from < 0) from = x;
     if (!taken && from >= 0) { spans.push([from - 8, x + 8]); from = -1; }
   }
   if (from >= 0) spans.push([from - 8, width.value + 8]);
+  // Something laid over the bar for a moment (a menu, a popup) can make it
+  // look full: keep the last good hanging rather than take the lights down.
+  const covered = spans.reduce((a, [l, r]) => a + (r - l), 0);
+  if (measured.value && covered > width.value * 0.85) return;
   busy.value = spans;
   measured.value = true;
 }
@@ -67,7 +78,7 @@ const swags = computed(() => {
   const out: { l: number; r: number; dip: number }[] = [];
   let x = 0;
   for (const [l, r] of [...spans, [width.value + 1, width.value + 1] as [number, number]]) {
-    if (l - x >= 36) out.push({ l: x, r: Math.min(l, width.value), dip: Math.min(14, 4 + (l - x) * 0.03) });
+    if (l - x >= 36) out.push({ l: x, r: Math.min(l, width.value), dip: Math.min(5, 2 + (l - x) * 0.012) });   // shallow: a garland along the top edge, clear of what is below (Ames 2026-11-30: "they cover up a lot")
     x = Math.max(x, r);
   }
   return out;
@@ -102,23 +113,23 @@ const bulbs = computed(() => {
       <path :d="wire" />
     </svg>
     <span v-for="b in (measured ? bulbs : [])" :key="b.x" class="nge-holiday-bulb"
-          :style="{ left: b.x + 'px', top: (b.y + 3) + 'px', '--c': b.color, animationDelay: b.delay, animationDuration: b.dur, rotate: b.tilt + 'deg' }"></span>
+          :style="{ left: b.x + 'px', top: (b.y + 2) + 'px', '--c': b.color, animationDelay: b.delay, animationDuration: b.dur, rotate: b.tilt + 'deg' }"></span>
   </div>
 </template>
 
 <style scoped>
 .nge-holiday-lights { position: absolute; left: 0; right: 0; top: 0; height: 48px; overflow: hidden; pointer-events: none; z-index: -1; }   /* along the top edge, behind the buttons */
 .nge-holiday-wire { position: absolute; left: 0; top: 0; }
-.nge-holiday-wire path { fill: none; stroke: #1f5a3a; stroke-width: 1.6; }
+.nge-holiday-wire path { fill: none; stroke: #1f5a3a; stroke-width: 1.2; }
 /* a bulb: a small glass drop on a dark cap, hung from the low point of its swag */
 .nge-holiday-bulb {
-  position: absolute; width: 7px; height: 10px; margin-left: -3.5px;
+  position: absolute; width: 5px; height: 7px; margin-left: -2.5px;
   border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; transform-origin: 50% -2px;
   background: radial-gradient(circle at 40% 35%, #fff 0 12%, var(--c) 45%, color-mix(in srgb, var(--c) 70%, #000) 100%);
-  box-shadow: 0 0 6px 1px var(--c), 0 0 14px 2px color-mix(in srgb, var(--c) 45%, transparent);
+  box-shadow: 0 0 4px 1px var(--c), 0 0 10px 1px color-mix(in srgb, var(--c) 40%, transparent);
   animation: nge-holiday-twinkle ease-in-out infinite;
 }
-.nge-holiday-bulb::before { content: ''; position: absolute; left: 1px; top: -3px; width: 5px; height: 3px; border-radius: 1px; background: #2c3a32; }
+.nge-holiday-bulb::before { content: ''; position: absolute; left: 0.5px; top: -2px; width: 4px; height: 2px; border-radius: 1px; background: #2c3a32; }
 @keyframes nge-holiday-twinkle {
   0%, 100% { opacity: 1; filter: brightness(1.15); }
   50% { opacity: 0.78; filter: brightness(0.9); }
