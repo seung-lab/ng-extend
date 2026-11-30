@@ -114,6 +114,8 @@ const TUTS = [{ user_id: UID(11), tutorial: 3, last_step: 2, last_left: 'next', 
       if (a === 'access.datasetDecide') return r.fulfill(ok(DS));
       // Retina requests waiting on us (Ames 2026-11-17): Jo Kim's second try, and
       // someone not on the list.
+      if (a === 'match.gradeRequest') return r.fulfill(ok({ requestId: input.requestId, score: 70, graded: 10, total: 10, right: 5, close: 4, wrong: 1,
+        examples: [{ kind: 'cut', slot: 1, verdict: 'close', why: 'separated two cells, the line took a little of one', crossing: 67 }, { kind: 'cut', slot: 6, verdict: 'wrong', why: 'much of a cell ended on the wrong side', misplaced: 31 }, { kind: 'merge', slot: 1, verdict: 'right', why: 'joined pieces of one cell' }] }));
       if (a === 'access.decide') return r.fulfill(ok({ id: input.requestId, status: 'invited', cave_granted: true, pilot_added: true, redos: 0 }));
       if (a === 'access.list') return r.fulfill(ok({ requests: input.status === 'submitted' ? RETINA : [] }));
       if (a === 'access.grantEmail') return r.fulfill(ok(input.preview ? { to: 'lou@example.org', subject: 'You can now edit MEC in Pyr', text: "Hi Lou, congratulations!" } : { sent: true, to: 'lou@example.org' }));
@@ -465,6 +467,13 @@ Amy Sterling and the Pyr Team at Princeton` }));
     // Grant Retina access from the Access page (Ames 2026-11-19).
     await page.click('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")');
     await page.waitForSelector('.ah-panel .ah-grant', { timeout: 3000 }).catch(() => {});
+    // The answer key grade loads on opening (Ames 2026-11-30).
+    await page.waitForSelector('.ah-panel .ah-grades li', { timeout: 5000 }).catch(() => {});
+    const gradeText = await page.textContent('.ah-panel .ah-gradeall').catch(() => '');
+    const gradeCall = calls.find(c => c.action === 'match.gradeRequest');
+    check('opening a Retina request grades its examples with the answer key', gradeCall?.args.requestId === 7 && /Answer key grade: 70 \/ 100/.test(gradeText)
+      && /5 right, 4 close, 1 wrong/.test(gradeText) && /Cut 6 Wrong: much of a cell ended on the wrong side \(31% of the volume on the wrong side\)/.test(gradeText) && /Merge 1 Right/.test(gradeText), { gradeCall, gradeText });
+    await (await page.$('.ah-panel')).screenshot({ path: path.join(OUT, 'access-hub-grade.png') }).catch(() => {});
     let grantAsk = '';
     page.once('dialog', d => { grantAsk = d.message(); d.accept(); });
     await page.click('.ah-panel .ah-grant button:has-text("Grant Retina access")');

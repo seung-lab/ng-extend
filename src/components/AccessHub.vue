@@ -751,6 +751,24 @@ const grantNote = ref('');
 const grantEmailToo = ref(true);
 const grantByHand = ref<number | null>(null);
 const grantSaid = ref<Record<number, string>>({});
+
+// The examples against the Sandbox answer key (ewSandboxMatch match.gradeRequest).
+interface ExampleGrade { kind: string; slot: number; verdict: 'right' | 'close' | 'wrong' | null; why: string; crossing?: number | null; misplaced?: number | null }
+interface RequestGrade { score: number | null; graded: number; total: number; right: number; close: number; wrong: number; examples: ExampleGrade[] }
+const grades = ref<Record<number, RequestGrade | string>>({});
+const gradeOf = (id: number) => (typeof grades.value[id] === 'object' ? grades.value[id] as RequestGrade : null);
+const openGrade = computed(() => (open.value?.rq ? gradeOf(open.value.rq.id) : null));
+async function gradeExamples(id: number) {
+  grades.value = { ...grades.value, [id]: 'loading' };
+  try {
+    const g = await secureWrite<RequestGrade>('match.gradeRequest', { requestId: id });
+    grades.value = { ...grades.value, [id]: g };
+  } catch (e) {
+    grades.value = { ...grades.value, [id]: `Could not grade: ${(e as Error).message}` };
+  }
+}
+// Graded on opening, once per request.
+watch(() => open.value?.rq?.id, id => { if (id && !grades.value[id]) void gradeExamples(id); });
 async function grantRetina(r: RetinaRow, byHand = false) {
   const who = r.player_name || r.email || 'them';
   if (!window.confirm(`Grant ${who} Retina edit access? They are told in Pyr${grantEmailToo.value ? ' and by email' : ''}.`)) return;
@@ -1040,6 +1058,22 @@ const opName = (e: RecentEdit) => {
           <div class="ah-actions">
             <a class="ah-btn" :href="retinaReviewUrl(open.rq)" target="_blank" rel="noopener" title="Opens Pyr on their first example in the view, with the review bar to step through all ten">Review their examples in Pyr ↗</a>
           </div>
+          <!-- Ames 2026-11-30: "build the per-edit grader". Each example's
+               edit against the Sandbox answer key (functions/example-grade.js). -->
+          <div class="ah-gradeall">
+            <template v-if="openGrade">
+              <div class="ah-panel-meta"><b>Answer key grade: {{ openGrade.score ?? 'none' }}<template v-if="openGrade.score != null"> / 100</template></b>
+                · {{ openGrade.right }} right, {{ openGrade.close }} close, {{ openGrade.wrong }} wrong<template v-if="openGrade.graded < openGrade.total">, {{ openGrade.total - openGrade.graded }} not graded</template></div>
+              <ul class="ah-grades">
+                <li v-for="g in openGrade.examples" :key="g.kind + g.slot" :class="'ah-g-' + (g.verdict || 'none')">
+                  <b>{{ g.kind === 'cut' ? 'Cut' : 'Merge' }} {{ g.slot }}</b> {{ g.verdict ? cap(g.verdict) : 'Not graded' }}: {{ g.why }}<template v-if="g.verdict && g.kind === 'cut' && g.misplaced != null && g.verdict !== 'right'"> ({{ g.misplaced }}% of the volume on the wrong side)</template><template v-else-if="g.verdict && g.kind === 'cut' && g.misplaced == null && g.crossing != null && g.verdict !== 'right'"> ({{ g.crossing }}% of the cut between two cells)</template>
+                </li>
+              </ul>
+              <div class="ah-panel-meta">From the Sandbox's true cells. They can hold their own errors, so look at any Wrong before deciding.</div>
+            </template>
+            <div v-else-if="typeof grades[open.rq.id] === 'string' && grades[open.rq.id] !== 'loading'" class="ah-panel-meta">{{ grades[open.rq.id] }}</div>
+            <button type="button" class="ah-btn" :disabled="grades[open.rq.id] === 'loading'" @click="gradeExamples(open.rq.id)">{{ grades[open.rq.id] === 'loading' ? 'Grading…' : grades[open.rq.id] ? 'Grade again' : 'Grade with the answer key' }}</button>
+          </div>
           <!-- Ames 2026-11-19: "I can't figure out how to grant their retina
                access from this page". The same grant as Admin Hub's. -->
           <div v-if="open.rq.status === 'submitted'" class="ah-grant">
@@ -1327,6 +1361,12 @@ a.ah-total--link:hover, a.ah-total--link:focus-visible { border-color: rgba(127,
 .ah-grant { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .ah-grant textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; background: rgba(10,20,40,.8); color: #e6f0ff; border: 1px solid rgba(120,170,255,.35); border-radius: 6px; padding: 6px; font: inherit; }
 .ah-grant-said { color: #9fe8b0; margin-top: 6px; }
+.ah-gradeall { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ah-grades { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.ah-g-right b { color: #9fe8b0; }
+.ah-g-close b { color: #ffd479; }
+.ah-g-wrong b { color: #ff8f8f; }
+.ah-g-none b { color: #9fb6d8; }
 .ah-card-row { position: relative; }
 .ah-card-row--pick .ah-card { padding-right: 34px; }
 .ah-pick { position: absolute; top: 10px; right: 10px; width: 17px; height: 17px; margin: 0; cursor: pointer; accent-color: #6fb6ff; z-index: 1; }
