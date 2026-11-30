@@ -54,7 +54,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
         </p>
 
         <div class="nge-glow-row nge-glow-btns" style="--i: 3">
-          <button ref="goEl" class="nge-glow-go" @click="emit('visit')">See the lit neuron</button>
+          <button ref="goEl" class="nge-glow-go" @click="emit('visit')">
+            <span class="nge-glow-go-bulbs" aria-hidden="true"><i style="--c: #e8264f"></i><i style="--c: #129a55"></i><i style="--c: #1f6fe0"></i></span>
+            See the lit neuron
+          </button>
         </div>
 
         <div class="nge-glow-row nge-glow-opts" style="--i: 4">
@@ -102,7 +105,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 @keyframes nge-glow-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
 
 /* the string of lights draped across the top */
-.nge-glow-string { position: absolute; left: 22px; right: 22px; top: 6px; height: 34px; pointer-events: none; }
+.nge-glow-string { position: absolute; left: 22px; right: 50px; top: 6px; height: 34px; pointer-events: none; }
 .nge-glow-wire { position: absolute; inset: 0 0 auto 0; width: 100%; height: 24px; overflow: visible; }
 .nge-glow-wire path { fill: none; stroke: rgba(140, 160, 190, 0.5); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
 .nge-glow-pip {
@@ -137,16 +140,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 }
 .nge-glow-x:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 
-/* the main button: plain, friendly, icy pale blue */
+/* the main button: a lit bulb's warm gold, with its own little string of
+   lights that glow brighter on hover (Ames 2026-11-30: the blue one
+   "looks generic") */
 .nge-glow-btns { display: flex; }
 .nge-glow-go {
-  flex: 1; font: inherit; font-size: 15.5px; font-weight: 700; padding: 11px 16px; border-radius: 12px; cursor: pointer;
-  color: #0a1a33; background: #cdeeff; border: 0;
-  box-shadow: 0 6px 18px rgba(140, 210, 255, 0.22);
-  transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  font: inherit; font-size: 15.5px; font-weight: 700; padding: 11px 16px; border-radius: 999px; cursor: pointer;
+  color: #2a1600; background: #ffd27a; border: 0;
+  box-shadow: 0 0 0 1px rgba(255, 236, 190, 0.6) inset, 0 0 22px rgba(255, 200, 100, 0.35), 0 6px 16px rgba(0, 0, 0, 0.35);
+  transition: background 0.15s, transform 0.15s, box-shadow 0.2s;
 }
-.nge-glow-go:hover { background: #e2f6ff; transform: translateY(-1px); box-shadow: 0 8px 22px rgba(140, 210, 255, 0.32); }
+.nge-glow-go:hover { background: #ffdc92; transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(255, 240, 200, 0.8) inset, 0 0 32px rgba(255, 205, 110, 0.6), 0 8px 20px rgba(0, 0, 0, 0.35); }
 .nge-glow-go:active { transform: none; }
+.nge-glow-go-bulbs { display: inline-flex; gap: 4px; align-items: flex-end; }
+.nge-glow-go-bulbs i { width: 6px; height: 9px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; background: var(--c); box-shadow: 0 0 4px var(--c); transition: box-shadow 0.2s; }
+.nge-glow-go-bulbs i:nth-child(2) { transform: translateY(2px); }
+.nge-glow-go:hover .nge-glow-go-bulbs i { box-shadow: 0 0 9px var(--c), 0 0 3px #fff; }
 
 /* the quieter controls below it */
 .nge-glow-opts { display: flex; gap: 10px; margin-top: 12px; }
