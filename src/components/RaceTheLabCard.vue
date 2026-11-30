@@ -264,9 +264,11 @@ const clock = computed(() => {
 </template>
 
 <style>
-.nge-race-screen { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center; justify-content: center; padding: 16px;
+/* Spelled out, not just inset: 0, and the card a set size that never shrinks
+   (Nseraf 2026-11-30, Brave: the card came out about 30 px square). */
+.nge-race-screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100vw; height: 100vh; box-sizing: border-box; z-index: 10050; display: flex; align-items: center; justify-content: center; padding: 16px;
   background: radial-gradient(ellipse at 50% 40%, rgba(40, 70, 140, 0.35), rgba(4, 8, 20, 0.7)); backdrop-filter: blur(3px); }
-.nge-race { position: relative; width: min(720px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: auto; scrollbar-color: rgba(255, 211, 110, 0.55) rgba(255, 255, 255, 0.05); padding: 24px 26px 18px; border-radius: 18px; isolation: isolate;
+.nge-race { position: relative; box-sizing: border-box; flex: 0 0 auto; width: 720px; max-width: calc(100vw - 32px); min-width: min(320px, calc(100vw - 32px)); min-height: min(360px, calc(100vh - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: auto; scrollbar-color: rgba(255, 211, 110, 0.55) rgba(255, 255, 255, 0.05); padding: 24px 26px 18px; border-radius: 18px; isolation: isolate;
   font-family: Roboto, Inter, sans-serif; color: #e9f2ff;
   background: linear-gradient(165deg, rgba(24, 40, 82, 0.97), rgba(12, 18, 44, 0.98) 55%, rgba(30, 20, 60, 0.97));
   border: 1px solid rgba(127, 224, 255, 0.4);
@@ -383,7 +385,7 @@ const clock = computed(() => {
 .nge-race-pop-enter-active .nge-race { transition: transform 0.35s cubic-bezier(.2, 1.3, .4, 1); }
 .nge-race-pop-enter-from, .nge-race-pop-leave-to { opacity: 0; }
 .nge-race-pop-enter-from .nge-race { transform: scale(0.92) translateY(10px); }
-@media (max-width: 600px) { .nge-race-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nge-race { padding: 20px 16px 16px; } .nge-race-title { font-size: 28px; } }
+@media (max-width: 600px) { .nge-race { width: calc(100vw - 32px); } .nge-race-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nge-race { padding: 20px 16px 16px; } .nge-race-title { font-size: 28px; } }
 @media (prefers-reduced-motion: reduce) { .nge-race *, .nge-race *::after, .nge-race-stars { animation: none !important; transition: none !important; } }
 .nge-race::-webkit-scrollbar { width: 10px; }
 .nge-race::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); border-radius: 10px; margin: 14px 0; }
