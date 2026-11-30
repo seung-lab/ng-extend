@@ -109,7 +109,7 @@ const TUTS = [{ user_id: UID(11), tutorial: 3, last_step: 2, last_left: 'next', 
       calls.push({ action: input.action, args: input });
       const a = input.action;
       if (a === 'access.betaMarks') return r.fulfill(ok(marks));
-      if (a === 'access.betaMark') { if (input.mark === 'waiting') delete marks[input.email]; else marks = { ...marks, [input.email]: { mark: input.mark, at: new Date().toISOString() } }; return r.fulfill(ok(marks)); }
+      if (a === 'access.betaMark') { marks = { ...marks, [input.email]: { mark: input.mark, at: new Date().toISOString() } }; return r.fulfill(ok(marks)); }
       if (a === 'access.datasetList') return r.fulfill(ok(DS));
       if (a === 'access.datasetDecide') return r.fulfill(ok(DS));
       // Retina requests waiting on us (Ames 2026-11-17): Jo Kim's second try, and
@@ -320,7 +320,13 @@ Amy Sterling and the Pyr Team at Princeton` }));
     await page.waitForTimeout(300);
     const waitAfter = await page.textContent('.ah-wait').catch(() => '');
     check('Send it sends once and says so, and the card is tagged', calls.filter(c => c.action === 'access.waitlistEmail' && !c.args.preview).length === 1 && /On the list email sent .*, as #3/.test(waitAfter)
-      && /On the list #3, sent/.test(col(await board(), 'Asked').cards.find(c => c.name === 'Ken Mierow')?.text || ''), waitAfter);
+      && /On the list email sent .*, as #3/.test(waitAfter), waitAfter);
+    // On the list is the list (Ames 2026-11-30): he leaves Asked for Later,
+    // and Back to Asked brings him back.
+    check('told they are on the list, they move from Asked to Later', !col(await board(), 'Asked').cards.some(c => c.name === 'Ken Mierow'), col(await board(), 'Asked'));
+    await page.click('.ah-panel button:has-text("Back to Asked")');
+    await page.waitForTimeout(300);
+    check('Back to Asked outranks the On the list email', /On the list #3, sent/.test(col(await board(), 'Asked').cards.find(c => c.name === 'Ken Mierow')?.text || ''), col(await board(), 'Asked'));
     await page.fill('.ah-panel textarea', 'Do we know him?');
     await page.click('.ah-panel button:has-text("Add note")');
     await page.waitForSelector('.ah-note-text');

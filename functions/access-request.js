@@ -1015,6 +1015,14 @@ async function waitlistEmail(a, io) {
   const at = new Date().toISOString();
   const q = r.queued ? {queued: true} : {};
   if (io.waitlistSent) await io.waitlistSent.set(email, {at, by: (io.who && io.who.email) || '', id: r.id || '', n: place.n, ...q});
+  // Told they are on the list, so they are on it (Ames 2026-11-30: "they
+  // should move to the list, no?"): off Asked, into Later.
+  if (io.marks) {
+    try {
+      const mark = (await io.marks.all())[email];
+      if (!mark || mark.mark !== 'removed') await io.marks.set(email, {mark: 'listed', at, by: (io.who && io.who.email) || ''});
+    } catch (e) { /* the email went; the column follows on the page */ }
+  }
   return {sent: true, at, n: place.n, ...q};
 }
 async function waitlistSentAll(a, io) {
@@ -1044,7 +1052,9 @@ async function betaMark(a, io) {
   needAdmin(io.isAdmin);
   const email = betaEmail(a.email);
   if (!BETA_MARKS.includes(a.mark)) fail(400, 'Unknown mark.');
-  await io.marks.set(email, a.mark === 'waiting' ? null : {mark: a.mark, at: new Date().toISOString(), by: (io.who && io.who.email) || ''});
+  // Back to Asked is kept as a mark of its own, so it outranks an earlier
+  // On the list email (which otherwise puts them in Later).
+  await io.marks.set(email, {mark: a.mark, at: new Date().toISOString(), by: (io.who && io.who.email) || ''});
   return io.marks.all();
 }
 

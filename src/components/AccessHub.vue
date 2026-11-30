@@ -192,6 +192,10 @@ const cards = computed<Card[]>(() => {
       // Later: off the Asked list, kept for when we take people new to
       // EyeWire (Ames 2026-11-10: "add to queue for later").
       else if (fresh && mk.mark === 'listed') { stage = 'later'; since = mk.at; listed = true; }
+      // Told they are on the list (Ames 2026-11-30: "they should move to the
+      // list, no?"): in Later, unless put Back to Asked since.
+      else if (waitSent.value[p.email] && String(waitSent.value[p.email].at) >= String(p.asked_at)
+        && !(fresh && mk.mark === 'waiting' && String(mk.at) >= String(waitSent.value[p.email].at))) { stage = 'later'; since = waitSent.value[p.email].at; listed = true; }
       // Emailed: we asked them by email after they asked, and wait on
       // their reply (Ames 2026-11-12: "put emailed into a separate column").
       // Back to Asked once we have typed in the EyeWire name they replied with.
