@@ -1209,6 +1209,10 @@ export interface UserPreferences {
   /** The 3D view turns slowly on its own (the new player intro's turn, Ames
    *  2026-11-08: "add a way to turn off cell rotation"). On unless false. */
   autoTurn?: boolean;
+  /** 3D in view only (report 649): with many cells shown, only the parts of
+   *  each cell inside the 3D view load. Off unless true. The parts in view
+   *  always load first either way. */
+  meshViewOnly?: boolean;
   /** Large text: Pyr's windows and the layer side panel drawn a fifth bigger
    *  (body.nge-large-text, src/large_text.css; Ames 2026-10-25, for older
    *  players). Defaults to false. */
@@ -1279,7 +1283,7 @@ export const useUserPreferencesStore = defineStore('userPrefs', () => {
   // here: they live on the public profile row. localStorage stays the fast
   // local copy, so the app works before sign in and if Supabase is down.
   const SYNCED: (keyof UserPreferences)[] = ['toolbarIcons', 'toolbarIconsInjected', 'chatMuted', 'chatFadeAway', 'chatMarkMine', 'chatSize', 'radio',
-    'helpMuted', 'showScoutTags', 'segShowId', 'viewerPerf', 'imageDetail', 'imageDetailByDataset', 'imageSource', 'calmScreen', 'pointParticles', 'datasetBareSwitch', 'datasetSwitchOpens', 'datasetStartViews', 'extraDatasets', 'highlightStyles', 'notifDelivered', 'cutPointSize', 'cursorXL', 'autoTurn', 'largeText', 'hideTopBar', 'imageLayerPanel', 'hoverStyle', 'pulseColor', 'colorFamilies', 'toolbarStage', 'notifOneList', 'notifCategories', 'showDailyDigest', 'retinaAnnotationLayers', 'retinaModeAsked'];
+    'helpMuted', 'showScoutTags', 'segShowId', 'viewerPerf', 'imageDetail', 'imageDetailByDataset', 'imageSource', 'calmScreen', 'pointParticles', 'datasetBareSwitch', 'datasetSwitchOpens', 'datasetStartViews', 'extraDatasets', 'highlightStyles', 'notifDelivered', 'cutPointSize', 'cursorXL', 'autoTurn', 'meshViewOnly', 'largeText', 'hideTopBar', 'imageLayerPanel', 'hoverStyle', 'pulseColor', 'colorFamilies', 'toolbarStage', 'notifOneList', 'notifCategories', 'showDailyDigest', 'retinaAnnotationLayers', 'retinaModeAsked'];
   const syncedPart = (src: any) => {
     const out: Record<string, unknown> = {};
     for (const k of SYNCED) if (src && src[k] !== undefined) out[k] = src[k];

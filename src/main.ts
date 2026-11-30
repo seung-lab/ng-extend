@@ -93,6 +93,7 @@ import {UrlHashBinding} from "neuroglancer/ui/url_hash_binding";
 import {bindTitle} from "neuroglancer/ui/title";
 import {UserLayer, UserLayerConstructor, layerTypes} from "neuroglancer/layer";
 import {Tool, restoreTool} from 'neuroglancer/ui/tool';
+import {ngeSetMeshViewOnly} from 'neuroglancer/mesh/frontend';
 import {verifyObject, verifyObjectProperty, verifyString} from 'neuroglancer/util/json';
 import {getLayerScales} from "./widgets/widget_utils";
 import pyrIconUrl from './images/pyr-icon.png';
@@ -817,6 +818,9 @@ function observeSegmentSelect(targetNode: Element) {
     else if (mode === 'n') g.set('keyn', 'add-layer');
     else if (mode === 'alt') g.set('alt+keyn', 'add-layer');
   }, { immediate: true });
+
+  // Report 649: load only the parts of the 3D cells inside the view.
+  watch(() => useUserPreferencesStore().prefs.meshViewOnly === true, on => ngeSetMeshViewOnly(on), { immediate: true });
 
   watch(() => useUserPreferencesStore().prefs.segShowId === true, on => {
     document.body.classList.toggle('nge-seg-show-id', on);
