@@ -6164,9 +6164,9 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
   white-space: nowrap;
   font-size: 0.68em;
   font-weight: 600;
-  color: #7fe3ff;
-  background: rgba(60, 200, 255, 0.1);
-  border: 1px solid rgba(60, 200, 255, 0.28);
+  color: #ffb3df;
+  background: rgba(255, 122, 200, 0.12);
+  border: 1px solid rgba(255, 122, 200, 0.4);
   border-radius: 999px;
   padding: 1px 7px;
 }
@@ -6174,7 +6174,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #4fd8ff;
+  background: #ff7ac8;
   animation: nge-cl-busy-pulse 1.6s ease-in-out infinite;
 }
 @keyframes nge-cl-busy-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }

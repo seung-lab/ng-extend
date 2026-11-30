@@ -338,6 +338,7 @@ async function warnIfBusy() {
 
 function markDeltaButtons() {
   const st = currentState();
+  document.body.classList.toggle('nge-cip-on', !!st);
   for (const btn of document.querySelectorAll<HTMLElement>('.nge-lb-btn[data-segment-id]')) {
     const busy = st?.ready ? inProgress([btn.dataset.segmentId]) : null;
     btn.classList.toggle('nge-lb-busy', !!busy);
