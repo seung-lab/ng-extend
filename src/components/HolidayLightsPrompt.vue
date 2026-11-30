@@ -16,13 +16,22 @@
  *  - Lights out / Turn the lights on: every light off, or all back on,
  *    the top bar's too.
  * More holiday things (snow, ...) go in as more rows. Escape or a click
- * outside closes it.
+ * outside closes it (no close button: Ames 2026-11-30).
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps<{ lightsOff: boolean; barOff: boolean }>();
 const emit = defineEmits({ visit: null, toggle: null, bar: null, close: null });
 const goEl = ref<HTMLButtonElement | null>(null);
+/** A ring of light from where the button is pressed. */
+const popping = ref(false);
+const popAt = ref<Record<string, string>>({});
+function pop(e: PointerEvent) {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  popAt.value = { '--px': `${e.clientX - r.left}px`, '--py': `${e.clientY - r.top}px` };
+  popping.value = false;
+  requestAnimationFrame(() => { popping.value = true; });
+}
 /** The bulbs on the card's string: clear Christmas colors (Ames 2026-11-30). */
 const BULBS = ['#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#ff9440', '#c98bff', '#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#c98bff', '#ff9440', '#ffcf5c'];
 /** Each bulb's place along the wire's dip, 0..1 across the card. */
@@ -45,7 +54,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
           <i v-for="(c, n) in BULBS" :key="n" class="nge-glow-pip"
              :style="{ '--n': n, '--c': c, left: `${at(n) * 100}%`, top: `${dip(at(n))}px`, '--tilt': `${(at(n) * 2 % 1 - 0.5) * -40}deg` }"></i>
         </div>
-        <button class="nge-glow-x" aria-label="Close" title="Close" @click="emit('close')">×</button>
 
         <div class="nge-glow-row nge-glow-tag" style="--i: 0">Holiday lights</div>
         <div class="nge-glow-row nge-glow-title" style="--i: 1">A neuron is all lit up!</div>
@@ -54,8 +62,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
         </p>
 
         <div class="nge-glow-row nge-glow-btns" style="--i: 3">
-          <button ref="goEl" class="nge-glow-go" @click="emit('visit')">
-            <span class="nge-glow-go-face">Jump to the decked neuron<span class="nge-glow-go-arrow" aria-hidden="true">→</span></span>
+          <button ref="goEl" class="nge-glow-go" :class="{ 'nge-glow-go--pop': popping }" :style="popAt" @pointerdown="pop" @click="emit('visit')">
+            <span class="nge-glow-go-label">Jump to the decked neuron</span>
           </button>
         </div>
 
@@ -104,7 +112,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 @keyframes nge-glow-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
 
 /* the string of lights draped across the top */
-.nge-glow-string { position: absolute; left: 22px; right: 50px; top: 6px; height: 34px; pointer-events: none; }
+.nge-glow-string { position: absolute; left: 22px; right: 22px; top: 6px; height: 34px; pointer-events: none; }
 .nge-glow-wire { position: absolute; inset: 0 0 auto 0; width: 100%; height: 24px; overflow: visible; }
 .nge-glow-wire path { fill: none; stroke: rgba(140, 160, 190, 0.5); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
 .nge-glow-pip {
@@ -133,57 +141,47 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 .nge-glow-text { margin: 8px 0 18px; color: #b9c6dc; font-size: 15px; }
 .nge-glow-text b { color: #c99bff; font-weight: 600; white-space: nowrap; }
 
-.nge-glow-x {
-  position: absolute; top: 10px; right: 12px; z-index: 2; width: 28px; height: 28px; padding: 0; border-radius: 50%;
-  font-size: 18px; line-height: 1; color: #8f9cb6; background: none; border: 0; cursor: pointer;
-}
-.nge-glow-x:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 
-/* the main button (Ames 2026-11-30: "generic and lame! give it an oddly
-   satisfying hover and click state"): a chunky gold key on a deeper ledge.
-   Hover lifts it on its ledge with a slow shine across and the arrow
-   leaning ahead; a press squashes it flat onto the ledge, and letting go
-   springs it back with a little bounce. */
-.nge-glow-btns { display: flex; padding-bottom: 6px; }
+/* the main button (Ames 2026-11-30: "can you make the button beautiful?"):
+   a pill of warm light. At rest a thin gold rim and a soft glow inside;
+   on hover a bead of light runs round the rim and the inside warms; a press
+   gives a little squeeze and a ring of light spreads from the fingertip. */
+@property --glow-run { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+.nge-glow-btns { display: flex; }
 .nge-glow-go {
-  --ledge: 5px;
-  flex: 1; position: relative; padding: 0; border: 0; border-radius: 14px; cursor: pointer;
-  font: inherit; background: #b97a10;   /* the ledge */
-  box-shadow: 0 var(--ledge) 0 #b97a10, 0 calc(var(--ledge) + 6px) 16px rgba(0, 0, 0, 0.45);
-  transform: translateY(0);
-  transition: transform 0.35s cubic-bezier(.3, 1.8, .5, 1), box-shadow 0.35s cubic-bezier(.3, 1.8, .5, 1);
+  flex: 1; position: relative; overflow: hidden; isolation: isolate;
+  padding: 13px 18px; border-radius: 999px; border: 0; cursor: pointer;
+  font: inherit; font-size: 15.5px; font-weight: 600; letter-spacing: 0.02em; color: #ffe6b3;
+  background: radial-gradient(120% 140% at 50% 120%, rgba(255, 190, 80, 0.28), rgba(255, 190, 80, 0.08) 70%);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.5), inset 0 1px 0 rgba(255, 245, 220, 0.18), 0 0 24px rgba(255, 185, 70, 0.18);
+  transition: transform 0.25s cubic-bezier(.3, 1.6, .5, 1), box-shadow 0.3s, color 0.3s, background 0.3s;
 }
-.nge-glow-go-face {
-  position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 12px 16px; border-radius: 14px;
-  font-size: 15.5px; font-weight: 800; letter-spacing: 0.01em; color: #2b1700;
-  background: #ffc847;
-  box-shadow: inset 0 2px 0 rgba(255, 245, 210, 0.75), inset 0 -2px 0 rgba(190, 120, 10, 0.35);
-  transition: background 0.2s;
+/* the bead of light round the rim */
+.nge-glow-go::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 1;
+  background: conic-gradient(from var(--glow-run), transparent 0 70%, rgba(255, 220, 150, 0.9) 88%, #fff 96%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity 0.3s;
 }
-/* the slow shine across the face */
-.nge-glow-go-face::after {
-  content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; pointer-events: none;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  transform: skewX(-20deg); opacity: 0;
-}
-.nge-glow-go-arrow { display: inline-block; transition: transform 0.35s cubic-bezier(.3, 1.8, .5, 1); }
+.nge-glow-go-label { position: relative; z-index: 2; }
 .nge-glow-go:hover {
-  --ledge: 7px;
-  transform: translateY(-2px);
+  color: #fff8e8;
+  background: radial-gradient(120% 140% at 50% 120%, rgba(255, 196, 90, 0.45), rgba(255, 190, 80, 0.14) 72%);
+  box-shadow: inset 0 0 0 1px rgba(255, 220, 150, 0.7), inset 0 1px 0 rgba(255, 245, 220, 0.25), 0 0 34px rgba(255, 190, 80, 0.38);
+  transform: translateY(-1px);
 }
-.nge-glow-go:hover .nge-glow-go-face { background: #ffd060; }
-.nge-glow-go:hover .nge-glow-go-face::after { animation: nge-glow-shine 0.9s cubic-bezier(.3, 0, .2, 1) both; }
-.nge-glow-go:hover .nge-glow-go-arrow { transform: translateX(4px); }
-@keyframes nge-glow-shine { 0% { left: -60%; opacity: 0; } 20% { opacity: 1; } 100% { left: 130%; opacity: 0; } }
-/* the press: flat onto the ledge, squashed a touch */
-.nge-glow-go:active {
-  --ledge: 1px;
-  transform: translateY(4px) scale(1.015, 0.96);
-  transition-duration: 0.06s;
+.nge-glow-go:hover::before { opacity: 1; animation: nge-glow-run 2.2s linear infinite; }
+@keyframes nge-glow-run { to { --glow-run: 360deg; } }
+.nge-glow-go:active { transform: scale(0.97); transition-duration: 0.08s; }
+/* the ring of light from the press */
+.nge-glow-go::after {
+  content: ''; position: absolute; left: var(--px, 50%); top: var(--py, 50%); width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  border-radius: 50%; pointer-events: none; z-index: 0; opacity: 0;
+  background: radial-gradient(circle, rgba(255, 240, 200, 0.9), rgba(255, 200, 100, 0.35) 45%, transparent 70%);
 }
-.nge-glow-go:active .nge-glow-go-face { background: #ffbe32; box-shadow: inset 0 3px 6px rgba(150, 90, 0, 0.35); }
-.nge-glow-go:active .nge-glow-go-arrow { transform: translateX(8px); transition-duration: 0.06s; }
+.nge-glow-go--pop::after { animation: nge-glow-pop 0.6s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes nge-glow-pop { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(40); } }
 
 /* the quieter controls below it */
 .nge-glow-opts { display: flex; gap: 10px; margin-top: 12px; }
@@ -206,12 +204,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 }
 .nge-glow-switch[aria-checked="true"] .nge-glow-switch-track { background: #ffc94d; box-shadow: 0 0 10px rgba(255, 201, 77, 0.5); }
 .nge-glow-switch[aria-checked="true"] .nge-glow-switch-knob { transform: translateX(14px); }
-.nge-glow-go:focus-visible .nge-glow-go-face { outline: 2px solid #fff3cf; outline-offset: 2px; }
-.nge-glow-switch:focus-visible, .nge-glow-out:focus-visible, .nge-glow-x:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
+.nge-glow-go:focus-visible { outline: 2px solid #fff3cf; outline-offset: 3px; }
+.nge-glow-switch:focus-visible, .nge-glow-out:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .nge-glow, .nge-glow-backdrop, .nge-glow-row { animation: none; }
-  .nge-glow-go-face::after { display: none; }
+  .nge-glow-go::before, .nge-glow-go::after { animation: none !important; }
   .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 40%, #fff 0 14%, var(--c) 60%); box-shadow: 0 2px 8px var(--c); }
 }
 body.nge-calm .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 40%, #fff 0 14%, var(--c) 60%); box-shadow: 0 2px 8px var(--c); }
