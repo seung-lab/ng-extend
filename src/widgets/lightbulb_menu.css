@@ -924,28 +924,21 @@ input[type="color"].nge-color-picker-rainbow:hover::-webkit-color-swatch {
 
 /* ── In progress (util/cell_activity) ────────────────────────────────────
    Someone else edited the cell in the last half hour, in Pyr or any other
-   tool. The Delta grays and carries a small pulsing dot; the menu says who
-   at the top and grays the sections that would take the cell over. Nothing
-   is locked (Ames 2026-11-30). */
-.nge-lb-btn.nge-lb-busy { position: relative; }
-.nge-lb-btn.nge-lb-busy .nge-lb-pip {
-  color: rgba(150, 160, 178, 0.6) !important;
-  filter: none !important;
+   tool. The Delta takes a color of its own, pink, over whatever it was
+   (Ames 2026-11-30: "like an in progress color label"), with a slow pulse,
+   and the legend under the list names it. The menu says who at the top and
+   grays the sections that would take the cell over. Nothing is locked. */
+.nge-lb-btn.nge-lb-busy .nge-lb-pip,
+.nge-lb-btn.nge-lb-busy .nge-lb-dots {
+  color: #ff7ac8 !important;
+  filter: drop-shadow(0 0 6px #ff7ac8cc) !important;
 }
-.nge-lb-btn.nge-lb-busy::after {
-  content: '';
-  position: absolute;
-  top: 1px;
-  right: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #4fd8ff;
-  box-shadow: 0 0 5px #4fd8ffcc;
-  animation: nge-lb-busy-pulse 1.6s ease-in-out infinite;
-  pointer-events: none;
-}
-@keyframes nge-lb-busy-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+.nge-lb-btn.nge-lb-busy .nge-lb-pip { animation: nge-lb-busy-pulse 1.8s ease-in-out infinite; }
+@keyframes nge-lb-busy-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.nge-legend-pip--busy { color: #ff7ac8; filter: drop-shadow(0 0 3px #ff7ac8aa); }
+/* The legend's In progress entry shows only where the edit log is read. */
+.nge-seg-legend-item--busy { display: none; cursor: default; }
+body.nge-cip-on .nge-seg-legend-item--busy { display: flex; }
 .nge-lb-busy-banner {
   display: flex;
   align-items: center;
@@ -956,19 +949,19 @@ input[type="color"].nge-color-picker-rainbow:hover::-webkit-color-swatch {
   font-family: 'Inter', system-ui, sans-serif;
   font-size: 13px;
   font-weight: 600;
-  color: #9fe9ff;
-  background: rgba(60, 200, 255, 0.1);
-  border: 1px solid rgba(60, 200, 255, 0.3);
+  color: #ffb3df;
+  background: rgba(255, 122, 200, 0.12);
+  border: 1px solid rgba(255, 122, 200, 0.4);
 }
 .nge-lb-busy-dot {
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #4fd8ff;
-  animation: nge-lb-busy-pulse 1.6s ease-in-out infinite;
+  background: #ff7ac8;
+  animation: nge-lb-busy-pulse 1.8s ease-in-out infinite;
 }
-.nge-lb-busy-line { color: #9fe9ff; }
+.nge-lb-busy-line { color: #ffb3df; }
 .nge-lb-section-busy .nge-lb-section-button { opacity: 0.45; filter: grayscale(0.7); }
 .nge-lb-section-busy .nge-lb-section-button:hover { opacity: 0.85; }
 
@@ -985,20 +978,20 @@ input[type="color"].nge-color-picker-rainbow:hover::-webkit-color-swatch {
   font-family: 'Inter', system-ui, sans-serif;
   color: #e6f4ff;
   background: rgba(14, 26, 44, 0.96);
-  border: 1px solid rgba(60, 200, 255, 0.45);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 18px rgba(60, 200, 255, 0.18);
+  border: 1px solid rgba(255, 122, 200, 0.5);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 18px rgba(255, 122, 200, 0.2);
 }
 .nge-cip-notice-line { font-size: 14px; font-weight: 700; }
 .nge-cip-notice-sub { font-size: 12.5px; margin: 4px 0 9px; color: rgba(210, 226, 244, 0.85); }
 .nge-cip-notice button {
   font: 600 12.5px 'Inter', system-ui, sans-serif;
-  color: #06202c;
-  background: #4fd8ff;
+  color: #2c0620;
+  background: #ff7ac8;
   border: none;
   border-radius: 7px;
   padding: 5px 12px;
   cursor: pointer;
 }
 @media (prefers-reduced-motion: reduce) {
-  .nge-lb-btn.nge-lb-busy::after, .nge-lb-busy-dot { animation: none; }
+  .nge-lb-btn.nge-lb-busy .nge-lb-pip, .nge-lb-busy-dot { animation: none; }
 }
