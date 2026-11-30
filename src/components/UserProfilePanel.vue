@@ -128,7 +128,7 @@ async function loadQuestsCompleted(userId?: string | null) {
   try {
     const id = userId || backendStore.userId;
     const [board, me] = await Promise.all([
-      supabase.rpc('ew_quest_board', { p_quest: 'retina_cilia' }),
+      supabase.rpc('ew_quest_board', { p_quest: 'all' }),
       id ? supabase.from('users').select('display_name, username').eq('id', id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     ]);
     if (board.error) throw board.error;

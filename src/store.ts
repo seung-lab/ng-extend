@@ -5080,7 +5080,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   async function loadQuestBoard() {
     try {
       const { nameKey } = await import('./annotation_quests');
-      const { data, error } = await supabase.rpc('ew_quest_board', { p_quest: 'retina_cilia' });
+      const { data, error } = await supabase.rpc('ew_quest_board', { p_quest: 'all' });
       if (error) throw error;
       const byKey = new Map<string, { name: string; today: number; week: number; all: number }>();
       for (const r of (data ?? []) as any[]) {
