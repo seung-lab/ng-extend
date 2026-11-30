@@ -821,7 +821,7 @@ function observeSegmentSelect(targetNode: Element) {
   }, { immediate: true });
 
   // Report 649: load only the parts of the 3D cells inside the view.
-  watch(() => useUserPreferencesStore().prefs.meshViewOnly === true, on => ngeSetMeshViewOnly(on), { immediate: true });
+  watch(() => useUserPreferencesStore().prefs.meshViewOnly !== false, on => ngeSetMeshViewOnly(on), { immediate: true });
 
   watch(() => useUserPreferencesStore().prefs.segShowId === true, on => {
     document.body.classList.toggle('nge-seg-show-id', on);
