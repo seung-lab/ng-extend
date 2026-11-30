@@ -123,7 +123,7 @@ watch(current, c => {
               <span class="nge-tk-race-body">
                 <span class="nge-tk-race-kicker"><span class="nge-tk-race-live"></span>Special event · until Wednesday</span>
                 <span class="nge-tk-race-name">Race the Lab</span>
-                <span class="nge-tk-race-text">18 cells in the ganglion cell layer. Complete one before the Princeton Tracers do!</span>
+                <span class="nge-tk-race-text">18 cells in the ganglion cell layer. Complete one before the Princeton Tracers jump in on Wednesday!</span>
               </span>
               <span class="nge-tk-race-go">{{ raceLeft }} <b>Race ➜</b></span>
             </button>

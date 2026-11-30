@@ -242,7 +242,7 @@ function openRace() { play.choosing = false; document.dispatchEvent(new Event('n
           <span class="nge-play-race-body">
             <span class="nge-play-race-kicker"><span class="nge-play-race-live"></span>Special event · until Wednesday</span>
             <span class="nge-play-race-name">Race the Lab</span>
-            <span class="nge-play-race-text">18 cells in the ganglion cell layer. Complete one before the Princeton Tracers do!</span>
+            <span class="nge-play-race-text">18 cells in the ganglion cell layer. Complete one before the Princeton Tracers jump in on Wednesday!</span>
           </span>
           <span class="nge-play-race-go">{{ raceLeft }} <b>Race ➜</b></span>
         </div>
