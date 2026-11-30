@@ -6,19 +6,28 @@
  * on we can add snow and more stuff"). Opened by the bulb button beside the
  * chat box in December.
  *
- * Built as the pumpkin patch card is (PumpkinPatchPrompt.vue): the holopanel
- * surface, one lap of light round the border, corner brackets, rows that
- * settle in turn. Here in pine green and warm white, with a little string of
- * bulbs that light one after another. More holiday things (snow, ...) go in
- * as more rows of buttons. Escape or a click outside closes it.
+ * Friendly and calm (Ames 2026-11-30: no bulb icon, no corner brackets, no
+ * green outline, no gradient buttons, "make it look really cool, but also
+ * friendly"): a soft night-sky card with a string of lights draped across
+ * its top edge, lighting up one after another as it opens.
+ *
+ *  - See the lit neuron: off to the lit cell (util/neuron_lights.ts).
+ *  - Top bar lights: a switch for the string along the top bar alone.
+ *  - Lights out / Turn the lights on: every light off, or all back on,
+ *    the top bar's too.
+ * More holiday things (snow, ...) go in as more rows. Escape or a click
+ * outside closes it.
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 
-const props = defineProps<{ lightsOff: boolean }>();
-const emit = defineEmits({ visit: null, toggle: null, close: null });
+const props = defineProps<{ lightsOff: boolean; barOff: boolean }>();
+const emit = defineEmits({ visit: null, toggle: null, bar: null, close: null });
 const goEl = ref<HTMLButtonElement | null>(null);
-/** The bulbs along the card's string: deep, clear Christmas colors (Ames 2026-11-30: "these lights are not great colors"). */
-const BULBS = ['#ffcf5c', '#ff3d6e', '#36f59a', '#45a8ff', '#ff8c2e', '#c77dff', '#ffcf5c', '#ff3d6e', '#36f59a', '#45a8ff', '#c77dff'];
+/** The bulbs on the card's string: clear Christmas colors (Ames 2026-11-30). */
+const BULBS = ['#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#ff9440', '#c98bff', '#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#c98bff', '#ff9440', '#ffcf5c'];
+/** Each bulb's place along the wire's dip, 0..1 across the card. */
+const at = (n: number) => n / (BULBS.length - 1);
+const dip = (t: number) => { const u = (t * 2) % 1; return 4 + 56 * u * (1 - u); };   // on the wire's two swags
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); emit('close'); } };
 onMounted(() => { goEl.value?.focus(); window.addEventListener('keydown', onKey, true); });
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
@@ -27,34 +36,43 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 <template>
   <teleport to="body">
     <div class="nge-glow-backdrop" @click.self="emit('close')">
-      <div class="nge-glow" role="dialog" aria-modal="true" aria-label="Holiday lights">
-        <span class="nge-glow-beam" aria-hidden="true"></span>
-        <i class="nge-glow-brk tl" aria-hidden="true"></i><i class="nge-glow-brk tr" aria-hidden="true"></i>
-        <i class="nge-glow-brk bl" aria-hidden="true"></i><i class="nge-glow-brk br" aria-hidden="true"></i>
+      <div class="nge-glow" :class="{ 'nge-glow--dark': props.lightsOff }" role="dialog" aria-modal="true" aria-label="Holiday lights">
+        <!-- the string across the card's top edge -->
+        <div class="nge-glow-string" aria-hidden="true">
+          <svg class="nge-glow-wire" viewBox="0 0 100 24" preserveAspectRatio="none">
+            <path d="M0 4 Q25 32 50 4 Q75 32 100 4" />
+          </svg>
+          <i v-for="(c, n) in BULBS" :key="n" class="nge-glow-pip"
+             :style="{ '--n': n, '--c': c, left: `${at(n) * 100}%`, top: `${dip(at(n))}px`, '--tilt': `${(at(n) * 2 % 1 - 0.5) * -40}deg` }"></i>
+        </div>
         <button class="nge-glow-x" aria-label="Close" title="Close" @click="emit('close')">×</button>
 
-        <div class="nge-glow-row nge-glow-head" style="--i: 0">
-          <svg class="nge-glow-bulb" viewBox="0 0 24 32" aria-hidden="true">
-            <defs><radialGradient id="nge-glow-glass" cx="45%" cy="40%" r="65%"><stop offset="0" stop-color="#eafff2"/><stop offset=".45" stop-color="#4dff9a"/><stop offset="1" stop-color="#0f9a52"/></radialGradient></defs>
-            <path d="M12 1.5C6.2 7.5 3.6 12.6 3.6 16.8c0 4.4 3.6 7.4 8.4 7.4s8.4-3 8.4-7.4c0-4.2-2.6-9.3-8.4-15.3z" fill="url(#nge-glow-glass)"/>
-            <rect x="7.2" y="23.4" width="9.6" height="7" rx="1.6" fill="#a9b4c2"/>
-            <path d="M7.2 26h9.6M7.2 28.3h9.6" stroke="#7d8896" stroke-width="1"/>
-          </svg>
-          <span>
-            <span class="nge-glow-tag">Holiday lights</span>
-            <span class="nge-glow-title">A neuron is all lit up!</span>
-          </span>
-        </div>
-        <div class="nge-glow-row nge-glow-string" style="--i: 1" aria-hidden="true">
-          <svg class="nge-glow-wire" viewBox="0 0 300 20" preserveAspectRatio="none"><path d="M0 2 Q75 18 150 6 T300 4" /></svg>
-          <i v-for="(c, n) in BULBS" :key="n" class="nge-glow-pip" :style="{ '--n': n, '--c': c }"></i>
-        </div>
+        <div class="nge-glow-row nge-glow-tag" style="--i: 0">Holiday lights</div>
+        <div class="nge-glow-row nge-glow-title" style="--i: 1">A neuron is all lit up!</div>
         <p class="nge-glow-row nge-glow-text" style="--i: 2">
           Warm white lights hang from branch to branch on a <b>pyramidal cell</b> in the Sandbox. Only in December.
         </p>
+
         <div class="nge-glow-row nge-glow-btns" style="--i: 3">
           <button ref="goEl" class="nge-glow-go" @click="emit('visit')">See the lit neuron</button>
-          <button class="nge-glow-no" @click="emit('toggle')">{{ props.lightsOff ? 'Turn the lights on' : 'Turn the lights off' }}</button>
+        </div>
+
+        <div class="nge-glow-row nge-glow-opts" style="--i: 4">
+          <button class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.barOff"
+                  :disabled="props.lightsOff" @click="emit('bar')"
+                  :title="props.lightsOff ? 'Turn the lights on first' : (props.barOff ? 'Hang the lights along the top bar' : 'Take down the top bar lights')">
+            <span class="nge-glow-switch-label">Top bar lights</span>
+            <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
+          </button>
+          <button class="nge-glow-out" @click="emit('toggle')">
+            <!-- lights out: a bulb gone dark; lights on: a bulb lit -->
+            <svg viewBox="0 0 16 22" width="12" height="17" aria-hidden="true">
+              <path d="M8 1.2C10.8 5 13.6 8.7 13.6 12c0 3.1-2.5 5-5.6 5s-5.6-1.9-5.6-5C2.4 8.7 5.2 5 8 1.2z"
+                    :fill="props.lightsOff ? '#ffd46b' : 'none'" :stroke="props.lightsOff ? '#ffd46b' : 'currentColor'" stroke-width="1.4" />
+              <rect x="5" y="16.6" width="6" height="4.4" rx="1" fill="currentColor" opacity=".7" />
+            </svg>
+            {{ props.lightsOff ? 'Turn the lights on' : 'Lights out' }}
+          </button>
         </div>
       </div>
     </div>
@@ -62,142 +80,101 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 </template>
 
 <style>
-@property --glow-beam { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
-
 .nge-glow-backdrop {
   position: fixed; inset: 0; z-index: 20000; display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.5); animation: nge-glow-fade 240ms ease both;
+  background: rgba(2, 4, 12, 0.5); animation: nge-glow-fade 240ms ease both;
 }
 @keyframes nge-glow-fade { from { opacity: 0; } to { opacity: 1; } }
 
 .nge-glow {
-  position: relative; width: 390px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 18px 20px 16px;
-  border-radius: 12px;
+  position: relative; width: 380px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 44px 24px 20px;
+  border-radius: 18px;
+  /* a clear winter night: deep blue, a soft warm light from the string above */
   background:
-    linear-gradient(180deg, rgba(77, 255, 154, 0.08), transparent 38%),
-    linear-gradient(160deg, rgba(8, 20, 16, 0.97), rgba(9, 12, 22, 0.97));
-  border: 1px solid rgba(77, 255, 154, 0.36);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6), 0 0 28px rgba(77, 255, 154, 0.13), inset 0 1px 0 rgba(200, 255, 225, 0.22);
-  color: #d8e2f0; font-family: 'Inter', 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5;
-  animation: nge-glow-in 520ms cubic-bezier(.16, 1, .3, 1) both;
+    radial-gradient(120% 60% at 50% 0%, rgba(255, 214, 140, 0.13), transparent 60%),
+    linear-gradient(180deg, #121a33, #0b1024);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 0 rgba(255, 255, 255, 0.04) inset;
+  color: #dfe7f5; font-family: 'Inter', 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5; text-align: center;
+  animation: nge-glow-in 460ms cubic-bezier(.2, 1.3, .4, 1) both;
 }
-@keyframes nge-glow-in {
-  0%   { opacity: 0; transform: translateY(8px) scale(0.82, 0.55); filter: blur(6px) brightness(2.4); clip-path: inset(40% 0 40% 0 round 12px); }
-  20%  { opacity: 1; filter: blur(2px) brightness(1.8); }
-  50%  { filter: blur(0) brightness(1.25); clip-path: inset(8% 0 8% 0 round 12px); }
-  72%  { transform: translateY(0) scale(1.012); clip-path: inset(0 round 12px); }
-  100% { opacity: 1; transform: none; filter: none; clip-path: inset(-40px round 12px); }
-}
-.nge-glow-beam {
-  position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none;
-  background: conic-gradient(from var(--glow-beam), transparent 0 62%, rgba(77, 255, 154, 0.35) 78%, rgba(255, 241, 201, 0.95) 94%, #fff 98.5%, transparent 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor; mask-composite: exclude;
-  filter: drop-shadow(0 0 5px rgba(77, 255, 154, 0.8));
-  opacity: 0;
-  animation: nge-glow-beam 950ms cubic-bezier(.45, 0, .2, 1) 140ms both;
-}
-@keyframes nge-glow-beam {
-  0% { --glow-beam: 40deg; opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { --glow-beam: 400deg; opacity: 0; }
-}
-.nge-glow-brk { position: absolute; width: 10px; height: 10px; pointer-events: none; border: 0 solid rgba(160, 255, 200, 0.85); opacity: 0; animation: nge-glow-brk 480ms cubic-bezier(.16, 1, .3, 1) 220ms both; }
-.nge-glow-brk.tl { left: 0; top: 0; border-width: 1.5px 0 0 1.5px; --bx: -1; --by: -1; border-top-left-radius: 4px; }
-.nge-glow-brk.tr { right: 0; top: 0; border-width: 1.5px 1.5px 0 0; --bx: 1; --by: -1; border-top-right-radius: 4px; }
-.nge-glow-brk.bl { left: 0; bottom: 0; border-width: 0 0 1.5px 1.5px; --bx: -1; --by: 1; border-bottom-left-radius: 4px; }
-.nge-glow-brk.br { right: 0; bottom: 0; border-width: 0 1.5px 1.5px 0; --bx: 1; --by: 1; border-bottom-right-radius: 4px; }
-@keyframes nge-glow-brk {
-  0% { opacity: 0; transform: translate(calc(var(--bx) * -4px), calc(var(--by) * -4px)); }
-  60% { opacity: 1; transform: translate(calc(var(--bx) * 7px), calc(var(--by) * 7px)); }
-  100% { opacity: 0.85; transform: translate(calc(var(--bx) * 4px), calc(var(--by) * 4px)); }
-}
-.nge-glow-row { animation: nge-glow-row 420ms cubic-bezier(.16, 1, .3, 1) calc(200ms + var(--i) * 75ms) both; }
-@keyframes nge-glow-row { 0% { opacity: 0; transform: translateY(7px); filter: blur(3px); } 100% { opacity: 1; transform: none; filter: none; } }
+.nge-glow--dark { background: radial-gradient(120% 60% at 50% 0%, rgba(160, 180, 230, 0.06), transparent 60%), linear-gradient(180deg, #10162b, #0a0e1f); }
+@keyframes nge-glow-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
 
-.nge-glow-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.nge-glow-bulb { width: 30px; height: 40px; flex: 0 0 auto; filter: drop-shadow(0 0 8px rgba(77, 255, 154, 0.7)); animation: nge-glow-sway 3s ease-in-out 900ms infinite; transform-origin: 50% 100%; }
-@keyframes nge-glow-sway { 50% { transform: rotate(-6deg); } }
-.nge-glow-tag { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #6fd6a0; }
-.nge-glow-title { display: block; font-size: 20px; font-weight: 700; color: #fff1c9; }
-
-/* a little string of lights, lit one after another */
-.nge-glow-string { position: relative; display: flex; justify-content: space-between; align-items: flex-start; height: 24px; margin: 0 4px 10px; }
-.nge-glow-wire { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 20px; overflow: visible; }
-.nge-glow-wire path { fill: none; stroke: rgba(120, 150, 140, 0.55); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+/* the string of lights draped across the top */
+.nge-glow-string { position: absolute; left: 22px; right: 22px; top: 6px; height: 34px; pointer-events: none; }
+.nge-glow-wire { position: absolute; inset: 0 0 auto 0; width: 100%; height: 24px; overflow: visible; }
+.nge-glow-wire path { fill: none; stroke: rgba(140, 160, 190, 0.5); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
 .nge-glow-pip {
-  position: relative; width: 9px; height: 13px; margin-top: calc(4px + 6px * sin(var(--n) * 0.57rad)); border-radius: 50% 50% 45% 45%;
-  background: rgba(255, 255, 255, 0.12);
-  animation: nge-glow-pip 420ms cubic-bezier(.2, 1.5, .4, 1) calc(380ms + var(--n) * 90ms) both,
-             nge-glow-twinkle 3.4s ease-in-out calc(1.6s + var(--n) * 0.37s) infinite;
+  position: absolute; width: 8px; height: 13px; margin-left: -4px; transform-origin: 50% 0; transform: rotate(var(--tilt));
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: rgba(255, 255, 255, 0.1);
+  animation: nge-glow-pip 420ms cubic-bezier(.2, 1.5, .4, 1) calc(250ms + var(--n) * 80ms) both,
+             nge-glow-twinkle 3.6s ease-in-out calc(1.8s + var(--n) * 0.41s) infinite;
+}
+.nge-glow-pip::before { /* the socket */
+  content: ''; position: absolute; left: 1.5px; top: -3px; width: 5px; height: 4px; border-radius: 1px; background: #5b6880;
 }
 @keyframes nge-glow-pip {
-  0% { background: rgba(255, 255, 255, 0.12); transform: scale(1); }
-  40% { background: #fff; transform: scale(1.5); box-shadow: 0 0 12px #fff; }
-  100% { background: radial-gradient(circle at 45% 38%, #fff 0 16%, var(--c) 58%); transform: scale(1); box-shadow: 0 0 4px var(--c), 0 0 12px var(--c); }
+  0% { background: rgba(255, 255, 255, 0.1); }
+  45% { background: #fff; box-shadow: 0 0 14px #fff; }
+  100% { background: radial-gradient(circle at 45% 40%, #fff 0 14%, var(--c) 60%); box-shadow: 0 2px 8px var(--c), 0 0 16px color-mix(in srgb, var(--c) 55%, transparent); }
 }
-@keyframes nge-glow-twinkle { 50% { opacity: 0.78; } }
+@keyframes nge-glow-twinkle { 50% { opacity: 0.75; } }
+.nge-glow--dark .nge-glow-pip { animation: none; background: rgba(150, 165, 195, 0.22); box-shadow: none; }
 
-.nge-glow-text { margin: 0 0 16px; color: #d4dcea; font-size: 15.5px; }
-.nge-glow-text b { color: #b98cff; font-weight: 600; white-space: nowrap; }
+.nge-glow-row { animation: nge-glow-row 380ms cubic-bezier(.16, 1, .3, 1) calc(160ms + var(--i) * 60ms) both; }
+@keyframes nge-glow-row { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.nge-glow-tag { font-size: 11.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: #ffd27a; }
+.nge-glow-title { margin-top: 2px; font-size: 21px; font-weight: 700; color: #fff; }
+.nge-glow-text { margin: 8px 0 18px; color: #b9c6dc; font-size: 15px; }
+.nge-glow-text b { color: #c99bff; font-weight: 600; white-space: nowrap; }
+
 .nge-glow-x {
-  position: absolute; top: 8px; right: 10px; z-index: 2; padding: 0 4px; font-size: 20px; line-height: 1;
-  color: #9fbcae; background: none; border: 0; cursor: pointer;
+  position: absolute; top: 10px; right: 12px; z-index: 2; width: 28px; height: 28px; padding: 0; border-radius: 50%;
+  font-size: 18px; line-height: 1; color: #8f9cb6; background: none; border: 0; cursor: pointer;
 }
-.nge-glow-x:hover { color: #eafff2; }
-.nge-glow-btns { display: flex; flex-direction: column; gap: 8px; }
-/* Ice buttons (Ames 2026-11-30: "make the buttons look crystal? or like
-   ice?"): clear frosted glass with cut facets that catch the light, and a
-   glint that runs across once as the card opens and again on hover. */
-.nge-glow-go, .nge-glow-no {
-  position: relative; overflow: hidden; isolation: isolate;
-  font: inherit; font-size: 15px; padding: 9px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap;
-  transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
-}
+.nge-glow-x:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+
+/* the main button: plain, friendly, icy pale blue */
+.nge-glow-btns { display: flex; }
 .nge-glow-go {
-  color: #062433; font-weight: 700; letter-spacing: 0.01em;
-  background: linear-gradient(160deg, #f4fdff 0%, #c4efff 30%, #8fd8f7 55%, #b9ecff 78%, #effcff 100%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: inset 0 1px 0 #fff, inset 0 -3px 8px rgba(40, 140, 200, 0.35), 0 0 18px rgba(140, 220, 255, 0.45);
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  flex: 1; font: inherit; font-size: 15.5px; font-weight: 700; padding: 11px 16px; border-radius: 12px; cursor: pointer;
+  color: #0a1a33; background: #cdeeff; border: 0;
+  box-shadow: 0 6px 18px rgba(140, 210, 255, 0.22);
+  transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
 }
-.nge-glow-no {
-  color: #e4f6ff;
-  background: linear-gradient(160deg, rgba(210, 245, 255, 0.16), rgba(120, 190, 235, 0.06) 55%, rgba(210, 245, 255, 0.12));
-  border: 1px solid rgba(190, 235, 255, 0.5);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 8px rgba(120, 200, 255, 0.12), 0 0 10px rgba(140, 220, 255, 0.12);
-  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+.nge-glow-go:hover { background: #e2f6ff; transform: translateY(-1px); box-shadow: 0 8px 22px rgba(140, 210, 255, 0.32); }
+.nge-glow-go:active { transform: none; }
+
+/* the quieter controls below it */
+.nge-glow-opts { display: flex; gap: 10px; margin-top: 12px; }
+.nge-glow-switch, .nge-glow-out {
+  flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 12px; cursor: pointer; white-space: nowrap;
+  color: #dfe7f5; background: rgba(255, 255, 255, 0.06); border: 0;
+  transition: background 0.15s;
 }
-/* the cut facets */
-.nge-glow-go::before, .nge-glow-no::before {
-  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background:
-    linear-gradient(118deg, transparent 0 22%, rgba(255, 255, 255, 0.5) 23%, transparent 34%),
-    linear-gradient(118deg, transparent 0 58%, rgba(255, 255, 255, 0.32) 59%, transparent 66%),
-    linear-gradient(62deg, transparent 0 78%, rgba(255, 255, 255, 0.28) 79%, transparent 88%);
+.nge-glow-switch:hover:not(:disabled), .nge-glow-out:hover { background: rgba(255, 255, 255, 0.11); }
+.nge-glow-switch { justify-content: space-between; }
+.nge-glow-switch:disabled { opacity: 0.45; cursor: default; }
+.nge-glow-switch-track {
+  position: relative; width: 32px; height: 18px; border-radius: 9px; flex: 0 0 auto;
+  background: rgba(255, 255, 255, 0.18); transition: background 0.2s;
 }
-.nge-glow-no::before { opacity: 0.45; }
-/* the glint */
-.nge-glow-go::after, .nge-glow-no::after {
-  content: ''; position: absolute; top: -20%; bottom: -20%; left: -40%; width: 30%; z-index: -1; pointer-events: none;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.85), transparent);
-  transform: translateX(-120%) skewX(-18deg); opacity: 0;
-  animation: nge-glow-glint 1.1s cubic-bezier(.3, 0, .2, 1) 900ms both;
+.nge-glow-switch-knob {
+  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff;
+  transition: transform 0.2s cubic-bezier(.3, 1.4, .5, 1);
 }
-.nge-glow-no::after { animation-delay: 1050ms; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.4), transparent); }
-.nge-glow-go:hover::after, .nge-glow-no:hover::after { animation: nge-glow-glint 0.9s cubic-bezier(.3, 0, .2, 1) both; }
-@keyframes nge-glow-glint { 0% { transform: translateX(0) skewX(-18deg); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateX(560%) skewX(-18deg); opacity: 0; } }
-.nge-glow-go:hover { filter: brightness(1.06); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 8px rgba(40, 140, 200, 0.35), 0 0 26px rgba(150, 225, 255, 0.7); }
-.nge-glow-no:hover { background: linear-gradient(160deg, rgba(210, 245, 255, 0.24), rgba(120, 190, 235, 0.1) 55%, rgba(210, 245, 255, 0.18)); border-color: rgba(210, 245, 255, 0.75); }
-.nge-glow-go:active, .nge-glow-no:active { transform: translateY(1px); }
-.nge-glow-go:focus-visible, .nge-glow-no:focus-visible { outline: 2px solid #eafcff; outline-offset: 2px; }
+.nge-glow-switch[aria-checked="true"] .nge-glow-switch-track { background: #ffc94d; box-shadow: 0 0 10px rgba(255, 201, 77, 0.5); }
+.nge-glow-switch[aria-checked="true"] .nge-glow-switch-knob { transform: translateX(14px); }
+.nge-glow-go:focus-visible, .nge-glow-switch:focus-visible, .nge-glow-out:focus-visible, .nge-glow-x:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .nge-glow, .nge-glow-backdrop, .nge-glow-row, .nge-glow-brk, .nge-glow-bulb { animation: none; }
-  .nge-glow-brk { opacity: 0.85; transform: translate(calc(var(--bx) * 4px), calc(var(--by) * 4px)); }
-  .nge-glow-beam { display: none; }
-  .nge-glow-go::after, .nge-glow-no::after { display: none; }
-  .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 38%, #fff 0 16%, var(--c) 58%); box-shadow: 0 0 4px var(--c), 0 0 12px var(--c); }
+  .nge-glow, .nge-glow-backdrop, .nge-glow-row { animation: none; }
+  .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 40%, #fff 0 14%, var(--c) 60%); box-shadow: 0 2px 8px var(--c); }
 }
-body.nge-calm .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 38%, #fff 0 16%, var(--c) 58%); box-shadow: 0 0 4px var(--c), 0 0 12px var(--c); }
-body.nge-calm .nge-glow-bulb { animation: none; }
-body.nge-calm .nge-glow-go::after, body.nge-calm .nge-glow-no::after { display: none; }
+body.nge-calm .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 40%, #fff 0 14%, var(--c) 60%); box-shadow: 0 2px 8px var(--c); }
+body.nge-calm .nge-glow--dark .nge-glow-pip, .nge-glow--dark .nge-glow-pip { background: rgba(150, 165, 195, 0.22); box-shadow: none; }
 </style>

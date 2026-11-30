@@ -68,12 +68,14 @@ function leavesTitle(): string { return leavesHidden() ? 'Bring back the falling
 // them on/off"), in the holidays: the top bar's lights off and on, grey while off.
 const showLightsBtn = holidaySeason();
 function lightsHidden(): boolean { return useUserPreferencesStore().prefs.hideLights === true; }
-function toggleLights() { try { useUserPreferencesStore().save({ hideLights: !lightsHidden() }); } catch { /* not signed in */ } }
+// Lights out turns every light off; turning them on again lights the top bar too (Ames 2026-11-30).
+function toggleLights() { try { useUserPreferencesStore().save(lightsHidden() ? { hideLights: false, hideBarLights: false } : { hideLights: true }); } catch { /* not signed in */ } }
+function barLightsHidden(): boolean { return useUserPreferencesStore().prefs.hideBarLights === true; }
+function toggleBarLights() { try { useUserPreferencesStore().save({ hideBarLights: !barLightsHidden() }); } catch { /* not signed in */ } }
 // It opens the lights card (Ames 2026-11-30: "a pop-up ... that can take you
 // to a neuron that has Christmas lights on it, or can turn lights on the top").
 const askLights = ref(false);
 function lightsTitle(): string { return 'Holiday lights: see the lit neuron, or turn the lights off and on'; }
-function lightsToggle() { askLights.value = false; toggleLights(); }
 function lightsVisit() { askLights.value = false; void visitLitNeuron(); }
 function turkeyTitle(): string { return turkeyHidden() ? 'Bring the turkey back' : 'Send the turkey away'; }
 
@@ -2132,7 +2134,7 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                 <path d="M4 18 H10 M4 19.8 H10" stroke="#5d6878" stroke-width="0.7" />
               </svg>
             </button>
-            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" @visit="lightsVisit()" @toggle="lightsToggle()" @close="askLights = false" />
+            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" :bar-off="barLightsHidden()" @visit="lightsVisit()" @toggle="toggleLights()" @bar="toggleBarLights()" @close="askLights = false" />
           </div>
         </div>
         <ScreenshotDialog v-if="showShareShot" :show="showShareShot" mode="attach"
