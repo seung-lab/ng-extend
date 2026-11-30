@@ -130,7 +130,7 @@ const draftCalm = ref(false);
 const draftParticles = ref(true);
 const draftCursorXL = ref(false);
 const draftAutoTurn = ref(true);
-const draftMeshViewOnly = ref(false);
+const draftMeshViewOnly = ref(true);
 const draftLargeText = ref(false);
 const draftHideTopBar = ref(false);
 const draftImageLayerPanel = ref(false);
@@ -219,7 +219,7 @@ onMounted(() => {
   draftParticles.value = prefsStore.prefs.pointParticles !== false;
   draftCursorXL.value = prefsStore.prefs.cursorXL === true;
   draftAutoTurn.value = prefsStore.prefs.autoTurn !== false;
-  draftMeshViewOnly.value = prefsStore.prefs.meshViewOnly === true;
+  draftMeshViewOnly.value = prefsStore.prefs.meshViewOnly !== false;
   draftLargeText.value = prefsStore.prefs.largeText === true;
   draftHideTopBar.value = prefsStore.prefs.hideTopBar === true;
   draftImageLayerPanel.value = prefsStore.prefs.imageLayerPanel === true;
@@ -518,7 +518,7 @@ const changedKeys = computed(() => {
     ['datasetSwitchOpens', draftSwitchOpens.value !== 'resume'], ['extraDatasets', draftExtra.value.length > 0],
     ['datasetStartViews', Object.keys(draftStartViews.value).length > 0],
     ['toolbarIcons', (() => { const d = DEFAULT_ORDER.filter(id => iconArrived(id)); return d.length !== draftToolbar.value.length || d.some(id => !draftToolbar.value.includes(id)); })()],
-    ['autoTurn', !draftAutoTurn.value], ['meshViewOnly', draftMeshViewOnly.value], ['pulseColor', draftPulseColor.value !== ''], ['colorFamilies', draftColorFamilies.value.length > 0],
+    ['autoTurn', !draftAutoTurn.value], ['meshViewOnly', !draftMeshViewOnly.value], ['pulseColor', draftPulseColor.value !== ''], ['colorFamilies', draftColorFamilies.value.length > 0],
     ['hidePumpkin', !draftPumpkin.value], ['cellCelebration', !draftCellCelebration.value], ['achievementCelebration', !draftAchievementCelebration.value],
     ['notifCategories', draftNotifCategories.value], ['showDailyDigest', !draftDailyDigest.value], ['pointParticles', !draftParticles.value],
     ['hideTurkey', !draftTurkey.value], ['hideLeaves', !draftLeaves.value], ['hideLights', !draftLights.value], ['calmScreen', draftCalm.value], ['cursorXL', draftCursorXL.value],

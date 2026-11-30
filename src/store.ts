@@ -1210,7 +1210,7 @@ export interface UserPreferences {
    *  2026-11-08: "add a way to turn off cell rotation"). On unless false. */
   autoTurn?: boolean;
   /** 3D in view only (report 649): with many cells shown, only the parts of
-   *  each cell inside the 3D view load. Off unless true. The parts in view
+   *  each cell inside the 3D view load. On unless false (test build). The parts in view
    *  always load first either way. */
   meshViewOnly?: boolean;
   /** Large text: Pyr's windows and the layer side panel drawn a fifth bigger
