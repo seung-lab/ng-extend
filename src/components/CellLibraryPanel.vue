@@ -2519,6 +2519,8 @@ watch(teamsHere, here => { if (!here && filter.value === 'teams') filter.value =
 const questsHere = computed(() => canonicalDataset(activeDataset.value || getCurrentDatasetName()) === QUEST_DATASET);
 /** The cast of the retina (Ames 2026-10-24): one example of each cell type,
  *  on the Retina only. */
+const raceShown = raceOpen() || ON_TEST_SITE;
+function openRace() { document.dispatchEvent(new Event('nge:open-race-the-lab')); }
 const castHere = computed(() => canonicalDataset(activeDataset.value || getCurrentDatasetName()) === CAST_DATASET);
 /** Orphan segments mockup: Retina, and never on the live site until Ames says so. */
 // Lost Fragments: test sites, and admins on live (Ames 2026-11-19: "Admins only").
@@ -3850,6 +3852,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('nge:cm-cell-ask', onCmAsk);
   document.dispatchEvent(new CustomEvent('nge:cm-library-gone'));
 });
+import { raceOpen } from '../data/race-the-lab';
 </script>
 
 <template>
@@ -3976,6 +3979,11 @@ onBeforeUnmount(() => {
               <button v-if="orphansHere" :class="{ active: filter === 'orphans', 'nge-cl-orphans-tab': true }" @click="filter = 'orphans'"
                       title="Lost Fragments: pieces of the retina nobody has traced yet. Tidy one up and record what it is (test site preview)">
                 {{ orphanTitle }} <b v-if="orphanCount" title="Still to do">{{ orphanCount }}</b>
+              </button>
+              <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->
+              <button v-if="castHere && raceShown" class="nge-cl-race-tab" @click="openRace"
+                      title="Race the Lab: 18 Mystery Cells in the ganglion cell layer, until Wednesday">
+                <span class="nge-cl-race-flag" aria-hidden="true"></span>Race the Lab
               </button>
               <button v-if="tabShown('completed')" :class="{ active: filter === 'completed' }" @click="filter = 'completed'">
                 Completed <b>{{ completedCount }}</b>
@@ -7430,4 +7438,8 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-popout-reply { margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); font-size: 14px; }
 .nge-cl-popout-reply-text { color: #dde; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 960px) { .nge-cl-popout { right: 8px; } }
+.ng-extend .nge-cl-race-tab { display: inline-flex; align-items: center; gap: 7px; color: #ffe3a3; border-color: rgba(255, 211, 110, 0.55);
+  background: linear-gradient(100deg, rgba(255, 211, 110, 0.16), rgba(201, 166, 255, 0.1)); }
+.ng-extend .nge-cl-race-tab:hover { border-color: #ffd36e; color: #fff; background: linear-gradient(100deg, rgba(255, 211, 110, 0.26), rgba(201, 166, 255, 0.16)); }
+.nge-cl-race-flag { width: 14px; height: 11px; border-radius: 2px; transform: skewX(-12deg); background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 5.5px 5.5px; }
 </style>

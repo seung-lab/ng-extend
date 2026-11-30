@@ -15,8 +15,8 @@
  */
 export const RACE_NAME = 'Race the Lab';
 export const RACE_DATASET = 'stroeh_mouse_retina';
-/** Wednesday Dec 2 2026, 9 am Eastern: the cells go to the class. */
-export const RACE_ENDS = Date.parse('2026-12-02T14:00:00Z');
+/** Wednesday Dec 2 2026, 10 am Eastern (Ames 2026-11-30): the cells go to the class. */
+export const RACE_ENDS = Date.parse('2026-12-02T15:00:00Z');
 export const RACE_FROM = Date.parse('2026-11-30T05:00:00Z');
 
 export interface RaceCell { listed: string; now: string; point: [number, number, number]; }

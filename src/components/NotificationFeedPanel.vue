@@ -672,6 +672,14 @@ async function onDetailBodyClick(e: MouseEvent) {
     if (ds) { await refreshDatasetPermissions(); await switchToDataset(ds); }
     return;
   }
+  // Race the Lab (Ames 2026-11-30): the notification's link opens the card.
+  if (a?.getAttribute('href') === '#nge-race-the-lab') {
+    e.preventDefault();
+    closeDetail();
+    emit('hide');
+    document.dispatchEvent(new Event('nge:open-race-the-lab'));
+    return;
+  }
   if (a?.getAttribute('href') === '#nge-help-build') {
     e.preventDefault();
     document.dispatchEvent(new CustomEvent('nge:help-build'));
