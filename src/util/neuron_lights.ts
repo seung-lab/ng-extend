@@ -38,10 +38,12 @@ const HANG: [number, number, number][] = [
 /** Nanometres between bulbs, and each bulb's size. */
 const SPACING_NM = 4200;   // Ames 2026-11-27: "a little more spaced apart"
 const BULB_NM = 3200;      // and "a little bit larger"
-/** How bright each bulb's core, halo and bloom are (added light). */
-const CORE = 1.7;
-const HALO = 0.7;
-const BLOOM = 0.2;
+/** How bright each bulb, its halo and its bloom are (added light).
+ *  Ames 2026-11-30: "too bright", "too white": nothing reaches full white,
+ *  so the bulbs keep their warm color, and crossing strings do not burn out. */
+const CORE = 0.95;
+const HALO = 0.3;
+const BLOOM = 0.07;
 /** The cell's color while it wears the lights (Ames 2026-11-27: "change the
  *  default color of the neuron to purple?"): purple, so the warm white pops ("looks really nice with purple").
  *  Packed as neuroglancer wants it, 0xBBGGRR. Recoloring it after is left alone. */
@@ -50,11 +52,20 @@ const packed = (hex: number) => ((hex >> 16) & 0xff) | (hex & 0xff00) | ((hex & 
 const painted = new Set<string>();
 /** How far a swag sags, as a share of the gap it spans. */
 const SAG = 0.22;
-/** Warm white, as in Ames's picture. */
-const WARM: [number, number, number] = [1, 0.9, 0.72];
+/** Warm white, as in Ames's picture, a little golden so it is not too white. */
+const WARM: [number, number, number] = [1, 0.8, 0.5];
+/** The string lights up from the bottom to the top, once the cell is drawn
+ *  (Ames 2026-11-30: "load the neuron first, and then animate the lights in
+ *  from the bottom to the top"). */
+const STRING_IN_MS = 2600;
+/** A cell whose mesh never comes (no sign in) still gets its lights. */
+const MESH_WAIT_MS = 6000;
+const MESH_SHARE = 0.6;
+const GPU_MEMORY = 0;  // neuroglancer's ChunkState.GPU_MEMORY
 const SANDBOX_LAYER_URL = '/table/pinky_nf';
 const ROOT_EVERY_MS = 120_000;
 const GROUP = 'neuron-lights';
+const GLOW_GROUP = 'neuron-lights-glow';
 const SV_KEY = 'nge.neuronLights.sv';
 const SANDBOX_LAYER = 'pinky_nf_v2';
 /** A trip to the lit neuron in progress (visitLitNeuron), across a page load. */
@@ -64,8 +75,18 @@ let viewer: any = null;
 let supervoxel: string | null = (() => { try { return localStorage.getItem(SV_KEY); } catch { return null; } })();
 let current: string[] = [];
 let askedAt = 0;
-let glow: NgeGlow | null = null;
+/** The bulbs (oblong, shape 1) and their round glow, bottom bulb first. */
+let bulbsGlow: NgeGlow | null = null;
+let haloGlow: NgeGlow | null = null;
+let bulbColors: Float32Array | null = null;
+let haloColors: Float32Array | null = null;
 let showing = false;
+/** When the cell was first seen; when the string began to light. */
+let seenAt = 0;
+let stringAt = 0;
+let raf = 0;
+/** A quick look again while the cell's mesh is still coming. */
+let soon: ReturnType<typeof setTimeout> | null = null;
 
 function lightsHidden(): boolean {
   try { return useUserPreferencesStore().prefs.hideLights === true; } catch { return false; }
@@ -103,7 +124,23 @@ async function resolveCurrent() {
   } catch { /* keep the last answer */ }
 }
 
-function cellOnScreen(layers: any[]): boolean {
+/** Has enough of this cell's mesh arrived to be seen? (as util/pumpkin.ts) */
+function meshDrawn(ml: any, seg: any): boolean {
+  for (const rl of ml.layer.renderLayers ?? []) {
+    const src = rl?.source;
+    if (!src?.chunks?.get || !src.fragmentSource?.chunks?.get || typeof src.getFragmentKey !== 'function') continue;
+    const key = `${seg.low},${seg.high}`;
+    const ids: string[] = src.chunks.get(key)?.fragmentIds ?? [];
+    if (!ids.length) continue;
+    let drawn = 0;
+    for (const id of ids) if (src.fragmentSource.chunks.get(src.getFragmentKey(key, id).key)?.state === GPU_MEMORY) drawn++;
+    if (drawn / ids.length >= MESH_SHARE) return true;
+  }
+  return false;
+}
+
+/** The lit cell, if it is shown: its layer and id. */
+function cellOnScreen(layers: any[]): {ml: any, seg: any} | null {
   readSupervoxel(layers);
   if (Date.now() - askedAt > ROOT_EVERY_MS) void resolveCurrent();
   const wanted = new Set([...CELL_IDS, ...current]);
@@ -114,9 +151,9 @@ function cellOnScreen(layers: any[]): boolean {
       painted.add(id);
       try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(PURPLE)); } catch { /* color stays */ }
     }
-    return true;
+    return {ml, seg: s};
   }
-  return false;
+  return null;
 }
 
 /** Nanometres per viewer unit on each axis. */
@@ -126,10 +163,13 @@ function nmPerUnit(): [number, number, number] | null {
   return [0, 1, 2].map(i => (Number(scales[i]) || 1e-9) / 1e-9) as [number, number, number];
 }
 
-/** The bulbs along every swag, in viewer coordinates. Down is the data's +y. */
-function buildGlow(per: [number, number, number]): NgeGlow {
-  const pts: number[] = [];
-  const bright: number[] = [];
+/** The bulbs along every swag, in viewer coordinates. Down is the data's +y.
+ *  Two glows: the bulbs themselves, oblong Christmas bulbs hanging just below
+ *  the wire (Ames 2026-11-30: "lights are not spheres ... oblong, shaped
+ *  like Christmas lights"), and a round soft glow round each. Both run from
+ *  the lowest bulb to the highest, for the string to light up in that order. */
+function buildGlows(per: [number, number, number]) {
+  const pts: number[][] = [];
   for (let i = 0; i + 1 < HANG.length; i++) {
     const a = HANG[i].map((v, k) => v * per[k]), b = HANG[i + 1].map((v, k) => v * per[k]);
     const span = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
@@ -139,57 +179,91 @@ function buildGlow(per: [number, number, number]): NgeGlow {
       const t = j / n;
       const p = [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t);
       p[1] += sag * 4 * t * (1 - t);
-      pts.push(p[0] / per[0], p[1] / per[1], p[2] / per[2]);
       // a little uneven, as real bulbs are
-      bright.push(0.78 + 0.22 * (((pts.length / 3) * 0.618) % 1));
+      pts.push([...p, 0.8 + 0.2 * ((pts.length * 0.618) % 1)]);
     }
   }
-  // Each bulb three times: a hot core, a halo, and a wide faint bloom
-  // (Ames 2026-11-27: "these need more glow"; 2026-11-30: over black they
-  // only glowed where the soma was behind them, "the bloom is not working").
-  // The glow is added onto the picture, so on black it needs its own light:
-  // a core past full white burns a wider white center, and the bloom reaches
-  // well past the bulb.
-  const bulbs = pts.length / 3, count = bulbs * 3;
-  const positions = new Float32Array(count * 3);
-  for (let k = 0; k < 3; k++) positions.set(pts, bulbs * 3 * k);
-  const colors = new Float32Array(count * 4), sizes = new Float32Array(count);
-  for (let i = 0; i < bulbs; i++) {
-    const b = bright[i];
-    colors.set([WARM[0] * b * CORE, WARM[1] * b * CORE, WARM[2] * b * CORE, 1], i * 4);
-    sizes[i] = BULB_NM * (0.85 + 0.3 * b);
-    colors.set([WARM[0] * b * HALO, WARM[1] * b * HALO * 0.95, WARM[2] * b * HALO * 0.8, 1], (bulbs + i) * 4);
-    sizes[bulbs + i] = BULB_NM * 3.4;
-    colors.set([WARM[0] * b * BLOOM, WARM[1] * b * BLOOM * 0.9, WARM[2] * b * BLOOM * 0.7, 1], (bulbs * 2 + i) * 4);
-    sizes[bulbs * 2 + i] = BULB_NM * 8;
-  }
-  return {positions, colors, sizesNm: sizes, count, nmRight: [1 / per[0], 0, 0]};
+  pts.sort((p, q) => q[1] - p[1]);   // the lowest (largest y) first
+  const n = pts.length;
+  const bp = new Float32Array(n * 3), hp = new Float32Array(n * 6);
+  const bc = new Float32Array(n * 4), hc = new Float32Array(n * 8);
+  const bs = new Float32Array(n), hs = new Float32Array(n * 2);
+  pts.forEach(([x, y, z, b], i) => {
+    // the bulb hangs from the wire: its middle a little below it
+    const c = [x / per[0], (y + BULB_NM * 0.45) / per[1], z / per[2]];
+    bp.set(c, i * 3);
+    bc.set([WARM[0] * b * CORE, WARM[1] * b * CORE, WARM[2] * b * CORE, 1], i * 4);
+    bs[i] = BULB_NM * 1.7;
+    hp.set(c, i * 6); hp.set(c, i * 6 + 3);
+    hc.set([WARM[0] * b * HALO, WARM[1] * b * HALO * 0.92, WARM[2] * b * HALO * 0.75, 1], i * 8);
+    hc.set([WARM[0] * b * BLOOM, WARM[1] * b * BLOOM * 0.85, WARM[2] * b * BLOOM * 0.6, 1], i * 8 + 4);
+    hs[i * 2] = BULB_NM * 3.2;
+    hs[i * 2 + 1] = BULB_NM * 7;
+  });
+  bulbColors = bc; haloColors = hc;
+  const right: [number, number, number] = [1 / per[0], 0, 0];
+  bulbsGlow = {positions: bp, colors: new Float32Array(bc), sizesNm: bs, count: n, nmRight: right, shape: 1};
+  haloGlow = {positions: hp, colors: new Float32Array(hc), sizesNm: hs, count: n * 2, nmRight: right};
 }
 
 /** Keep the bulbs' size on screen right as the view turns. */
 function aim() {
-  if (!glow) return;
+  if (!bulbsGlow || !haloGlow) return;
   const per = nmPerUnit();
   const cam = per && cameraAxes(per);
   if (!per || !cam) return;
-  glow.nmRight = [cam.right[0] / per[0], cam.right[1] / per[1], cam.right[2] / per[2]];
+  bulbsGlow.nmRight = haloGlow.nmRight = [cam.right[0] / per[0], cam.right[1] / per[1], cam.right[2] / per[2]];
+}
+
+/** One frame of the string lighting up: each bulb fades in, lowest first. */
+function stringFrame() {
+  raf = 0;
+  if (!showing || !bulbsGlow || !haloGlow || !bulbColors || !haloColors) return;
+  const n = bulbsGlow.count;
+  const lit = (performance.now() - stringAt) / STRING_IN_MS * (n + 6);
+  for (let i = 0; i < n; i++) {
+    const f = Math.max(0, Math.min(1, (lit - i) / 6));
+    for (let k = 0; k < 3; k++) {
+      bulbsGlow.colors[i * 4 + k] = bulbColors[i * 4 + k] * f;
+      haloGlow.colors[i * 8 + k] = haloColors[i * 8 + k] * f;
+      haloGlow.colors[i * 8 + 4 + k] = haloColors[i * 8 + 4 + k] * f;
+    }
+  }
+  try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
+  if (lit < n + 6) raf = requestAnimationFrame(stringFrame);
 }
 
 function check() {
   if (document.hidden || !viewer) return;
-  const want = holidaySeason() && !lightsHidden() && cellOnScreen(sandboxLayers());
+  const cell = holidaySeason() && !lightsHidden() ? cellOnScreen(sandboxLayers()) : null;
+  // The neuron first, then its lights.
+  let want = false;
+  if (cell) {
+    if (!seenAt) seenAt = Date.now();
+    want = showing || meshDrawn(cell.ml, cell.seg) || Date.now() - seenAt > MESH_WAIT_MS;
+    if (!want) { if (!soon) soon = setTimeout(() => { soon = null; check(); }, 400); return; }
+  } else {
+    seenAt = 0;
+  }
   if (want === showing) { if (want) aim(); return; }
   showing = want;
   if (want) {
     const per = nmPerUnit();
     if (!per) { showing = false; return; }
-    glow = glow ?? buildGlow(per);
+    if (!bulbsGlow) buildGlows(per);
     aim();
-    setNgeGlow(glow, GROUP);
+    setNgeGlow(haloGlow, GLOW_GROUP);
+    setNgeGlow(bulbsGlow, GROUP);
+    stringAt = performance.now();
+    // Calm screen and reduced motion: the string is simply lit.
+    const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (calm) stringAt -= STRING_IN_MS * 2;
+    if (!raf) raf = requestAnimationFrame(stringFrame);
   } else {
     setNgeGlow(null, GROUP);
+    setNgeGlow(null, GLOW_GROUP);
   }
-  (window as any).__ngeNeuronLights = showing ? glow?.count ?? 0 : 0;
+  (window as any).__ngeNeuronLights = showing ? bulbsGlow?.count ?? 0 : 0;
   try { viewer.display?.scheduleRedraw(); } catch { /* nothing to redraw */ }
 }
 
@@ -213,6 +287,9 @@ export async function visitLitNeuron(): Promise<boolean> {
         ml.setVisible?.(true);
         const g = ml.layer.displayState.segmentationGroupState.value;
         g.visibleSegments.clear();
+        // The string lights up again once the cell has drawn.
+        showing = false; seenAt = 0;
+        setNgeGlow(null, GROUP); setNgeGlow(null, GLOW_GROUP);
         for (const id of current.length ? current : CELL_IDS) g.visibleSegments.add(Uint64.parseString(id));
         viewer.layout.restoreState('3d');
         viewer.projectionOrientation.restoreState([0, 0, 0, 1]);
