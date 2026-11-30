@@ -31,6 +31,7 @@ import TestQueueCard from "components/TestQueueCard.vue";
 import CellLibraryPanel from "components/CellLibraryPanel.vue";
 import ChatPanel from "components/ChatPanel.vue";
 import PlayButton from "components/PlayButton.vue";
+import RaceTheLabCard from "components/RaceTheLabCard.vue";
 import AssistantDock from "components/AssistantDock.vue";
 import { runSpotlight } from "../assistant/spotlight";
 import { showDefaultCell } from "../widgets/widget_utils";
@@ -1451,6 +1452,8 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <test-queue-card />
   <!-- Help requests now live in Cell Library's Help tab -->
   <proofreading-queue-panel v-if="showQueue" @hide="showQueue = false" />
+  <!-- Race the Lab (Ames 2026-11-30): the 18 ganglion cells before the class gets them. -->
+  <RaceTheLabCard />
   <cell-library-panel v-if="showCellLibrary" :initial-tab="cellLibraryInitialTab" @hide="showCellLibrary = false; cellLibraryInitialTab = undefined" />
   <batch-processor-panel v-if="showBatchProcessor" @hide="showBatchProcessor = false" />
   <tag-mode-panel v-if="showTagMode" @hide="showTagMode = false" />

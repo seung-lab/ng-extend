@@ -25,6 +25,7 @@ function launchShip() {
 }
 /** Nurro's fly-by, by hand (Ames 2026-11-20: "hit me with a nurro icon"). */
 function flyNurro() { void flyNurroAcross(); }
+function openRace() { document.dispatchEvent(new Event('nge:open-race-the-lab')); }
 import { steps as advancedSteps } from '../tutorial-2';
 import { steps as mergeSteps } from '../tutorial-3';
 import { steps as cutSteps } from '../tutorial-cut';
@@ -180,6 +181,7 @@ function resetTutorials() {
     <p class="nge-stt-note">{{ IS_LIVE_SITE ? 'Admins only.' : 'Test site only.' }} The new player intro, as it is built. Pretend to be a brand new player and it plays when the page opens; the rocket flies it again any time. Nothing here is saved to your account, except Reset my tutorials.</p>
     <button class="nge-hud-btn nge-hud-btn--go nge-stt-launch" @click="launchShip"><span class="nge-stt-rocket-ic" v-html="FLIGHT_SVG"></span> Play the intro</button>
     <button class="nge-hud-btn nge-stt-launch" @click="flyNurro"><img class="nge-stt-nurro-ic" :src="nurroFlyingArt" alt="" /> Fly Nurro across</button>
+    <button class="nge-hud-btn nge-stt-launch" @click="openRace">Race the Lab</button>
     <button class="nge-hud-btn nge-stt-launch" @click="jumpToIntroChoice">Jump to Choose your next adventure</button>
     <button class="nge-hud-btn nge-stt-launch" @click="replayMicronsJump">Replay the warp to MICrONS</button>
     <button class="nge-hud-btn nge-stt-launch" @click="toggleMusic">{{ musicOn ? 'Turn the music off' : 'Turn the music on' }}</button>

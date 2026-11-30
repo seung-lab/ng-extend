@@ -199,6 +199,12 @@ watch(searching, async on => {
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && play.choosing) { e.stopPropagation(); play.choosing = false; } }
 onMounted(() => { document.addEventListener('keydown', onKey, true); readScreen(); watchTimer = setInterval(readScreen, 400); });
 onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameObs?.disconnect(); if (watchTimer) clearInterval(watchTimer); });
+
+import { raceOpen } from '../data/race-the-lab';
+import { ON_TEST_SITE as RACE_TEST } from '../hunt';
+/** Race the Lab: open while it runs, and on a test site to try it. */
+const raceOn = raceOpen() || RACE_TEST;
+function openRace() { play.choosing = false; document.dispatchEvent(new Event('nge:open-race-the-lab')); }
 </script>
 
 <template>
@@ -228,6 +234,13 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
           </button>
         </div>
         <div class="nge-intro-title">What would you like to do?</div>
+
+        <!-- Race the Lab (Ames 2026-11-30), until the cells go to the class on Wednesday. -->
+        <button v-if="raceOn" type="button" class="nge-play-race" @click="openRace">
+          <span class="nge-play-race-kicker">Until Wednesday</span>
+          <span class="nge-play-race-name">Race the Lab</span>
+          <span class="nge-play-race-text">18 ganglion cells on Retina. Complete one before the Princeton Tracers do!</span>
+        </button>
 
         <div v-if="!hub" class="nge-play-options" role="radiogroup" aria-label="Kind of task">
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" :class="{ 'nge-play-opt--on': picked === 'cells' }"
@@ -480,4 +493,10 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-card .nge-go { display: inline-flex; flex-direction: row; align-items: stretch; height: 50px; }
 .nge-play-card .nge-go .nge-go-label { display: flex; align-items: center; }
 .nge-play-actions .nge-go:disabled { opacity: 0.6; cursor: default; }
+.nge-play-race { display: grid; gap: 2px; width: 100%; margin: 0 0 12px; padding: 10px 14px; text-align: left; cursor: pointer; border-radius: 12px; color: #e6f0ff;
+  border: 1px solid rgba(255, 211, 110, 0.55); background: linear-gradient(100deg, rgba(255, 211, 110, 0.14), rgba(127, 224, 255, 0.1)); font: inherit; }
+.nge-play-race:hover { border-color: rgba(255, 211, 110, 0.9); background: linear-gradient(100deg, rgba(255, 211, 110, 0.22), rgba(127, 224, 255, 0.16)); }
+.nge-play-race-kicker { font: 600 9.5px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.14em; text-transform: uppercase; color: rgb(255, 205, 110); }
+.nge-play-race-name { font-size: 16px; font-weight: 800; }
+.nge-play-race-text { font-size: 12px; color: rgba(200, 215, 235, 0.85); }
 </style>
