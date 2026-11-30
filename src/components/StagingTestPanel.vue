@@ -27,6 +27,9 @@ function launchShip() {
 /** Nurro's fly-by, by hand (Ames 2026-11-20: "hit me with a nurro icon"). */
 function flyNurro() { void flyNurroAcross(); }
 function openRace() { document.dispatchEvent(new Event('nge:open-race-the-lab')); }
+/** The confetti everyone sees when a race cell is completed, on this page only. */
+function raceFirst() { document.dispatchEvent(new Event('nge:race-first-test')); }
+function raceCheer() { document.dispatchEvent(new CustomEvent('nge:race-cell-done', { detail: { name: 'Nseraf', n: 2 } })); }
 /** The Race the Lab notification, as it will open full screen (Ames 2026-11-30). */
 function raceNotif() {
   document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif: { id: -1, title: 'Race the Lab is on!', image_url: RACE_IMAGE,
@@ -189,6 +192,8 @@ function resetTutorials() {
     <button class="nge-hud-btn nge-stt-launch" @click="flyNurro"><img class="nge-stt-nurro-ic" :src="nurroFlyingArt" alt="" /> Fly Nurro across</button>
     <button class="nge-hud-btn nge-stt-launch" @click="openRace">Race the Lab</button>
     <button class="nge-hud-btn nge-stt-launch" @click="raceNotif">Race the Lab notification</button>
+    <button class="nge-hud-btn nge-stt-launch" @click="raceCheer">Race the Lab cheer</button>
+    <button class="nge-hud-btn nge-stt-launch" @click="raceFirst">Race the Lab first cells</button>
     <button class="nge-hud-btn nge-stt-launch" @click="jumpToIntroChoice">Jump to Choose your next adventure</button>
     <button class="nge-hud-btn nge-stt-launch" @click="replayMicronsJump">Replay the warp to MICrONS</button>
     <button class="nge-hud-btn nge-stt-launch" @click="toggleMusic">{{ musicOn ? 'Turn the music off' : 'Turn the music on' }}</button>

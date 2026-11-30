@@ -268,7 +268,7 @@ const clock = computed(() => {
    (Nseraf 2026-11-30, Brave: the card came out about 30 px square). */
 .nge-race-screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100vw; height: 100vh; box-sizing: border-box; z-index: 10050; display: flex; align-items: center; justify-content: center; padding: 16px;
   background: radial-gradient(ellipse at 50% 40%, rgba(40, 70, 140, 0.35), rgba(4, 8, 20, 0.7)); backdrop-filter: blur(3px); }
-.nge-race { position: relative; box-sizing: border-box; flex: 0 0 auto; width: 720px; max-width: calc(100vw - 32px); min-width: min(320px, calc(100vw - 32px)); min-height: min(360px, calc(100vh - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: auto; scrollbar-color: rgba(255, 211, 110, 0.55) rgba(255, 255, 255, 0.05); padding: 24px 26px 18px; border-radius: 18px; isolation: isolate;
+.nge-race { position: relative; box-sizing: border-box; flex: 0 0 auto; width: 720px; max-width: calc(100vw - 32px); min-width: min(320px, calc(100vw - 32px)); min-height: min(360px, calc(100vh - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 24px 26px 18px; border-radius: 18px; isolation: isolate;
   font-family: Roboto, Inter, sans-serif; color: #e9f2ff;
   background: linear-gradient(165deg, rgba(24, 40, 82, 0.97), rgba(12, 18, 44, 0.98) 55%, rgba(30, 20, 60, 0.97));
   border: 1px solid rgba(127, 224, 255, 0.4);
@@ -278,7 +278,7 @@ const clock = computed(() => {
     radial-gradient(1.5px 1.5px at 40% 70%, #ffe7b0, transparent), radial-gradient(1px 1px at 88% 64%, #fff, transparent),
     radial-gradient(1px 1px at 22% 88%, #d9c6ff, transparent), radial-gradient(1px 1px at 60% 30%, #fff, transparent),
     radial-gradient(1px 1px at 94% 90%, #bfe9ff, transparent), radial-gradient(1.5px 1.5px at 5% 55%, #fff, transparent);
-  animation: nge-race-twinkle 4s ease-in-out infinite alternate; }
+  animation: nge-race-twinkle 4s ease-in-out 2 alternate; }
 @keyframes nge-race-twinkle { to { opacity: 0.25; } }
 .nge-race-corner { position: absolute; width: 16px; height: 16px; border: 2px solid rgba(255, 211, 110, 0.75); pointer-events: none; }
 .nge-race-corner--tl { top: 8px; left: 8px; border-right: 0; border-bottom: 0; border-top-left-radius: 6px; }
@@ -290,11 +290,11 @@ const clock = computed(() => {
 
 .nge-race-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-right: 26px; }
 .nge-race-kicker { display: flex; align-items: center; gap: 7px; font: 600 10px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.16em; text-transform: uppercase; color: rgb(255, 205, 110); }
-.nge-race-live { width: 7px; height: 7px; border-radius: 50%; background: #ff6b8b; box-shadow: 0 0 8px #ff6b8b; animation: nge-race-blink 1.2s ease-in-out infinite; }
+.nge-race-live { width: 7px; height: 7px; border-radius: 50%; background: #ff6b8b; box-shadow: 0 0 8px #ff6b8b; animation: nge-race-blink 1.2s ease-in-out 2; }
 @keyframes nge-race-blink { 50% { opacity: 0.25; } }
 .nge-race-title { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; font-size: 34px; line-height: 1; font-weight: 900; letter-spacing: 0.01em; font-style: italic;
   background: linear-gradient(90deg, #7fe0ff, #c9a6ff 40%, #ffd36e 60%, #7fe0ff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: nge-race-shine 5s linear infinite; filter: drop-shadow(0 0 14px rgba(127, 224, 255, 0.35)); }
+  animation: nge-race-shine 5s linear 2; filter: drop-shadow(0 0 14px rgba(127, 224, 255, 0.35)); }
 @keyframes nge-race-shine { to { background-position: -200% 0; } }
 .nge-race-flag { flex: none; width: 26px; height: 20px; border-radius: 3px; transform: skewX(-12deg);
   background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 10px 10px; box-shadow: 0 0 10px rgba(255, 255, 255, 0.35); }
@@ -320,7 +320,7 @@ const clock = computed(() => {
 .nge-race-fill--pyr { background: linear-gradient(90deg, rgba(127, 224, 255, 0.5), #7fe0ff 70%, #ffd36e); box-shadow: 0 0 12px rgba(127, 224, 255, 0.6); }
 .nge-race-fill--lab { background: linear-gradient(90deg, rgba(255, 107, 139, 0.35), rgba(255, 140, 160, 0.8)); }
 .nge-race-racer { position: absolute; top: 50%; width: 38px; height: 38px; object-fit: contain; transform: translate(-60%, -58%) rotate(-12deg);
-  filter: drop-shadow(0 0 8px rgba(127, 224, 255, 0.7)); transition: left 0.8s cubic-bezier(.2, .8, .2, 1); animation: nge-race-bob 1.6s ease-in-out infinite; }
+  filter: drop-shadow(0 0 8px rgba(127, 224, 255, 0.7)); transition: left 0.8s cubic-bezier(.2, .8, .2, 1); animation: nge-race-bob 1.6s ease-in-out 2; }
 @keyframes nge-race-bob { 50% { transform: translate(-60%, -70%) rotate(-8deg); } }
 .nge-race-labdot { position: absolute; top: 50%; transform: translate(-50%, -52%); font-size: 15px; filter: drop-shadow(0 0 6px rgba(255, 107, 139, 0.8)); }
 .nge-race-verdict { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #ffb3c3; }
@@ -341,11 +341,11 @@ const clock = computed(() => {
 .nge-race-glyph ellipse { fill: rgba(127, 224, 255, 0.8); stroke: #7fe0ff; stroke-width: 1; }
 .nge-race-cell--open .nge-race-glyph { filter: drop-shadow(0 0 4px rgba(127, 224, 255, 0.6)); }
 .nge-race-cell--held { border-color: rgba(201, 166, 255, 0.6); background: linear-gradient(160deg, rgba(201, 166, 255, 0.12), rgba(255, 255, 255, 0.02)); }
-.nge-race-cell--held .nge-race-glyph path { stroke: #c9a6ff; } .nge-race-cell--held .nge-race-glyph ellipse { stroke: #c9a6ff; fill: rgba(201, 166, 255, 0.35); animation: nge-race-pulse 1.4s ease-in-out infinite; }
+.nge-race-cell--held .nge-race-glyph path { stroke: #c9a6ff; } .nge-race-cell--held .nge-race-glyph ellipse { stroke: #c9a6ff; fill: rgba(201, 166, 255, 0.35); animation: nge-race-pulse 1.4s ease-in-out 2; }
 @keyframes nge-race-pulse { 50% { fill: rgba(201, 166, 255, 0.8); } }
 .nge-race-cell--done { border-color: rgba(255, 211, 110, 0.65); background: linear-gradient(160deg, rgba(255, 211, 110, 0.18), rgba(255, 160, 80, 0.05)); box-shadow: 0 0 18px rgba(255, 211, 110, 0.15); }
 .nge-race-cell--done::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(110deg, transparent 35%, rgba(255, 240, 200, 0.25) 50%, transparent 65%); background-size: 250% 100%; animation: nge-race-gleam 3.5s ease-in-out infinite; }
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 240, 200, 0.25) 50%, transparent 65%); background-size: 250% 100%; animation: nge-race-gleam 3.5s ease-in-out 2; }
 @keyframes nge-race-gleam { from { background-position: 150% 0; } to { background-position: -100% 0; } }
 .nge-race-cell--done .nge-race-glyph path { stroke: #ffd36e; } .nge-race-cell--done .nge-race-glyph ellipse { stroke: #ffd36e; fill: rgba(255, 211, 110, 0.7); }
 .nge-race-cell--done .nge-race-glyph { filter: drop-shadow(0 0 6px rgba(255, 211, 110, 0.8)); }
@@ -387,8 +387,13 @@ const clock = computed(() => {
 .nge-race-pop-enter-from .nge-race { transform: scale(0.92) translateY(10px); }
 @media (max-width: 600px) { .nge-race { width: calc(100vw - 32px); } .nge-race-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nge-race { padding: 20px 16px 16px; } .nge-race-title { font-size: 28px; } }
 @media (prefers-reduced-motion: reduce) { .nge-race *, .nge-race *::after, .nge-race-stars { animation: none !important; transition: none !important; } }
+/* Dark blue, not gold (Ames 2026-11-30: "that scroll bar is a travesty"). */
+/* Chrome and Edge draw the gradient bar below only while scrollbar-color is unset; Firefox gets the plain colors. */
+@supports not selector(::-webkit-scrollbar) { .nge-race { scrollbar-width: thin; scrollbar-color: #3a62b8 rgba(10, 16, 40, 0.75); } }
 .nge-race::-webkit-scrollbar { width: 10px; }
-.nge-race::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); border-radius: 10px; margin: 14px 0; }
-.nge-race::-webkit-scrollbar-thumb { background: rgba(255, 211, 110, 0.5); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
-.nge-race::-webkit-scrollbar-thumb:hover { background: rgba(255, 211, 110, 0.8); background-clip: padding-box; }
+.nge-race::-webkit-scrollbar-track { background: linear-gradient(180deg, rgba(10, 18, 44, 0.75), rgba(16, 12, 40, 0.75)); border-radius: 10px; margin: 16px 0; box-shadow: inset 0 0 0 1px rgba(127, 224, 255, 0.08); }
+.nge-race::-webkit-scrollbar-thumb { border-radius: 10px; border: 2px solid transparent; background-clip: padding-box;
+  background-image: linear-gradient(180deg, #3d6fd0 0%, #2a4f9e 45%, #4a3a9a 100%); box-shadow: inset 0 1px 0 rgba(170, 220, 255, 0.45), inset 0 0 6px rgba(127, 224, 255, 0.25); }
+.nge-race::-webkit-scrollbar-thumb:hover { background-image: linear-gradient(180deg, #5b8ff0 0%, #3d6fd0 45%, #6a55c8 100%); box-shadow: inset 0 1px 0 rgba(200, 235, 255, 0.6), inset 0 0 8px rgba(127, 224, 255, 0.45); }
+.nge-race::-webkit-scrollbar-thumb:active { background-image: linear-gradient(180deg, #7fe0ff 0%, #4a86e8 50%, #7a62d8 100%); }
 </style>

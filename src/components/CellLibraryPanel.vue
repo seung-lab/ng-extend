@@ -1658,6 +1658,10 @@ async function completeCell(cell: CellRow, done: { finalSegId: string; coords: s
   // Celebration! Axon complete counts as a completed cell, so it gets its
   // own (Ames 2026-11-14). Can't Complete stays quiet.
   if (proofread) triggerCellCelebration(done.finalSegId);
+  // Race the Lab: confetti for everyone in the game (Ames 2026-11-30).
+  if (proofread && cell.questCategory === 'Race the Lab' && raceNumber(cell.segId)) {
+    void announceRaceDone(backend.chatHandle, Number(raceNumber(cell.segId)));
+  }
   else if (done.status === AXON_COMPLETE) triggerCellCelebration(done.finalSegId, 'axon');
 }
 
@@ -3866,6 +3870,7 @@ onBeforeUnmount(() => {
   document.dispatchEvent(new CustomEvent('nge:cm-library-gone'));
 });
 import { raceOpen, RACE_CELLS, raceClaimToOpen } from '../data/race-the-lab';
+import { announceRaceDone } from '../util/race_cheer';
 </script>
 
 <template>
