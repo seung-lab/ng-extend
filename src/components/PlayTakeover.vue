@@ -15,9 +15,15 @@ import { takeTurn } from '../util/popup_queue';
 import { useProofreadingBackendStore } from '../store';
 import { startPlay, canQuest, settleAccess } from '../util/play';
 import { flyNurroAcross } from '../util/nurro_fly';
+import { RACE_ENDS } from '../data/race-the-lab';
+import nurroCape from '../../static/nurro/nurro-cape-card.png';
 
 const backend = useProofreadingBackendStore();
 const PLAY_LINK = '#nge-play=lost-fragments';
+/** Race the Lab (Ames 2026-11-30: "make the notif cool!"): the same full screen
+ *  notification, with caped Nurro and the Race the Lab button, which opens its card. */
+const RACE_LINK = '#nge-race-the-lab';
+const isLink = (b: string) => b.includes(PLAY_LINK) || b.includes(RACE_LINK);
 const SHOWN_KEY = 'nge-takeover-shown-v1';
 function shownIds(): number[] {
   try { return JSON.parse(localStorage.getItem(SHOWN_KEY) || '[]'); } catch { return []; }
@@ -34,7 +40,7 @@ const busy = ref(false);
 const waiting = computed(() => {
   const seen = new Set(shownIds());
   return (backend.notifications as any[]).find(n => n && n.id != null && (n.image_url || n.thumbnail_url)
-    && String(n.body || '').includes(PLAY_LINK) && !backend.notifRead(n) && !seen.has(n.id)) || null;
+    && isLink(String(n.body || '')) && !backend.notifRead(n) && !seen.has(n.id)) || null;
 });
 // From the bell: open it again, full screen.
 function onAsk(e: Event) {
@@ -56,7 +62,14 @@ watch(waiting, n => {
 
 /** The words above the button: the body without its play link line. */
 const words = computed(() => String(current.value?.body || '')
-  .split('\n').filter(l => !l.includes(PLAY_LINK)).join('\n').trim());
+  .split('\n').filter(l => !isLink(l)).join('\n').trim());
+const race = computed(() => String(current.value?.body || '').includes(RACE_LINK));
+const raceLeft = computed(() => { const ms = Math.max(0, RACE_ENDS - Date.now()); const h = Math.floor(ms / 3600000); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : `${h}h left`; });
+function goRace() {
+  close();
+  void flyNurroAcross();
+  document.dispatchEvent(new Event('nge:open-race-the-lab'));
+}
 const paragraphs = computed(() => words.value.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean));
 /** A paragraph with its **bold** shown bold (the Lost Fragments 2.0 one showed
  *  the stars, 2026-11-23). Everything is escaped first, so nothing else is HTML. */
@@ -98,14 +111,27 @@ watch(current, c => {
           <svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
         <div class="nge-tk-inner">
-          <button class="nge-tk-picture" :title="'Play Lost Fragments'" @click="play">
+          <button class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race }" :title="race ? 'Race the Lab' : 'Play Lost Fragments'" @click="race ? goRace() : play()">
             <img :src="current.image_url || current.thumbnail_url" :alt="current.title" />
+            <img v-if="race && (current.image_url || current.thumbnail_url) !== nurroCape && !String(current.image_url || '').includes('nurro-cape')" class="nge-tk-cape" :src="nurroCape" alt="" />
           </button>
           <div class="nge-tk-text">
             <h2 class="nge-tk-title">{{ current.title }}</h2>
             <p v-for="(p, i) in paragraphs" :key="i" class="nge-tk-p" v-html="boldOnly(p)"></p>
           </div>
-          <div v-if="blocked" class="nge-tk-blocked" role="alert">
+          <div v-if="race" class="nge-tk-row nge-tk-row--race">
+            <button class="nge-tk-race" @click="goRace">
+              <span class="nge-tk-race-flag" aria-hidden="true"></span>
+              <span class="nge-tk-race-body">
+                <span class="nge-tk-race-kicker"><span class="nge-tk-race-live"></span>Special event · until Wednesday</span>
+                <span class="nge-tk-race-name">Race the Lab</span>
+                <span class="nge-tk-race-text">18 cells in the ganglion cell layer. Complete one before the Princeton Tracers do!</span>
+              </span>
+              <span class="nge-tk-race-go">{{ raceLeft }} <b>Race ➜</b></span>
+            </button>
+            <button class="nge-tk-later" @click="close">Later</button>
+          </div>
+          <div v-else-if="blocked" class="nge-tk-blocked" role="alert">
             <b>Lost Fragments is open to players with edit access on Retina.</b>
             <span>To get it, send your test edits through the Dataset Access form. A reviewer checks them, and Retina opens for you.</span>
             <div class="nge-tk-row">
@@ -159,4 +185,32 @@ watch(current, c => {
 .nge-tk-enter-from, .nge-tk-leave-to { opacity: 0; }
 @keyframes nge-tk-in { 0% { opacity: 0; transform: scale(0.94); filter: blur(10px) brightness(2); } 100% { opacity: 1; transform: none; filter: none; } }
 @media (max-width: 600px) { .nge-tk-title { font-size: 20px; } .nge-tk-p { font-size: 14px; } }
+.nge-tk-picture--race { position: relative; }
+.nge-tk-picture--race > img:first-child { max-height: min(52vh, calc(100vh - 380px)); }
+.nge-tk-cape { position: absolute; right: 4%; bottom: -6%; width: clamp(120px, 22%, 240px) !important; height: auto; min-height: 0 !important; max-height: none !important;
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.5)); animation: nge-tk-cape 2.4s ease-in-out infinite; }
+@keyframes nge-tk-cape { 50% { transform: translate(-6px, -10px) rotate(-3deg); } }
+.nge-tk-row--race { flex-direction: column; gap: 10px; width: min(760px, 100%); }
+.nge-tk-race { position: relative; overflow: hidden; width: 100%; display: flex; align-items: center; gap: 16px; padding: 14px 18px; cursor: pointer; text-align: left; border: 0; color: #e6f3ff;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  background: linear-gradient(100deg, rgba(255, 211, 110, 0.18), rgba(201, 166, 255, 0.12) 55%, rgba(126, 224, 255, 0.12));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 211, 110, 0.75), inset 0 0 30px rgba(255, 211, 110, 0.16); transition: background 0.15s, box-shadow 0.15s, transform 0.15s; }
+.nge-tk-race::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 38%, rgba(255, 240, 200, 0.18) 50%, transparent 62%); background-size: 250% 100%; animation: nge-tk-gleam 4s ease-in-out infinite; }
+@keyframes nge-tk-gleam { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+.nge-tk-race:hover { transform: translateY(-2px); background: linear-gradient(100deg, rgba(255, 211, 110, 0.26), rgba(201, 166, 255, 0.18) 55%, rgba(126, 224, 255, 0.18));
+  box-shadow: inset 0 0 0 1.5px #ffd36e, inset 0 0 34px rgba(255, 211, 110, 0.24); }
+.nge-tk-race-flag { flex: none; width: 40px; height: 30px; border-radius: 3px; transform: skewX(-12deg);
+  background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 15px 15px; box-shadow: 0 0 12px rgba(255, 255, 255, 0.3); }
+.nge-tk-race-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.nge-tk-race-kicker { display: flex; align-items: center; gap: 7px; font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: #ffd36e; }
+.nge-tk-race-live { width: 7px; height: 7px; border-radius: 50%; background: #ff6b8b; box-shadow: 0 0 8px #ff6b8b; animation: nge-tk-blink 1.2s ease-in-out infinite; }
+@keyframes nge-tk-blink { 50% { opacity: 0.25; } }
+.nge-tk-race-name { font: 700 24px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 14px rgba(255, 211, 110, 0.45); }
+.nge-tk-race-text { font: 400 15px/1.4 Inter, system-ui, sans-serif; color: #d6e8fb; }
+.nge-tk-race-go { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font: 600 11.5px ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.08em; color: #8fb4d4; }
+.nge-tk-race-go b { padding: 8px 18px; font: 700 13px 'Orbitron', Inter, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #1a1430;
+  background: linear-gradient(90deg, #ffd36e, #ffb36e); clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+@media (max-width: 600px) { .nge-tk-race-go { display: none; } .nge-tk-race-name { font-size: 19px; } }
+@media (prefers-reduced-motion: reduce) { .nge-tk-race::after, .nge-tk-race-live, .nge-tk-cape { animation: none; } }
 </style>

@@ -15,6 +15,7 @@ import { useTutorialStore } from '../store-pyr';
 import { IS_LIVE_SITE } from '../util/toolbar_staging';
 import { FLIGHT_SVG } from '../data/toolbar-icons';
 import { flyNurroAcross } from '../util/nurro_fly';
+import RACE_IMAGE from '../../static/race/race-the-lab.jpg';
 import nurroFlyingArt from '../../static/nurro/nurro-super-v2.png';
 import { playIntro, jumpToIntroChoice, replayMicronsJump } from '../util/intro_tour';
 
@@ -26,6 +27,11 @@ function launchShip() {
 /** Nurro's fly-by, by hand (Ames 2026-11-20: "hit me with a nurro icon"). */
 function flyNurro() { void flyNurroAcross(); }
 function openRace() { document.dispatchEvent(new Event('nge:open-race-the-lab')); }
+/** The Race the Lab notification, as it will open full screen (Ames 2026-11-30). */
+function raceNotif() {
+  document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif: { id: -1, title: '🏁 Race the Lab is on!', image_url: RACE_IMAGE,
+    body: "These cells need proofreading, but the proofreading manager is on vacation! 18 Mystery Cells in the retina's ganglion cell layer go to the Princeton Tracers on **Wednesday at 10 am Eastern**.\n\nComplete one first, name it, and it goes on the class list as a Science Fair cell, done in Pyr.\n\n[Race the Lab](#nge-race-the-lab)" } } }));
+}
 import { steps as advancedSteps } from '../tutorial-2';
 import { steps as mergeSteps } from '../tutorial-3';
 import { steps as cutSteps } from '../tutorial-cut';
@@ -182,6 +188,7 @@ function resetTutorials() {
     <button class="nge-hud-btn nge-hud-btn--go nge-stt-launch" @click="launchShip"><span class="nge-stt-rocket-ic" v-html="FLIGHT_SVG"></span> Play the intro</button>
     <button class="nge-hud-btn nge-stt-launch" @click="flyNurro"><img class="nge-stt-nurro-ic" :src="nurroFlyingArt" alt="" /> Fly Nurro across</button>
     <button class="nge-hud-btn nge-stt-launch" @click="openRace">Race the Lab</button>
+    <button class="nge-hud-btn nge-stt-launch" @click="raceNotif">Race the Lab notification</button>
     <button class="nge-hud-btn nge-stt-launch" @click="jumpToIntroChoice">Jump to Choose your next adventure</button>
     <button class="nge-hud-btn nge-stt-launch" @click="replayMicronsJump">Replay the warp to MICrONS</button>
     <button class="nge-hud-btn nge-stt-launch" @click="toggleMusic">{{ musicOn ? 'Turn the music off' : 'Turn the music on' }}</button>

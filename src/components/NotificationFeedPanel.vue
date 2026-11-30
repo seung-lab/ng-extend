@@ -420,7 +420,7 @@ function openDetail(notif: any) {
   // A Play announcement with a picture opens full screen, as it did on
   // arrival (PlayTakeover.vue; Ames 2026-11-20: "no notification that has
   // the really cool pop-up").
-  if ((notif.image_url || notif.thumbnail_url) && String(notif.body || '').includes('#nge-play=lost-fragments')) {
+  if ((notif.image_url || notif.thumbnail_url) && /#nge-play=lost-fragments|#nge-race-the-lab/.test(String(notif.body || ''))) {
     document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif } }));
     emit('hide');
     return;
