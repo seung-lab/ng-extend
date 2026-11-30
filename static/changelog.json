@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-11-30T19:21:00Z",
+      "title": "Race the Lab card fix, and your emblem order",
+      "items": [
+        "The Race the Lab card no longer opens tiny in some browsers.",
+        "The order you drag your Datasets Unlocked emblems into is saved to your profile, so everyone sees them that way."
+      ]
+    },
+    {
       "at": "2026-11-30T18:19:00Z",
       "title": "Datasets Unlocked: FlyWire and BANC years",
       "items": [
