@@ -2,6 +2,7 @@
 import QuestInstructions from './QuestInstructions.vue';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
+import { inProgress, activityVersion } from '../util/cell_activity';
 import imgRetinaBipolar from '../images/retina-bipolar-cell.jpg';
 import { datasetAccess } from '../util/dataset_access';
 import { reportWriteFailure } from '../util/error_reporting';
@@ -752,6 +753,12 @@ async function resolveUserName(userId: string): Promise<string> {
   } finally {
     pendingResolves.delete(userId);
   }
+}
+/** Someone else edited this cell in the last half hour, in Pyr or any other
+ *  tool (util/cell_activity). Read by any id the row is known by. */
+function busyOf(cell: CellRow) {
+  void activityVersion.value;
+  return inProgress([cell.segId, cell.liveSegId, cell.finalSegId, cell.taskId ? backend.currentRoots[cell.taskId] : null]);
 }
 function getCachedUserName(userId: string): string {
   if (!userId) return '?';
@@ -5083,6 +5090,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                   <!-- Your own claim says "My cell", not "Claimed" and "You" (Ames 2026-11-19). -->
                   <span v-if="cell.assignedTo && !mineInHand(cell)" class="nge-cl-claimer">{{ getCachedUserName(cell.assignedTo) }}</span>
                   <span v-else-if="cell.sheetHold" class="nge-cl-claimer" title="Marked this way in the cell sheet, so it is not offered to claim. A gamemaster clears it there.">{{ cell.sheetAssignee ? cell.sheetAssignee + ' · ' : '' }}{{ cell.sheetHold }}</span>
+                  <span v-if="busyOf(cell)" class="nge-cl-busy" title="Someone else is editing this cell right now, in Pyr or another tool."><i class="nge-cl-busy-dot"></i>{{ busyOf(cell)?.text }}</span>
                   <span v-if="cell.aiType" class="nge-cl-badge nge-cl-ai-type" :title="aiTypeTitle(cell.aiType)">AI: {{ cell.aiType }}</span>
                   <span v-if="cell.quest" class="nge-cl-badge nge-cl-giant-cell" title="A Super Quest: one at a time, for up to 2 months, and Pyr counts your active time on it.">Super Quest</span>
                   <span v-if="cell.quest && cell.questCategory" class="nge-cl-notes nge-cl-giant-cat" :title="cell.questCategory">{{ cell.questCategory }}</span>
@@ -6146,6 +6154,31 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
   color: #fd0;
   font-weight: 600;
 }
+
+/* In progress: someone else edited the cell in the last half hour. */
+.nge-cl-busy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 0.68em;
+  font-weight: 600;
+  color: #7fe3ff;
+  background: rgba(60, 200, 255, 0.1);
+  border: 1px solid rgba(60, 200, 255, 0.28);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+.nge-cl-busy-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4fd8ff;
+  animation: nge-cl-busy-pulse 1.6s ease-in-out infinite;
+}
+@keyframes nge-cl-busy-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .nge-cl-busy-dot { animation: none; } }
 
 /* Claim error banner */
 /* Play (util/play.ts): the bar on the slim view, and Play here on Available. */

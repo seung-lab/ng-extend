@@ -188,6 +188,8 @@ import {getRootFromSupervoxel, getSelectedSupervoxelId} from './pcg_service';
 import {startLinkForSegment, openStartLink} from '../util/start_link';
 import {isCurrentId, updateToCurrentId, currentIdsOf} from '../util/outdated_ids';
 import {isLiveHuntCell} from '../hunt';
+import {inProgress} from '../util/cell_activity';
+import {supabase} from '../supabase';
 import {labSheetRowsFor, labSheetLines, labSheetSummary, type LabSheetRow} from '../util/lab_sheet';
 
 const br = () => document.createElement('br');
@@ -1105,6 +1107,13 @@ export class ButtonService {
     claimStatus.classList.add('nge-lb-status-line');
     if (claimInfo.claimed) {
       claimStatus.textContent = claimInfo.byMe ? '🔒 Claimed by you' : '🔒 Claimed by another player';
+      // Say who (Ames 2026-11-24). The name arrives a moment after the menu.
+      if (!claimInfo.byMe && claimInfo.byName) {
+        void supabase.from('users').select('display_name, username').eq('id', claimInfo.byName).limit(1).then(({data}: any) => {
+          const name = data?.[0]?.display_name || data?.[0]?.username;
+          if (name && claimStatus.textContent === '🔒 Claimed by another player') claimStatus.textContent = `🔒 Claimed by ${name}`;
+        }, () => { /* the line stays as it is */ });
+      }
     } else {
       const remaining = backend.claimLimitFor() - backend.myActiveClaimCount();
       claimStatus.textContent = backend.userId
@@ -1112,6 +1121,27 @@ export class ButtonService {
         : 'Log in to claim cells';
     }
     claimSection.appendChild(claimStatus);
+    // Someone else edited this cell in the last half hour, in Pyr or any
+    // other tool (util/cell_activity): say so at the top of the menu and
+    // here, and gray what would take the cell from under them (Ames
+    // 2026-11-30). Nothing is locked: the buttons still work.
+    const busy = inProgress([segmentIDString]);
+    let busyBanner: HTMLDivElement | null = null;
+    if (busy) {
+      busyBanner = document.createElement('div');
+      busyBanner.classList.add('nge-lb-busy-banner');
+      const dot = document.createElement('span');
+      dot.classList.add('nge-lb-busy-dot');
+      const words = document.createElement('span');
+      words.textContent = busy.text;
+      busyBanner.append(dot, words);
+      busyBanner.title = 'Someone else is editing this cell right now. You can still work on it, but you may get in the way of one another.';
+      const busyLine = document.createElement('div');
+      busyLine.classList.add('nge-lb-status-line', 'nge-lb-busy-line');
+      busyLine.textContent = busy.text;
+      claimSection.appendChild(busyLine);
+      claimSection.classList.add('nge-lb-section-busy');
+    }
     let claimOpenText = claimStatus.textContent;
     let claimBtnEl: HTMLButtonElement | null = null;
     // The count above comes from the claims the game has in hand, which
@@ -1404,6 +1434,7 @@ export class ButtonService {
       if (noteSection) menu.append(noteSection, br());
       menu.append(colorSection, br());
     } else {
+      if (busyBanner) { menu.append(busyBanner); completionSection.classList.add('nge-lb-section-busy'); }
       menu.append(br(), completionSection, br(), cellTypeSection, br(), sheetSection);
       if (noteSection) menu.append(noteSection, br());
       menu.append(colorSection, br());

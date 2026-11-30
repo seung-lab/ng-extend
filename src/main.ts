@@ -39,6 +39,7 @@ import { startViewerPerf } from './util/viewer_perf';
 import { startThreeDControls } from './util/three_d_controls';
 import { startViewSpin } from './util/view_spin';
 import { startRightHoldDelta } from './util/right_hold_delta';
+import { startCellActivity } from './util/cell_activity';
 import { startKeepToolAcrossViews } from './util/keep_tool_across_views';
 import { startCutPreview } from './util/cut_preview';
 import { hideCellsOfKind, showHiddenCells, type HideResult, type CellKind } from './util/hide_completed';
@@ -510,6 +511,8 @@ function setupViewer() {
   // button in its corner turns it on demand (reports 651, 653).
   startViewSpin();
   startRightHoldDelta();
+  // Cells someone else is editing right now, from the lab's edit log.
+  startCellActivity();
   // Merge or cut mode keeps working in a view loaded in place (Nseraf #203).
   startKeepToolAcrossViews();
   startCloseGuard();
