@@ -1535,6 +1535,14 @@ class GraphConnection extends SegmentationGraphSourceConnection {
   deleteMergeSubmission = (submission: MergeSubmission) => {
     const {mergeAnnotationState} = this;
     submission.locked = false;
+    // nge: the x on a half-placed merge (only the first point): let the line
+    // tool drop it itself, so its mouse listener and picking are reset too
+    // (synapse123 report 643: the views went black afterwards).
+    const tool = this.layer.tool.value;
+    if (tool instanceof MergeSegmentsPlaceLineTool && tool.inProgressAnnotation.value?.reference.id === submission.id) {
+      tool.deactivate();
+      return;
+    }
     // It may already be gone (Clear can now remove one that is still being
     // sent, and a finished one removes itself a few seconds later).
     const ref = mergeAnnotationState.source.getReference(submission.id);
