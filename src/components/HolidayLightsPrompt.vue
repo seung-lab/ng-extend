@@ -17,8 +17,8 @@ import { ref, onMounted, onBeforeUnmount } from 'vue';
 const props = defineProps<{ lightsOff: boolean }>();
 const emit = defineEmits({ visit: null, toggle: null, close: null });
 const goEl = ref<HTMLButtonElement | null>(null);
-/** The bulbs along the card's string, warm white with a few colors. */
-const BULBS = ['#fff1c9', '#ff6b6b', '#fff1c9', '#4dff9a', '#fff1c9', '#b98cff', '#fff1c9', '#ffd36e', '#fff1c9', '#5fd4ff', '#fff1c9'];
+/** The bulbs along the card's string: deep, clear Christmas colors (Ames 2026-11-30: "these lights are not great colors"). */
+const BULBS = ['#ffcf5c', '#ff3d6e', '#36f59a', '#45a8ff', '#ff8c2e', '#c77dff', '#ffcf5c', '#ff3d6e', '#36f59a', '#45a8ff', '#c77dff'];
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); emit('close'); } };
 onMounted(() => { goEl.value?.focus(); window.addEventListener('keydown', onKey, true); });
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
@@ -132,9 +132,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 @keyframes nge-glow-pip {
   0% { background: rgba(255, 255, 255, 0.12); transform: scale(1); }
   40% { background: #fff; transform: scale(1.5); box-shadow: 0 0 12px #fff; }
-  100% { background: var(--c); transform: scale(1); box-shadow: 0 0 8px var(--c); }
+  100% { background: radial-gradient(circle at 45% 38%, #fff 0 16%, var(--c) 58%); transform: scale(1); box-shadow: 0 0 4px var(--c), 0 0 12px var(--c); }
 }
-@keyframes nge-glow-twinkle { 50% { opacity: 0.7; } }
+@keyframes nge-glow-twinkle { 50% { opacity: 0.78; } }
 
 .nge-glow-text { margin: 0 0 16px; color: #d4dcea; font-size: 15.5px; }
 .nge-glow-text b { color: #b98cff; font-weight: 600; white-space: nowrap; }
@@ -144,22 +144,60 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 }
 .nge-glow-x:hover { color: #eafff2; }
 .nge-glow-btns { display: flex; flex-direction: column; gap: 8px; }
-.nge-glow-go, .nge-glow-no { font: inherit; font-size: 15px; padding: 9px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
-.nge-glow-go {
-  color: #04180d; font-weight: 700; border: 1px solid rgba(200, 255, 225, 0.8);
-  background: linear-gradient(180deg, #7dffb6, #2fd27c); box-shadow: 0 0 14px rgba(77, 255, 154, 0.35);
+/* Ice buttons (Ames 2026-11-30: "make the buttons look crystal? or like
+   ice?"): clear frosted glass with cut facets that catch the light, and a
+   glint that runs across once as the card opens and again on hover. */
+.nge-glow-go, .nge-glow-no {
+  position: relative; overflow: hidden; isolation: isolate;
+  font: inherit; font-size: 15px; padding: 9px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+  transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
 }
-.nge-glow-go:hover { background: linear-gradient(180deg, #9affc8, #45e08e); }
-.nge-glow-no { color: #d8e2f0; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(160, 175, 200, 0.35); }
-.nge-glow-no:hover { background: rgba(255, 255, 255, 0.1); }
-.nge-glow-go:focus-visible, .nge-glow-no:focus-visible { outline: 2px solid #eafff2; outline-offset: 2px; }
+.nge-glow-go {
+  color: #062433; font-weight: 700; letter-spacing: 0.01em;
+  background: linear-gradient(160deg, #f4fdff 0%, #c4efff 30%, #8fd8f7 55%, #b9ecff 78%, #effcff 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -3px 8px rgba(40, 140, 200, 0.35), 0 0 18px rgba(140, 220, 255, 0.45);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.nge-glow-no {
+  color: #e4f6ff;
+  background: linear-gradient(160deg, rgba(210, 245, 255, 0.16), rgba(120, 190, 235, 0.06) 55%, rgba(210, 245, 255, 0.12));
+  border: 1px solid rgba(190, 235, 255, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 8px rgba(120, 200, 255, 0.12), 0 0 10px rgba(140, 220, 255, 0.12);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+/* the cut facets */
+.nge-glow-go::before, .nge-glow-no::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(118deg, transparent 0 22%, rgba(255, 255, 255, 0.5) 23%, transparent 34%),
+    linear-gradient(118deg, transparent 0 58%, rgba(255, 255, 255, 0.32) 59%, transparent 66%),
+    linear-gradient(62deg, transparent 0 78%, rgba(255, 255, 255, 0.28) 79%, transparent 88%);
+}
+.nge-glow-no::before { opacity: 0.45; }
+/* the glint */
+.nge-glow-go::after, .nge-glow-no::after {
+  content: ''; position: absolute; top: -20%; bottom: -20%; left: -40%; width: 30%; z-index: -1; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+  transform: translateX(-120%) skewX(-18deg); opacity: 0;
+  animation: nge-glow-glint 1.1s cubic-bezier(.3, 0, .2, 1) 900ms both;
+}
+.nge-glow-no::after { animation-delay: 1050ms; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.4), transparent); }
+.nge-glow-go:hover::after, .nge-glow-no:hover::after { animation: nge-glow-glint 0.9s cubic-bezier(.3, 0, .2, 1) both; }
+@keyframes nge-glow-glint { 0% { transform: translateX(0) skewX(-18deg); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateX(560%) skewX(-18deg); opacity: 0; } }
+.nge-glow-go:hover { filter: brightness(1.06); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 8px rgba(40, 140, 200, 0.35), 0 0 26px rgba(150, 225, 255, 0.7); }
+.nge-glow-no:hover { background: linear-gradient(160deg, rgba(210, 245, 255, 0.24), rgba(120, 190, 235, 0.1) 55%, rgba(210, 245, 255, 0.18)); border-color: rgba(210, 245, 255, 0.75); }
+.nge-glow-go:active, .nge-glow-no:active { transform: translateY(1px); }
+.nge-glow-go:focus-visible, .nge-glow-no:focus-visible { outline: 2px solid #eafcff; outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .nge-glow, .nge-glow-backdrop, .nge-glow-row, .nge-glow-brk, .nge-glow-bulb { animation: none; }
   .nge-glow-brk { opacity: 0.85; transform: translate(calc(var(--bx) * 4px), calc(var(--by) * 4px)); }
   .nge-glow-beam { display: none; }
-  .nge-glow-pip { animation: none; background: var(--c); box-shadow: 0 0 8px var(--c); }
+  .nge-glow-go::after, .nge-glow-no::after { display: none; }
+  .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 38%, #fff 0 16%, var(--c) 58%); box-shadow: 0 0 4px var(--c), 0 0 12px var(--c); }
 }
-body.nge-calm .nge-glow-pip { animation: none; background: var(--c); box-shadow: 0 0 8px var(--c); }
+body.nge-calm .nge-glow-pip { animation: none; background: radial-gradient(circle at 45% 38%, #fff 0 16%, var(--c) 58%); box-shadow: 0 0 4px var(--c), 0 0 12px var(--c); }
 body.nge-calm .nge-glow-bulb { animation: none; }
+body.nge-calm .nge-glow-go::after, body.nge-calm .nge-glow-no::after { display: none; }
 </style>
