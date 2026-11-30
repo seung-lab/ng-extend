@@ -381,7 +381,20 @@ async function cleanReportVideos() {
       if (f.id) files.push({ path: `${VIDEO_FOLDER}/${owner.name}/${f.name}`, created: f.created_at, size: f.metadata?.size || 0 });
     }
   }
-  const doomed = files.filter(f => (now - new Date(f.created).getTime()) / DAY > REPORT_VIDEO_DAYS);
+  // A video stays while its report is still open (Ames 2026-11-30: "yes"):
+  // only reports whose triage card is done or dismissed lose theirs. A
+  // report with no card yet counts as open.
+  const reports = await allRows('site_issues', 'select=id,video_url&video_url=not.is.null');
+  const cards = await allRows('feedback_triage', 'select=source_id,status', { optional: true });
+  const closed = new Set(cards.filter(c => c.status === 'done' || c.status === 'dismissed').map(c => String(c.source_id)));
+  const keep = new Set();
+  for (const r of reports) {
+    if (closed.has(String(r.id))) continue;
+    const m = String(r.video_url || '').match(new RegExp(`${VIDEO_FOLDER}/[^?#]+`));
+    if (m) keep.add(decodeURIComponent(m[0]));
+  }
+  const doomed = files.filter(f => (now - new Date(f.created).getTime()) / DAY > REPORT_VIDEO_DAYS && !keep.has(f.path));
+  if (keep.size) console.log(`[cleanup] ${keep.size} report videos kept: their reports are still open`);
   console.log(`[cleanup] ${files.length} report videos stored, ${mb(files.reduce((a, f) => a + f.size, 0))}; ${DELETE ? 'deleting' : 'would delete'} ${doomed.length} older than ${REPORT_VIDEO_DAYS} days, ${mb(doomed.reduce((a, f) => a + f.size, 0))}`);
   if (!DELETE || !doomed.length) return;
   const gone = [];

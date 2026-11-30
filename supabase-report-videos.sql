@@ -42,11 +42,14 @@ update storage.buckets
 --    Needs pg_cron (Database > Extensions), which Pyr already uses.
 select cron.unschedule('report-videos-expire') where exists (select 1 from cron.job where jobname = 'report-videos-expire');
 select cron.schedule('report-videos-expire', '50 6 * * *', $$
-  update public.site_issues
+  -- Only once the report is closed: a video stays while its report is open (Ames 2026-11-30).
+  update public.site_issues s
      set video_expired_at = now()
-   where video_url is not null
-     and video_expired_at is null
-     and created_at < now() - interval '7 days';
+   where s.video_url is not null
+     and s.video_expired_at is null
+     and s.created_at < now() - interval '7 days'
+     and exists (select 1 from public.feedback_triage t
+                 where t.source_id::text = s.id::text and t.status in ('done', 'dismissed'));
 $$);
 
 -- Make PostgREST see the new columns at once.
