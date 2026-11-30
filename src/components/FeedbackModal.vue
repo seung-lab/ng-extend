@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { spotLinkHref } from '../util/cell_link';
+import { spotLinkHref, visibleSegIds } from '../util/cell_link';
 import { currentSegLayer } from '../datasets';
 import { recentConsoleCount, recentConsoleText } from '../util/console_buffer';
 import { version, reloadForUpdate } from '../util/version_watch';
@@ -244,7 +244,7 @@ async function submit() {
       // made a link to a page that does not exist (Ames 2026-10-18).
       const v: any = (window as any)['viewer'];
       const pos = v?.navigationState?.position?.value;
-      pageUrl = pos ? spotLinkHref(pos, currentSegLayer()?.name || null) : `${window.location.origin}${window.location.pathname}`;
+      pageUrl = pos ? spotLinkHref(pos, currentSegLayer()?.name || null, visibleSegIds()) : `${window.location.origin}${window.location.pathname}`;
     }
     const shot = screenshotUrls.value[0] || '';
     // The submitIssue Cloud Function only relays message/category/url/
