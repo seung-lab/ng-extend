@@ -1203,14 +1203,15 @@ const champions = computed<ChampionsView | null>(() =>
 /** Trophy art for each broadcast (Ames 2026-10-26: Ames is making one for
  *  weekly and one for monthly). Put the PNG in static/images/champions/,
  *  import it at the top of this file and set it here; null shows the cup. */
-const CHAMP_TROPHY: Record<string, string | null> = { 'Weekly Champions': weeklyTrophy, 'Monthly Champions': goldCup, 'Pyr Year Champions': goldYearAward };
+const CHAMP_TROPHY: Record<string, string | null> = { 'Weekly Champions': weeklyTrophy, 'Monthly Champions': goldCup, 'Pyr Year Champions': goldYearAward, 'Black Friday Champions': goldCup };
 const CHAMP_CHEER = 'Big Congratulations! Thanks for contributing to neuroscience!';
 /** The Pyr year's anniversary (Sep 28, the day the first testers came in 2026). */
 const YEAR_CHEER = 'Happy birthday, Pyr! Thank you for a whole year of neuroscience!';
 const champCheer = computed(() => champions.value?.kind === 'Pyr Year Champions' ? YEAR_CHEER
   : champions.value?.kind === 'Black Friday Champions' ? (champions.value.intro || CHAMP_CHEER) : CHAMP_CHEER);
 /** Longer than a week: the gold and violet card. */
-const champGrand = computed(() => champions.value?.kind === 'Monthly Champions' || champions.value?.kind === 'Pyr Year Champions');
+// Black Friday gets the gold card and the trophy cups too (Ames 2026-11-30: "use our trophy icons").
+const champGrand = computed(() => champions.value?.kind === 'Monthly Champions' || champions.value?.kind === 'Pyr Year Champions' || champions.value?.kind === 'Black Friday Champions');
 const champSpan = computed(() => champions.value?.kind === 'Pyr Year Champions' ? 'year' : champions.value?.kind === 'Monthly Champions' ? 'month'
   : champions.value?.kind === 'Black Friday Champions' ? 'day' : 'week');
 const YEAR_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
@@ -1244,7 +1245,7 @@ watch(() => champions.value && openNotif.value, async (open, was) => {
   await new Promise(r => setTimeout(r, 600));
   if (!champions.value) return;
   const kind = champions.value?.kind;
-  const monthly = kind === 'Monthly Champions';
+  const monthly = kind === 'Monthly Champions' || kind === 'Black Friday Champions';
   // Pixel fireworks behind the card for the month and the year (Ames 2026-11-01).
   if (monthly || kind === 'Pyr Year Champions') launchFireworks(monthly ? 4 : 8, detailBackdrop.value ?? undefined);
   // The year: a fanfare of four waves, the last one gold.
