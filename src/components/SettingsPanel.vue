@@ -130,6 +130,7 @@ const draftCalm = ref(false);
 const draftParticles = ref(true);
 const draftCursorXL = ref(false);
 const draftAutoTurn = ref(true);
+const draftMeshViewOnly = ref(false);
 const draftLargeText = ref(false);
 const draftHideTopBar = ref(false);
 const draftImageLayerPanel = ref(false);
@@ -218,6 +219,7 @@ onMounted(() => {
   draftParticles.value = prefsStore.prefs.pointParticles !== false;
   draftCursorXL.value = prefsStore.prefs.cursorXL === true;
   draftAutoTurn.value = prefsStore.prefs.autoTurn !== false;
+  draftMeshViewOnly.value = prefsStore.prefs.meshViewOnly === true;
   draftLargeText.value = prefsStore.prefs.largeText === true;
   draftHideTopBar.value = prefsStore.prefs.hideTopBar === true;
   draftImageLayerPanel.value = prefsStore.prefs.imageLayerPanel === true;
@@ -296,7 +298,7 @@ async function handleSave() {
   prefsStore.save({
     flag, bio, toolbarIcons: savedToolbar,
     toolbarIconsInjected: markInjected(prefsStore.prefs.toolbarIconsInjected),
-    chatMuted: draftChatMuted.value, helpMuted: draftHelpMuted.value, chatFadeAway: draftChatFade.value, chatMarkMine: draftChatMarkMine.value, showNgControlsButton: draftShowNgControls.value, showXyzCorner: draftShowXyz.value, keepDisplayOnJump: draftKeepDisplay.value, cellCompleteMessage: draftCellCelebration.value ? (savedCellMessage === 'small' ? 'small' : 'full') : 'off', achievementCelebration: draftAchievementCelebration.value, notifCategories: draftNotifCategories.value, showDailyDigest: draftDailyDigest.value, imageDetail: draftImageDetail.value, imageDetailByDataset: detailByDatasetToSave(), imageSource: draftImageSource.value, classicLayerClicks: draftClassicLayers.value, hideRadio: !draftShowRadio.value, hidePlayButton: !draftShowPlay.value, undeleteCounter: draftUndeleteCounter.value, hidePumpkin: !draftPumpkin.value, hideTurkey: !draftTurkey.value, hideLeaves: !draftLeaves.value, hideLights: !draftLights.value, segShowId: draftSegShowId.value, calmScreen: draftCalm.value, pointParticles: draftParticles.value, cursorXL: draftCursorXL.value, autoTurn: draftAutoTurn.value, retinaAnnotationLayers: draftRetinaAnnot.value, layerHideButton: draftLayerHide.value, largeText: draftLargeText.value, hideTopBar: draftHideTopBar.value, imageLayerPanel: draftImageLayerPanel.value, cellLibraryStartTab: draftLibraryTab.value, jumpAddsToView: draftJumpAdds.value, quickMergeKey: draftQuickMerge.value, newLayerKey: draftNewLayerKey.value, offerViewRestore: draftOfferRestore.value, annotationSize: undefined, annotationGems: draftAnnotationGems.value, showAnnotationSetupTabs: draftAnnotationSetupTabs.value, showSegSetupTabs: draftSegSetupTabs.value,
+    chatMuted: draftChatMuted.value, helpMuted: draftHelpMuted.value, chatFadeAway: draftChatFade.value, chatMarkMine: draftChatMarkMine.value, showNgControlsButton: draftShowNgControls.value, showXyzCorner: draftShowXyz.value, keepDisplayOnJump: draftKeepDisplay.value, cellCompleteMessage: draftCellCelebration.value ? (savedCellMessage === 'small' ? 'small' : 'full') : 'off', achievementCelebration: draftAchievementCelebration.value, notifCategories: draftNotifCategories.value, showDailyDigest: draftDailyDigest.value, imageDetail: draftImageDetail.value, imageDetailByDataset: detailByDatasetToSave(), imageSource: draftImageSource.value, classicLayerClicks: draftClassicLayers.value, hideRadio: !draftShowRadio.value, hidePlayButton: !draftShowPlay.value, undeleteCounter: draftUndeleteCounter.value, hidePumpkin: !draftPumpkin.value, hideTurkey: !draftTurkey.value, hideLeaves: !draftLeaves.value, hideLights: !draftLights.value, segShowId: draftSegShowId.value, calmScreen: draftCalm.value, pointParticles: draftParticles.value, cursorXL: draftCursorXL.value, autoTurn: draftAutoTurn.value, meshViewOnly: draftMeshViewOnly.value, retinaAnnotationLayers: draftRetinaAnnot.value, layerHideButton: draftLayerHide.value, largeText: draftLargeText.value, hideTopBar: draftHideTopBar.value, imageLayerPanel: draftImageLayerPanel.value, cellLibraryStartTab: draftLibraryTab.value, jumpAddsToView: draftJumpAdds.value, quickMergeKey: draftQuickMerge.value, newLayerKey: draftNewLayerKey.value, offerViewRestore: draftOfferRestore.value, annotationSize: undefined, annotationGems: draftAnnotationGems.value, showAnnotationSetupTabs: draftAnnotationSetupTabs.value, showSegSetupTabs: draftSegSetupTabs.value,
     datasetSwitchOpens: draftSwitchOpens.value, datasetBareSwitch: draftSwitchOpens.value === 'bare', datasetStartViews: draftStartViews.value,
     extraDatasets: draftExtra.value,
     hoverStyle: draftHoverStyle.value, hoverStyleAuto: false, pulseColor: draftPulseColor.value, colorFamilies: [...draftColorFamilies.value],
@@ -516,7 +518,7 @@ const changedKeys = computed(() => {
     ['datasetSwitchOpens', draftSwitchOpens.value !== 'resume'], ['extraDatasets', draftExtra.value.length > 0],
     ['datasetStartViews', Object.keys(draftStartViews.value).length > 0],
     ['toolbarIcons', (() => { const d = DEFAULT_ORDER.filter(id => iconArrived(id)); return d.length !== draftToolbar.value.length || d.some(id => !draftToolbar.value.includes(id)); })()],
-    ['autoTurn', !draftAutoTurn.value], ['pulseColor', draftPulseColor.value !== ''], ['colorFamilies', draftColorFamilies.value.length > 0],
+    ['autoTurn', !draftAutoTurn.value], ['meshViewOnly', draftMeshViewOnly.value], ['pulseColor', draftPulseColor.value !== ''], ['colorFamilies', draftColorFamilies.value.length > 0],
     ['hidePumpkin', !draftPumpkin.value], ['cellCelebration', !draftCellCelebration.value], ['achievementCelebration', !draftAchievementCelebration.value],
     ['notifCategories', draftNotifCategories.value], ['showDailyDigest', !draftDailyDigest.value], ['pointParticles', !draftParticles.value],
     ['hideTurkey', !draftTurkey.value], ['hideLeaves', !draftLeaves.value], ['hideLights', !draftLights.value], ['calmScreen', draftCalm.value], ['cursorXL', draftCursorXL.value],
@@ -878,6 +880,12 @@ onUnmounted(() => { navObserver?.disconnect(); navObserver = null; });
             <label data-set="autoTurn" class="nge-settings-toggle" title="The 3D view turns slowly by itself, so you can see a cell from every side. It stops as soon as you turn the view yourself.">
               <input type="checkbox" v-model="draftAutoTurn" />
               <span class="nge-settings-toggle-label">Turn cells slowly</span>
+            </label>
+            <!-- Report 649 (Nseraf): a folder of 300 cells loaded every piece of
+                 every cell, far outside the view too. -->
+            <label data-set="meshViewOnly" class="nge-settings-toggle" title="When more than 8 cells are shown, only the parts of each cell inside the 3D view load. The rest loads when you turn or zoom to it. This helps with big folders of cells. When it is off, every cell loads whole, with the parts you can see first.">
+              <input type="checkbox" v-model="draftMeshViewOnly" />
+              <span class="nge-settings-toggle-label">3D in view only</span>
             </label>
             <div data-set="pulseColor" class="nge-settings-toggle nge-settings-pick nge-pulse-color" title="The color of the light that runs along the cell, with the Pulse look and with the P key.">
               <span class="nge-settings-toggle-label">Pulse color</span>

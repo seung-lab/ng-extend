@@ -21,16 +21,17 @@ import {getNgeMeshEdge} from 'neuroglancer/mesh/nge_edge';
 import {ChunkState} from 'neuroglancer/chunk_manager/base';
 import {Chunk, ChunkManager, ChunkSource} from 'neuroglancer/chunk_manager/frontend';
 import {VisibleLayerInfo} from 'neuroglancer/layer';
-import {EncodedMeshData, FRAGMENT_SOURCE_RPC_ID, MESH_LAYER_RPC_ID, MULTISCALE_FRAGMENT_SOURCE_RPC_ID, MULTISCALE_MESH_LAYER_RPC_ID, MultiscaleFragmentFormat, VertexPositionFormat} from 'neuroglancer/mesh/base';
+import {EncodedMeshData, FRAGMENT_SOURCE_RPC_ID, MESH_LAYER_RPC_ID, NGE_VIEW_ONLY_MIN_CELLS, NgeMeshLoadState, MULTISCALE_FRAGMENT_SOURCE_RPC_ID, MULTISCALE_MESH_LAYER_RPC_ID, MultiscaleFragmentFormat, VertexPositionFormat} from 'neuroglancer/mesh/base';
 import {getMultiscaleChunksToDraw, getMultiscaleFragmentKey, MultiscaleMeshManifest, validateOctree} from 'neuroglancer/mesh/multiscale';
 import {PerspectivePanel} from 'neuroglancer/perspective_view/panel';
 import {PerspectiveViewReadyRenderContext, PerspectiveViewRenderContext, PerspectiveViewRenderLayer} from 'neuroglancer/perspective_view/render_layer';
 import {ThreeDimensionalRenderLayerAttachmentState, update3dRenderLayerAttachment} from 'neuroglancer/renderlayer';
 import {forEachVisibleSegment, getObjectKey} from 'neuroglancer/segmentation_display_state/base';
 import {forEachVisibleSegmentToDraw, ngeHaloFar, ngeHoverStyle, ngeListHover, ngePulseColor, registerRedrawWhenSegmentationDisplayState3DChanged, SegmentationDisplayState3D, SegmentationLayerSharedObject} from 'neuroglancer/segmentation_display_state/frontend';
-import {makeCachedDerivedWatchableValue, WatchableValueInterface} from 'neuroglancer/trackable_value';
+import {makeCachedDerivedWatchableValue, WatchableValue, WatchableValueInterface} from 'neuroglancer/trackable_value';
+import {SharedWatchableValue} from 'neuroglancer/shared_watchable_value';
 import {Borrowed, RefCounted} from 'neuroglancer/util/disposable';
-import {getFrustrumPlanes, mat3, mat3FromMat4, mat4, scaleMat3Output, vec3, vec4} from 'neuroglancer/util/geom';
+import {getFrustrumPlanes, isAABBVisible, mat3, mat3FromMat4, mat4, scaleMat3Output, vec3, vec4} from 'neuroglancer/util/geom';
 import * as matrix from 'neuroglancer/util/matrix';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {Buffer} from 'neuroglancer/webgl/buffer';
@@ -881,6 +882,59 @@ if (vNgeHolo.w > 0.5) {
   }
 }
 
+/**
+ * nge (report 649): how graphene meshes load. Pieces in the 3D view always
+ * load first. With View Only on (a player setting) and more than
+ * NGE_VIEW_ONLY_MIN_CELLS cells shown, pieces out of view are not fetched.
+ * Cells in `whole` always load whole (Pyr code that reads every vertex).
+ */
+const ngeMeshLoad = new WatchableValue<NgeMeshLoadState>({viewOnly: false, whole: []});
+const ngeWholeCounts = new Map<string, number>();
+function ngeWholeChanged() {
+  ngeMeshLoad.value = {viewOnly: ngeMeshLoad.value.viewOnly, whole: [...ngeWholeCounts.keys()]};
+}
+export function ngeSetMeshViewOnly(on: boolean) {
+  if (ngeMeshLoad.value.viewOnly === on) return;
+  ngeMeshLoad.value = {viewOnly: on, whole: ngeMeshLoad.value.whole};
+}
+export function ngeMeshViewOnly() {
+  return ngeMeshLoad.value.viewOnly;
+}
+/** Load these cells (object keys, `low,high`) whole until the returned
+ *  function is called. */
+export function ngeMeshLoadWhole(keys: string[]): () => void {
+  for (const k of keys) ngeWholeCounts.set(k, (ngeWholeCounts.get(k) ?? 0) + 1);
+  ngeWholeChanged();
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    for (const k of keys) {
+      const n = (ngeWholeCounts.get(k) ?? 1) - 1;
+      if (n <= 0) ngeWholeCounts.delete(k); else ngeWholeCounts.set(k, n);
+    }
+    ngeWholeChanged();
+  };
+}
+/** Is the View Only rule culling now, for this many shown cells? */
+function ngeViewOnlyCulling(displayState: SegmentationDisplayState3D) {
+  if (!ngeMeshLoad.value.viewOnly) return false;
+  let cells = 0;
+  forEachVisibleSegment(displayState.segmentationGroupState.value, () => { ++cells; });
+  return cells > NGE_VIEW_ONLY_MIN_CELLS;
+}
+const ngeTempMvp = mat4.create();
+/** A fragment's box from its id, worked out once per loaded fragment. */
+function ngeFragmentBounds(source: MeshSource, fragment: FragmentChunk, fragmentId: string) {
+  let b = fragment.ngeBounds;
+  if (b === undefined) b = fragment.ngeBounds = source.getFragmentBounds(fragmentId) ?? null;
+  return b;
+}
+function ngeBoxInView(b: Float32Array|null, planes: Float32Array|undefined) {
+  return b === null || planes === undefined ||
+      isAABBVisible(b[0], b[1], b[2], b[3], b[4], b[5], planes);
+}
+
 export interface MeshDisplayState extends SegmentationDisplayState3D {
   silhouetteRendering: WatchableValueInterface<number>;
 }
@@ -903,8 +957,11 @@ export class MeshLayer extends
     let sharedObject = this.backend = this.registerDisposer(
         new SegmentationLayerSharedObject(chunkManager, displayState, this.layerChunkProgressInfo));
     sharedObject.RPC_TYPE_ID = MESH_LAYER_RPC_ID;
+    const ngeLoad = this.registerDisposer(
+        SharedWatchableValue.makeFromExisting(chunkManager.rpc!, ngeMeshLoad));
     sharedObject.initializeCounterpartWithChunkManager({
       'source': source.addCounterpartRef(),
+      'ngeLoad': ngeLoad.rpcId,
     });
     sharedObject.visibility.add(this.visibility);
     this.registerDisposer(displayState.renderScaleHistogram.visibility.add(this.visibility));
@@ -953,6 +1010,10 @@ export class MeshLayer extends
     const {renderScaleHistogram} = this.displayState;
     const fragmentChunks = this.source.fragmentSource.chunks;
     const shells = this.ngeShellPass;
+    // nge (report 649): skip pieces whose box is out of the view.
+    const planes = getFrustrumPlanes(new Float32Array(24), mat4.multiply(
+        ngeTempMvp, renderContext.projectionParameters.viewProjectionMat, modelMatrix));
+    const {source} = this;
 
     forEachVisibleSegmentToDraw(
         displayState, this, renderContext.emitColor,
@@ -971,8 +1032,9 @@ export class MeshLayer extends
               const {key: fragmentKey} = this.source.getFragmentKey(key, fragmentId);
               const fragment = fragmentChunks.get(fragmentKey);
               if (fragment !== undefined && fragment.state === ChunkState.GPU_MEMORY) {
-                meshShaderManager.drawFragment(gl, shader, fragment);
                 ++presentChunks;
+                if (!ngeBoxInView(ngeFragmentBounds(source, fragment, fragmentId), planes)) continue;
+                meshShaderManager.drawFragment(gl, shader, fragment);
               }
             }
           };
@@ -1031,18 +1093,37 @@ export class MeshLayer extends
     }
   }
 
-  isReady() {
+  isReady(
+      renderContext?: PerspectiveViewReadyRenderContext,
+      attachment?: VisibleLayerInfo<PerspectivePanel, ThreeDimensionalRenderLayerAttachmentState>) {
     const {displayState, source} = this;
     let ready = true;
     const fragmentChunks = source.fragmentSource.chunks;
+    // nge (report 649): with View Only culling, pieces out of view are never
+    // fetched, so only the ones in view count. Their boxes come from their
+    // ids, as the backend reads them.
+    let planes: Float32Array|undefined;
+    if (renderContext !== undefined && attachment !== undefined && ngeViewOnlyCulling(displayState)) {
+      const modelMatrix = update3dRenderLayerAttachment(
+          displayState.transform.value, renderContext.projectionParameters.displayDimensionRenderInfo,
+          attachment);
+      if (modelMatrix !== undefined) {
+        planes = getFrustrumPlanes(new Float32Array(24), mat4.multiply(
+            ngeTempMvp, renderContext.projectionParameters.viewProjectionMat, modelMatrix));
+      }
+    }
+    const whole = planes !== undefined ? new Set(ngeMeshLoad.value.whole) : undefined;
     forEachVisibleSegment(displayState.segmentationGroupState.value, objectId => {
+      if (!ready) return;
       const key = getObjectKey(objectId);
       const manifestChunk = source.chunks.get(key);
       if (manifestChunk === undefined) {
         ready = false;
         return;
       }
+      const cull = whole !== undefined && !whole.has(key);
       for (const fragmentId of manifestChunk.fragmentIds) {
+        if (cull && !ngeBoxInView(source.getFragmentBounds(fragmentId) ?? null, planes)) continue;
         const {key: fragmentKey} = this.source.getFragmentKey(key, fragmentId);
         const fragmentChunk = fragmentChunks.get(fragmentKey);
         if (fragmentChunk === undefined || fragmentChunk.state !== ChunkState.GPU_MEMORY) {
@@ -1070,6 +1151,8 @@ export class FragmentChunk extends Chunk {
   indexBuffer: Buffer;
   normalBuffer: Buffer;
   meshData: EncodedMeshData;
+  /** nge (report 649): the box from the piece's id; null if unknown. */
+  ngeBounds: Float32Array|null|undefined = undefined;
 
   constructor(source: FragmentSource, x: any) {
     super(source);
@@ -1107,6 +1190,12 @@ export class MeshSource extends ChunkSource {
   }
   getFragmentKey(objectKey: string, fragmentId: string) {
     return {key:`${objectKey}/${fragmentId}`, fragmentId: fragmentId}
+  }
+  /** nge (report 649): the box, in mesh space, a piece lies in, read from
+   *  its manifest id (see the backend MeshSource); undefined if unknown. */
+  getFragmentBounds(fragmentId: string): Float32Array|undefined {
+    fragmentId;
+    return undefined;
   }
 }
 

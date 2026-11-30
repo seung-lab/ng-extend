@@ -24,12 +24,12 @@ import {makeIdentityTransform} from 'neuroglancer/coordinate_transform';
 import {CredentialsManager} from 'neuroglancer/credentials_provider';
 import {WithCredentialsProvider} from 'neuroglancer/credentials_provider/chunk_source_frontend';
 import {DataSource, DataSubsourceEntry, GetDataSourceOptions, RedirectError} from 'neuroglancer/datasource';
-import {CHUNKED_GRAPH_LAYER_RPC_ID, CHUNKED_GRAPH_RENDER_LAYER_UPDATE_SOURCES_RPC_ID, ChunkedGraphChunkSource as ChunkedGraphChunkSourceInterface, ChunkedGraphChunkSpecification, ChunkedGraphSourceParameters, getGrapheneFragmentKey, GRAPHENE_MESH_NEW_SEGMENT_RPC_ID, isBaseSegmentId, makeChunkedGraphChunkSpecification, MeshSourceParameters, MultiscaleMeshMetadata, PYCG_APP_VERSION, responseIdentity} from 'neuroglancer/datasource/graphene/base';
+import {CHUNKED_GRAPH_LAYER_RPC_ID, CHUNKED_GRAPH_RENDER_LAYER_UPDATE_SOURCES_RPC_ID, ChunkedGraphChunkSource as ChunkedGraphChunkSourceInterface, ChunkedGraphChunkSpecification, ChunkedGraphSourceParameters, getGrapheneFragmentBounds, getGrapheneFragmentKey, GrapheneFragmentBoundsParameters, GRAPHENE_MESH_NEW_SEGMENT_RPC_ID, isBaseSegmentId, makeChunkedGraphChunkSpecification, MeshSourceParameters, MultiscaleMeshMetadata, PYCG_APP_VERSION, responseIdentity} from 'neuroglancer/datasource/graphene/base';
 import {DataEncoding, ShardingHashFunction, ShardingParameters} from 'neuroglancer/datasource/precomputed/base';
 import {getSegmentPropertyMap, MultiscaleVolumeInfo, parseMultiscaleVolumeInfo, parseProviderUrl, PrecomputedDataSource, PrecomputedMultiscaleVolumeChunkSource, resolvePath} from 'neuroglancer/datasource/precomputed/frontend';
 import {LayerView, MouseSelectionState, VisibleLayerInfo} from 'neuroglancer/layer';
 import {LoadedDataSubsource} from 'neuroglancer/layer_data_source';
-import {MeshLayer, MeshSource, MultiscaleMeshLayer} from 'neuroglancer/mesh/frontend';
+import {MeshLayer, MeshSource, MultiscaleMeshLayer, ngeMeshLoadWhole, ngeMeshViewOnly} from 'neuroglancer/mesh/frontend';
 import {DisplayDimensionRenderInfo} from 'neuroglancer/navigation_state';
 import {ChunkTransformParameters, getChunkPositionFromCombinedGlobalLocalPositions, getChunkTransformParameters, RenderLayerTransformOrError} from 'neuroglancer/render_coordinate_transform';
 import {RenderLayer, RenderLayerRole} from 'neuroglancer/renderlayer';
@@ -105,6 +105,10 @@ class GrapheneMeshSource extends
   getFragmentKey(objectKey: string|null, fragmentId: string) {
     objectKey;
     return getGrapheneFragmentKey(fragmentId);
+  }
+  getFragmentBounds(fragmentId: string) {
+    const p = this.parameters.ngeBounds;
+    return p === undefined ? undefined : getGrapheneFragmentBounds(fragmentId, p);
   }
 }
 
@@ -328,15 +332,22 @@ function getShardedMeshSource(
 
 async function getMeshSource(
     chunkManager: ChunkManager, credentialsProvider: SpecialProtocolCredentialsProvider,
-    url: string, fragmentUrl: string, nBitsForLayerId: number) {
+    url: string, fragmentUrl: string, nBitsForLayerId: number,
+    ngeBounds?: GrapheneFragmentBoundsParameters) {
   const {metadata, segmentPropertyMap} =
       await getMeshMetadata(chunkManager, undefined, fragmentUrl);
+  // nge: piece boxes are in the mesh's own space; a mesh transform other than
+  // the identity would move them, so then every piece counts as in view.
+  if (metadata?.transform !== undefined && !mat4.equals(metadata.transform, mat4.create())) {
+    ngeBounds = undefined;
+  }
   const parameters: MeshSourceParameters = {
     manifestUrl: url,
     fragmentUrl: fragmentUrl,
     lod: 0,
     sharding: metadata?.sharding,
     nBitsForLayerId,
+    ngeBounds,
   };
   const transform = metadata?.transform || mat4.create();
   return {
@@ -355,6 +366,37 @@ function getJsonMetadata(
         return await cancellableFetchSpecialOk(
             credentialsProvider, `${url}/info`, {}, responseJson);
       });
+}
+
+/** nge (report 649): what the mesh pieces' ids need to give their boxes,
+ *  from the dataset's info; undefined if any of it is missing. */
+function ngeFragmentBoundsParameters(
+    metadata: any, info: GrapheneMultiscaleVolumeInfo): GrapheneFragmentBoundsParameters|undefined {
+  const graph = metadata?.['graph'];
+  const masks = graph?.['spatial_bit_masks'];
+  const chunkSize = graph?.['chunk_size'];
+  const resolution = Array.from(info.scales[0]?.resolution ?? []) as number[];
+  if (typeof masks !== 'object' || masks === null || !Array.isArray(chunkSize) ||
+      chunkSize.length < 3 || resolution.length < 3) {
+    return undefined;
+  }
+  const fanout = Number(graph?.['fanout'] ?? 2);
+  const spatialBitMasks: {[layer: string]: number} = {};
+  for (const k of Object.keys(masks)) spatialBitMasks[k] = Number(masks[k]);
+  const offset = info.scales[0].voxelOffset;
+  const chunkOrigin = offset ? [offset[0], offset[1], offset[2]] : [0, 0, 0];
+  if (!Number.isFinite(fanout) || fanout < 1 ||
+      ![...chunkSize, ...resolution.slice(0, 3), ...chunkOrigin].every(v => Number.isFinite(Number(v)))) {
+    return undefined;
+  }
+  return {
+    nBitsForLayerId: info.graph.nBitsForLayerId,
+    spatialBitMasks,
+    fanout,
+    chunkSize: chunkSize.slice(0, 3).map(Number),
+    resolution: resolution.slice(0, 3),
+    chunkOrigin,
+  };
 }
 
 function getSubsourceToModelSubspaceTransform(info: MultiscaleVolumeInfo) {
@@ -411,7 +453,8 @@ async function getVolumeDataSource(
   if (info.mesh !== undefined) {
     const {source: meshSource, transform} = await getMeshSource(
         options.chunkManager, credentialsProvider, info.app!.meshingUrl,
-        resolvePath(info.dataUrl, info.mesh), info.graph.nBitsForLayerId);
+        resolvePath(info.dataUrl, info.mesh), info.graph.nBitsForLayerId,
+        ngeFragmentBoundsParameters(metadata, info));
     const subsourceToModelSubspaceTransform = getSubsourceToModelSubspaceTransform(info);
     mat4.multiply(subsourceToModelSubspaceTransform, subsourceToModelSubspaceTransform, transform);
     subsources.push({
@@ -1426,7 +1469,25 @@ class GraphConnection extends SegmentationGraphSourceConnection {
     if (cells.length > NGE_MERGE_CELLS_MAX_COUNT) { say(`Pick up to ${NGE_MERGE_CELLS_MAX_COUNT} cells to merge at once.`); return; }
     const {visibleSegments} = this.segmentsState;
     if (cells.some(c => !visibleSegments.has(c))) { say('Show all the picked cells first: Pyr finds where they touch from their 3D shapes.'); return; }
-    const verts = cells.map(c => ngeCellVertices(this.layer, c));
+    // nge (report 649): with 3D View Only on, the parts of a cell out of view
+    // are not fetched. Load the picked cells whole first.
+    let release: (() => void)|undefined;
+    if (ngeMeshViewOnly()) {
+      release = ngeMeshLoadWhole(cells.map(c => `${c.low},${c.high}`));
+      if (!ngeCellsWhole(this.layer, cells)) {
+        say('Loading the whole 3D shape of the picked cells.', 3000);
+        const until = Date.now() + 20000;
+        while (!ngeCellsWhole(this.layer, cells) && Date.now() < until) {
+          await new Promise(r => setTimeout(r, 250));
+        }
+      }
+    }
+    let verts: Float32Array[][];
+    try {
+      verts = cells.map(c => ngeCellVertices(this.layer, c));
+    } finally {
+      release?.();
+    }
     if (verts.some(v => !v.length)) { say('The 3D shape of one of these cells has not loaded yet. Wait a moment, then try again.'); return; }
     // Where each pair of cells comes closest, then the shortest set of
     // joins that links them all: one merge per join, closest first.
@@ -2993,6 +3054,23 @@ if (typeof window !== 'undefined') {
 const NGE_MERGE_CELLS_MAX_NM = 2000;
 /** nge: how many picked cells Pyr merges at once. */
 const NGE_MERGE_CELLS_MAX_COUNT = 10;
+
+/** nge (report 649): has every piece of these cells' 3D shapes loaded? */
+function ngeCellsWhole(layer: SegmentationUserLayer, cells: Uint64[]): boolean {
+  for (const rl of (layer as any).renderLayers ?? []) {
+    const src = rl?.source;
+    if (!src?.fragmentSource?.chunks || !src?.chunks || typeof src.getFragmentKey !== 'function') continue;
+    for (const c of cells) {
+      const key = `${c.low},${c.high}`;
+      const manifest = src.chunks.get(key);
+      if (manifest === undefined) return false;
+      for (const fid of manifest.fragmentIds ?? []) {
+        if (!src.fragmentSource.chunks.get(src.getFragmentKey(key, fid).key)?.meshData) return false;
+      }
+    }
+  }
+  return true;
+}
 
 /** nge: every vertex of a cell's 3D shape as loaded in the view, in nm. */
 function ngeCellVertices(layer: SegmentationUserLayer, root: Uint64): Float32Array[] {
