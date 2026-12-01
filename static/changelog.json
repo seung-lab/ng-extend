@@ -2,6 +2,16 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-01T21:49:00Z",
+      "title": "A shorter report form",
+      "digest": "minor",
+      "items": [
+        "The two checkboxes say Attach a link to my view and Attach console errors. Point at one for the details.",
+        "The tip about the screenshot key goes away after you have seen it twice or used the key. Point at Screenshot to see the keys.",
+        "A message on the collapsed Cell Library can be closed again while you play."
+      ]
+    },
+    {
       "at": "2026-12-01T21:47:00Z",
       "title": "Cell Library fixes",
       "items": [

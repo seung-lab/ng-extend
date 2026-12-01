@@ -193,7 +193,22 @@ async function attachQuickShot(canvas: HTMLCanvasElement) {
     shotUploading.value--;
   }
 }
-watch(() => props.quickShot, c => { if (c) void attachQuickShot(c); }, { immediate: true });
+// The screenshot key's tip shows the first two times the form opens, and never
+// once the key has been used (Ames 2026-12-01). After that the keys are in the
+// Screenshot button's tooltip.
+const KEYTIP_KEY = 'nge-fb-keytip';
+const KEYTIP_TIMES = 2;
+const showKeyTip = ref(true);
+try {
+  const seen = Number(localStorage.getItem(KEYTIP_KEY)) || 0;
+  showKeyTip.value = seen < KEYTIP_TIMES;
+  if (showKeyTip.value) localStorage.setItem(KEYTIP_KEY, String(seen + 1));
+} catch { /* storage blocked: the tip stays */ }
+function keyTipLearned() {
+  showKeyTip.value = false;
+  try { localStorage.setItem(KEYTIP_KEY, String(KEYTIP_TIMES)); } catch { /* storage blocked */ }
+}
+watch(() => props.quickShot, c => { if (c) { keyTipLearned(); void attachQuickShot(c); } }, { immediate: true });
 
 // ── A short video of the bug (report 644; Ames 2026-11-30: "make it load and
 // process quickly and delete or compress them after 7 days"). The form steps
@@ -801,7 +816,7 @@ onBeforeUnmount(() => {
             v-if="screenshotUrls.length < MAX_SHOTS"
             class="nge-fb-chip nge-fb-shot-btn"
             :disabled="sending"
-            title="Capture the current view and mark it up with the pen"
+            :title="`Capture the current view and mark it up with the pen. Any time in Pyr: ${SHOT_KEY_LABEL} or ${SHOT_KEY_ALT_LABEL}`"
             @click="showScreenshotDialog = true"
           >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
@@ -816,7 +831,9 @@ onBeforeUnmount(() => {
                   @click="startSetup">or set up the screen first</button>
         </div>
         <!-- The screenshot key (report 644): for bugs that vanish when the mouse moves. -->
-        <div class="nge-fb-keyhint">Tip: press <kbd>{{ SHOT_KEY_LABEL }}</kbd> or <kbd>{{ SHOT_KEY_ALT_LABEL }}</kbd> any time in Pyr. It takes the screenshot right away, without moving the mouse, and opens this form.</div>
+        <Transition name="nge-fb-tip">
+          <div v-if="showKeyTip" class="nge-fb-keyhint">Tip: press <kbd>{{ SHOT_KEY_LABEL }}</kbd> or <kbd>{{ SHOT_KEY_ALT_LABEL }}</kbd> any time in Pyr. It takes the screenshot right away, without moving the mouse, and opens this form.</div>
+        </Transition>
 
         <!-- A short video of the bug (report 644). -->
         <div v-if="recordable || recState === 'ready'" class="nge-fb-video">
@@ -1053,6 +1070,8 @@ onBeforeUnmount(() => {
 }
 .nge-fb-setup-link:hover:not(:disabled) { color: #c8d4ff; }
 /* The screenshot key, and the video (report 644). */
+.nge-fb-tip-leave-active { transition: opacity 0.4s; }
+.nge-fb-tip-leave-to { opacity: 0; }
 .nge-fb-keyhint { margin-top: 10px; font-size: 15px; line-height: 1.5; color: #b0bedd; }
 .nge-fb-keyhint kbd {
   display: inline-block; padding: 0 5px; border-radius: 4px; font: 13.5px/1.5 'Inter', sans-serif; color: #dfe6ff;
