@@ -651,6 +651,10 @@ function isTypingTarget(e: Event): boolean {
   const t = e.target as HTMLElement | null;
   return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 }
+// A quick tap of H closes the mode, as it opened it (synapse123, report 660;
+// Ames 2026-12-01). Held, or with a click while it is down, H places points.
+const TAP_MS = 350;
+let hDownAt = 0;
 function onKeyDown(e: KeyboardEvent) {
   if (e.key === 'Control' || e.key === 'Meta') { ctrlHeld.value = true; return; }
   // Shift+H opens and closes the mode (ExtensionBar): not a held H.
@@ -658,6 +662,7 @@ function onKeyDown(e: KeyboardEvent) {
   if (e.key === 'h' || e.key === 'H') {
     e.stopImmediatePropagation();
     e.preventDefault();
+    if (!e.repeat) hDownAt = hHeld.value ? 0 : e.timeStamp;
     hHeld.value = true;
   } else if (e.key === 'Escape' && first.value) {
     if (chainOn.value) endChain(); else cancelPick();
@@ -673,10 +678,13 @@ function onKeyUp(e: KeyboardEvent) {
   if (e.key === 'Control' || e.key === 'Meta') { ctrlHeld.value = false; return; }
   if (e.key === 'h' || e.key === 'H') {
     if (!isTypingTarget(e)) e.stopImmediatePropagation();
+    const tapped = hDownAt > 0 && e.timeStamp - hDownAt < TAP_MS && !isTypingTarget(e);
+    hDownAt = 0;
     hHeld.value = false;
+    if (tapped) emit('hide');
   }
 }
-const onBlur = () => { ctrlHeld.value = false; hHeld.value = false; };
+const onBlur = () => { ctrlHeld.value = false; hHeld.value = false; hDownAt = 0; };
 const inViewer = (t: HTMLElement | null) =>
   !t?.closest?.('.nge-hl-panel') && !!t?.closest?.('.neuroglancer-rendered-data-panel, .neuroglancer-panel');
 // Ctrl+click (Cmd+click on a Mac) or H+click places a point. A plain click
@@ -690,6 +698,7 @@ const inViewer = (t: HTMLElement | null) =>
 const editToolOpen = () => !!document.querySelector('.graphene-tool-status');
 let toldAboutH = false;
 function onPointerCapture(e: PointerEvent) {
+  hDownAt = 0;  // a click while H is down: not a tap
   if (e.button !== 0 || !(e.ctrlKey || e.metaKey || hHeld.value)) return;
   if (!inViewer(e.target as HTMLElement | null)) return;
   if (!hHeld.value && editToolOpen()) {

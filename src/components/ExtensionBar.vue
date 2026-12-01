@@ -332,7 +332,7 @@ onMounted(() => {
     }
     // Plain H opens Highlight too (Ames 2026-11-12; it opened neuroglancer's
     // out of date controls list). Once open, H is held to place a point
-    // (HighlightModePanel), so it does not close it: Shift+H or its × does.
+    // (HighlightModePanel), so its quick tap closes it there: Shift+H or the × does too.
     if (!typing && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (e.key === 'h' || e.key === 'H')
         && !showHighlight.value && !highlightOff.value) {
       e.preventDefault();
