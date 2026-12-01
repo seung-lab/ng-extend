@@ -11,7 +11,8 @@
  * friendly"): a soft night-sky card with a string of lights draped across
  * its top edge, lighting up one after another as it opens.
  *
- *  - Jump to the decked neuron: off to the lit cell (util/neuron_lights.ts).
+ *  - See the big tree: off to the decked MEC cell (util/holiday_trees.ts).
+ *  - The Sandbox neuron: off to the lit cell there.
  *  - Top bar lights: a switch for the string along the top bar alone.
  *  - Snow: in the last week of December, a switch for the snow at the neuron.
  *  - Lights out / Turn the lights on: every light off, or all back on,
@@ -22,7 +23,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null }>();
-const emit = defineEmits({ visit: null, toggle: null, bar: null, snow: null, close: null });
+const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, snow: null, close: null });
 const goEl = ref<HTMLButtonElement | null>(null);
 /** A ring of light from where the button is pressed. */
 const popping = ref(false);
@@ -59,16 +60,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
         <div class="nge-glow-row nge-glow-tag" style="--i: 0">Holiday lights</div>
         <div class="nge-glow-row nge-glow-title" style="--i: 1">A neuron is all lit up!</div>
         <p class="nge-glow-row nge-glow-text" style="--i: 2">
-          Warm white lights hang from branch to branch on a <b>pyramidal cell</b> in the Sandbox. Only in December.
+          A big <b>pyramidal cell</b> is dressed as a holiday tree, and one in the Sandbox wears lights too. Only in December.
         </p>
 
         <div class="nge-glow-row nge-glow-btns" style="--i: 3">
-          <button ref="goEl" class="nge-glow-go" :class="{ 'nge-glow-go--pop': popping }" :style="popAt" @pointerdown="pop" @click="emit('visit')">
-            <span class="nge-glow-go-label">Jump to the decked neuron</span>
+          <button ref="goEl" class="nge-glow-go" :class="{ 'nge-glow-go--pop': popping }" :style="popAt" @pointerdown="pop" @click="emit('tree')">
+            <span class="nge-glow-go-label">See the big tree</span>
           </button>
         </div>
 
         <div class="nge-glow-row nge-glow-opts" style="--i: 4">
+          <button class="nge-glow-out" style="flex-basis: 100%" @click="emit('visit')">Visit the Sandbox neuron</button>
           <button class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.barOff"
                   :disabled="props.lightsOff" @click="emit('bar')"
                   :title="props.lightsOff ? 'Turn the lights on first' : (props.barOff ? 'Hang the lights along the top bar' : 'Take down the top bar lights')">

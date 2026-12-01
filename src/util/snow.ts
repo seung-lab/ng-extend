@@ -5,8 +5,11 @@
  * While the lit neuron is on screen in the last week of December, snow falls
  * past it and slowly settles: the upward sides of the branches whiten (the
  * mesh shader, mesh/nge_snow.ts) and so do the tops of the ornaments
- * (util/ornaments.ts). A click on a snowy ornament shakes its snow off in a
- * puff (puffAt), and it settles again.
+ * (util/ornaments.ts), from the top down, once the first flakes have fallen as
+ * far as its top (Ames 2026-12-01: "the snow collects on the neuron before it
+ * even reaches the neuron"). Spinning or shaking the view flings the snow off
+ * ("can I shake it to spin it off?"), and a click on a snowy ornament shakes its snow off in a
+ * puff (puffAt); it settles again.
  *
  * The falling flakes are one canvas laid over each 3D view, taking no clicks:
  * three depths, near ones larger and quicker, a slow wind with a gust now and
@@ -22,7 +25,8 @@
 import {setNgeMeshSnow} from 'neuroglancer/mesh/nge_snow';
 import {useUserPreferencesStore} from '../store';
 import {snowSeason} from './season';
-import {setOrnamentSnow} from './ornaments';
+import {jostle, setOrnamentSnow} from './ornaments';
+import type {HolidayTree} from './holiday_trees';
 
 /** From the first flake to fully settled, and back when it is switched off. */
 const SETTLE_MS = 50_000, MELT_MS = 2500;
@@ -30,6 +34,10 @@ const FRAME_MS = 1000 / 40;
 
 let viewer: any = null;
 let cellKey: string | null = null;
+let tree: HolidayTree | null = null;
+let per: [number, number, number] | null = null;
+/** Settling waits until then. */
+let settleFrom = 0;
 let amount = 0;
 let on = false;
 let raf = 0;
@@ -122,7 +130,7 @@ function findSheets() {
 }
 
 function step(s: Sheet, dt: number) {
-  const want = Math.round(Math.min(220, s.w * s.h / 7500));
+  const want = Math.round(Math.min(240, s.w * s.h / 6500));
   // They thin in over the first seconds rather than all at once.
   if (s.flakes.length < want && Math.random() < dt * 30) s.flakes.push(newFlake(s, false));
   const rect = s.el.getBoundingClientRect();
@@ -141,7 +149,7 @@ function step(s: Sheet, dt: number) {
     }
     f.vx *= Math.exp(-dt * 1.6); f.vy *= Math.exp(-dt * 1.6);
     f.x += (wind * near + Math.sin(time * 1.1 + f.phase) * 10 * near + f.vx) * dt;
-    f.y += ((16 + 42 * f.z) * (1 + 0.25 * gust) + f.vy) * dt;
+    f.y += ((26 + 52 * f.z) * (1 + 0.25 * gust) + f.vy) * dt;
     if (f.y > s.h + 14) {
       if (s.flakes.length > want) s.flakes.splice(i, 1); else Object.assign(f, newFlake(s, false));
     } else if (f.x > s.w + 70) f.x -= s.w + 130;
@@ -202,9 +210,90 @@ export function puffAt(x: number, y: number, r: number) {
 
 /* ── the clock ──────────────────────────────────────────────────────────── */
 function settle() {
-  setNgeMeshSnow(cellKey && amount > 0.001 ? {only: cellKey, amount} : null);
+  setNgeMeshSnow(cellKey && tree && per && amount > 0.001 ? {only: cellKey, amount, top: tree.top, bottom: tree.bottom} : null);
   setOrnamentSnow(amount);
   try { viewer?.display?.scheduleRedraw(); } catch { /* fine */ }
+}
+
+/** A place in the cell, on this sheet. */
+function onSheet(s: Sheet, p: [number, number, number]): {x: number; y: number} | null {
+  if (!per) return null;
+  for (const panel of viewer?.display?.panels ?? []) {
+    if (panel?.element !== s.el) continue;
+    const m = panel?.projectionParameters?.value?.viewProjectionMat;
+    if (!m) return null;
+    const w = [p[0] / per[0], p[1] / per[1], p[2] / per[2]];
+    const cw = m[3] * w[0] + m[7] * w[1] + m[11] * w[2] + m[15];
+    if (cw <= 0) return null;
+    return {x: ((m[0] * w[0] + m[4] * w[1] + m[8] * w[2] + m[12]) / cw + 1) / 2 * s.w, y: (1 - (m[1] * w[0] + m[5] * w[1] + m[9] * w[2] + m[13]) / cw) / 2 * s.h};
+  }
+  return null;
+}
+
+/** Have the first flakes fallen as far as the top of the cell? */
+let reached = false;
+function flakesReached(): boolean {
+  if (reached) return true;
+  for (const s of sheets) {
+    const top = tree ? tree.snow.map(p => onSheet(s, p)).filter(Boolean).reduce((y, p) => Math.min(y, p!.y), Infinity) : Infinity;
+    const line = Number.isFinite(top) ? Math.max(40, Math.min(s.h * 0.75, top)) : s.h * 0.4;
+    if (s.flakes.filter(f => f.y > line).length >= 6) return (reached = true);
+  }
+  return false;
+}
+
+/* Spinning it off. Every turn of the view adds to `spin` (radians a second,
+   smoothed); past a brisk turn, the snow comes off, quicker the faster it
+   spins. A fast shake to and fro counts the same. */
+const SPIN_FREE = 2.2;
+let spin = 0, spinDir = 0, turnAt = 0;
+let lastQ: number[] | null = null, lastAxes: number[] | null = null;
+export function snowTurned() {
+  const q = viewer?.projectionOrientation?.orientation ?? viewer?.navigationState?.pose?.orientation?.orientation;
+  if (!q) return;
+  const now = performance.now();
+  const cur = [q[0], q[1], q[2], q[3]];
+  if (lastQ && now - turnAt < 400) {
+    const dot = Math.min(1, Math.abs(cur[0] * lastQ[0] + cur[1] * lastQ[1] + cur[2] * lastQ[2] + cur[3] * lastQ[3]));
+    const dt = Math.max(0.008, (now - turnAt) / 1000);
+    const w = Math.min(14, 2 * Math.acos(dot) / dt);
+    const k = 1 - Math.exp(-dt / 0.12);
+    spin += (w - spin) * k;
+    const right = (x: number[]) => 2 * (x[0] * x[2] + x[3] * x[1]);
+    if (lastAxes) spinDir += (Math.sign(right(cur) - lastAxes[0]) - spinDir) * k;
+  } else spin = 0;
+  lastQ = cur;
+  lastAxes = [2 * (cur[0] * cur[2] + cur[3] * cur[1])];
+  turnAt = now;
+  if (on && spin > SPIN_FREE && amount > 0.02) run();
+}
+
+function fling(dt: number, now: number) {
+  // The turning has stopped.
+  if (now - turnAt > 90) spin *= Math.exp(-dt / 0.15);
+  if (!on || calm() || spin < SPIN_FREE) return;
+  jostle((spin - SPIN_FREE) / 4 + 0.25);
+  if (amount <= 0.02) return;
+  const hard = Math.min(1, (spin - SPIN_FREE) / 5);
+  const before = amount;
+  amount = Math.max(0, amount - (0.25 + 1.1 * hard) * dt);
+  settleFrom = now + 6000;
+  // What comes off leaves from where the snow lay.
+  for (const s of sheets) {
+    const n = Math.min(60, Math.round((before - amount) * 900 * Math.random() * 2));
+    const c = tree ? onSheet(s, tree.center) : null;
+    for (let i = 0; i < n && tree && c && s.puffs.length < 900; i++) {
+      const p = onSheet(s, tree.snow[Math.floor(Math.random() * tree.snow.length)]);
+      if (!p) continue;
+      const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy) || 1;
+      const v = (60 + 260 * Math.random()) * (0.5 + hard);
+      s.puffs.push({
+        x: p.x + (Math.random() - 0.5) * 22, y: p.y + (Math.random() - 0.5) * 12, z: 1, size: 1.4 + Math.random() * 3.4, phase: Math.random() * 6.283,
+        vx: dx / d * v + spinDir * 160 * hard + (Math.random() - 0.5) * 60, vy: dy / d * v * 0.5 - 40 + (Math.random() - 0.5) * 50,
+        life: 0.8 + Math.random() * 0.5, kind: 0,
+      });
+    }
+  }
 }
 
 function frame(now: number) {
@@ -218,16 +307,17 @@ function frame(now: number) {
   const still = calm();
   // Settling, or melting.
   const before = amount;
-  if (on) amount = still ? 1 : Math.min(1, amount + gap / SETTLE_MS);
+  fling(dt, now);
+  if (on) amount = still ? 1 : (now > settleFrom && flakesReached() ? Math.min(1, amount + gap / SETTLE_MS) : amount);
   else amount = Math.max(0, amount - (still ? 1 : gap / MELT_MS));
-  if (amount !== before && (now - lastScene > (on ? 250 : 40) || amount === 0 || amount === 1)) { lastScene = now; settle(); }
+  if (amount !== before && (now - lastScene > (on && spin < SPIN_FREE ? 250 : 40) || amount === 0 || amount === 1)) { lastScene = now; settle(); }
   if (on && !still) {
     findSheets();
     for (const s of sheets) { step(s, dt); paint(s); }
     mouse.vx *= 0.85; mouse.vy *= 0.85;
   } else if (sheets.length) clearSheets();
   // Keep going while it falls, settles or melts.
-  if ((on && !still) || amount !== (on ? 1 : 0)) raf = requestAnimationFrame(frame);
+  if ((on && !still) || (amount !== (on ? 1 : 0) && (on || amount > 0))) raf = requestAnimationFrame(frame);
   else last = 0;
 }
 const run = () => { if (!raf) raf = requestAnimationFrame(frame); };
@@ -238,20 +328,27 @@ function onMouse(e: PointerEvent) {
   mouse.x = e.clientX; mouse.y = e.clientY;
 }
 
-/** The lit neuron is on screen (its segment's key), or is not (null). */
-export function snowOn(v: any, key: string | null) {
+/** A decorated neuron is on screen (its segment's key, its tree and the view's
+ *  units), or is not (null). */
+export function snowOn(v: any, cell: {key: string; tree: HolidayTree; per: [number, number, number] | null} | null) {
   viewer = v;
+  const key = cell?.key ?? null;
   const want = key !== null && snowSeason() && !snowHidden();
-  if (key !== null && key !== cellKey) { cellKey = key; if (amount > 0) settle(); }
+  if (cell) {
+    per = cell.per;
+    if (cell.tree !== tree) { tree = cell.tree; amount = 0; reached = false; for (const s of sheets) s.flakes = []; }
+    if (key !== cellKey) { cellKey = key; settle(); }
+  }
   if (want === on) return;
   on = want;
   if (on) {
     makeSprites();
+    reached = false;
     window.addEventListener('pointermove', onMouse, {passive: true});
   } else {
     window.removeEventListener('pointermove', onMouse);
     // The neuron itself has gone: nothing left to melt.
-    if (key === null) { amount = 0; cellKey = null; clearSheets(); settle(); }
+    if (key === null) { amount = 0; cellKey = null; tree = null; clearSheets(); settle(); }
   }
   (window as any).__ngeSnow = on;
   run();

@@ -513,6 +513,28 @@ export const DATASETS: DatasetEntry[] = [
     ],
   },
   {
+    // The holidays' big tree (Ames 2026-12-01, util/holiday_trees.ts): a still
+    // copy of one MEC cell's shape, made public for it. Nothing to edit, and
+    // left out of the dataset switcher: the holiday lights card goes there.
+    id: 'holiday_tree',
+    origin: 'Princeton',
+    section: 'viewonly',
+    hidden: true,
+    exploreOnly: true,
+    label: 'Holiday Tree',
+    shortLabel: 'Holiday Tree',
+    abbrev: 'Holiday Tree',
+    species: 'mouse',
+    description: 'A pyramidal cell of the medial entorhinal cortex, decked for the holidays',
+    layers: [
+      {
+        type: 'segmentation',
+        source: `precomputed://${location.origin}/holidays/tree`,
+        name: 'holiday_tree',
+      },
+    ],
+  },
+  {
     // Mouse hippocampus, area CA3 (Zheng et al. 2025; Ames 2026-10-07, from
     // amyleesterling.github.io/ca3). Graph zheng_ca3 on the MICrONS CAVE
     // server, auth dataset zheng-mouse-hc: not public, so players without

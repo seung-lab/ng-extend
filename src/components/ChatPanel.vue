@@ -34,7 +34,7 @@ import { huntNoteNow } from '../hunt';
 import { pumpkinUi, togglePumpkin, pumpkinSeason, visitPumpkinPatch, smashPumpkins } from '../util/pumpkin';
 import PumpkinPatchPrompt from './PumpkinPatchPrompt.vue';
 import HolidayLightsPrompt from './HolidayLightsPrompt.vue';
-import { visitLitNeuron } from '../util/neuron_lights';
+import { visitBigTree, visitLitNeuron } from '../util/neuron_lights';
 import { turkeySeason, toggleTurkey, turkeyHidden } from '../util/turkey';
 import { leavesSeason, toggleLeaves, leavesHidden } from '../util/leaves';
 import { holidaySeason, snowSeason } from '../util/season';
@@ -80,6 +80,7 @@ function toggleSnow() { try { useUserPreferencesStore().save({ hideSnow: !snowHi
 const askLights = ref(false);
 function lightsTitle(): string { return 'Holiday lights: see the lit neuron, or turn the lights off and on'; }
 function lightsVisit() { askLights.value = false; void visitLitNeuron(); }
+function treeVisit() { askLights.value = false; void visitBigTree(); }
 function turkeyTitle(): string { return turkeyHidden() ? 'Bring the turkey back' : 'Send the turkey away'; }
 
 const emit = defineEmits({ hide: null });
@@ -2137,7 +2138,7 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                 <path d="M4 18 H10 M4 19.8 H10" stroke="#5d6878" stroke-width="0.7" />
               </svg>
             </button>
-            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" :bar-off="barLightsHidden()" :snow-off="showSnowSwitch ? snowHidden() : null" @snow="toggleSnow()" @visit="lightsVisit()" @toggle="toggleLights()" @bar="toggleBarLights()" @close="askLights = false" />
+            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" :bar-off="barLightsHidden()" :snow-off="showSnowSwitch ? snowHidden() : null" @snow="toggleSnow()" @visit="lightsVisit()" @tree="treeVisit()" @toggle="toggleLights()" @bar="toggleBarLights()" @close="askLights = false" />
           </div>
         </div>
         <ScreenshotDialog v-if="showShareShot" :show="showShareShot" mode="attach"

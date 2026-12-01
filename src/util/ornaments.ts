@@ -19,23 +19,13 @@ import {setNgeProps, type NgeProp, type NgePropMesh} from 'neuroglancer/perspect
 import {mat4} from 'neuroglancer/util/geom';
 import {cameraAxes} from './starship';
 import {loadGlbModel} from './glb';
+import type {HolidayTree} from './holiday_trees';
 
 type V3 = [number, number, number];
 const GROUP = 'ornaments';
-/** Where they hang, in the viewer's coordinates (4 x 4 x 40 nm voxels): the
- *  undersides of branches with room below, clear of the light strings. Worked
- *  out from the cell's mesh. */
-const HOOKS: V3[] = [
-  [95200, 51200, 1255], [53625, 66200, 1862], [56525, 38600, 942], [79750, 75450, 1260], [72875, 54600, 2098],
-  [81125, 39950, 435], [68375, 64950, 30], [84850, 61450, 1085], [58750, 54100, 1005], [83625, 50200, 1758],
-  [95775, 64100, 1142], [90325, 76100, 1688], [74225, 44850, 1810], [76275, 58850, 160], [66725, 60850, 2142],
-  [68825, 54200, 560], [90475, 56700, 1955], [52900, 48950, 750], [88875, 39700, 632], [82300, 54350, 280],
-  [90200, 47850, 2088],
-];
-/** An ornament's height, hook to bottom, in nanometres. */
-const HEIGHT_NM = 13000;   // Ames 2026-12-01: "should they be a little smaller?" (17000 before)
 const POP_MS = 420;
-const POP_EVERY_MS = 110;
+const POP_ALL_MS = 2400;
+const popEvery = () => Math.min(110, POP_ALL_MS / Math.max(1, list.length));
 /** A swing: its size at the start, its period and how long it takes to die away. */
 const SWING = 0.62, PERIOD_S = 1.15, FADE_S = 1.5, SWING_MS = 7000;
 const STIR_NM = 34000;
@@ -209,6 +199,7 @@ function dropMesh(p: Palette): NgePropMesh {
 
 /* ── hanging them ───────────────────────────────────────────────────────── */
 interface Ornament {
+  /** nm */
   hook: V3;
   prop: NgeProp;
   yaw: number;
@@ -232,12 +223,15 @@ const KINDS = ['emerald', 'ruby', 'icicle', 'violet', 'snow', 'ruby', 'icicle', 
 // C major pentatonic, two octaves: any two rung together sound well.
 const NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98];
 
-function build() {
-  if (list.length) return;
+let tree: HolidayTree | null = null;
+let icicle: Promise<NgePropMesh> | null = null;
+function build(t: HolidayTree) {
+  if (tree === t) return;
+  tree = t;
   const meshes: Record<string, NgePropMesh> = {};
   for (const k of Object.keys(PALETTES)) meshes[k] = k === 'snow' ? dropMesh(PALETTES[k]) : baubleMesh(PALETTES[k]);
   // The lowest first: the order they pop on.
-  const order = [...HOOKS].sort((a, b) => b[1] - a[1]);
+  const order = [...t.hooks].sort((a, b) => b[1] - a[1]);
   list = order.map((hook, i) => ({
     hook, yaw: Math.sin(i * 12.9898) * 0.7, size: 0.92 + 0.16 * ((i * 0.618) % 1),
     swungAt: -1e9, push: 0, dir: 0, shakenAt: 0, note: NOTES[(i * 4) % NOTES.length],
@@ -246,9 +240,12 @@ function build() {
   }));
   // The icicles: a drop stands in for one until the model comes (it is asked
   // for as the string starts to light, so it is nearly always here first).
-  loadGlbModel('holidays/icicle.glb').then(mesh => {
+  icicle ??= loadGlbModel('holidays/icicle.glb').then(mesh => {
     // Hung by its ring: the top at the hook.
     for (let k = 1; k < mesh.positions.length; k += 3) mesh.positions[k] -= 0.5;
+    return mesh;
+  });
+  icicle.then(mesh => {
     list.forEach((o, i) => {
       if (KINDS[i % KINDS.length] !== 'icicle') return;
       o.prop.mesh = mesh;
@@ -261,7 +258,7 @@ function build() {
 /** Set one ornament where it is at this moment: popped on so far, swung so far. */
 function place(o: Ornament, i: number, now: number, cam: ReturnType<typeof cameraAxes>) {
   if (!per) return;
-  const t = Math.max(0, Math.min(1, (now - popAt - i * POP_EVERY_MS) / POP_MS));
+  const t = Math.max(0, Math.min(1, (now - popAt - i * popEvery()) / POP_MS));
   // ease out with a little overshoot
   const pop = t <= 0 ? 0 : 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
   o.prop.alpha = t <= 0 ? 0 : 1;
@@ -279,14 +276,14 @@ function place(o: Ornament, i: number, now: number, cam: ReturnType<typeof camer
   ];
   const Y = [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]];
   const M = R.map(r => [0, 1, 2].map(j => r[0] * Y[0][j] + r[1] * Y[1][j] + r[2] * Y[2][j]));
-  const h = HEIGHT_NM * o.size * pop;
+  const h = (tree?.ornamentNm ?? 10000) * o.size * pop;
   const flip = [1, -1, -1];
   const m = o.prop.modelMat as unknown as Float32Array;
   for (let col = 0; col < 3; col++) {
     for (let row = 0; row < 3; row++) m[col * 4 + row] = M[row][col] * flip[row] * h / per[row];
     m[col * 4 + 3] = 0;
   }
-  m[12] = o.hook[0]; m[13] = o.hook[1]; m[14] = o.hook[2]; m[15] = 1;
+  m[12] = o.hook[0] / per[0]; m[13] = o.hook[1] / per[1]; m[14] = o.hook[2] / per[2]; m[15] = 1;
   if (cam) {
     const e = [0, 1, 2].map(a => cam.toEye[a] * flip[a]);
     o.prop.eye = [0, 1, 2].map(j => M[0][j] * e[0] + M[1][j] * e[1] + M[2][j] * e[2]) as V3;
@@ -304,10 +301,15 @@ function frame() {
   const now = performance.now();
   placeAll(now);
   try { viewer?.display?.scheduleRedraw(); } catch { /* fine */ }
-  const popping = now < popAt + list.length * POP_EVERY_MS + POP_MS;
+  const popping = now < popAt + list.length * popEvery() + POP_MS;
   if (popping || list.some(o => now - o.swungAt < SWING_MS + 100)) raf = requestAnimationFrame(frame);
 }
 const run = () => { if (!raf && shown) raf = requestAnimationFrame(frame); };
+
+/** Snow settles from the top down: how settled it is this far down (0 the top,
+ *  1 the bottom) when it is `amount` settled in all. The mesh shader's own
+ *  line (mesh/frontend.ts) is the same. */
+export const localSnow = (amount: number, down: number) => Math.max(0, Math.min(1, amount * 1.8 - 0.8 * Math.max(0, Math.min(1, down))));
 
 /** How settled the snow is, 0 to 1 (util/snow.ts). One just shaken starts bare. */
 let snow = 0;
@@ -320,7 +322,7 @@ export function setOrnamentSnow(amount: number) {
   for (const o of list) {
     const back = o.shakenAt ? Math.min(1, (now - o.shakenAt) / RESETTLE_MS) : 1;
     if (back >= 1) o.shakenAt = 0; else again = true;
-    o.prop.snow = snow * back;
+    o.prop.snow = localSnow(snow, tree ? (o.hook[1] - tree.top) / (tree.bottom - tree.top) : 0) * back;
   }
   // Coming back on the shaken ones, a step at a time.
   if (again && shown && !resettling) {
@@ -336,11 +338,11 @@ export function setOrnamentSnow(amount: number) {
 export function aimOrnaments() { if (shown) placeAll(); }
 
 /** Hang them, the first `delay` ms from now. */
-export function showOrnaments(v: any, nmPer: V3, delay: number) {
+export function showOrnaments(v: any, nmPer: V3, delay: number, t: HolidayTree) {
   if (shown) return;
   viewer = v;
   per = nmPer;
-  build();
+  build(t);
   shown = true;
   popAt = calm() ? -1e9 : performance.now() + delay;
   placeAll();
@@ -359,6 +361,21 @@ export function hideOrnaments() {
   window.removeEventListener('pointerdown', onDown, true);
   window.removeEventListener('pointerup', onUp, true);
   (window as any).__ngeOrnaments = 0;
+}
+
+/** The view is spun hard: every ornament swings, and some ring. */
+let jostledAt = 0;
+export function jostle(strength: number) {
+  if (!shown || calm()) return;
+  const now = performance.now();
+  if (now - jostledAt < 650) return;
+  jostledAt = now;
+  const dir = Math.random() * TURN;
+  list.forEach((o, i) => {
+    o.swungAt = now - Math.random() * 120; o.push = Math.min(1.1, strength) * (0.6 + 0.4 * Math.random()); o.dir = dir + (Math.random() - 0.5) * 0.8;
+    if (i % 7 === 0) setTimeout(() => chime(o.note, 0.25), Math.random() * 300);
+  });
+  run();
 }
 
 /* ── swinging and ringing ───────────────────────────────────────────────── */
@@ -436,7 +453,7 @@ function onUp(e: PointerEvent) {
   if (!d || d.hit < 0 || !plain(e) || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
   const o = list[d.hit];
   if ((o?.prop.snow ?? 0) > 0.25) {
-    shaken?.(e.clientX, e.clientY, 22);
+    shaken?.(e.clientX, e.clientY, 16);
     if (!calm()) { o.shakenAt = performance.now(); setOrnamentSnow(snow); }
   }
   ring(d.hit);
@@ -447,13 +464,12 @@ function ring(i: number) {
   if (!o || !per) return;
   chime(o.note, 1);
   if (calm()) return;
-  const nm = (p: V3) => [0, 1, 2].map(k => p[k] * per![k]);
   o.swungAt = performance.now(); o.push = 1; o.dir = Math.random() * TURN;
-  const a = nm(o.hook);
+  const a = o.hook;
   // One close by is knocked a moment later, away from this one.
   for (const q of list) {
     if (q === o) continue;
-    const b = nm(q.hook), d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const b = q.hook, d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     if (d > STIR_NM) continue;
     setTimeout(() => {
       if (!shown || performance.now() - q.swungAt < 900) return;

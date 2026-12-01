@@ -11,8 +11,11 @@
 export interface NgeMeshSnow {
   /** The one object it lies on (getObjectKey: `low,high`). */
   only: string;
-  /** 0 bare, 1 fully settled. */
+  /** 0 bare, 1 fully settled. It settles from the top down. */
   amount: number;
+  /** The cell's top and bottom (y), nm. */
+  top: number;
+  bottom: number;
 }
 
 let current: NgeMeshSnow|null = null;

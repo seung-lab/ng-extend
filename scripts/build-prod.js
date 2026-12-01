@@ -260,9 +260,7 @@ const HOLIDAYS_DIR = path.join(STATIC_DIR, 'holidays');
 if (fs.existsSync(HOLIDAYS_DIR)) {
   const dest = path.join(DIST_MIN, 'holidays');
   fs.mkdirSync(dest, { recursive: true });
-  for (const file of fs.readdirSync(HOLIDAYS_DIR)) {
-    if (file.endsWith('.glb')) fs.copyFileSync(path.join(HOLIDAYS_DIR, file), path.join(dest, file));
-  }
+  fs.cpSync(HOLIDAYS_DIR, dest, { recursive: true });  // the models, and the big tree's own folder
   console.log(`Copied the holiday models to ${dest}`);
 }
 // ── Copy the Thanksgiving turkey (src/util/turkey.ts): three.js and the model,
