@@ -2,6 +2,13 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-01T19:17:00Z",
+      "title": "Race the Lab: Nurro has jets",
+      "items": [
+        "Nurro now flies straight down the Race the Lab lane with two little jets."
+      ]
+    },
+    {
       "at": "2026-12-01T19:03:00Z",
       "title": "Race the Lab: name your cells",
       "items": [
