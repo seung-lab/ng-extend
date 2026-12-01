@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-01T20:48:00Z",
+      "title": "Race the Lab: nicknames up top",
+      "items": [
+        "A Race the Lab cell with a nickname now wears it as its title, with the Mystery number under it.",
+        "Icons on each card jump to the cell or copy its ID, and both use the newest ID of the cell."
+      ]
+    },
+    {
       "at": "2026-12-01T20:44:00Z",
       "title": "A steady Play button",
       "items": [
