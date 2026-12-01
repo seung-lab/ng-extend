@@ -2056,7 +2056,7 @@ class GrapheneGraphServerInterface {
   }
 
   async findPath(first: SegmentSelection, second: SegmentSelection, precisionMode: boolean, annotationToNanometers: Float64Array,
-      cancellationToken: CancellationToken = uncancelableToken):
+      cancellationToken: CancellationToken = uncancelableToken, quiet = false):
       Promise<number[][]> {
     const {url} = this;
     if (url === '') {
@@ -2074,7 +2074,11 @@ class GrapheneGraphServerInterface {
 
     const response = await withErrorMessageHTTP(promise, {
       initialMessage: `Finding path between ${first.segmentId} and ${second.segmentId}`,
-      errorPrefix: 'Path finding failed: '
+      errorPrefix: 'Path finding failed: ',
+      // nge: Highlight has another way to mark the stretch and its own place
+      // to say so; the server's error bar stayed up although the mark was
+      // made (Nseraf 2026-12-01).
+      ...(quiet ? {onErrorStatus: (status: StatusMessage) => status.dispose()} : {}),
     });
     const jsonResponse = await response.json();
     const supervoxelCentroidsKey = 'centroids_list';
@@ -3568,7 +3572,7 @@ export async function ngeGrapheneFindPath(
   const toNm = loadedSubsource.loadedDataSource.transform.inputSpace.value.scales.map(x => x / 1e-9);
   // Precise: points at the real middle of each piece of the branch. The
   // quick mode returns chunk positions, a staircase beside the branch.
-  const centroids = await connection.graph.graphServer.findPath(a, b, precise, toNm);
+  const centroids = await connection.graph.graphServer.findPath(a, b, precise, toNm, uncancelableToken, true);
   return centroids.map(pt => pt.map((v, i) => v * toNm[i]));
 }
 

@@ -123,6 +123,12 @@ export async function capturePage(timeoutMs = 12000, quick = false): Promise<HTM
         }
         return true;
       },
+      // The blur behind see-through panels spills past them in the copy, and
+      // drawing it is slow; the panels' own dark background stays.
+      onCloneEachNode: (copy: Node) => {
+        const st = (copy as HTMLElement).style;
+        if (st?.getPropertyValue?.('backdrop-filter')) { st.setProperty('backdrop-filter', 'none'); st.setProperty('-webkit-backdrop-filter', 'none'); }
+      },
       // A font or image that cannot be fetched must not sink the picture.
       fetch: { bypassingCache: false, placeholderImage: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' },
       timeout: timeoutMs,
