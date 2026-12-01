@@ -775,16 +775,17 @@ onBeforeUnmount(() => {
           <button v-if="!detailsLong && message.length >= DETAILS_SHORT - 50" type="button" class="nge-fb-more nge-fb-more--inline" @click="detailsLong = true">I need to add more</button>
         </div>
 
-        <label class="nge-fb-attach">
+        <label class="nge-fb-attach" title="The team opens it and sees exactly what you see">
           <input type="checkbox" v-model="attachView" />
-          <span>Attach my current view, a share link so the team sees exactly what I see</span>
+          <span>Attach a link to my view</span>
         </label>
         <!-- With nothing to attach the box is greyed out and empty (Ames
              2026-10-19: it showed ticked, as if something would be sent). -->
-        <label class="nge-fb-attach" :class="{ 'nge-fb-attach--off': !consoleCount }">
+        <label class="nge-fb-attach" :class="{ 'nge-fb-attach--off': !consoleCount }"
+               title="Recent warnings and errors from this page, with passwords and tokens removed">
           <input type="checkbox" :checked="attachConsole && !!consoleCount" :disabled="!consoleCount"
                  @change="onConsoleToggle" />
-          <span>Attach recent console messages<template v-if="consoleCount"> ({{ consoleCount }} recent warnings and errors, passwords and tokens removed)</template><template v-else> (none so far)</template></span>
+          <span>Attach console errors ({{ consoleCount || 'none so far' }})</span>
         </label>
 
         <div class="nge-fb-shot-row">
