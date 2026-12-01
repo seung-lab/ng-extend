@@ -2,6 +2,16 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-01T15:21:00Z",
+      "title": "Race the Lab: finishing your cell",
+      "items": [
+        "Mark as Proofread in the Delta menu now finishes your Race the Lab cell too. Before, the race still showed it in progress. Thanks to Krzysztof Kruk for the report.",
+        "Map it puts the cell in My Cells and opens it. Thanks to Nseraf for the report.",
+        "If you press Mark complete before picking how the cell ended, the choices light up.",
+        "Nurro flies to the end of the Pyr bar when Race the Lab opens."
+      ]
+    },
+    {
       "at": "2026-12-01T15:17:00Z",
       "title": "Hide the Lost Fragments bar",
       "digest": "minor",
