@@ -328,8 +328,9 @@ function useColorSettings() {
 }
 watch(styleKey, useColorSettings);
 // A tutorial on Highlight starting or ending (setHighlightLesson).
-document.addEventListener('nge:highlight-settings', useColorSettings);
-onBeforeUnmount(() => document.removeEventListener('nge:highlight-settings', useColorSettings));
+const onLesson = () => { styles.value = highlightStyles(); useColorSettings(); };
+document.addEventListener('nge:highlight-settings', onLesson);
+onBeforeUnmount(() => document.removeEventListener('nge:highlight-settings', onLesson));
 
 // The crosshair cursor shows while a click would place a point.
 const ctrlHeld = ref(false);

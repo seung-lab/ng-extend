@@ -321,11 +321,11 @@ const TUTORIAL_HIGHLIGHT = '#ff6ec7';
 function pinkHighlights() {
   const store = useTutorialStore();
   const tutorial = store.activeTutorial;
+  // The Highlight box shows Checked in pink too (util/highlight.ts).
+  (window as any).__ngeCheckedColor = TUTORIAL_HIGHLIGHT;
   // Each color's own Click, Color reach and Dim stay out of the lesson, and
   // what is tried here stays out of them.
   setHighlightLesson(true);
-  // The Highlight box shows Checked in pink too (util/highlight.ts).
-  (window as any).__ngeCheckedColor = TUTORIAL_HIGHLIGHT;
   const timer = setInterval(() => {
     if (store.activeTutorial !== tutorial) { clearInterval(timer); (window as any).__ngeCheckedColor = undefined; setHighlightLesson(false); return; }
     for (const ml of (window as any).viewer?.layerManager?.managedLayers ?? []) {
