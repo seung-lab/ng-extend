@@ -15,7 +15,7 @@
  * and a fun text animation! and then the countdown thing at the bottom is
  * more a secondary element").
  *
- * On a test site, ?cmMilestone=cells:5000 (edits, players, fragments, and
+ * On a test site, ?cmMilestone=cells:5000 (edits, players, fragments, quests, and
  * summary:1 for the Pyr so far summary)
  * shows it, to look at; ?lfMilestone=500 still shows a Lost Fragments one.
  */
@@ -53,8 +53,9 @@ const parts = computed(() => shown.value ? milestoneParts(shown.value.track, sho
 const done = computed(() => {
   const c = shown.value;
   if (!c) return 0;
-  const n = c.track === 'fragments' ? fragmentsDone.value : communityCounts.value[c.track];
-  return Math.max(n ?? 0, c.value);
+  // Lost Fragments: the live count when this page has it, else the server's hourly one.
+  const n = Math.max(communityCounts.value[c.track] ?? 0, c.track === 'fragments' ? fragmentsDone.value ?? 0 : 0);
+  return Math.max(n, c.value);
 });
 const next = computed(() => shown.value && !isSummary.value ? nextMilestoneAfter(shown.value.track, done.value) : 0);
 const toGo = computed(() => Math.max(0, next.value - done.value));
@@ -137,7 +138,7 @@ function close() {
 function onReopen(e: Event) {
   const d = (e as CustomEvent<{ track?: string; value?: number }>).detail || {};
   const t = d.track as Track;
-  if (!['cells', 'edits', 'players', 'fragments', 'summary'].includes(t) || !(Number(d.value) > 0)) return;
+  if (!['cells', 'edits', 'players', 'fragments', 'quests', 'summary'].includes(t) || !(Number(d.value) > 0)) return;
   reopen(t, Number(d.value));
 }
 
@@ -173,7 +174,7 @@ onMounted(() => {
   timer = window.setInterval(loadCommunity, 20 * 60 * 1000);
   if (ON_TEST_SITE) {
     const q = new URLSearchParams(location.search);
-    const cm = (q.get('cmMilestone') || '').match(/^(cells|edits|players|fragments|summary):(\d+)$/);
+    const cm = (q.get('cmMilestone') || '').match(/^(cells|edits|players|fragments|quests|summary):(\d+)$/);
     const lf = Number(q.get('lfMilestone'));
     const pick: [Track, number] | null = cm ? [cm[1] as Track, Number(cm[2])] : lf > 0 ? ['fragments', lf] : null;
     if (pick && pick[1] > 0) {

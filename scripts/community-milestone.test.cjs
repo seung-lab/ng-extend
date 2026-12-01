@@ -24,9 +24,9 @@ const results = [];
 const check = (name, ok, detail) => { results.push(!!ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail !== undefined ? ' : ' + JSON.stringify(detail).slice(0, 400) : '')); };
 
 const now = () => new Date().toISOString();
-const PROGRESS = [{ track: 'cells', count: 5012 }, { track: 'edits', count: 61234 }, { track: 'players', count: 58 }];
-const OLD_NOTE = { id: 990000, title: '🎊 Together we are 100 players strong', target_type: 'all', target_id: null, image_url: null, thumbnail_url: null,
-  body: 'Congrats! Together we are now 100 players strong. A Pyr community milestone.\n\n[See the celebration again](#nge-milestone=players:100)' };
+const PROGRESS = [{ track: 'cells', count: 5012 }, { track: 'edits', count: 61234 }, { track: 'players', count: 58 }, { track: 'fragments', count: 590 }, { track: 'quests', count: 2510 }];
+const OLD_NOTE = { id: 990000, title: '🎊 Together we completed 4,000 cells', target_type: 'all', target_id: null, image_url: null, thumbnail_url: null,
+  body: 'Congrats! Together we just completed 4,000 cells. A Pyr community milestone.\n\n[See the celebration again](#nge-milestone=cells:4000)' };
 const NOTE = { id: 990001, title: '🎊 Together we completed 5,000 cells', target_type: 'all', target_id: null, image_url: null, thumbnail_url: null,
   body: 'Congrats! Together we just completed 5,000 cells. A Pyr community milestone. 4,988 to go until 10,000.\n\n[See the celebration again](#nge-milestone=cells:5000)' };
 
@@ -156,7 +156,7 @@ async function run(browser, opts) {
       const card = await page.evaluate(() => { const c = [...document.querySelectorAll('.nge-notif-card')].find(c => /5,000 cells/.test(c.textContent)); return c ? { milestone: c.classList.contains('nge-notif-card--milestone'), text: c.textContent.replace(/\s+/g, ' ').trim() } : null; });
       check('notification card, milestone style', card && card.milestone, card);
       const msCards = await page.evaluate(() => [...document.querySelectorAll('.nge-notif-card')].filter(c => /Together we/.test(c.textContent)).length);
-      check('only the newest milestone notification is kept', msCards === 1, msCards);
+      check('only the newest of a kind is kept', msCards === 1, msCards);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/cm-notification.png` });
       await page.evaluate(() => [...document.querySelectorAll('.nge-notif-card')].find(c => /5,000 cells/.test(c.textContent)).click());
       await page.waitForTimeout(3600);
@@ -216,8 +216,43 @@ async function run(browser, opts) {
       await page.waitForSelector('.nge-cm', { timeout: 15000 }).catch(() => {});
       await page.waitForTimeout(2600);
       const b = await banner(page);
-      check('Lost Fragments 500 banner', b && b.sub === 'Together we just completed 500 Lost Fragments.' && b.next === '488 to go until 1,000.', b);
+      check('Lost Fragments 500 banner', b && b.sub === 'Together we just completed 500 Lost Fragments.' && b.next === '410 to go until 1,000.', b);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/cm-fragments.png` });
+      await context.close();
+    }
+    // ── 3b. Quests and Lost Fragments from the server, each with its bell ──
+    {
+      const note = (id, track, value, words) => ({ ...NOTE, id, title: '🎊 Together we completed ' + words, body: 'Congrats! [See the celebration again](#nge-milestone=' + track + ':' + value + ')' });
+      const { context, page } = await run(browser, { milestones: [{ track: 'quests', value: 2500, reached_at: now(), banner: true }],
+        notes: [note(990003, 'quests', 2500, '2,500 Quests'), note(990002, 'fragments', 500, '500 Lost Fragments'), NOTE] });
+      await open(context, page);
+      await page.waitForSelector('.nge-cm', { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(2600);
+      const b = await banner(page);
+      check('Quests 2,500 banner', b && b.sub === 'Together we just completed 2,500 Quests.' && b.next === '2,490 to go until 5,000.', b);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/cm-quests.png` });
+      await page.click('.nge-cm-close');
+      await page.evaluate(async () => {
+        const pb = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('proofreadingBackend');
+        await pb.loadNotifications();
+        document.dispatchEvent(new CustomEvent('nge:open-notification', { detail: {} }));
+      });
+      await page.waitForTimeout(1500);
+      const n = await page.evaluate(() => [...document.querySelectorAll('.nge-notif-card')].filter(c => /Together we/.test(c.textContent)).length);
+      check('the newest of each kind stays in the bell', n === 3, n);
+      await page.evaluate(() => [...document.querySelectorAll('.nge-notif-card')].find(c => /500 Lost Fragments/.test(c.textContent)).click());
+      await page.waitForTimeout(3000);
+      const f = await banner(page);
+      check('the Lost Fragments bell replays it', f && f.sub === 'Together we just completed 500 Lost Fragments.' && f.next === '410 to go until 1,000.', f);
+      await page.click('.nge-cm-close');
+      // The champions line in chat throws confetti.
+      const lit = () => page.evaluate(() => [...document.querySelectorAll('canvas')].filter(c => /confetti/i.test(c.className)).some(c => { try { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; } catch (e) {} return false; }));
+      await page.waitForTimeout(9000);
+      const before = await lit();
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:champions-cheer')));
+      await page.waitForTimeout(700);
+      check('champions cheer throws confetti, and nothing was falling before', !before && await lit(), before);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/cm-champions.png` });
       await context.close();
     }
     // ── 4. Phone width ──
@@ -263,7 +298,7 @@ async function run(browser, opts) {
         });
         await page.waitForTimeout(1500);
         const cards = await page.evaluate(() => [...document.querySelectorAll('.nge-notif-card')].filter(c => /#|Pyr so far|Together we/.test(c.textContent)).map(c => c.textContent.replace(/\s+/g, ' ').trim().slice(0, 60)));
-        check('summary is the one milestone notification kept', cards.length === 1 && /Pyr so far/.test(cards[0]), cards);
+        check('summary notification kept beside the newest of another kind', cards.length === 2 && /Pyr so far/.test(cards[0]), cards);
         await page.evaluate(() => { const c = [...document.querySelectorAll('.nge-notif-card')].find(c => /Pyr so far/.test(c.textContent)); c && c.click(); });
         await page.waitForTimeout(800);
         await page.evaluate(() => { const a = [...document.querySelectorAll('a')].find(a => /nge-milestone=summary/.test(a.getAttribute('href') || '')); a && a.click(); });

@@ -6,8 +6,8 @@
  * The server counts and decides (supabase-community-milestones.sql, hourly):
  * community_progress holds the count per track, community_milestones one row
  * per milestone reached, with banner false when another banner went out in the
- * week before. Lost Fragments counts on Firebase and comes in through
- * util/fragment_milestones.ts, into the same banner.
+ * week before. Lost Fragments also celebrates the moment it is reached, from
+ * util/fragment_milestones.ts, into the same banner; its bell is the server's.
  *
  * Each celebration shows once per browser, then a click closes it; its
  * notification brings it back (#nge-milestone=cells:5000), with no confetti.
@@ -15,7 +15,11 @@
 import { ref } from 'vue';
 import { takeTurn } from './popup_queue';
 
-export type Track = 'cells' | 'edits' | 'players' | 'fragments' | 'summary';
+export type Track = 'cells' | 'edits' | 'players' | 'fragments' | 'quests' | 'summary';
+/** The tracks the server counts (community_progress). Quests joined on Ames's
+ *  go, 2026-12-01; Lost Fragments got its server count, and its bell, then. */
+export const COUNTED: readonly Track[] = ['cells', 'edits', 'players', 'fragments', 'quests'];
+const isCounted = (t: string): t is Track => (COUNTED as readonly string[]).includes(t);
 /** 'summary' is a one-off: everything Pyr has done so far, sent once as a
  *  test of the celebration (Ames 2026-11-20). Its value is just an id. */
 
@@ -25,6 +29,7 @@ export function milestoneAt(track: Track, n: number): number {
   if (track === 'cells') return Math.floor(n / 5000) * 5000;
   if (track === 'edits') return Math.floor(n / 100000) * 100000;
   if (track === 'players') return n < 100 ? 0 : n < 250 ? 100 : n < 500 ? 250 : Math.floor(n / 500) * 500;
+  if (track === 'quests') return Math.floor(n / 2500) * 2500;
   return n < 500 ? 0 : n < 1000 ? 500 : Math.floor(n / 1000) * 1000;
 }
 /** The next milestone above n. */
@@ -32,6 +37,7 @@ export function nextMilestoneAfter(track: Track, n: number): number {
   if (track === 'cells') return (Math.floor(n / 5000) + 1) * 5000;
   if (track === 'edits') return (Math.floor(n / 100000) + 1) * 100000;
   if (track === 'players') return n < 100 ? 100 : n < 250 ? 250 : n < 500 ? 500 : (Math.floor(n / 500) + 1) * 500;
+  if (track === 'quests') return (Math.floor(n / 2500) + 1) * 2500;
   return n < 500 ? 500 : (Math.floor(n / 1000) + 1) * 1000;
 }
 
@@ -49,6 +55,7 @@ export function milestoneLine(track: Track, m: number): string {
   if (track === 'cells') return `Together we just completed ${fmt(m)} cells.`;
   if (track === 'edits') return `Together we just made ${fmt(m)} edits.`;
   if (track === 'players') return `Together we are now ${fmt(m)} players strong.`;
+  if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   if (track === 'summary') return 'Everything Pyr has done so far, together.';
   return `Together we just completed ${fmt(m)} Lost Fragments.`;
 }
@@ -58,7 +65,7 @@ export function milestoneParts(track: Track, m: number): [string, string, string
   if (track === 'summary' || at < 0) return [line, '', ''];
   return [line.slice(0, at), num, line.slice(at + num.length)];
 }
-export const TRACK_NAME: Record<Track, string> = { cells: 'cells', edits: 'edits', players: 'players', fragments: 'Lost Fragments', summary: 'Pyr so far' };
+export const TRACK_NAME: Record<Track, string> = { cells: 'cells', edits: 'edits', players: 'players', fragments: 'Lost Fragments', quests: 'Quests', summary: 'Pyr so far' };
 
 /** Counts per track, once read. */
 export const communityCounts = ref<Partial<Record<Track, number>>>({});
@@ -133,7 +140,7 @@ export async function loadCommunityCounts(): Promise<void> {
   if (prog.error || !prog.data) return;
   const next = { ...communityCounts.value };
   for (const r of prog.data as { track: string; count: number }[]) {
-    if (r.track === 'cells' || r.track === 'edits' || r.track === 'players') next[r.track] = r.count;
+    if (isCounted(r.track)) next[r.track] = r.count;
   }
   communityCounts.value = next;
 }
@@ -148,7 +155,7 @@ export async function loadCommunityMilestones(): Promise<void> {
   if (!prog.error && prog.data) {
     const next = { ...communityCounts.value };
     for (const r of prog.data as { track: string; count: number }[]) {
-      if (r.track === 'cells' || r.track === 'edits' || r.track === 'players') next[r.track] = r.count;
+      if (isCounted(r.track)) next[r.track] = r.count;
     }
     communityCounts.value = next;
   }
@@ -156,7 +163,7 @@ export async function loadCommunityMilestones(): Promise<void> {
     // Only the newest one with a banner plays by itself, and only if this
     // browser has not had it. Every other recent one counts as seen, so none
     // queue up behind it; their notification is still there.
-    const rows = (ms.data as MilestoneRow[]).filter(r => ['cells', 'edits', 'players', 'summary'].includes(r.track));
+    const rows = (ms.data as MilestoneRow[]).filter(r => isCounted(r.track) || r.track === 'summary');
     // The one that plays counts as seen when its X is clicked, so a reload
     // before that shows it again.
     const newest = rows.find(r => r.banner);
@@ -168,7 +175,7 @@ export async function loadCommunityMilestones(): Promise<void> {
 /** The track nearest its next milestone, for the Dataset Stats line. */
 export function nearestMilestone(): { track: Track; next: number; toGo: number } | null {
   let best: { track: Track; next: number; toGo: number; frac: number } | null = null;
-  for (const t of ['cells', 'edits', 'players'] as Track[]) {
+  for (const t of COUNTED) {
     const n = communityCounts.value[t];
     if (n == null) continue;
     const next = nextMilestoneAfter(t, n), prev = milestoneAt(t, n);

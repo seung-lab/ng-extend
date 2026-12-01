@@ -2,6 +2,19 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-01T16:00:00Z",
+      "title": "More celebrations for Quests and Lost Fragments",
+      "digest": "minor",
+      "items": [
+        "Every 2,500 Quests we finish together gets a celebration for the whole game.",
+        "Lost Fragments and Quest milestones send a notification, so you can play the celebration again.",
+        "Labeling glia in Lost Fragments gets confetti, like any other Quest.",
+        "Weekly Champions counts glia Quests too, and the podium is now Top Questers.",
+        "My Week in Science shows your Quests and Lost Fragments.",
+        "When Nurro announces the month's champions in chat, confetti falls for everyone in the game."
+      ]
+    },
+    {
       "at": "2026-12-01T15:21:00Z",
       "title": "Race the Lab: finishing your cell",
       "items": [
