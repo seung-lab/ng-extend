@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-01T19:03:00Z",
+      "title": "Race the Lab: name your cells",
+      "items": [
+        "Name your own Race the Lab cells right on the race card: click Name it and type. Everyone sees the name once the cell is complete.",
+        "The race card lights up the completed cells as it opens, and a light runs around a card when you point at it.",
+        "When someone completes a race cell, a small banner says who did it and how many of the 18 cells are done."
+      ]
+    },
+    {
       "at": "2026-12-01T17:09:00Z",
       "digest": "headline",
       "title": "Cilia Quest 2",
@@ -71,7 +80,8 @@
       "at": "2026-11-30T23:29:00Z",
       "title": "Race the Lab: confetti for everyone",
       "items": [
-        "When anyone completes a Race the Lab cell, everyone in the game gets gold confetti and a small banner saying who did it and how many of the 18 cells are done. Click it to see the race.",
+        "When anyone completes a Race the Lab cell, everyone in the game gets gold confetti and a ribbon saying who did it. Click the ribbon to see the race.",
+        "A one-time banner celebrates the players who completed the first Race the Lab cells.",
         "The Race the Lab card settles down after it opens instead of animating the whole time.",
         "The Race the Lab card has a new blue scroll bar."
       ]
