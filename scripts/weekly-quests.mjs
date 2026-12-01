@@ -11,7 +11,8 @@
  * keeps in ew_quest_sheet_rows (supabase-quest-sheet-mirror.sql).
  */
 
-export const QUEST = 'retina_cilia';
+/** The cilia quests' rows: both count, as on the leaderboard (Ames 2026-12-01). */
+export const QUESTS = ['retina_cilia', 'retina_cilia_v2'];
 
 /** Keep in step with questCounts in src/annotation_quests.ts. */
 export const questCounts = (status) => /^\s*(cilium annotated|no cilium|skipped)/i.test(String(status ?? ''));
@@ -49,7 +50,7 @@ export function countQuestWeek(rows, weekStart) {
  * get(path) is a Supabase REST GET with the service key.
  */
 export async function topQuesters(get, weekStart, limit = 20) {
-  const rows = await get(`ew_quest_sheet_rows?quest=eq.${QUEST}&select=annotator,status,quest_date&limit=5000`);
+  const rows = await get(`ew_quest_sheet_rows?quest=in.(${QUESTS.join(',')})&select=annotator,status,quest_date&limit=5000`);
   const top = countQuestWeek(rows, weekStart).slice(0, limit);
   if (!top.length) return [];
   const list = top.map(t => `"${t.name.replace(/["\\]/g, '')}"`).join(',');

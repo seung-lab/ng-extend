@@ -61,7 +61,7 @@ const HOWTO_LINES = [
   '<b>Crosshairs.</b> Put the crosshairs inside the thickest dendrite, or inside the soma if it has one, then press Use crosshairs. Pyr checks the point is inside this fragment.',
   '<b>Part of it belongs to another cell?</b> Cut it off and merge it into its own cell. If that cell is already proofread, you are done with it. If not, proofread it too, or stash it for later so anyone can pick it up. Never merge into an unrelated cell to get rid of a piece, and never delete anything.',
   'After 5 fragments, Pyr trusts you on 1 and 2 and stops asking.',
-  '<b>Highlight</b> opens Highlight mode to mark what you checked: with Merge or Cut open, Ctrl+click goes to them and H+click highlights.',
+  '<b>Highlight</b> opens Highlight mode to mark what you checked: with Merge or Cut open, Ctrl+click goes to them and H+click highlights. Lost Fragments use Highlight, so no annotation layers are needed.',
 ];
 /** The top bar's Highlight can, in place of the word (Ames 2026-11-20). */
 const HIGHLIGHT_ICON = getToolbarIconDef('highlight')?.svg ?? '';
@@ -98,7 +98,7 @@ const OLD_GROUPS: { key: GroupKey; label: string; rows: OrphanSeg[] }[] = [
 const ROWS = new Map<string, { g: GroupKey; row: OrphanSeg }>();
 function remember(g: GroupKey, row: OrphanSeg) {
   ROWS.set(row.id, { g, row });
-  noteFragmentGroup(row.id, GROUPS.find(x => x.key === g)?.label || OLD_GROUPS.find(x => x.key === g)?.label || '');
+  if (!isPool(g)) noteFragmentGroup(row.id, GROUPS.find(x => x.key === g)?.label || OLD_GROUPS.find(x => x.key === g)?.label || '');
 }
 for (const og of OLD_GROUPS) for (const row of og.rows) if (!ROWS.has(row.id)) ROWS.set(row.id, { g: og.key, row });
 /** The server's row as the tab's. */
@@ -237,9 +237,13 @@ async function checkOther() {
   try {
     const at = await cellAtCrosshair();
     if (!at.root) { other.msg = at.problem || 'There is no cell under the crosshairs.'; other.err = true; return; }
-    const mineNow = at.root === shownRoot.value || at.root === row.id
-      || !!(await ancestorAmong(at.root, [shownRoot.value, row.id].filter(Boolean) as string[]).catch(() => undefined));
-    if (mineNow) { other.msg = 'The crosshairs are in this fragment. Put them in the other cell.'; other.err = true; return; }
+    // Only the fragment itself is refused, as in addPiece. The other cell has
+    // the piece merged in by now, so its history leads back to the fragment
+    // and the old ancestor check refused every cell (annkri, report 654).
+    // Its ID now, after any edits, so a stale one does not let it through.
+    const cur = await followRoot(row).catch(() => null);
+    if (active.value?.id !== row.id) return;
+    if (at.root === (cur || shownRoot.value || row.id)) { other.msg = 'The crosshairs are in this fragment. Put them in the other cell.'; other.err = true; return; }
     other.root = at.root; other.pt = at.position;
     const server = activeCaveServer();
     const st = server ? await getCellStatus(server, at.root).catch(() => null) : null;
@@ -395,8 +399,12 @@ async function restoreDraft() {
     active.value = row;
     shownRoot.value = d.root || row.id;
     resetForm(saves[row.id]);
-    if (d.form && !saves[row.id]) Object.assign(form, d.form);
-    else if (!saves[row.id]) applyDraft(row.id);
+    // The saved draft first: it has the split cells and the cell type, which
+    // this tab's copy does not (Nseraf, report 639). Then this tab's ticks.
+    if (!saves[row.id]) {
+      applyDraft(row.id);
+      if (d.form) Object.assign(form, d.form);
+    }
     lastSnap.set(row.id, JSON.stringify(currentDraft()));
   } catch { /* nothing kept */ }
 }
@@ -578,10 +586,12 @@ const progressNote = ref('');
 function currentDraft(): FragmentDraft {
   return { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point ? [...form.point] as [number, number, number] : null,
     pointOk: form.pointOk, note: form.note, cellType: form.cellType, cellTypeCustom: form.cellTypeCustom,
-    pieces: pieces.list.map(p => ({ root: p.root, pt: [...p.pt] as [number, number, number], cellType: p.cellType, cellTypeCustom: p.cellTypeCustom })) };
+    pieces: pieces.list.map(p => ({ root: p.root, pt: [...p.pt] as [number, number, number], cellType: p.cellType, cellTypeCustom: p.cellTypeCustom })),
+    piecesOpen: pieces.open, nucId: form.nucId.trim(), noNucleus: form.noNucleus };
 }
 const lastSnap = new Map<string, string>();
-const draftWork = (d: FragmentDraft) => d.fixed || d.ends || !!d.point || !!d.note.trim() || !!d.cellType || !!d.cellTypeCustom.trim() || !!d.pieces?.length;
+const draftWork = (d: FragmentDraft) => d.fixed || d.ends || !!d.point || !!d.note.trim() || !!d.cellType || !!d.cellTypeCustom.trim() || !!d.pieces?.length
+  || !!d.nucId || !!d.noNucleus;
 /** The newest saved work for a fragment, from the server's claim or this browser. */
 function applyDraft(id: string) {
   const h = heldOf(id), loc = localDrafts()[id];
@@ -589,8 +599,10 @@ function applyDraft(id: string) {
   if (d) {
     Object.assign(form, { fixed: !!d.fixed, ends: !!d.ends, where: d.where === 'soma' ? 'soma' : 'dendrite',
       point: d.point || null, pointOk: !!(d.point && d.pointOk), note: d.note || '',
-      cellType: d.cellType || '', cellTypeCustom: d.cellTypeCustom || '' });
+      cellType: d.cellType || '', cellTypeCustom: d.cellTypeCustom || '',
+      nucId: d.nucId || '', noNucleus: !!d.noNucleus });
     resetPieces(Array.isArray(d.pieces) ? d.pieces : []);
+    if (d.piecesOpen) pieces.open = true;
     form.pointMsg = d.point ? `Saved at ${d.point.join(', ')}.` : '';
   }
   lastSnap.set(id, JSON.stringify(currentDraft()));
@@ -646,6 +658,7 @@ async function sendProgress(id: string, body: { draft?: FragmentDraft; anchorSv?
   }
 }
 watch(() => [form.fixed, form.ends, form.where, form.point, form.pointOk, form.note, form.cellType, form.cellTypeCustom,
+  form.nucId, form.noNucleus, pieces.open,
   pieces.list.map(p => `${p.root}|${p.cellType}|${p.cellTypeCustom}`).join(',')], queueProgress);
 onMounted(() => window.addEventListener('pagehide', flushProgress));
 onUnmounted(() => { window.removeEventListener('pagehide', flushProgress); void flushProgress(); });
@@ -819,6 +832,10 @@ function skip() {
     freshNext = true;
     skippedHere.add(a.id);
     void secureWrite('fragments.release', { fragmentId: a.id }).catch(() => undefined);
+    // Nothing of it comes back on a reload: the ticks, notes and split cells go too.
+    resetForm();
+    lastSnap.set(a.id, JSON.stringify(currentDraft()));
+    saveDraft();
   }
   void playNext();
 }
@@ -1371,7 +1388,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <img :src="neuronIcon" class="nge-orph-slimicon" alt="" aria-hidden="true" />
       <div class="nge-orph-slimid">
         <div class="nge-orph-slimtop"><span class="nge-orph-slimlabel">Lost Fragments</span></div>
-        <div class="nge-orph-slimmeta" :style="{ color: cur.color }">{{ cur.label }}</div>
+        <!-- No Easy, Medium or Hard on the bar (Ames 2026-12-01): they are for picking a group. -->
+        <div v-if="group === 'stashed'" class="nge-orph-slimmeta" :style="{ color: cur.color }">{{ cur.label }}</div>
       </div>
       <div class="nge-orph-slimbtns">
         <button v-if="playing" class="nge-orph-btn nge-orph-skip" @click="skip" title="Give this one back and go to the next fragment"><span class="nge-orph-label">Skip</span></button>

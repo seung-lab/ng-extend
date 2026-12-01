@@ -95,7 +95,29 @@ if (!(MeshLayer.prototype as any).getObjectPosition) {
         if (z > maxZ) maxZ = z;
       }
     }
-    if (vertArrays.length === 0) return undefined;
+    // Report 649: with 3D View Only on, the parts of a cell out of view are
+    // not fetched. If some pieces are missing, the boxes read from the
+    // pieces' ids give the whole cell's extent; with nothing loaded at all,
+    // go to the middle of the piece nearest the cell's middle.
+    let boxSpot: number[] | undefined;
+    if (vertArrays.length < fragmentIds.length) {
+      const boxes = fragmentIds.map(f => this.source.getFragmentBounds(f));
+      if (boxes.length && boxes.every(b => b !== undefined)) {
+        let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (const b of boxes as Float32Array[]) {
+          for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], b[k]); hi[k] = Math.max(hi[k], b[k + 3]); }
+        }
+        const mid = [0, 1, 2].map(k => (lo[k] + hi[k]) * 0.5);
+        minX = lo[0]; maxX = hi[0]; minY = lo[1]; maxY = hi[1]; minZ = lo[2]; maxZ = hi[2];
+        let best = Infinity;
+        for (const b of boxes as Float32Array[]) {
+          const c = [0, 1, 2].map(k => (b[k] + b[k + 3]) * 0.5);
+          const d = Math.hypot(c[0] - mid[0], c[1] - mid[1], c[2] - mid[2]);
+          if (d < best) { best = d; boxSpot = c; }
+        }
+      }
+    }
+    if (vertArrays.length === 0 && boxSpot === undefined) return undefined;
 
     const cx = (minX + maxX) * 0.5;
     const cy = (minY + maxY) * 0.5;
@@ -108,7 +130,7 @@ if (!(MeshLayer.prototype as any).getObjectPosition) {
     // 2D cross-section shows the cell instead of empty space and the user
     // can place their crosshair directly. Surface, not interior — but for
     // crosshair-placement workflows that's enough.
-    let bestX = cx, bestY = cy, bestZ = cz;
+    let bestX = boxSpot?.[0] ?? cx, bestY = boxSpot?.[1] ?? cy, bestZ = boxSpot?.[2] ?? cz;
     let bestDistSq = Infinity;
     for (const verts of vertArrays) {
       for (let i = 0; i + 2 < verts.length; i += 3) {

@@ -124,7 +124,7 @@ export function makeNoteEditor(row: HTMLElement|null, id: string, onEscape: () =
   title.textContent = 'Your note';
   const box = document.createElement('textarea');
   box.className = 'nge-lb-note-box';
-  box.rows = 2;
+  box.rows = 5;
   box.placeholder = 'Add a note on this cell';
   box.value = notes.get(id) ?? '';
   // a note joined by a merge can be longer than what can be typed

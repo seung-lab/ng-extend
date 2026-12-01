@@ -20,6 +20,7 @@ import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tou
 import { startLoader, type Live } from '../find_path_status';
 import { useProofreadingBackendStore, useUserPreferencesStore } from '../store';
 import EditableText from './EditableText.vue';
+import { QUEST_V2, questPicked, pickQuest } from '../annotation_quests';
 import { canonicalDataset, currentDatasetTag } from '../datasets';
 
 const backend = useProofreadingBackendStore();
@@ -27,8 +28,11 @@ const signedIn = computed(() => !!backend.userId);
 /** The Retina hub (test sites, Ames 2026-11-19) adds Lost Fragments and
  *  Glia Quest beside BC Challenge and Cilia Quest. Those two open their Cell
  *  Library tab; Play's next task loop covers the first two only for now. */
-type HubPick = PlayKind | 'glia';
+type HubPick = PlayKind | 'glia' | 'quests2';
 const picked = ref<HubPick>('cells');
+/** Which Cilia Quest its card is set to. */
+const cilia = ref<'quests' | 'quests2'>('quests');
+function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; cilia.value = k; picked.value = k; }
 const questsOk = computed(() => canQuest());
 const hub = computed(() => retinaHub());
 const glia1Ok = computed(() => canViewRetina());
@@ -39,7 +43,10 @@ const where = computed(() => mappingWhere());
 const busy = ref(false);
 /** Settings, Screen: "Show the Play button" (Ames 2026-11-12). */
 const prefs = useUserPreferencesStore();
-const hidden = computed(() => prefs.prefs.hidePlayButton === true);
+/** Right-click hides it until the page reloads (annkri, report 652; Ames
+ *  2026-11-30: it should mostly be there). Settings hides it for good. */
+const hiddenNow = ref(false);
+const hidden = computed(() => prefs.prefs.hidePlayButton === true || hiddenNow.value);
 // On the Sandbox the button is big (Ames 2026-11-14: in EyeWire players said
 // they did not know what to do), and it stays away while a tutorial is on
 // screen, where the tutorial says what to do. Both read from the page, as the
@@ -87,6 +94,12 @@ const GLIA_LINES = [
   '<b>Stage 1</b> Is it a Muller glia? Yes or no.',
   '<b>Stage 2</b> Two glia stuck together: Cut them apart.',
 ];
+const QUEST2_LINES = [
+  "<b>You</b> check where a computer model put a cell's two centrioles.",
+  '<b>Tools</b> Yes or No, then a traced line for the cilium.',
+  '<b>Finish</b> with Submit and a cilium status.',
+  '<b>Good for</b> players who like looking closely.',
+];
 const QUEST_LINES = [
   "<b>You</b> find the cell's cilium, a tiny antenna, and mark it.",
   '<b>Tools</b> Annotation points, in three layers made for the quest.',
@@ -113,7 +126,9 @@ watch(() => play.choosing, async open => {
   frameObs?.disconnect(); frameObs = null;
   if (!open) return;
   const k = savedKind();
-  picked.value = k && k !== 'cells' && questsOk.value ? k : 'cells';
+  cilia.value = hub.value && questPicked.key === QUEST_V2 ? 'quests2' : 'quests';
+  picked.value = k === 'quests' && questsOk.value ? cilia.value
+    : k && k !== 'cells' && questsOk.value ? k : 'cells';
   ensureIntroStyle();
   await nextTick();
   fw = 0; fh = 0;
@@ -130,8 +145,10 @@ async function go() {
     document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'quests' } }));
     return;
   }
+  // The two Cilia Quests share Play's loop; which one is the Quests tab's pick.
+  if (k === 'quests' || k === 'quests2') pickQuest(k === 'quests2' ? QUEST_V2 : 'retina_cilia');
   busy.value = true;
-  try { await startPlay(k); } finally { busy.value = false; }
+  try { await startPlay(k === 'quests2' ? 'quests' : k); } finally { busy.value = false; }
 }
 // Pressing Play (Ames 2026-11-17: "a very cool animation that plays when you
 // hit it" and a loading one): a launch burst, the key flashing, rings and
@@ -196,14 +213,21 @@ watch(searching, async on => {
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && play.choosing) { e.stopPropagation(); play.choosing = false; } }
 onMounted(() => { document.addEventListener('keydown', onKey, true); readScreen(); watchTimer = setInterval(readScreen, 400); });
 onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameObs?.disconnect(); if (watchTimer) clearInterval(watchTimer); });
+
+import { raceOpen, RACE_ENDS } from '../data/race-the-lab';
+import { ON_TEST_SITE as RACE_TEST } from '../hunt';
+/** Race the Lab: open while it runs, and on a test site to try it. */
+const raceOn = raceOpen() || RACE_TEST;
+const raceLeft = (() => { const ms = Math.max(0, RACE_ENDS - Date.now()); const h = Math.floor(ms / 3600000); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : `${h}h left`; })();
+function openRace() { play.choosing = false; document.dispatchEvent(new Event('nge:open-race-the-lab')); }
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="nge-play-fade">
     <div v-if="dockShown" class="nge-play-dock" :class="{ 'nge-play-dock--big': onSandbox }">
-    <button class="nge-play-btn" :class="{ 'is-launch': launching, 'is-loading': loading && !launching }" @click="onButton"
-            :aria-busy="loading" title="Play: Pyr teleports you to a neuron to work on. After each one, the next.">
+    <button class="nge-play-btn" :class="{ 'is-launch': launching, 'is-loading': loading && !launching }" @click="onButton" @contextmenu.prevent="hiddenNow = true"
+            :aria-busy="loading" title="Play: Pyr takes you back to the cell you were last working on, or teleports you to a new one. Right-click to hide this button until you reload.">
       <span class="nge-play-key" aria-hidden="true"><svg class="nge-play-icon" viewBox="0 0 12 12"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg></span>
       <span class="nge-play-label" :class="{ 'is-searching': searching }"><span class="nge-play-word">{{ searching ? 'Teleporting' : 'Play' }}</span><canvas v-if="searching" ref="loaderCv" class="nge-play-loader" aria-hidden="true"></canvas></span>
       <span class="nge-play-fx" aria-hidden="true">
@@ -225,6 +249,17 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
           </button>
         </div>
         <div class="nge-intro-title">What would you like to do?</div>
+
+        <!-- Race the Lab (Ames 2026-11-30), until the cells go to the class on Wednesday. -->
+        <div v-if="raceOn" role="button" tabindex="0" class="nge-play-race" @click="openRace" @keydown.enter.self="openRace" @keydown.space.self.prevent="openRace">
+          <span class="nge-play-race-flag" aria-hidden="true"></span>
+          <span class="nge-play-race-body">
+            <span class="nge-play-race-kicker"><span class="nge-play-race-live"></span>Special event · until Wednesday</span>
+            <span class="nge-play-race-name">Race the Lab</span>
+            <span class="nge-play-race-text">18 cells in the ganglion cell layer. Complete one before the Princeton Tracers jump in on Wednesday!</span>
+          </span>
+          <span class="nge-play-race-go">{{ raceLeft }} <b>Race ➜</b></span>
+        </div>
 
         <div v-if="!hub" class="nge-play-options" role="radiogroup" aria-label="Kind of task">
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" :class="{ 'nge-play-opt--on': picked === 'cells' }"
@@ -267,12 +302,24 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 2"
-               :class="{ 'nge-play-opt--on': picked === 'quests', 'nge-play-opt--off': !questsOk }"
-               :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'quests' ? 'true' : 'false'"
-               @click="pick('quests')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('quests')">
-            <span class="nge-play-opt-name">Cilia Quest</span>
-            <span class="nge-play-opt-where">Starburst cells on Retina</span>
-            <EditableText text-key="play.quests" :original="QUEST_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest" />
+               :class="{ 'nge-play-opt--on': picked === 'quests' || picked === 'quests2', 'nge-play-opt--off': !questsOk }"
+               :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'quests' || picked === 'quests2' ? 'true' : 'false'"
+               @click="pick(cilia)" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick(cilia)">
+            <span class="nge-play-opt-name nge-play-opt-name--two">Cilia Quest
+              <!-- Cilia Quest 2, inside this card (Ames 2026-12-01). -->
+              <span class="nge-play-two" role="group" aria-label="Which Cilia Quest">
+                <button type="button" :class="{ on: cilia === 'quests' }" :disabled="!questsOk" :aria-pressed="cilia === 'quests'" @click.stop="choose('quests')">Quest 1</button>
+                <button type="button" :class="{ on: cilia === 'quests2' }" :disabled="!questsOk" :aria-pressed="cilia === 'quests2'" @click.stop="choose('quests2')">Quest 2 <i>New</i></button>
+              </span>
+            </span>
+            <template v-if="cilia === 'quests'">
+              <span class="nge-play-opt-where">Starburst cells on Retina</span>
+              <EditableText text-key="play.quests" :original="QUEST_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest" />
+            </template>
+            <template v-else>
+              <span class="nge-play-opt-where">Amacrine cells on Retina</span>
+              <EditableText text-key="play.quests2" :original="QUEST2_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest 2" />
+            </template>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <div role="radio" :tabindex="okFor('glia') ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 3"
@@ -427,7 +474,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
   color: #e6f3ff; font: 16.5px/1.5 'Inter', 'Roboto', sans-serif;
 }
 /* only a very short window gets a scroll, and then the page does it */
-@media (max-height: 640px) { .nge-play-screen { align-items: flex-start; overflow-y: auto; } }
+@media (max-height: 860px) { .nge-play-screen { align-items: flex-start; overflow-y: auto; } }
 .nge-play-card .nge-intro-x { margin-left: auto; }
 .nge-play-sub { font-size: 17px; color: #d6e8fb; }
 .nge-play-card > .nge-edtext { margin-bottom: 14px; }
@@ -466,6 +513,13 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-hub .nge-play-opt-where { font-size: 13px; margin-bottom: 4px; }
 .nge-play-hub .nge-play-opt-lines li { font-size: 14px; line-height: 1.4; }
 .nge-play-hub .nge-play-opt--note.nge-play-opt--on { background: rgba(126, 202, 255, 0.09); box-shadow: inset 0 0 0 1.5px #7ecaff, inset 0 0 24px rgba(126, 202, 255, 0.15); }
+.nge-play-opt-name--two { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nge-play-two { display: inline-flex; border: 1px solid rgba(126, 202, 255, 0.4); border-radius: 999px; overflow: hidden; }
+/* the game's general button rule would flatten these */
+.nge-play-card .nge-play-two button { display: inline-flex; align-items: center; min-width: 0; height: 26px; margin: 0; padding: 0 12px; border: none; border-radius: 0; background: transparent; color: #a9c8e4; font: 600 13px 'Inter', sans-serif; line-height: 26px; cursor: pointer; }
+.nge-play-card .nge-play-two button:hover:not(:disabled) { background: rgba(126, 202, 255, 0.14); color: #fff; }
+.nge-play-card .nge-play-two button.on { background: rgba(126, 202, 255, 0.3); color: #fff; }
+.nge-play-two i { margin-left: 5px; font-style: normal !important; font: 600 10px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #9fd6ff; }
 .nge-play-opt-note { margin-top: 6px; font-size: 13.5px; color: #9fd6ff; }
 .nge-play-card .nge-edtext-btn { font-size: 12px; }
 .nge-play-actions { margin-top: 18px; flex-wrap: wrap; row-gap: 10px; }
@@ -477,4 +531,26 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-card .nge-go { display: inline-flex; flex-direction: row; align-items: stretch; height: 50px; }
 .nge-play-card .nge-go .nge-go-label { display: flex; align-items: center; }
 .nge-play-actions .nge-go:disabled { opacity: 0.6; cursor: default; }
+.nge-play-race { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; margin: 0 0 14px; padding: 12px 16px; cursor: pointer; outline: none; text-align: left;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  background: linear-gradient(100deg, rgba(255, 211, 110, 0.16), rgba(201, 166, 255, 0.1) 55%, rgba(126, 224, 255, 0.1));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 211, 110, 0.7), inset 0 0 26px rgba(255, 211, 110, 0.14); transition: background 0.15s, box-shadow 0.15s; }
+.nge-play-race::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 38%, rgba(255, 240, 200, 0.16) 50%, transparent 62%); background-size: 250% 100%; animation: nge-play-race-gleam 4s ease-in-out infinite; }
+@keyframes nge-play-race-gleam { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+.nge-play-race:hover, .nge-play-race:focus-visible { background: linear-gradient(100deg, rgba(255, 211, 110, 0.24), rgba(201, 166, 255, 0.15) 55%, rgba(126, 224, 255, 0.15));
+  box-shadow: inset 0 0 0 1.5px #ffd36e, inset 0 0 30px rgba(255, 211, 110, 0.22); }
+.nge-play-race-flag { flex: none; width: 34px; height: 26px; border-radius: 3px; transform: skewX(-12deg);
+  background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 13px 13px; box-shadow: 0 0 12px rgba(255, 255, 255, 0.3); }
+.nge-play-race-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.nge-play-race-kicker { display: flex; align-items: center; gap: 7px; font: 600 11px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: #ffd36e; }
+.nge-play-race-live { width: 7px; height: 7px; border-radius: 50%; background: #ff6b8b; box-shadow: 0 0 8px #ff6b8b; animation: nge-play-race-blink 1.2s ease-in-out infinite; }
+@keyframes nge-play-race-blink { 50% { opacity: 0.25; } }
+.nge-play-race-name { font: 700 20px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 14px rgba(255, 211, 110, 0.45); }
+.nge-play-race-text { font-size: 14px; line-height: 1.4; color: #d6e8fb; }
+.nge-play-race-go { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font: 600 11px ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.08em; color: #8fb4d4; }
+.nge-play-race-go b { padding: 6px 14px; font: 700 12px 'Orbitron', Inter, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #1a1430;
+  background: linear-gradient(90deg, #ffd36e, #ffb36e); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+@media (max-width: 620px) { .nge-play-race-go { display: none; } }
+@media (prefers-reduced-motion: reduce) { .nge-play-race::after, .nge-play-race-live { animation: none; } }
 </style>

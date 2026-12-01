@@ -18,6 +18,8 @@ const props = defineProps<{
   dataset?: string;
   /** Lost Fragments' look, or the Cell Library's. */
   look?: 'orph' | 'cl';
+  /** A Race the Lab cell: its name shows on the race card once complete. */
+  race?: boolean;
 }>();
 
 const text = ref('');
@@ -48,13 +50,13 @@ onUnmounted(flush);
 <template>
   <div class="nge-nick" :class="'nge-nick--' + (look || 'cl')">
     <label class="nge-nick-label">
-      <b>Nickname</b> <span class="nge-nick-sub">only you see this</span>
+      <b>Nickname</b> <span class="nge-nick-sub">{{ race ? 'everyone sees it on the Race the Lab card' : 'only you see this' }}</span>
       <span v-if="state === 'saving'" class="nge-nick-state">Saving…</span>
       <span v-else-if="state === 'saved'" class="nge-nick-state nge-nick-state--ok">Saved</span>
       <span v-else-if="state === 'local'" class="nge-nick-state" title="Pyr could not reach the server, so it is kept in this browser for now.">Saved in this browser</span>
     </label>
     <input v-model="text" class="nge-nick-input" :maxlength="NICKNAME_MAX" placeholder="e.g. cell I merged a branch into"
-           aria-label="Nickname, only you see this"
+           :aria-label="race ? 'Nickname, everyone sees it on the Race the Lab card' : 'Nickname, only you see this'"
            title="Your own name for this cell. It is not a cell type and never goes to the lab. It shows instead of the number in My Cells and the side panel, and follows the cell through merges and cuts."
            @input="onInput" @blur="flush" @keydown.stop @keyup.stop @keypress.stop />
   </div>

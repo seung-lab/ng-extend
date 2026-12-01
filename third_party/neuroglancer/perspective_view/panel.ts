@@ -631,7 +631,11 @@ export class PerspectivePanel extends RenderedDataPanel {
           const annotationRenderLayer = renderLayer as PerspectiveViewAnnotationLayer;
           // EyeWire II: an "onTop" layer (Highlight mode strokes) is drawn
           // over the meshes, not hidden inside the branch it runs through.
-          if (annotationRenderLayer.base.state.displayState.ngeHideIn3d.value) continue;
+          // Its own strokes are not drawn in 3D at all (the mesh is tinted
+          // instead); a point a player placed in that layer still is.
+          const ngeHide = annotationRenderLayer.base.state.displayState.ngeHideIn3d.value;
+          if (ngeHide && annotationRenderLayer.base.ngeHandPlaced() === undefined) continue;
+          annotationRenderLayer.base.ngeHandOnly = ngeHide;
           const onTop = annotationRenderLayer.base.state.displayState.ngeOnTop.value;
           if (onTop) gl.disable(WebGL2RenderingContext.DEPTH_TEST);
           if (annotationRenderLayer.base.state.displayState.disablePicking.value) {
@@ -641,6 +645,7 @@ export class PerspectivePanel extends RenderedDataPanel {
           } else {
             annotationRenderLayer.draw(renderContext, attachment);
           }
+          annotationRenderLayer.base.ngeHandOnly = false;
           if (onTop) gl.enable(WebGL2RenderingContext.DEPTH_TEST);
         }
       }

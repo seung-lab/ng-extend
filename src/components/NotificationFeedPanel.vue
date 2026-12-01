@@ -361,6 +361,8 @@ function markAllRead() {
   const list = markReadList.value;
   return backend.markAllNotificationsRead(list.map(n => n.id));
 }
+const digestOn = computed(() => useUserPreferencesStore().prefs.showDailyDigest !== false);
+function toggleDigest() { useUserPreferencesStore().save({ showDailyDigest: !digestOn.value }); }
 // "Show Today in Pyr" switched in Settings: read the feed again with it.
 watch(() => useUserPreferencesStore().prefs.showDailyDigest, () => { void backend.loadNotifications(); });
 watch([showAccessTab, showAdminTab, showTriageTab, showHuntTab], () => {
@@ -418,7 +420,7 @@ function openDetail(notif: any) {
   // A Play announcement with a picture opens full screen, as it did on
   // arrival (PlayTakeover.vue; Ames 2026-11-20: "no notification that has
   // the really cool pop-up").
-  if ((notif.image_url || notif.thumbnail_url) && String(notif.body || '').includes('#nge-play=lost-fragments')) {
+  if ((notif.image_url || notif.thumbnail_url) && /#nge-play=lost-fragments|#nge-race-the-lab/.test(String(notif.body || ''))) {
     document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif } }));
     emit('hide');
     return;
@@ -575,6 +577,16 @@ function openAccessForm() {
   emit('hide');
   document.dispatchEvent(new CustomEvent('nge:access-open'));
 }
+/** The Champions card's Go to Quests button: Cilia Quest play on Retina, or
+ *  the access page for a player who cannot quest yet (Ames 2026-11-30). */
+async function goQuests() {
+  if (!canQuest()) await settleAccess().catch(() => undefined);
+  if (!canQuest()) { openAccessForm(); return; }
+  closeDetail();
+  emit('hide');
+  void flyNurroAcross();
+  void startPlay('quests');
+}
 async function onDetailBodyClick(e: MouseEvent) {
   const a = (e.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
   // "[Play Lost Fragments](#nge-play=lost-fragments)" in a notification: a big
@@ -582,7 +594,9 @@ async function onDetailBodyClick(e: MouseEvent) {
   // 2026-11-20: "make the notification awesome and take them to Nugget play mode"; the name stayed Lost Fragments).
   const msLink = milestoneFrom(a?.getAttribute('href') || '');
   if (msLink) { e.preventDefault(); openMilestone(msLink); return; }
-  if (a?.getAttribute('href') === '#nge-play=lost-fragments') {
+  // "[Go to Quests](#nge-play=quests)" does the same for Cilia Quests (Ames 2026-11-30).
+  const playHref = a?.getAttribute('href');
+  if (playHref === '#nge-play=lost-fragments' || playHref === '#nge-play=quests') {
     e.preventDefault();
     // Lost Fragments needs edit access on Retina. Without it, say so here and
     // point to the access form (Ames 2026-11-20: "if someone receives the
@@ -593,7 +607,7 @@ async function onDetailBodyClick(e: MouseEvent) {
     closeDetail();
     emit('hide');
     void flyNurroAcross();
-    void startPlay('fragments');
+    void startPlay(playHref === '#nge-play=quests' ? 'quests' : 'fragments');
     return;
   }
   // A tutorial edit to approve: its before and after show here, and this
@@ -656,6 +670,14 @@ async function onDetailBodyClick(e: MouseEvent) {
     closeDetail();
     emit('hide');
     if (ds) { await refreshDatasetPermissions(); await switchToDataset(ds); }
+    return;
+  }
+  // Race the Lab (Ames 2026-11-30): the notification's link opens the card.
+  if (a?.getAttribute('href') === '#nge-race-the-lab') {
+    e.preventDefault();
+    closeDetail();
+    emit('hide');
+    document.dispatchEvent(new Event('nge:open-race-the-lab'));
     return;
   }
   if (a?.getAttribute('href') === '#nge-help-build') {
@@ -1097,7 +1119,7 @@ function cleanCopy(text: string): string {
    detail view falls back to the ordinary Markdown rendering. */
 interface ChampEntry { rank: number; name: string; count: string; unit: string }
 interface ChampSection { label: string; entries: ChampEntry[]; empty: boolean }
-interface ChampionsView { kind: string; range: string; intro: string; sections: ChampSection[]; outro: string }
+interface ChampionsView { kind: string; range: string; intro: string; sections: ChampSection[]; outro: string; playQuests: boolean }
 
 const CHAMP_MEDALS = ['🥇', '🥈', '🥉'];
 const CHAMP_HEAD_RE = /^(?:\*\*([^*]+?)\*\*:?|#{1,4}\s+(.+))$/;
@@ -1118,21 +1140,26 @@ function parseChampions(notif: any): ChampionsView | null {
   const title = String(notif?.title || '');
   // Weekly, or Monthly from scripts/monthly-champions.mjs (same body shape).
   // Weekly, Monthly, or the Pyr Year (scripts/monthly-champions.mjs RECAP_PERIOD=year).
-  const kind = /year champions/i.test(title) ? 'Pyr Year Champions' : /monthly champions/i.test(title) ? 'Monthly Champions' : 'Weekly Champions';
-  if (!/(weekly|monthly|year) champions/i.test(title)) return null;
+  // A one day podium like Black Friday's (Ames 2026-11-30: "a stylized mini leaderboard").
+  const kind = /year champions/i.test(title) ? 'Pyr Year Champions' : /monthly champions/i.test(title) ? 'Monthly Champions'
+    : /black friday champions/i.test(title) ? 'Black Friday Champions' : 'Weekly Champions';
+  if (!/(weekly|monthly|year|black friday) champions/i.test(title)) return null;
   try {
-    const range = cleanCopy(title.replace(/^[\s\S]*?(weekly|monthly|year) champions/i, ''))
+    const range = cleanCopy(title.replace(/^[\s\S]*?(weekly|monthly|year|black friday) champions/i, ''))
       .replace(/^[\s,:;·|-]+/, '')
       .trim();
 
     const intro: string[] = [];
     const outro: string[] = [];
+    let playQuests = false;
     const sections: ChampSection[] = [];
     let current: ChampSection | null = null;
 
     for (const raw of String(notif?.body || '').split(/\r?\n/)) {
       const line = raw.trim();
       if (!line) continue;
+      // "[Go to Quests](#nge-play=quests)": a button under the podium (Ames 2026-11-30).
+      if (/\]\(#nge-play=quests\)/.test(line)) { playQuests = true; continue; }
 
       const head = outro.length === 0 ? line.match(CHAMP_HEAD_RE) : null;
       if (head) {
@@ -1174,6 +1201,7 @@ function parseChampions(notif: any): ChampionsView | null {
       intro: stripMd(intro.join(' ')),
       sections,
       outro: stripMd(outro.join(' ')),
+      playQuests,
     };
   } catch {
     return null;
@@ -1189,10 +1217,12 @@ const CHAMP_TROPHY: Record<string, string | null> = { 'Weekly Champions': weekly
 const CHAMP_CHEER = 'Big Congratulations! Thanks for contributing to neuroscience!';
 /** The Pyr year's anniversary (Sep 28, the day the first testers came in 2026). */
 const YEAR_CHEER = 'Happy birthday, Pyr! Thank you for a whole year of neuroscience!';
-const champCheer = computed(() => champions.value?.kind === 'Pyr Year Champions' ? YEAR_CHEER : CHAMP_CHEER);
+const champCheer = computed(() => champions.value?.kind === 'Pyr Year Champions' ? YEAR_CHEER
+  : champions.value?.kind === 'Black Friday Champions' ? (champions.value.intro || CHAMP_CHEER) : CHAMP_CHEER);
 /** Longer than a week: the gold and violet card. */
 const champGrand = computed(() => champions.value?.kind === 'Monthly Champions' || champions.value?.kind === 'Pyr Year Champions');
-const champSpan = computed(() => champions.value?.kind === 'Pyr Year Champions' ? 'year' : champions.value?.kind === 'Monthly Champions' ? 'month' : 'week');
+const champSpan = computed(() => champions.value?.kind === 'Pyr Year Champions' ? 'year' : champions.value?.kind === 'Monthly Champions' ? 'month'
+  : champions.value?.kind === 'Black Friday Champions' ? 'day' : 'week');
 const YEAR_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 /** "Year One" → "Sep 28, 2026 to Sep 27, 2027". */
 const champYearDates = computed(() => {
@@ -1268,6 +1298,10 @@ function padRank(rank: number): string {
            doesn't have a tooltip"; beside Delete all it read as part of it). -->
       <button class="nge-notif-close" title="Close notifications" aria-label="Close notifications" @click.stop="emit('hide')">×</button>
       <div class="nge-notif-topbar-actions">
+        <!-- Today in Pyr on or off right here, the same switch as Settings
+             (Ames 2026-11-30: "filter out Today in Pyr"). -->
+        <button class="nge-notif-digest" :class="{ 'nge-notif-digest--off': !digestOn }" :aria-pressed="digestOn" @click="toggleDigest"
+                :title="digestOn ? 'Hide Today in Pyr, the daily note on what changed' : 'Show Today in Pyr again'">{{ digestOn ? 'Hide Today in Pyr' : 'Show Today in Pyr' }}</button>
         <!-- With the two admin tabs showing, this marks the tab you are on. -->
         <button
           v-if="showFeedTabs ? unreadIn(markReadList) > 0 : backend.unreadNotificationCount > 0"
@@ -1550,6 +1584,9 @@ function padRank(rank: number): string {
                   </div>
 
                   <p v-if="champions.outro" class="nge-champs-outro">{{ champions.outro }}</p>
+                  <div v-if="champions.playQuests" class="nge-champs-play-row">
+                    <button type="button" class="nge-champs-play" @click="goQuests">Go to Quests</button>
+                  </div>
                 </template>
 
                 <template v-else>
@@ -1778,6 +1815,10 @@ function padRank(rank: number): string {
 .nge-notif-topbar-actions { display: flex; align-items: center; gap: 6px; }
 .nge-notif-topbar { flex-wrap: wrap; row-gap: 6px; }
 .nge-notif-mark-all, .nge-notif-delete-all { white-space: nowrap; }
+.nge-notif-digest { white-space: nowrap; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(127, 190, 255, 0.35); background: rgba(74, 158, 255, 0.1);
+  color: #a9c3e0; font: 500 12px Inter, sans-serif; cursor: pointer; }
+.nge-notif-digest:hover { color: #fff; border-color: rgba(143, 214, 255, 0.7); }
+.nge-notif-digest--off { color: #ffd35a; border-color: rgba(255, 211, 90, 0.5); background: rgba(255, 211, 90, 0.08); }
 
 .nge-notif-mark-all {
   background: rgba(74, 158, 255, 0.08);
@@ -2511,11 +2552,14 @@ span.nge-notif-reply-part { cursor: default; }
 .nge-notif-blocked-go:hover { background: rgba(74, 158, 255, 0.4); }
 .nge-notif-blocked-no { padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(127, 190, 255, 0.28); background: transparent; color: #a9c3e0; font: 500 13px Inter, sans-serif; cursor: pointer; }
 /* The Play Lost Fragments link, drawn as a big gold button. */
-.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]) { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 11px 22px;
+.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]), .nge-notif-detail-body :deep(a[href="#nge-play=quests"]),
+.nge-champs-play { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 11px 22px;
   border-radius: 10px; border: 1px solid rgba(255, 211, 90, 0.8); background: linear-gradient(180deg, #ffd35a, #e6a91f);
   color: #1a1203 !important; font: 700 15px/1 Inter, system-ui, sans-serif; letter-spacing: 0.02em; text-decoration: none !important;
   box-shadow: 0 0 0 3px rgba(255, 211, 90, 0.15), 0 6px 22px rgba(255, 190, 40, 0.35); cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
-.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]):hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
+.nge-champs-play:hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
+.nge-champs-play-row { display: flex; justify-content: center; margin-top: 14px; }
+.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]):hover, .nge-notif-detail-body :deep(a[href="#nge-play=quests"]):hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
 .nge-notif-detail-body :deep(strong) { color: #eef4fb; font-weight: 650; }
 /* No thin italic on a dark background: emphasis reads as colour instead. */
 .nge-notif-detail-body :deep(em) { font-style: normal; font-weight: 500; color: rgb(var(--nd-cyan) / 0.9); }

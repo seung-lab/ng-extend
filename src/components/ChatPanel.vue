@@ -33,8 +33,11 @@ import { currentDatasetTag } from '../datasets';
 import { huntNoteNow } from '../hunt';
 import { pumpkinUi, togglePumpkin, pumpkinSeason, visitPumpkinPatch, smashPumpkins } from '../util/pumpkin';
 import PumpkinPatchPrompt from './PumpkinPatchPrompt.vue';
+import HolidayLightsPrompt from './HolidayLightsPrompt.vue';
+import { visitLitNeuron } from '../util/neuron_lights';
 import { turkeySeason, toggleTurkey, turkeyHidden } from '../util/turkey';
 import { leavesSeason, toggleLeaves, leavesHidden } from '../util/leaves';
+import { holidaySeason } from '../util/season';
 import retinaEmblemArt from '../images/datasets/retina.png';
 import mecEmblemArt from '../images/datasets/mec.png';
 import flywireEmblemArt from '../images/datasets/flywire.png';
@@ -61,6 +64,19 @@ const showTurkeyBtn = turkeySeason();
 // The leaf button, in the fall; the turkey's takes its place in Thanksgiving week.
 const showLeavesBtn = leavesSeason() && !showTurkeyBtn;
 function leavesTitle(): string { return leavesHidden() ? 'Bring back the falling leaves' : 'Stop the falling leaves'; }
+// The lights button (Ames 2026-11-27: "a light icon next to chat to toggle
+// them on/off"), in the holidays: the top bar's lights off and on, grey while off.
+const showLightsBtn = holidaySeason();
+function lightsHidden(): boolean { return useUserPreferencesStore().prefs.hideLights === true; }
+// Lights out turns every light off; turning them on again lights the top bar too (Ames 2026-11-30).
+function toggleLights() { try { useUserPreferencesStore().save(lightsHidden() ? { hideLights: false, hideBarLights: false } : { hideLights: true }); } catch { /* not signed in */ } }
+function barLightsHidden(): boolean { return useUserPreferencesStore().prefs.hideBarLights === true; }
+function toggleBarLights() { try { useUserPreferencesStore().save({ hideBarLights: !barLightsHidden() }); } catch { /* not signed in */ } }
+// It opens the lights card (Ames 2026-11-30: "a pop-up ... that can take you
+// to a neuron that has Christmas lights on it, or can turn lights on the top").
+const askLights = ref(false);
+function lightsTitle(): string { return 'Holiday lights: see the lit neuron, or turn the lights off and on'; }
+function lightsVisit() { askLights.value = false; void visitLitNeuron(); }
 function turkeyTitle(): string { return turkeyHidden() ? 'Bring the turkey back' : 'Send the turkey away'; }
 
 const emit = defineEmits({ hide: null });
@@ -1238,7 +1254,8 @@ function closePopovers(e: MouseEvent) {
 
 // ── Emoji for writing messages (Amy 2026-09-30), not just reactions ──
 const CHAT_EMOJI = [
-  '👋', '😊', '😉', '😂', '😅', '🥳', '😍', '😎', '🤔', '😮', '😢', '🙏',
+  // 💀 and 😭 asked for by synapse123 (report 647, 2026-11-27).
+  '👋', '😊', '😉', '😂', '😭', '💀', '😅', '🥳', '😍', '😎', '🤔', '😮', '😢', '🙏',
   '👍', '👏', '🙌', '💪', '👀', '✨', '🔥', '💯', '🎉', '❤️',
   '🧠', '🔬', '🧬', '⚡', '👁️', '🐭', '🪰', '🐟', '🦉', '🐙',
   '🚀', '🌟', '🎯', '✅', '❌', '⚠️', '☕', '🍕', '🌈', '😴',
@@ -2102,6 +2119,22 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                  the turkey on and off, grey while off, as the pumpkin's is. -->
             <button v-if="showTurkeyBtn" class="nge-chat-share-btn nge-chat-pumpkin-btn" :class="{ off: turkeyHidden() }"
                     @mousedown.prevent @click.stop="toggleTurkey()" :title="turkeyTitle()" :aria-label="turkeyTitle()">🦃</button>
+            <!-- The lights button (Ames 2026-11-27), in the holidays: opens the
+                 lights card (see the lit neuron, lights off and on); grey while off. -->
+            <button v-if="showLightsBtn" class="nge-chat-share-btn nge-chat-pumpkin-btn" :class="{ off: lightsHidden() }"
+                    @mousedown.prevent @click.stop="askLights = true" :title="lightsTitle()" :aria-label="lightsTitle()">
+              <!-- a little green Christmas bulb (Ames 2026-11-27: "make the chat button a christmas light") -->
+              <svg class="nge-chat-bulb" viewBox="0 0 14 22" width="12" height="19" aria-hidden="true">
+                <defs><radialGradient id="nge-bulb-glass" cx="42%" cy="45%" r="65%">
+                  <stop offset="0" stop-color="#eafff2" /><stop offset="0.35" stop-color="#4dff9a" /><stop offset="1" stop-color="#139c52" />
+                </radialGradient></defs>
+                <!-- a C9 Christmas bulb: round at the base, coming to a point at the top, on its socket -->
+                <path d="M7 0.6 C9.6 4.2 12.6 8.4 12.6 11.6 C12.6 14.6 10.2 16.4 7 16.4 C3.8 16.4 1.4 14.6 1.4 11.6 C1.4 8.4 4.4 4.2 7 0.6 Z" fill="url(#nge-bulb-glass)" />
+                <rect x="4" y="16" width="6" height="5.5" rx="1" fill="#8c98a8" />
+                <path d="M4 18 H10 M4 19.8 H10" stroke="#5d6878" stroke-width="0.7" />
+              </svg>
+            </button>
+            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" :bar-off="barLightsHidden()" @visit="lightsVisit()" @toggle="toggleLights()" @bar="toggleBarLights()" @close="askLights = false" />
           </div>
         </div>
         <ScreenshotDialog v-if="showShareShot" :show="showShareShot" mode="attach"
@@ -3102,6 +3135,8 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
 .nge-chat-share-btn:disabled { opacity: 0.4; cursor: default; }.nge-chat-emoji { position: relative; flex: 0 0 auto; margin-left: 4px; }
 .nge-chat-pumpkin-btn { flex: 0 0 auto; margin-left: 4px; display: flex; align-items: center; justify-content: center; padding: 0; }
 .nge-chat-pumpkin-btn.off { filter: grayscale(1); opacity: 0.55; }
+.nge-chat-bulb { display: block; filter: drop-shadow(0 0 3px rgba(77, 255, 154, 0.85)); }
+.nge-chat-pumpkin-btn.off .nge-chat-bulb { filter: none; }
 .nge-chat-emoji-grid {
   position: fixed;
   display: grid;

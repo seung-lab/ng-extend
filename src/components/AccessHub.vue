@@ -189,9 +189,17 @@ const cards = computed<Card[]>(() => {
       const mk = marks.value[p.email];
       const fresh = mk && String(mk.at) >= String(p.asked_at);
       if (fresh && mk.mark === 'removed') { stage = 'removed'; since = mk.at; }
-      // Later: off the Asked list, kept for when we take people new to
+      // Waitlist (was Later, renamed by Ames 2026-12-01): off the Asked list, kept for when we take people new to
       // EyeWire (Ames 2026-11-10: "add to queue for later").
       else if (fresh && mk.mark === 'listed') { stage = 'later'; since = mk.at; listed = true; }
+      // Told they are on the list (Ames 2026-11-30: "they should move to the
+      // list, no?"): on the Waitlist, unless something
+      // newer says otherwise: put Back to Asked, emailed for their EyeWire
+      // name, or the name they replied with typed in.
+      else if (waitSent.value[p.email] && String(waitSent.value[p.email].at) >= String(p.asked_at)
+        && !(fresh && mk.mark === 'waiting' && String(mk.at) >= String(waitSent.value[p.email].at))
+        && !(asked.value[p.email] && String(asked.value[p.email].at) > String(waitSent.value[p.email].at))
+        && !(p.ew_name_set_at && String(p.ew_name_set_at) > String(waitSent.value[p.email].at))) { stage = 'later'; since = waitSent.value[p.email].at; listed = true; }
       // Emailed: we asked them by email after they asked, and wait on
       // their reply (Ames 2026-11-12: "put emailed into a separate column").
       // Back to Asked once we have typed in the EyeWire name they replied with.
@@ -319,6 +327,8 @@ const COLUMNS: { stage: Stage; title: string; sub: string; ours?: boolean; their
   { stage: 'retina', title: 'Asked for the Retina', sub: 'sent their ten examples, waiting on us', ours: true },
   { stage: 'dataset', title: 'Asked for a dataset', sub: 'waiting on us', ours: true },
   { stage: 'emailed', title: 'Emailed', sub: 'we asked them by email, waiting on their reply', theirs: true },
+  // Its own column (Ames 2026-12-01: "I don't see the waitlist"); it was a fold at the bottom of the page.
+  { stage: 'later', title: 'Waitlist', sub: 'told they are on the list, or moved here by us' },
   { stage: 'letin', title: 'Let in', sub: 'not signed in yet' },
   { stage: 'signedin', title: 'Signed in', sub: 'no tutorial finished yet' },
   { stage: 'tutorial', title: 'Tutorial done', sub: 'no edits yet' },
@@ -391,8 +401,6 @@ const lbMax = computed(() => Math.max(1, ...lbRows.value.map(r => r.v)));
 const lbShown = computed(() => (lbAll.value || words.value.length ? lbRows.value : lbRows.value.slice(0, LB_SHOWN)));
 const LB_BY: { key: LbBy; label: string }[] = [{ key: 'edits', label: 'Edits' }, { key: 'cells', label: 'Cells done' }, { key: 'help', label: 'Help given' }];
 const adminCards = computed(() => inStage('admin').filter(matches).sort((a, b) => nameOf(a).localeCompare(nameOf(b))));
-const laterCards = computed(() => inStage('later').filter(matches).sort((a, b) => String(a.since).localeCompare(String(b.since))));
-const showLater = ref(false);
 // Overall numbers (Ames 2026-11-10: "# users (signed in, passed tutorial 1,
 // production access)"). Admins left out. Dataset access: anyone CAVE lets
 // edit a real dataset (not a public or practice one), as the Users sheet's
@@ -572,7 +580,7 @@ const BULK: { act: BulkAct; label: string; ask: (n: number) => string }[] = [
   { act: 'letin', label: 'Let them in', ask: n => `Let ${n} ${n === 1 ? 'person' : 'people'} in? Each gets the welcome notification and email.` },
   { act: 'onlist', label: 'Tell them they are on the list', ask: n => `Send the On the list email to ${n} ${n === 1 ? 'person' : 'people'}? Anyone who already had it is skipped.` },
   { act: 'ask', label: 'Ask for their EyeWire name', ask: n => `Email ${n} ${n === 1 ? 'person' : 'people'} asking for their EyeWire username? Anyone already asked is skipped.` },
-  { act: 'listed', label: 'Later', ask: n => `Move ${n} ${n === 1 ? 'person' : 'people'} to Later?` },
+  { act: 'listed', label: 'Waitlist', ask: n => `Move ${n} ${n === 1 ? 'person' : 'people'} to the Waitlist?` },
   { act: 'removed', label: 'Remove request', ask: n => `Remove ${n} ${n === 1 ? 'request' : 'requests'}?` },
 ];
 async function bulk(act: BulkAct) {
@@ -751,6 +759,24 @@ const grantNote = ref('');
 const grantEmailToo = ref(true);
 const grantByHand = ref<number | null>(null);
 const grantSaid = ref<Record<number, string>>({});
+
+// The examples against the Sandbox answer key (ewSandboxMatch match.gradeRequest).
+interface ExampleGrade { kind: string; slot: number; verdict: 'right' | 'close' | 'wrong' | null; why: string; crossing?: number | null; misplaced?: number | null }
+interface RequestGrade { score: number | null; graded: number; total: number; right: number; close: number; wrong: number; examples: ExampleGrade[] }
+const grades = ref<Record<number, RequestGrade | string>>({});
+const gradeOf = (id: number) => (typeof grades.value[id] === 'object' ? grades.value[id] as RequestGrade : null);
+const openGrade = computed(() => (open.value?.rq ? gradeOf(open.value.rq.id) : null));
+async function gradeExamples(id: number) {
+  grades.value = { ...grades.value, [id]: 'loading' };
+  try {
+    const g = await secureWrite<RequestGrade>('match.gradeRequest', { requestId: id });
+    grades.value = { ...grades.value, [id]: g };
+  } catch (e) {
+    grades.value = { ...grades.value, [id]: `Could not grade: ${(e as Error).message}` };
+  }
+}
+// Graded on opening, once per request.
+watch(() => open.value?.rq?.id, id => { if (id && !grades.value[id]) void gradeExamples(id); });
 async function grantRetina(r: RetinaRow, byHand = false) {
   const who = r.player_name || r.email || 'them';
   if (!window.confirm(`Grant ${who} Retina edit access? They are told in Pyr${grantEmailToo.value ? ' and by email' : ''}.`)) return;
@@ -843,11 +869,11 @@ const opName = (e: RecentEdit) => {
 </script>
 
 <template>
-  <div class="ah">
+  <div class="ah" :class="{ 'ah--sheet': open }">
     <header class="ah-head">
       <h1>Access</h1>
       <span class="ah-sum" v-if="people.length">
-        {{ inStage('asked').length }} Beta request{{ inStage('asked').length === 1 ? '' : 's' }}{{ inStage('retina').length ? ',' : ' and' }} {{ inStage('dataset').length }} dataset request{{ inStage('dataset').length === 1 ? '' : 's' }}<template v-if="inStage('retina').length"> and {{ inStage('retina').length }} Retina request{{ inStage('retina').length === 1 ? '' : 's' }}</template> waiting on us<template v-if="inStage('emailed').length">, {{ inStage('emailed').length }} emailed</template><template v-if="inStage('later').length">, {{ inStage('later').length }} for later</template>
+        {{ inStage('asked').length }} Beta request{{ inStage('asked').length === 1 ? '' : 's' }}{{ inStage('retina').length ? ',' : ' and' }} {{ inStage('dataset').length }} dataset request{{ inStage('dataset').length === 1 ? '' : 's' }}<template v-if="inStage('retina').length"> and {{ inStage('retina').length }} Retina request{{ inStage('retina').length === 1 ? '' : 's' }}</template> waiting on us<template v-if="inStage('emailed').length">, {{ inStage('emailed').length }} emailed</template><template v-if="inStage('later').length">, {{ inStage('later').length }} on the Waitlist</template>
       </span>
       <input v-model="search" class="ah-search" type="search" autocomplete="off" placeholder="Search a name, email or username" aria-label="Search people" />
       <button class="ah-btn" type="button" :disabled="loading" @click="load">{{ loading ? 'Reading…' : 'Refresh' }}</button>
@@ -883,7 +909,7 @@ const opName = (e: RecentEdit) => {
             <span class="ah-col-n">{{ inStage(col.stage).length }}</span>
           </div>
           <div class="ah-col-sub">{{ col.sub }}</div>
-          <div v-if="col.stage !== 'editing' && col.stage !== 'emailed' && col.stage !== 'retina'" class="ah-col-typ" title="How long people usually take to move on from this step">usually moves on in {{ span(typical[col.stage]) }}</div>
+          <div v-if="col.stage !== 'editing' && col.stage !== 'emailed' && col.stage !== 'later' && col.stage !== 'retina'" class="ah-col-typ" title="How long people usually take to move on from this step">usually moves on in {{ span(typical[col.stage]) }}</div>
           <div class="ah-col-list">
             <div v-for="c in columnCards(col.stage)" :key="col.stage + c.key" class="ah-card-row" :class="{ 'ah-card-row--pick': PICKABLE.includes(col.stage) && c.p }">
             <input v-if="PICKABLE.includes(col.stage) && c.p" type="checkbox" class="ah-pick" :checked="picked.has(c.key)" :aria-label="`Select ${nameOf(c)}`" @change="togglePick(c)" />
@@ -895,7 +921,7 @@ const opName = (e: RecentEdit) => {
                 <template v-if="col.stage === 'editing'">{{ c.p?.edits.toLocaleString() }} edit{{ c.p?.edits === 1 ? '' : 's' }}<template v-if="c.p?.last_dataset">, {{ dsName(c.p.last_dataset) }}</template>, last {{ ago(c.p?.last_edit_at ?? null) }} ago</template>
                 <template v-else-if="col.stage === 'dataset'">{{ c.ds?.label }}, {{ ago(c.since) }}</template>
                 <template v-else-if="col.stage === 'retina'">{{ examplesOf(c.rq) }} example{{ examplesOf(c.rq) === 1 ? '' : 's' }}, {{ ago(c.since) }}<template v-if="(c.rq?.tries ?? 1) > 1">, try {{ c.rq?.tries }}</template></template>
-                <template v-else>{{ ago(c.since) }}<template v-if="col.stage === 'signedin' && c.p?.tutorial_active">, in tutorial {{ c.p.tutorial_active }}</template><template v-if="col.stage === 'emailed'"> since we emailed, asked {{ day(c.p?.asked_at ?? null) }}</template><template v-if="col.stage === 'asked'">, {{ c.p?.from_site ? 'from connectome.quest' : 'in Pyr' }}</template></template>
+                <template v-else>{{ ago(c.since) }}<template v-if="col.stage === 'signedin' && c.p?.tutorial_active">, in tutorial {{ c.p.tutorial_active }}</template><template v-if="col.stage === 'emailed'"> since we emailed, asked {{ day(c.p?.asked_at ?? null) }}</template><template v-if="col.stage === 'later'"> on the Waitlist, asked {{ day(c.p?.asked_at ?? null) }}</template><template v-if="col.stage === 'asked'">, {{ c.p?.from_site ? 'from connectome.quest' : 'in Pyr' }}</template></template>
               </span>
               <span class="ah-card-tags">
                 <span v-if="(col.stage === 'retina' || col.stage === 'dataset') && (c.p?.username || c.rq?.player_name)" class="ah-tag">Pyr {{ c.p?.username || c.rq?.player_name }}</span>
@@ -994,11 +1020,11 @@ const opName = (e: RecentEdit) => {
 
         <div v-if="open.stage === 'asked' || open.stage === 'emailed' || open.stage === 'later' || open.stage === 'removed' && open.p?.request_id && !open.p?.pilot_enabled" class="ah-actions">
           <button class="ah-btn ah-btn--yes" type="button" :disabled="!!busy" @click="letIn(open)">{{ busy === 'letin' ? 'Letting in…' : 'Let them in' }}</button>
-          <button v-if="open.stage === 'asked' || open.stage === 'emailed'" class="ah-btn" type="button" :disabled="!!busy" title="Off the Asked list, kept for when we take people new to EyeWire" @click="markBeta(open, 'listed')">Later</button>
+          <button v-if="open.stage === 'asked' || open.stage === 'emailed'" class="ah-btn" type="button" :disabled="!!busy" title="Off the Asked list, kept for when we take people new to EyeWire" @click="markBeta(open, 'listed')">Waitlist</button>
           <button v-if="open.stage !== 'removed'" class="ah-btn" type="button" :disabled="!!busy" @click="markBeta(open, 'removed')">Remove request</button>
           <button v-if="open.stage !== 'asked' && open.stage !== 'emailed'" class="ah-btn" type="button" :disabled="!!busy" @click="markBeta(open, 'waiting')">Back to Asked</button>
         </div>
-        <div v-if="open.stage === 'later'" class="ah-panel-meta">Later since {{ day(open.since) }}</div>
+        <div v-if="open.stage === 'later'" class="ah-panel-meta">On the Waitlist since {{ day(open.since) }}</div>
         <div v-if="(open.stage === 'asked' || open.stage === 'emailed' || open.stage === 'later') && open.p?.email" class="ah-ask">
           <div v-if="asked[open.p.email]" class="ah-panel-meta">Asked for their EyeWire name by email {{ day(asked[open.p.email].at) }}</div>
           <button v-if="!askOpen" class="ah-btn" type="button" :disabled="!!busy" @click="openAsk(open)">{{ busy === 'askdraft' ? 'Opening…' : asked[open.p.email] ? 'Ask again by email' : open.p.ew_name ? 'Email them to check their EyeWire name' : 'Ask for their EyeWire name' }}</button>
@@ -1039,6 +1065,22 @@ const opName = (e: RecentEdit) => {
           <blockquote v-if="open.rq.player_note">{{ open.rq.player_note }}</blockquote>
           <div class="ah-actions">
             <a class="ah-btn" :href="retinaReviewUrl(open.rq)" target="_blank" rel="noopener" title="Opens Pyr on their first example in the view, with the review bar to step through all ten">Review their examples in Pyr ↗</a>
+          </div>
+          <!-- Ames 2026-11-30: "build the per-edit grader". Each example's
+               edit against the Sandbox answer key (functions/example-grade.js). -->
+          <div class="ah-gradeall">
+            <template v-if="openGrade">
+              <div class="ah-panel-meta"><b>Answer key grade: {{ openGrade.score ?? 'none' }}<template v-if="openGrade.score != null"> / 100</template></b>
+                · {{ openGrade.right }} right, {{ openGrade.close }} close, {{ openGrade.wrong }} wrong<template v-if="openGrade.graded < openGrade.total">, {{ openGrade.total - openGrade.graded }} not graded</template></div>
+              <ul class="ah-grades">
+                <li v-for="g in openGrade.examples" :key="g.kind + g.slot" :class="'ah-g-' + (g.verdict || 'none')">
+                  <b>{{ g.kind === 'cut' ? 'Cut' : 'Merge' }} {{ g.slot }}</b> {{ g.verdict ? cap(g.verdict) : 'Not graded' }}: {{ g.why }}<template v-if="g.verdict && g.kind === 'cut' && g.misplaced != null && g.verdict !== 'right'"> ({{ g.misplaced }}% of the volume on the wrong side)</template><template v-else-if="g.verdict && g.kind === 'cut' && g.misplaced == null && g.crossing != null && g.verdict !== 'right'"> ({{ g.crossing }}% of the cut between two cells)</template>
+                </li>
+              </ul>
+              <div class="ah-panel-meta">From the Sandbox's true cells. They can hold their own errors, so look at any Wrong before deciding.</div>
+            </template>
+            <div v-else-if="typeof grades[open.rq.id] === 'string' && grades[open.rq.id] !== 'loading'" class="ah-panel-meta">{{ grades[open.rq.id] }}</div>
+            <button type="button" class="ah-btn" :disabled="grades[open.rq.id] === 'loading'" @click="gradeExamples(open.rq.id)">{{ grades[open.rq.id] === 'loading' ? 'Grading…' : grades[open.rq.id] ? 'Grade again' : 'Grade with the answer key' }}</button>
           </div>
           <!-- Ames 2026-11-19: "I can't figure out how to grant their retina
                access from this page". The same grant as Admin Hub's. -->
@@ -1132,6 +1174,9 @@ const opName = (e: RecentEdit) => {
         <textarea v-model="noteDraft" class="ah-input" rows="3" maxlength="1000" placeholder="Add a note for the team. @Celia or @Marissa tags them"></textarea>
         <button class="ah-btn" type="button" :disabled="!!busy || !noteDraft.trim()" @click="addNote(open)">{{ busy === 'note' ? 'Saving…' : 'Add note' }}</button>
       </aside>
+      <!-- On a phone the person opens as a sheet over the board (Ames 2026-11-27:
+           "I can't seem to see the individual user access on the phone"). -->
+      <div v-if="open" class="ah-backdrop" aria-hidden="true" @click="openKey = ''"></div>
     </div>
 
     <button v-if="adminCards.length || showAdmins" type="button" class="ah-fold ah-fold--wide" @click="showAdmins = !showAdmins">
@@ -1141,15 +1186,6 @@ const opName = (e: RecentEdit) => {
       <button v-for="c in adminCards" :key="'a' + c.key" type="button" class="ah-card" @click="pick(c)">
         <span class="ah-card-name">{{ nameOf(c) }}<span v-if="c.p?.invited_at" class="ah-invited" role="img" :title="invitedLine(c.p)" :aria-label="invitedLine(c.p)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 4.5l6 4.5 6-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span></span><span class="ah-card-email">{{ emailOf(c) }}</span>
         <span class="ah-card-line">{{ c.p?.is_team ? 'Team' : 'Admin' }}<template v-if="c.p?.edits">, {{ c.p.edits.toLocaleString() }} edit{{ c.p.edits === 1 ? '' : 's' }}</template></span>
-      </button>
-    </div>
-    <button v-if="laterCards.length || showLater" type="button" class="ah-fold ah-fold--wide ah-later-fold" @click="showLater = !showLater">
-      {{ showLater ? 'Hide' : 'Show' }} {{ inStage('later').length }} for later
-    </button>
-    <div v-if="showLater" class="ah-removed ah-later">
-      <button v-for="c in laterCards" :key="'l' + c.key" type="button" class="ah-card" @click="pick(c)">
-        <span class="ah-card-name">{{ nameOf(c) }}<span v-if="c.p?.invited_at" class="ah-invited" role="img" :title="invitedLine(c.p)" :aria-label="invitedLine(c.p)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 4.5l6 4.5 6-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span></span><span class="ah-card-email">{{ emailOf(c) }}</span>
-        <span class="ah-card-line">Asked {{ day(c.p?.asked_at ?? null) }}<template v-if="c.p?.ew_name"> · {{ ewShort(c.p) }}</template></span>
       </button>
     </div>
     <button v-if="removedCards.length || showRemoved" type="button" class="ah-fold ah-fold--wide" @click="showRemoved = !showRemoved">
@@ -1324,6 +1360,12 @@ a.ah-total--link:hover, a.ah-total--link:focus-visible { border-color: rgba(127,
 .ah-grant { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .ah-grant textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; background: rgba(10,20,40,.8); color: #e6f0ff; border: 1px solid rgba(120,170,255,.35); border-radius: 6px; padding: 6px; font: inherit; }
 .ah-grant-said { color: #9fe8b0; margin-top: 6px; }
+.ah-gradeall { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ah-grades { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.ah-g-right b { color: #9fe8b0; }
+.ah-g-close b { color: #ffd479; }
+.ah-g-wrong b { color: #ff8f8f; }
+.ah-g-none b { color: #9fb6d8; }
 .ah-card-row { position: relative; }
 .ah-card-row--pick .ah-card { padding-right: 34px; }
 .ah-pick { position: absolute; top: 10px; right: 10px; width: 17px; height: 17px; margin: 0; cursor: pointer; accent-color: #6fb6ff; z-index: 1; }
@@ -1415,11 +1457,38 @@ input.ah-ask-subject, textarea.ah-ask-text { background: #0d1626; color: #e8f1ff
 .ah-bar--tut > span { background: #7F77DD; }
 .ah-bar-n { color: #c3d3ea; white-space: nowrap; text-align: right; }
 .ah-bar-x { grid-column: 2 / 4; font-size: 12px; color: #7f93b0; }
+.ah-backdrop { display: none; }
 @media (max-width: 900px) {
   .ah { padding: 12px 16px 30px; }
   .ah-main--open { grid-template-columns: minmax(0, 1fr); }
   .ah-board { grid-auto-columns: minmax(170px, 1fr); }
   .ah-main--open .ah-panel { grid-column: 1; grid-row: auto; }
   .ah-insights { grid-template-columns: minmax(0, 1fr); }
+  /* The person opens as a sheet from the bottom, over the board, instead of
+     below every column where nobody finds it. The board stays put under it. */
+  .ah--sheet { overflow: hidden; }
+  .ah-backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(3,6,12,.6); }
+  .ah-main--open .ah-panel, .ah-panel { position: fixed; left: 0; right: 0; bottom: 0; top: max(48px, env(safe-area-inset-top)); z-index: 41;
+    max-height: none; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    border-radius: 16px 16px 0 0; border-bottom: 0; padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 30px rgba(0,0,0,.5); }
+  .ah-panel h2 { margin-right: 48px; }
+  .ah-close { position: sticky; float: right; top: 0; right: 0; width: 44px; height: 44px; margin: -6px -8px 0 0; z-index: 1;
+    border-radius: 22px; background: rgba(30,48,86,.9); border: 1px solid rgba(120,160,230,.45); font-size: 26px; line-height: 1; color: #e6f0ff; }
+  /* Comfortable to tap, and no zoom when a box is tapped (iOS zooms below 16px). */
+  .ah-btn { height: 40px; }
+  .ah-search, .ah-panel input, .ah-panel textarea, .ah-panel select { font-size: 16px; }
+  .ah-card { padding: 10px 12px; }
+}
+@media (max-width: 640px) {
+  .ah-head { gap: 8px 12px; }
+  .ah-search { order: 2; margin-left: 0; width: 100%; height: 42px; }
+  .ah-sum { order: 1; flex-basis: 100%; }
+  .ah-head > .ah-btn, .ah-head > .ah-link { order: 3; }
+  .ah-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* One column at a time, swiped sideways, with the next one peeking in. */
+  .ah-board { grid-auto-columns: 84%; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+  .ah-col { scroll-snap-align: start; }
+  .ah-card { width: 100%; box-sizing: border-box; }
 }
 </style>

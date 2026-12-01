@@ -9,7 +9,7 @@ import { ref } from 'vue';
 import { makeLayer } from 'neuroglancer/layer';
 import { SegmentationUserLayer } from 'neuroglancer/segmentation_user_layer';
 import { ngeGrapheneSelectionUnderMouse, ngeGrapheneFindPath, ngeGrapheneBranchGraph, ngeGraphenePieceOf, SegmentSelection } from 'neuroglancer/datasource/graphene/frontend';
-import { branchSegments, nearestPiece, piecesBeyond, edgeEnds, type BranchGraph, type BranchWay } from './branch_tree';
+import { branchSegments, nearestPiece, piecesBeyond, edgeEnds, stretchAround, type BranchGraph, type BranchWay } from './branch_tree';
 import { MEC_KINDS, MEC_AIS, MEC_EDGE, MEC_SOMA, startXyz, isMec, meshEdgeSpots, maskEdgeSpots, cellMeshLoad, dataBoundsNm, AXON_LAYER, mecKindOfLayer, mecLayers, segBoundsNm, EDGE_NM, type MecKind } from './mec_marks';
 import { currentSegLayer, currentSegLayerName, findDatasetBySegName, findDatasetByCanonical, canonicalDataset } from '../datasets';
 import { useUserPreferencesStore, useProofreadingBackendStore } from '../store';
@@ -156,6 +156,14 @@ const STROKE_SHADER = 'void main() {\n' +
   '}\n';
 
 const ID_PREFIX = 'hl_';
+/** A new mark's id: hl_ and the time in base 36, never the same as the last
+ *  one, so two marks landing in the same millisecond (a chain's queue) keep
+ *  their own ids and their order. */
+let lastMarkAt = 0;
+function newMarkId(): string {
+  lastMarkAt = Math.max(Date.now(), lastMarkAt + 1);
+  return `${ID_PREFIX}${lastMarkAt.toString(36)}`;
+}
 const LINE = 1; // AnnotationType.LINE
 const POINT = 0; // AnnotationType.POINT
 const POLYLINE = 4; // AnnotationType.POLYLINE
@@ -362,6 +370,52 @@ export function clearStartMarker(removeLayer = false) {
   try { managed.layer?.localAnnotations?.clear(); } catch { /* not loaded yet */ }
 }
 
+// ── Chain (toknow, report 650) ──────────────────────────────────────────
+// Points A, B, C... placed one after another, like neuroglancer's line tool:
+// each new point is joined to the one before by a straight line at once, in
+// the start layer, while the real stretch is traced in the background. The
+// line goes when its stretch lands (or fails). Only the newest point keeps
+// its gem (HighlightModePanel).
+async function guideSource(style: HighlightStyle): Promise<any> {
+  const viewer = viewerOf();
+  let managed = managedLayer(START_LAYER);
+  if (!managed) {
+    managed = makeLayer(viewer.layerSpecification, START_LAYER, {
+      type: 'annotation', source: 'local://annotations', annotations: [],
+      annotationColor: style.color, pointMarker: 'pyr', pointSize: 1.5, onTop: true,
+    });
+    viewer.layerSpecification.add(managed);
+  }
+  for (let i = 0; i < 60; i++) {
+    const src = managed.layer?.localAnnotations;
+    if (src) {
+      try { managed.layer.annotationDisplayState.color.restoreState(style.color); } catch { /* keep its colour */ }
+      return src;
+    }
+    await new Promise(r => setTimeout(r, 50));
+  }
+  return null;
+}
+/** One point of a chain, shown as a gem where it was placed. */
+export async function showChainPoint(id: string, pick: Pick, style: HighlightStyle): Promise<void> {
+  const src = await guideSource(style);
+  src?.add({ id, type: POINT, point: Float32Array.from(pick.global), properties: [], description: 'A point of the chain being marked' }, true).dispose();
+}
+/** The straight line between two chain points, until its stretch lands. */
+export async function showChainLine(id: string, a: Pick, b: Pick, style: HighlightStyle): Promise<void> {
+  const src = await guideSource(style);
+  src?.add({ id, type: LINE, pointA: Float32Array.from(a.global), pointB: Float32Array.from(b.global), properties: [], description: 'Being traced' }, true).dispose();
+}
+/** Take one chain point or line away. */
+export function removeChainGuide(id: string): void {
+  const src = managedLayer(START_LAYER)?.layer?.localAnnotations;
+  if (!src) return;
+  try {
+    const ref = src.getReference(id);
+    try { if (ref.value) src.delete(ref); } finally { ref.dispose(); }
+  } catch { /* already gone */ }
+}
+
 /** Mark the stretch between two picks. Returns how many path points it has. */
 export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stillWanted: () => boolean = () => true): Promise<number> {
   const viewer = viewerOf();
@@ -399,6 +453,13 @@ export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stil
         : (pathError?.message || 'No path came back between those points. Try two points farther apart.'));
     }
   }
+  // A path of only its two ends is a straight line, whatever the branch does
+  // between them (hi529, report 627: "only color in a straight line"). The
+  // cell's branch map follows the branch, so it goes first there.
+  if (nm.length <= 2 && Math.hypot(...[0, 1, 2].map(i => nm![0][i] - nm![nm!.length - 1][i])) > 1500) {
+    try { return await addBranchHighlight(a, 'toward', style, b, stillWanted, ''); }
+    catch (e) { if (!stillWanted()) return 0; console.warn('[highlight] branch map failed, drawing the straight path:', e); }
+  }
   // Annotation layers live in the viewer's own coordinates.
   const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
   const pts = nm.map(p => Float32Array.from(p.map((v, i) => v / (scalesNm[i] || 1))));
@@ -412,15 +473,21 @@ export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stil
     Math.hypot(...[0, 1, 2].map(i => (p[i] - q[i]) * (scalesNm[i] || 1)));
   const ga = Float32Array.from(a.global), gb = Float32Array.from(b.global);
   if (ga.length === 3 && gb.length === 3 && ga.every(Number.isFinite) && gb.every(Number.isFinite)) {
-    const first = pts[0], last = pts[pts.length - 1];
+    let first = pts[0], last = pts[pts.length - 1];
     const straight = distNm(ga, first) + distNm(gb, last) <= distNm(ga, last) + distNm(gb, first);
     const [head, tail] = straight ? [ga, gb] : [gb, ga];
+    // A piece's middle can lie past the click: the line ran on beyond the
+    // end point and back (hi529, report 627). Such a middle is left out
+    // when the click is nearer the point before it than the middle is.
+    while (pts.length > 2 && distNm(tail, pts[pts.length - 2]) < distNm(pts[pts.length - 1], pts[pts.length - 2])) pts.pop();
+    while (pts.length > 2 && distNm(head, pts[1]) < distNm(pts[0], pts[1])) pts.shift();
+    first = pts[0]; last = pts[pts.length - 1];
     // Skip an end that is already there (a click right on a piece's middle).
     if (distNm(head, first) > 1) pts.unshift(head);
     if (distNm(tail, last) > 1) pts.push(tail);
   }
   const src = await strokeSource(style);
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   const ptsNm = pts.map(p => [0, 1, 2].map(i => p[i] * (scalesNm[i] || 1)));
   addStroke(src, mark, ptsNm.slice(1).map((q, i) => [ptsNm[i], q] as [number[], number[]]), scalesNm, `${style.label}: cell ${a.root}`);
   setLatestMark(mark);
@@ -570,7 +637,7 @@ export async function addBranchHighlight(a: Pick, way: BranchWay, style: Highlig
     throw new Error(`That is ${pieces.toLocaleString()} pieces of the cell, too much to mark at once. Pick a point farther out along the branch.`);
   }
   const src = await strokeSource(style);
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   const what = label ?? (way === 'toward' ? 'to soma' : 'beyond');
   addStroke(src, mark, segments, scalesNm, `${style.label}${what ? ', ' + what : ''}: cell ${a.root}`);
   setLatestMark(mark);
@@ -620,9 +687,59 @@ export const sharedLabPick = ref<string | null>(null);
  *  "We should at least be able to add more highlight points"). */
 export async function addHighlightSpot(pick: Pick, style: HighlightStyle): Promise<void> {
   const src = await strokeSource(style);
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   src.add({ id: `${mark}_0`, type: POINT, point: Float32Array.from(pick.global), properties: [], description: `${style.label}: cell ${pick.root}` }, true).dispose();
   setLatestMark(mark);
+}
+
+/** One click, a stretch of the branch around it in the color (Ames
+ *  2026-11-24), from the cell's branch map: no start point, no second click.
+ *  Returns how many line pieces were drawn. */
+export async function addHighlightAround(pick: Pick, style: HighlightStyle, reachNm = spotReachNm()): Promise<number> {
+  const viewer = viewerOf();
+  const layer = currentSegLayer()?.layer;
+  if (!(layer instanceof SegmentationUserLayer)) throw new Error('No segmentation layer is open.');
+  refuseTrace();
+  const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
+  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+  const graph = await branchGraphOf(layer, pick.root);
+  let id: string | undefined;
+  try { id = (await ngeGraphenePieceOf(layer, pick.selection)) || undefined; } catch { /* the nearest piece, then */ }
+  const from = id && graph.points.has(id) ? id : nearestPiece(graph, toNm(pick.global))?.id;
+  if (!from) throw new Error('That point is not on a mapped part of this cell.');
+  const segments = stretchAround(graph, from, toNm(pick.global), reachNm);
+  if (!segments.length) throw new Error('No branch was found around that point. Try a spot a little farther along the branch.');
+  const src = await strokeSource(style);
+  const mark = newMarkId();
+  addStroke(src, mark, segments, scalesNm, `${style.label}, one click: cell ${pick.root}`);
+  setLatestMark(mark);
+  return segments.length;
+}
+const SPOT_KEY = 'nge_highlight_spot_um';
+/** How far along the branch one click colors, each way, in nanometers. */
+export function spotReachNm(): number {
+  try { const v = Number(localStorage.getItem(SPOT_KEY)); if (v > 0) return v * 1000; } catch { /* */ }
+  return 3000;
+}
+export function setSpotReachUm(um: number) {
+  try { localStorage.setItem(SPOT_KEY, String(um)); } catch { /* */ }
+}
+const ONE_CLICK_KEY = 'nge_highlight_one_click';
+/** Whether a click colors a stretch around itself, instead of starting a two click mark. */
+export function oneClickHighlight(): boolean {
+  try { return localStorage.getItem(ONE_CLICK_KEY) === '1'; } catch { return false; }
+}
+export function setOneClickHighlight(on: boolean) {
+  try { localStorage.setItem(ONE_CLICK_KEY, on ? '1' : '0'); } catch { /* */ }
+}
+const CHAIN_KEY = 'nge_highlight_chain';
+/** Whether two point marks chain: each new point pairs with the one before
+ *  (toknow, report 650). One click wins when both are set. */
+export function chainHighlight(): boolean {
+  try { return localStorage.getItem(CHAIN_KEY) === '1'; } catch { return false; }
+}
+export function setChainHighlight(on: boolean) {
+  try { localStorage.setItem(CHAIN_KEY, on ? '1' : '0'); } catch { /* */ }
 }
 
 export async function addLabMark(pick: Pick, style: HighlightStyle): Promise<void> {
@@ -677,7 +794,7 @@ async function addLabPoint(kind: MecKind, point: ArrayLike<number>, description:
     for (const ann of src) if (String(ann.id).startsWith(ID_PREFIX)) old.push(String(ann.id));
     for (const id of old) { const ref = src.getReference(id); try { src.delete(ref); } finally { ref.dispose(); } }
   }
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   src.add({ id: `${mark}_0`, type: POINT, point: Float32Array.from(point), properties: [], description }, true).dispose();
   setLatestMark(mark);
 }
@@ -737,7 +854,7 @@ export async function addAxonHighlight(root: string, stillWanted: () => boolean 
   const { segments, pieces } = branchSegments(graph, from, ref, 'away', aisNm);
   if (segments.length > MAX_BRANCH_STROKES) throw new Error(`That is ${pieces.toLocaleString()} pieces, too much to colour at once.`);
   const src = await strokeSource({ key: 'axon', label: AXON_LAYER, layer: AXON_LAYER, color: MEC_AIS.color });
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   addStroke(src, mark, segments, scalesNm, `Axon, beyond the AIS: cell ${root}`);
   setLatestMark(mark);
   return pieces;
@@ -803,7 +920,7 @@ export async function addEdgeMarks(root: string, stillWanted: () => boolean = ()
   const result = { added: fresh.length, already: ends.length - fresh.length, axonOnly: !!only, fromMesh: !graph, closestNm };
   if (!fresh.length || !stillWanted()) return result;
   const src = await labSource(MEC_EDGE);
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   fresh.forEach((p, i) => {
     src.add({
       id: `${mark}_${i}`, type: POINT, point: Float32Array.from(p.map((v, k) => v / (scalesNm[k] || 1))), properties: [],
@@ -849,6 +966,17 @@ function setLatestMark(mark: string | null) {
 (window as any).__ngeHighlightSetLatest = setLatestMark;
 /** Forget the newest mark (the Highlight panel closing). */
 export function clearLatestHighlight() { setLatestMark(null); }
+/** The newest mark made this session, if any (a chain notes which mark each
+ *  of its stretches became, so Undo can take that one). */
+export function latestHighlightMark(): string | null { return latestMark; }
+/** Remove one mark by its id. False when it is not in the view. */
+export function removeHighlightMark(mark: string): boolean {
+  const m = listHighlights().find(x => x.mark === mark);
+  if (!m) return false;
+  removeIds(m.style, m.ids);
+  if (mark === latestMark) setLatestMark(null);
+  return true;
+}
 
 /** Every mark in the view, oldest first, read back from the layers
  *  themselves (so marks restored from a saved view count too). */
@@ -1071,11 +1199,14 @@ const DIM_KEY = 'nge_highlight_dim_checked';
  *  stretches marked Checked are drawn as a dim grey on the cell instead of
  *  their colour, so what is left to check stands out, with the Lantern on or
  *  off. Off by default; remembered in this browser. */
+// Dim lasts for this visit only (Ames 2026-11-24: Highlight kept opening on
+// Dim, a choice remembered from long before). A new visit opens on Color.
+try { localStorage.removeItem(DIM_KEY); } catch { /* */ }
 export function dimChecked(): boolean {
-  try { return localStorage.getItem(DIM_KEY) === '1'; } catch { return false; }
+  try { return sessionStorage.getItem(DIM_KEY) === '1'; } catch { return false; }
 }
 export function setDimChecked(on: boolean) {
-  try { localStorage.setItem(DIM_KEY, on ? '1' : '0'); } catch { /* */ }
+  try { sessionStorage.setItem(DIM_KEY, on ? '1' : '0'); } catch { /* */ }
   scheduleTint();
 }
 /** How far from the path the tint reaches, in nanometres. */
@@ -1360,6 +1491,10 @@ export function startHighlightTint(viewer: any) {
       // The lab's points stay in sight in 3D, as the lab placed them.
       if (style.lab || styled.has(src)) continue;
       styled.add(src);
+      // A view saved with its highlights hidden opens with them shown (Ames
+      // 2026-11-24: "I switched off of it yesterday and then today it was on
+      // as default again"). Hiding one later in the visit stays as chosen.
+      try { if (managed.visible === false) managed.setVisible(true); } catch { /* */ }
       // With the surface tinted, the stroke itself is not drawn in 3D; it
       // still marks the path in the 2D views.
       try {

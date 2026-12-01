@@ -24,9 +24,28 @@ function prepareFileUpload(input, who, isAdmin) {
  const owner=crypto.createHash('sha256').update(who.email).digest('hex').slice(0,24);
  return {bytes,contentType,bucket:'admin-files',path:`todo-files/${owner}/${crypto.randomUUID()}/${fileName(input.name)}`};
 }
+// Short screen recordings on bug reports (report 644, Ames 2026-11-30). Any
+// signed in player, like screenshots. The app records about 20 seconds at
+// 1 Mbps (2 to 3 MB); 6 MB leaves room. WebM (Chrome, Firefox, Edge) or MP4
+// (Safari), checked by their first bytes. Deleted after 7 days by
+// scripts/cleanup-screenshots.mjs (cleanReportVideos).
+const VIDEO_MAX_MB=6;
+function prepareVideoUpload(input, who) {
+ if(typeof input.data!=='string'||input.data.length>Math.ceil(VIDEO_MAX_MB*1024*1024/3)*4+8||!/^[A-Za-z0-9+/]*={0,2}$/.test(input.data))error(400,'Invalid video data.');
+ const bytes=Buffer.from(input.data,'base64');
+ if(!bytes.length)error(400,'That video is empty.');
+ if(bytes.length>VIDEO_MAX_MB*1024*1024)error(413,`Videos must be under ${VIDEO_MAX_MB} MB.`);
+ const webm=bytes.length>4&&bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3;
+ const mp4=bytes.length>12&&bytes.toString('ascii',4,8)==='ftyp';
+ const detected=webm?['video/webm','webm']:mp4?['video/mp4','mp4']:null;
+ if(!detected||input.contentType!==detected[0])error(400,'Video bytes do not match a supported video format.');
+ const owner=crypto.createHash('sha256').update(who.email).digest('hex').slice(0,24);
+ return {bytes,contentType:detected[0],path:`help-videos/${owner}/${crypto.randomUUID()}.${detected[1]}`};
+}
 function prepareUpload(input, who, isAdmin, isBlogAuthor) {
  if(!who)error(401,'Sign in first.');
  if(input.kind==='todo-file')return prepareFileUpload(input,who,isAdmin);
+ if(input.kind==='help-video')return prepareVideoUpload(input,who);
  if(!['help','notifications','badges','blog','reply','todo','instructions'].includes(input.kind))error(400,'Invalid upload kind.');
  if(input.kind==='blog'){if(!isBlogAuthor)error(403,'Only blog authors can add images to posts.');}
  else if(input.kind!=='help'&&!isAdmin)error(403,'Admins only.');
@@ -51,4 +70,4 @@ function prepareUpload(input, who, isAdmin, isBlogAuthor) {
  const prefix=input.kind==='help'?'help-screenshots':input.kind==='reply'?'reply-images':input.kind==='todo'?'todo-images':input.kind;
  return {bytes,contentType:detected[0],path:`${prefix}/${owner}/${crypto.randomUUID()}.${detected[1]}`};
 }
-module.exports={prepareUpload,fileName,FILE_MAX_MB};
+module.exports={prepareUpload,fileName,FILE_MAX_MB,VIDEO_MAX_MB};

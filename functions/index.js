@@ -2290,7 +2290,7 @@ exports.ewProofreadingTest = onRequest(
 // because it binds the CAVE token and keeps answer keys (not ewSecureWrite,
 // which other checkouts redeploy):
 //   firebase deploy --only functions:ewSandboxMatch --project eyewire-ii-e4d52
-const EW_MATCH_CODE_VERSION = "2026-11-18-sandbox-match-19-with-tenths";
+const EW_MATCH_CODE_VERSION = "2026-11-30-sandbox-match-21-example-grade";
 exports.ewSandboxMatch = onRequest(
   // A cell's supervoxels are ~6 MB; a few at a time per instance. 120 s: the
   // first check of a cell builds its key (up to ~20 s on the largest cells).
@@ -3024,12 +3024,12 @@ exports.ewSymposiumRsvp = onRequest(
 const questMirrorAt={};
 async function mirrorQuestRows(sb,quest,rows) {
   if(!Array.isArray(rows)||!rows.length||Date.now()-(questMirrorAt[quest]||0)<600000) return;
+  // Only cells with a player's name: the open ones can never count (questMirrorRows).
+  const worked=require('./sheet-policy').questMirrorRows(rows);
+  if(!worked.length) return;
   questMirrorAt[quest]=Date.now();
   try {
-    await sb("rpc/ew_quest_mirror",{method:"POST",body:JSON.stringify({p_quest:quest,
-      // A quest held for review (sheet-policy REVIEW_HOLDS) is copied with no
-      // status, so the weekly count leaves it out until the player sends their update.
-      p_rows:rows.map(r=>({segment_id:r.segmentId,annotator:r.annotator,status:r.held?"":r.status,date:r.date}))})});
+    await sb("rpc/ew_quest_mirror",{method:"POST",body:JSON.stringify({p_quest:quest,p_rows:worked})});
   } catch(e) { console.warn("[ewSheetSync] quest copy not saved",String(e&&e.message||e).slice(0,200)); }
 }
 exports.ewSheetSync = onRequest(
@@ -3070,10 +3070,10 @@ exports.ewSheetSync = onRequest(
      const meta=await sheetsApi(admin.applicationDefault(),quest.id+'?fields=sheets.properties');
      const tab=meta.sheets.find(s=>s.properties.sheetId===quest.gid);
      if(!tab) throw Error('Quest sheet tab missing: '+key);
-     const range="'"+tab.properties.title.replace(/'/g,"''")+"'!A1:Z10";
+     const range="'"+tab.properties.title.replace(/'/g,"''")+"'!A1:"+(quest.columns?'AZ':'Z')+"10";
      const grid=(await sheetsApi(admin.applicationDefault(),quest.id+'/values/'+encodeURIComponent(range))).values||[];
-     const {headerRow,cols}=questHeader(grid);
-     const missing=['startLink','status','splitMerged','link','name','date','notes'].filter(k=>cols[k]<0);
+     const {headerRow,cols}=questHeader(grid,quest);
+     const missing=['startLink','status','splitMerged','link','name','date','notes',...(quest.predictions?['index','soma','c1','c2','ok1','ok2','is1','is2','basal','daughter']:[])].filter(k=>cols[k]<0);
      if(missing.length) throw Error('Quest sheet columns missing: '+key+' '+missing.join(','));
      const probe='__eyewire_sync_noop_785ea491a19d4f7bab5b__';
      await sheetsApi(admin.applicationDefault(),quest.id+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{findReplace:{find:probe,replacement:probe,range:{sheetId:quest.gid,startRowIndex:headerRow+1,endRowIndex:headerRow+2,startColumnIndex:cols.name,endColumnIndex:cols.name+1},matchCase:true}}]})});

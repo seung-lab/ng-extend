@@ -49,8 +49,67 @@ export class MeshSourceParameters {
   lod: number;
   sharding: Array<ShardingParameters>|undefined;
   nBitsForLayerId: number;
+  /** nge: where each mesh piece is, read from its id (see getGrapheneFragmentBounds). */
+  ngeBounds?: GrapheneFragmentBoundsParameters;
 
   static RPC_ID = 'graphene/MeshSource';
+}
+
+/**
+ * nge (report 649): what is needed to read a mesh piece's box from its id. A
+ * chunked graph node id is, from the top bit down: the layer, then the
+ * chunk's x, y and z at that layer, then a number within the chunk.
+ */
+export interface GrapheneFragmentBoundsParameters {
+  nBitsForLayerId: number;
+  /** Bits per coordinate, by layer. */
+  spatialBitMasks: {[layer: string]: number};
+  fanout: number;
+  /** A layer 2 chunk, in voxels. */
+  chunkSize: number[];
+  /** nm per voxel. */
+  resolution: number[];
+  /** The volume's voxel offset (chunk 0 may start there or at 0). */
+  chunkOrigin: number[];
+}
+
+/**
+ * nge: the box a mesh piece's id says it lies in, in the mesh's own space
+ * (nm), padded by one layer 2 chunk on each side for meshes that reach a
+ * little past their chunk. undefined when the id does not read as a node of
+ * layer 2 or up: such a piece always counts as in view.
+ */
+export function getGrapheneFragmentBounds(
+    fragmentId: string, p: GrapheneFragmentBoundsParameters): Float32Array|undefined {
+  let s = fragmentId.charAt(0) === '~' ? fragmentId.substring(1) : fragmentId;
+  const colon = s.indexOf(':');
+  if (colon >= 0) s = s.substring(0, colon);
+  if (!/^[0-9]+$/.test(s)) return undefined;
+  let n: bigint;
+  try {
+    n = BigInt(s);
+  } catch {
+    return undefined;
+  }
+  const layerBits = p.nBitsForLayerId;
+  const layer = Number(n >> BigInt(64 - layerBits));
+  if (layer < 2) return undefined;
+  const bits = Number(p.spatialBitMasks[String(layer)]);
+  if (!Number.isFinite(bits) || bits <= 0) return undefined;
+  const mask = (BigInt(1) << BigInt(bits)) - BigInt(1);
+  const scale = Math.pow(p.fanout, layer - 2);
+  const out = new Float32Array(6);
+  for (let k = 0; k < 3; ++k) {
+    const c = Number((n >> BigInt(64 - layerBits - bits * (k + 1))) & mask);
+    const size = p.chunkSize[k] * scale;
+    const pad = p.chunkSize[k];
+    // The chunked graph counts chunks from the volume's voxel offset in some
+    // places and from 0 in others, so the box covers both.
+    const o = p.chunkOrigin[k];
+    out[k] = (Math.min(o, 0) + c * size - pad) * p.resolution[k];
+    out[k + 3] = (Math.max(o, 0) + (c + 1) * size + pad) * p.resolution[k];
+  }
+  return out;
 }
 
 export class MultiscaleMeshMetadata {

@@ -15,10 +15,13 @@ import { isTouchRef } from '../util/mobile';
 import type { BranchWay } from '../util/branch_tree';
 import { runPanelTrace, runParticleBurst, runPanelLap } from '../util/holo_trace';
 import { pointParticlesOn } from '../util/point_particles';
-import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, tintRadiusNm, setTintRadiusNm, dimChecked, setDimChecked, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, type Pick, type HighlightStyle } from '../util/highlight';
+import HighlightHelp from './HighlightHelp.vue';
+import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, tintRadiusNm, setTintRadiusNm, dimChecked, setDimChecked, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, spotReachNm, setSpotReachUm, oneClickHighlight, setOneClickHighlight, chainHighlight, setChainHighlight, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, type Pick, type HighlightStyle } from '../util/highlight';
 import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer } from '../util/mec_marks';
 
 const emit = defineEmits({ hide: null });
+/** The (i): what each option does, as pictures. */
+const helpOpen = ref(false);
 const panelEl = ref<HTMLElement | null>(null);
 
 // ── Colours: the built in three (any colour you like) and your own ────────
@@ -195,7 +198,9 @@ const slimStep = computed(() => {
   if (messageBad.value && message.value) return message.value;
   if (branchWay.value) return isTouchRef.value ? 'Tap the soma' : 'Ctrl + click the soma';
   if (labOn.value && !messageBad.value && !message.value) return `${isTouchRef.value ? 'Tap' : 'Ctrl + click'}: ${styleOf().label}`;
+  if (first.value && chainOn.value) return chainPending.value ? `Next point (${chainPending.value} tracing)` : 'Next point, or Done';
   if (first.value) return 'Now the end';
+  if (chainPending.value) return `${chainPending.value} tracing`;
   if (message.value === 'Highlight complete') return stat.value ? `Done, ${stat.value}` : 'Done';
   return isTouchRef.value ? 'Tap a start point' : 'Ctrl + click';
 });
@@ -281,6 +286,32 @@ function setShown(on: boolean) {
   shown.value = on;
   setHighlightsShown(on);
 }
+/** One click colors a stretch of the branch around it (Ames 2026-11-24),
+ *  instead of a start point and an end point. */
+// Chain (toknow, report 650): point after point, each one marking the stretch
+// from the point before, traced in the background so the next point can be
+// placed at once. A third way to click, beside Two points and One click.
+type ClickMode = 'two' | 'chain' | 'one';
+const clickMode = ref<ClickMode>(oneClickHighlight() ? 'one' : chainHighlight() ? 'chain' : 'two');
+const oneClick = computed(() => clickMode.value === 'one');
+function setClickMode(m: ClickMode) {
+  if (clickMode.value === m) return;
+  if (clickMode.value === 'chain' && chainPts.value.length) endChain();
+  clickMode.value = m;
+  setOneClickHighlight(m === 'one');
+  setChainHighlight(m === 'chain');
+  if (first.value && !busy.value) { first.value = null; branchWay.value = null; clearStartMarker(); }
+}
+const CLICK_MODES: ClickMode[] = ['two', 'chain', 'one'];
+function stepClickMode(d: number) {
+  const i = CLICK_MODES.indexOf(clickMode.value);
+  setClickMode(CLICK_MODES[Math.max(0, Math.min(CLICK_MODES.length - 1, i + d))]);
+}
+const spotUm = ref(spotReachNm() / 1000);
+function onSpotInput(e: Event) {
+  const v = Number((e.target as HTMLInputElement).value);
+  if (v > 0) { spotUm.value = v; setSpotReachUm(v); }
+}
 
 // The crosshair cursor shows while a click would place a point.
 const ctrlHeld = ref(false);
@@ -320,11 +351,162 @@ const styleOf = (): HighlightStyle => {
 const isOneClickStyle = (s: { key: string; label: string } | undefined) => !!s && (s.key === 'c_comeback' || s.label.trim().toLowerCase() === 'come back');
 const labOn = computed(() => !!noTrace.value || isOneClickStyle(allStyles.value.find(s => s.key === styleKey.value))
   || (!!allStyles.value.find(s => s.key === styleKey.value)?.lab && labAs.value === 'point'));
+/** Chain is on: Two points' stretches, joined end to end. Not for lab marks. */
+const chainOn = computed(() => clickMode.value === 'chain' && !labOn.value && !picked().lab);
+const clickWord = computed(() => (isTouchRef.value ? 'Tap' : 'Ctrl + click'));
 const rgbOf = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',');
 
 const TRACE_LIMIT_MS = 60000;
 let stopTrace: (() => void) | null = null;
 function stopTracing() { stopTrace?.(); }
+
+// ── Chain ────────────────────────────────────────────────────────────────
+// Each point after the first is joined to the one before by a straight line
+// at once (like neuroglancer's line tool), and its stretch joins a queue that
+// traces one at a time in the background. The line gives way to the colored
+// stretch when it lands; earlier stretches keep their color.
+interface ChainSeg {
+  a: Pick; b: Pick; style: HighlightStyle;
+  /** Its straight line's id in the start layer. */
+  line: string;
+  state: 'queued' | 'running' | 'done' | 'failed' | 'dropped';
+  /** The mark it became, so Undo can take it. */
+  mark?: string;
+}
+/** The points of the chain being made: each one's gem, and the stretch that
+ *  joins it to the point before (none for the first). Only the newest point
+ *  shows its gem: a gem at every point hid the cell when zoomed out (Ames
+ *  2026-12-01). */
+const chainPts = ref<{ pick: Pick; gem: string; seg: ChainSeg | null }[]>([]);
+/** Gems shown and taken away one after another, so a gem whose layer is still
+ *  loading is never added after it was to go. */
+let gemJobs: Promise<void> = Promise.resolve();
+function showGem(p: { pick: Pick; gem: string }, style: ReturnType<typeof styleOf>) {
+  gemJobs = gemJobs.then(() => showChainPoint(p.gem, p.pick, style)).catch(e => console.warn('[highlight] chain point failed:', e));
+}
+function hideGem(gem: string) {
+  removeChainGuide(gem);
+  gemJobs = gemJobs.then(() => removeChainGuide(gem));
+}
+/** Stretches still waiting or being traced. */
+const chainPending = ref(0);
+let chainQueue: ChainSeg[] = [];
+let chainNow: ChainSeg | null = null;
+let guideN = 0;
+function updatePending() {
+  chainPending.value = chainQueue.filter(s => s.state === 'queued').length + (chainNow?.state === 'running' ? 1 : 0);
+}
+function placeChain(pick: Pick) {
+  const style = styleOf();
+  let prev = chainPts.value[chainPts.value.length - 1];
+  // A point on another cell starts a new chain there.
+  let newCell = false;
+  if (prev && prev.pick.root !== pick.root) { dropChainPoints(); prev = undefined as any; newCell = true; }
+  const gem = `hl-chain-p-${++guideN}`;
+  if (prev) hideGem(prev.gem);
+  showGem({ pick, gem }, style);
+  if (!prev) {
+    chainPts.value = [{ pick, gem, seg: null }];
+    first.value = pick;
+    say(newCell ? `A new cell, so a new chain starts here. ${clickWord.value} the next spot.` : `Chain started. ${clickWord.value} the next spot.`);
+    return;
+  }
+  const seg: ChainSeg = { a: prev.pick, b: pick, style, line: `hl-chain-l-${guideN}`, state: 'queued' };
+  void showChainLine(seg.line, prev.pick, pick, style).catch(e => console.warn('[highlight] chain line failed:', e));
+  chainPts.value = [...chainPts.value, { pick, gem, seg }];
+  first.value = pick;
+  say('');
+  chainQueue.push(seg);
+  updatePending();
+  void runChain();
+}
+let chainRunning = false;
+async function runChain() {
+  if (chainRunning) return;
+  chainRunning = true;
+  let failed = false;
+  try {
+    while (chainQueue.length) {
+      const seg = chainQueue.shift()!;
+      if (seg.state !== 'queued') continue;
+      seg.state = 'running';
+      chainNow = seg;
+      updatePending();
+      const before = latestHighlightMark();
+      let timer = 0;
+      try {
+        const limit = new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new Error('The server took too long on one stretch of the chain, so it was not marked.')), TRACE_LIMIT_MS);
+        });
+        await Promise.race([addHighlight(seg.a, seg.b, seg.style, () => seg.state === 'running'), limit]);
+        const after = latestHighlightMark();
+        const made = after && after !== before ? after : undefined;
+        if (seg.state === 'running') { seg.state = 'done'; seg.mark = made; }
+        else if (made) removeHighlightMark(made);   // undone while it was traced
+      } catch (e: any) {
+        if (seg.state === 'running') {
+          seg.state = 'failed';
+          failed = true;
+          const text = String(e?.message || '');
+          say(/HTTP error 0|Network or CORS|Failed to fetch/i.test(text)
+            ? 'The server did not answer, so one stretch of the chain was not marked.'
+            : text || 'One stretch of the chain could not be marked.', true);
+        }
+      } finally {
+        clearTimeout(timer);
+        chainNow = null;
+      }
+      removeChainGuide(seg.line);
+      updatePending();
+      refresh();
+    }
+  } finally {
+    chainRunning = false;
+  }
+  if (!failed && !messageBad.value) say(chainPts.value.length ? `All marked. ${clickWord.value} the next spot, or Done.` : 'Chain marked.');
+}
+/** Take the chain's points away; stretches already placed go on being traced. */
+function dropChainPoints() {
+  for (const p of chainPts.value) hideGem(p.gem);
+  chainPts.value = [];
+}
+/** End the chain (Done, or Esc). Its stretches stay. */
+function endChain() {
+  const n = chainPts.value.length;
+  dropChainPoints();
+  first.value = null;
+  say(chainPending.value ? 'Chain done. Its last stretches are still being traced.' : n > 1 ? 'Chain done.' : 'Chain cleared.');
+}
+/** Undo in a chain: the last point goes, with its stretch, traced or not. */
+function undoChainPoint() {
+  const pts = chainPts.value;
+  const last = pts[pts.length - 1];
+  if (!last) return;
+  hideGem(last.gem);
+  const before = pts[pts.length - 2];
+  if (before) showGem(before, styleOf());
+  const seg = last.seg;
+  if (seg) {
+    removeChainGuide(seg.line);
+    if (seg.state === 'done' && seg.mark) removeHighlightMark(seg.mark);
+    // A waiting one is skipped; one being traced is taken away when it lands.
+    seg.state = 'dropped';
+  }
+  chainPts.value = pts.slice(0, -1);
+  first.value = chainPts.value.length ? chainPts.value[chainPts.value.length - 1].pick : null;
+  updatePending();
+  refresh();
+  say(chainPts.value.length ? 'Removed the last point.' : 'Chain cleared.');
+}
+/** Clear all: nothing still queued may land afterward. */
+function dropChainQueue() {
+  for (const s of chainQueue) s.state = 'dropped';
+  if (chainNow) chainNow.state = 'dropped';
+  chainQueue = [];
+  updatePending();
+}
+// Whatever drops the start point (Cancel, a lab mark picked) ends the chain.
+watch(first, v => { if (!v && chainPts.value.length) dropChainPoints(); });
 
 async function place(x: number, y: number) {
   if (busy.value) return;
@@ -336,6 +518,10 @@ async function place(x: number, y: number) {
   if (!style.lab && (noTrace.value || isOneClickStyle(style))) {
     try { await addHighlightSpot(pick, style); refresh(); say(`${style.label} spot placed.`); }
     catch (e: any) { say(e?.message || 'Could not place that spot.', true); }
+    return;
+  }
+  if (!style.lab && oneClick.value && !first.value) {
+    await trace(wanted => addHighlightAround(pick, style, spotUm.value * 1000).then(n => (wanted() ? n : 0)), 'pieces');
     return;
   }
   if (style.lab) {
@@ -353,6 +539,7 @@ async function place(x: number, y: number) {
     } catch (e: any) { say(e?.message || 'Could not place that mark.', true); }
     return;
   }
+  if (chainOn.value && !branchWay.value) { placeChain(pick); return; }
   if (!first.value) {
     first.value = pick;
     try { showStartMarker(pick, styleOf()); } catch (e) { console.warn('[highlight] start marker failed:', e); }
@@ -482,6 +669,10 @@ function isTypingTarget(e: Event): boolean {
   const t = e.target as HTMLElement | null;
   return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 }
+// A quick tap of H closes the mode, as it opened it (synapse123, report 660;
+// Ames 2026-12-01). Held, or with a click while it is down, H places points.
+const TAP_MS = 350;
+let hDownAt = 0;
 function onKeyDown(e: KeyboardEvent) {
   if (e.key === 'Control' || e.key === 'Meta') { ctrlHeld.value = true; return; }
   // Shift+H opens and closes the mode (ExtensionBar): not a held H.
@@ -489,10 +680,11 @@ function onKeyDown(e: KeyboardEvent) {
   if (e.key === 'h' || e.key === 'H') {
     e.stopImmediatePropagation();
     e.preventDefault();
+    if (!e.repeat) hDownAt = hHeld.value ? 0 : e.timeStamp;
     hHeld.value = true;
   } else if (e.key === 'Escape' && first.value) {
-    cancelPick();
-  } else if ((e.key === 's' || e.key === 'S' || e.key === 'b' || e.key === 'B') && first.value && !busy.value && !branchWay.value && !labOn.value) {
+    if (chainOn.value) endChain(); else cancelPick();
+  } else if ((e.key === 's' || e.key === 'S' || e.key === 'b' || e.key === 'B') && first.value && !busy.value && !branchWay.value && !labOn.value && !chainOn.value) {
     // S for To soma, B for Beyond, while their buttons show (Ames 2026-11-13).
     // Only then: S and B keep their usual jobs the rest of the time.
     e.stopImmediatePropagation();
@@ -504,10 +696,13 @@ function onKeyUp(e: KeyboardEvent) {
   if (e.key === 'Control' || e.key === 'Meta') { ctrlHeld.value = false; return; }
   if (e.key === 'h' || e.key === 'H') {
     if (!isTypingTarget(e)) e.stopImmediatePropagation();
+    const tapped = hDownAt > 0 && e.timeStamp - hDownAt < TAP_MS && !isTypingTarget(e);
+    hDownAt = 0;
     hHeld.value = false;
+    if (tapped) emit('hide');
   }
 }
-const onBlur = () => { ctrlHeld.value = false; hHeld.value = false; };
+const onBlur = () => { ctrlHeld.value = false; hHeld.value = false; hDownAt = 0; };
 const inViewer = (t: HTMLElement | null) =>
   !t?.closest?.('.nge-hl-panel') && !!t?.closest?.('.neuroglancer-rendered-data-panel, .neuroglancer-panel');
 // Ctrl+click (Cmd+click on a Mac) or H+click places a point. A plain click
@@ -521,6 +716,7 @@ const inViewer = (t: HTMLElement | null) =>
 const editToolOpen = () => !!document.querySelector('.graphene-tool-status');
 let toldAboutH = false;
 function onPointerCapture(e: PointerEvent) {
+  hDownAt = 0;  // a click while H is down: not a tap
   if (e.button !== 0 || !(e.ctrlKey || e.metaKey || hHeld.value)) return;
   if (!inViewer(e.target as HTMLElement | null)) return;
   if (!hHeld.value && editToolOpen()) {
@@ -543,6 +739,7 @@ function cancelPick() {
   say('Cancelled. Your finished marks are untouched.');
 }
 function undo() {
+  if (chainPts.value.length) { undoChainPoint(); return; }
   if (first.value) { first.value = null; branchWay.value = null; clearStartMarker(); say('Start point cleared.'); return; }
   say(undoHighlight() ? 'Removed the last mark.' : 'Nothing to undo.');
   refresh();
@@ -558,6 +755,7 @@ function clearAll() {
 }
 function clearAllYes() {
   clearAsk.value = 0;
+  dropChainQueue();
   clearHighlights();
   first.value = null;
   clearStartMarker();
@@ -616,6 +814,9 @@ onMounted(() => {
   // every point (Ames 2026-10-18: "highlight doesn't work"). Merge and Cut
   // stay open, with H+click for highlights.
   if (document.querySelector('.graphene-find-path')) exitGrapheneTool();
+  // Opening Highlight shows your highlights (Ames 2026-11-24: it kept opening
+  // on Hide). Hide still works while the box is open.
+  if (!highlightsShown()) setShown(true);
   refresh();
   stopTouchTaps = claimTouchTaps((x, y) => (editToolOpen() ? null : () => { void place(x, y); }));
   stopLayerWatch = onLayersChanged(() => { shown.value = highlightsShown(); refresh(); });
@@ -668,16 +869,18 @@ onBeforeUnmount(() => {
             @click="styleKey = s.key"
           ></button>
         </span>
-        <button v-if="first" class="nge-hl-btn nge-hl-btn--sm nge-hl-btn--armed" type="button" :disabled="busy" @click="cancelPick"
+        <button v-if="first && chainOn" class="nge-hl-btn nge-hl-btn--sm nge-hl-btn--armed" type="button" @click="endChain"
+                title="End this chain. Its stretches stay. (Esc)">Done</button>
+        <button v-else-if="first" class="nge-hl-btn nge-hl-btn--sm nge-hl-btn--armed" type="button" :disabled="busy" @click="cancelPick"
                 title="Drop the start point you placed. Finished marks stay. (Esc)">Cancel</button>
         <button v-else-if="busy" class="nge-hl-btn nge-hl-btn--sm" type="button" @click="stopTracing"
                 title="Stop waiting for this path. Nothing is marked.">Stop</button>
-        <template v-if="first && !busy && !branchWay && !labOn">
+        <template v-if="first && !busy && !branchWay && !labOn && !chainOn">
           <button class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark the way from this point back to the soma. (S)" @click="markBranch('toward')">To soma</button>
           <button class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
         </template>
         <span class="nge-hl-slim-step" :class="{ 'nge-hl-bad': messageBad }" :title="slimStep">{{ busy ? 'Tracing' : slimStep }}</span>
-        <button class="nge-hl-btn nge-hl-btn--sm" type="button" :disabled="busy || (!markCount && !handCount && !first)" @click="undo">Undo</button>
+        <button class="nge-hl-btn nge-hl-btn--sm" type="button" :disabled="busy || (!markCount && !handCount && !first)" :title="chainPts.length ? 'Remove the last point of the chain, and its stretch.' : 'Remove the last mark.'" @click="undo">Undo</button>
         <span class="nge-hl-count" :title="`${markCount} ${markCount === 1 ? 'mark' : 'marks'}`">{{ markCount }}</span>
         <button class="nge-hl-close" type="button" aria-label="Close" @click="emit('hide')">×</button>
       </div>
@@ -688,22 +891,15 @@ onBeforeUnmount(() => {
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5 6 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <span class="nge-hl-title">Highlight</span>
+        <!-- What each option does, as pictures (Ames 2026-12-01, instead of two paragraphs). -->
+        <button class="nge-hl-info" type="button" title="What each Highlight option does" aria-label="What each Highlight option does" @mousedown.stop @click="helpOpen = true">i</button>
+        <HighlightHelp v-if="helpOpen" :touch="isTouchRef" :color="styleOf().color" @hide="helpOpen = false" />
         <button class="nge-hl-close" aria-label="Close" @click="emit('hide')">×</button>
       </div>
       <p v-if="mec" class="nge-hl-how">
         Pick a lab mark, then {{ isTouchRef ? 'tap' : 'Ctrl + click' }} the cell to drop it.
         <template v-if="noTrace">Or pick a highlight color to mark a spot.<br><span class="nge-hl-dim">{{ noTrace }}</span></template>
         <template v-else>Or pick a highlight color and mark a checked stretch.</template>
-      </p>
-      <p v-else class="nge-hl-how">
-        <template v-if="isTouchRef">
-          Tap where a checked stretch starts, then where it ends.
-          After the first tap you can also mark <b>to the soma</b> or <b>beyond</b>.
-        </template>
-        <template v-else>
-          <kbd>Ctrl</kbd> + click where a checked stretch starts, then where it ends.
-          After the first click you can also mark <b>to the soma</b> or <b>beyond</b>.
-        </template>
       </p>
       <div v-if="mec" class="nge-hl-mec">
         <div class="nge-hl-mec-head">
@@ -735,7 +931,7 @@ onBeforeUnmount(() => {
                   :title="labCounts['mec:ais'] ? 'Color everything beyond the AIS, away from the soma: the axon.' : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
         </div>
       </div>
-      <div class="nge-hl-styles" role="radiogroup" aria-label="Mark as">
+      <div class="nge-hl-styles nge-hl-styles--mine" role="radiogroup" aria-label="Mark as">
         <span
           v-for="s in styles" :key="s.key" role="radio" tabindex="0" :aria-checked="styleKey === s.key ? 'true' : 'false'"
           class="nge-hl-style" :class="{ 'nge-hl-style--on': styleKey === s.key }" :style="{ '--hl': s.color }"
@@ -765,14 +961,17 @@ onBeforeUnmount(() => {
       <!-- One mark placed: say what comes next on a line of its own, and offer
            the way back quietly (Ames 2026-10-27: "click another spot to
            highlight between" and a less bold "cancel this mark"). -->
-      <div v-if="first" class="nge-hl-next">{{ isTouchRef ? 'Tap' : 'Ctrl + click' }} another spot to highlight between</div>
+      <div v-if="first && chainOn" class="nge-hl-next">{{ clickWord }} the next spot. {{ chainPts.length }} {{ chainPts.length === 1 ? 'point' : 'points' }} so far.</div>
+      <div v-else-if="first" class="nge-hl-next">{{ isTouchRef ? 'Tap' : 'Ctrl + click' }} another spot to highlight between</div>
       <div class="nge-hl-actions">
-        <button v-if="first" class="nge-hl-btn nge-hl-btn--quiet" :disabled="busy" @click="cancelPick"
+        <button v-if="first && chainOn" class="nge-hl-btn nge-hl-btn--main nge-hl-btn--done" @click="endChain"
+                title="End this chain. Its stretches stay. (Esc)">Done</button>
+        <button v-else-if="first" class="nge-hl-btn nge-hl-btn--quiet" :disabled="busy" @click="cancelPick"
                 title="Drop the start point you placed. Finished marks stay. (Esc)">Cancel this mark</button>
         <button v-else-if="busy" class="nge-hl-btn nge-hl-btn--main" @click="stopTracing"
                 title="Stop waiting for this path. Nothing is marked.">Stop tracing</button>
-        <span v-else class="nge-hl-step">{{ labOn ? `${isTouchRef ? 'Tap' : 'Ctrl + click'} to mark ${styleOf().label}` : isTouchRef ? 'Tap the start' : 'Ctrl + click the start' }}</span>
-        <button class="nge-hl-btn" :disabled="busy || (!markCount && !handCount && !first)" @click="undo">Undo</button>
+        <span v-else class="nge-hl-step">{{ labOn ? `${isTouchRef ? 'Tap' : 'Ctrl + click'} to mark ${styleOf().label}` : oneClick ? (isTouchRef ? 'Tap the branch' : 'Ctrl + click the branch') : chainOn ? `${clickWord} the first point` : isTouchRef ? 'Tap the start' : 'Ctrl + click the start' }}</span>
+        <button class="nge-hl-btn" :disabled="busy || (!markCount && !handCount && !first)" :title="chainPts.length ? 'Remove the last point of the chain, and its stretch.' : 'Remove the last mark.'" @click="undo">Undo</button>
         <button class="nge-hl-btn nge-hl-btn--danger" :disabled="busy || !markCount" @click="clearAll"
                 title="Remove every highlight mark in this view. Asks first. Your segments and lab marks stay.">Clear all</button>
         <ConfirmDialog v-if="clearAsk" title="Clear all highlights?" enter-yes
@@ -783,6 +982,19 @@ onBeforeUnmount(() => {
         <span>Color reach</span>
         <input type="range" min="0.5" max="8" step="0.5" :value="tintUm" @input="onTintInput" />
         <span class="nge-hl-width-val">{{ tintUm }} <span class="nge-hl-unit">µm</span></span>
+      </label>
+      <div v-if="!labOn" class="nge-hl-show3d nge-hl-show3d--wrap" title="Two points: click where a stretch starts, then where it ends. Chain: click point after point, and each one marks the stretch from the one before. One click: each click colors the branch around it, no start point.">
+        <span id="nge-hl-oneclick-label">Click</span>
+        <div class="nge-hl-switch nge-hl-switch--3" role="radiogroup" aria-labelledby="nge-hl-oneclick-label" :data-on="oneClick ? 'hide' : 'show'">
+          <button v-for="m in CLICK_MODES" :key="m" type="button" role="radio" :aria-checked="clickMode === m ? 'true' : 'false'" :tabindex="clickMode === m ? 0 : -1"
+                  class="nge-hl-switch-opt" @click="setClickMode(m)"
+                  @keydown.right.prevent.stop="stepClickMode(1)" @keydown.left.prevent.stop="stepClickMode(-1)">{{ m === 'two' ? 'Two points' : m === 'chain' ? 'Chain' : 'One click' }}</button>
+        </div>
+      </div>
+      <label v-if="oneClick && !labOn" class="nge-hl-width" title="How far along the branch one click colors, each way from the click.">
+        <span>Each way</span>
+        <input type="range" min="1" max="15" step="1" :value="spotUm" @input="onSpotInput" />
+        <span class="nge-hl-width-val">{{ spotUm }} <span class="nge-hl-unit">µm</span></span>
       </label>
       <!-- Dim checked (Ames 2026-11-02: "hide what's done"): Checked stretches
            go a dim grey on the cell, so what is left to check stands out. -->
@@ -815,8 +1027,9 @@ onBeforeUnmount(() => {
            count or two, quietly (Ames 2026-10-02). -->
       <div class="nge-hl-status">
         <span v-if="message" :class="{ 'nge-hl-bad': messageBad }">{{ message }}</span>
-        <span v-else-if="!busy && !bandOn" class="nge-hl-dim">{{ branchWay ? '' : first ? 'Start placed. Ctrl + click another spot to highlight between.' : labOn ? 'One click drops the mark.' : 'No point placed yet.' }}</span>
+        <span v-else-if="!busy && !bandOn" class="nge-hl-dim">{{ branchWay ? '' : first ? (chainOn ? 'Chain started.' : 'Start placed. Ctrl + click another spot to highlight between.') : labOn ? 'One click drops the mark.' : 'No point placed yet.' }}</span>
         <span v-if="stat && !busy" class="nge-hl-stat">{{ stat }}</span>
+        <span v-if="chainPending" class="nge-hl-chain-q" :title="`${chainPending} ${chainPending === 1 ? 'stretch' : 'stretches'} of the chain still being traced`"><span class="nge-hl-spin" aria-hidden="true"></span>{{ chainPending }} tracing</span>
         <span class="nge-hl-count">{{ markCount }} {{ markCount === 1 ? 'mark' : 'marks' }}</span>
       </div>
       </template>
@@ -827,7 +1040,7 @@ onBeforeUnmount(() => {
       </div>
       <!-- With one point placed: the way back to the soma, or everything
            beyond the point (Krzysztof Kruk's idea, 2026-10-09). -->
-      <div v-if="first && !busy && !branchWay && !labOn" class="nge-hl-branch">
+      <div v-if="first && !busy && !branchWay && !labOn && !chainOn" class="nge-hl-branch">
         <span class="nge-hl-branch-label">From here</span>
         <button class="nge-hl-btn" type="button" title="Mark the way from this point back to the soma. (S)" @click="markBranch('toward')">To soma</button>
         <button class="nge-hl-btn" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
@@ -844,6 +1057,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.nge-hl-info {
+  width: 20px; height: 20px; padding: 0; margin-right: auto; border-radius: 50%; cursor: pointer; flex: none;
+  font: italic 700 13px/1 Georgia, serif; color: #bff5d8; background: rgba(61, 255, 154, 0.08); border: 1px solid rgba(61, 255, 154, 0.5);
+}
+.nge-hl-info:hover { color: #fff; background: rgba(61, 255, 154, 0.25); }
 .nge-hl-panel {
   position: fixed; left: 16px; bottom: 56px; z-index: 9000;
   width: 320px; max-width: calc(100vw - 24px); box-sizing: border-box;
@@ -933,6 +1151,7 @@ onBeforeUnmount(() => {
 .nge-hl-how { margin: 8px 0 10px; font-size: 13px; line-height: 1.45; color: rgba(220, 230, 245, 0.72); }
 .nge-hl-how kbd { padding: 0 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); font: 600 11px 'JetBrains Mono', 'Consolas', monospace; color: #fff; }
 .nge-hl-styles { display: flex; gap: 6px; flex-wrap: wrap; }
+.nge-hl-styles--mine { margin-top: 10px; }
 .nge-hl-style {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
   font-size: 11.5px; color: #c9d6ea; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1007,7 +1226,9 @@ onBeforeUnmount(() => {
 .nge-hl-btn--armed { background: #ffd24d; border-color: #ffd24d; }
 .nge-hl-step { flex: 1; align-self: center; font-size: 11.5px; color: #9dffc9; }
 .nge-hl-next { margin-top: 10px; font-size: 12.5px; font-weight: 600; color: #b8ffd6; }
-.nge-hl-btn--quiet { margin-right: auto; }
+.nge-hl-btn--quiet, .nge-hl-btn--done { margin-right: auto; }
+.nge-hl-how--chain { margin-top: 4px; color: #b8ffd6; }
+.nge-hl-chain-q { display: inline-flex; align-items: center; gap: 5px; color: #9dffc9; font-variant-numeric: tabular-nums; }
 /* Cancel this mark: there when needed, not the loudest thing in the box. */
 .nge-hl-btn--quiet { background: none; border-color: transparent; font-weight: 400; color: rgba(220, 230, 245, 0.7); text-decoration: underline; text-underline-offset: 2px; }
 .nge-hl-btn--quiet:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); color: #fff; }
@@ -1040,6 +1261,13 @@ onBeforeUnmount(() => {
   transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease, box-shadow 0.2s ease;
 }
 .nge-hl-switch[data-on="hide"]::after { transform: translateX(100%); }
+/* Three ways to click (Two points, Chain, One click): the words differ in
+   length, so the lit field sits on the chosen word itself. */
+.nge-hl-switch--3 { grid-template-columns: auto auto auto; }
+.nge-hl-switch--3::after { display: none; }
+.nge-hl-switch--3 .nge-hl-switch-opt { min-width: 0; padding: 3px 7px 4px; letter-spacing: 0.14em; transition: color 0.15s ease, background 0.2s ease, box-shadow 0.2s ease; }
+.nge-hl-switch--3 .nge-hl-switch-opt[aria-checked="true"] { background: rgb(var(--sw) / 0.08); box-shadow: inset 0 -1px 0 rgb(var(--sw) / 0.55); }
+.nge-hl-show3d--wrap { flex-wrap: wrap; }
 .nge-hl-switch-opt {
   position: relative; z-index: 1; min-width: 42px; padding: 3px 9px 4px; border: 0; cursor: pointer; background: transparent;
   font: 500 8.5px 'Orbitron', 'Rajdhani', 'Inter', sans-serif; letter-spacing: 0.18em; text-transform: uppercase;

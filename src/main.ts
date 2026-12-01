@@ -8,6 +8,7 @@ import { startImageLoadingHint } from './util/image_loading_hint';
 import {startLantern} from './util/lantern';
 import {startSpooky} from './util/spooky';
 import {startPumpkin} from './util/pumpkin';
+import {startNeuronLights} from './util/neuron_lights';
 import {setAsideStaleAddress, startReloadGuard} from './util/reload_guard';
 import {installLocalView, setLocalViewDataset} from './util/local_view';
 import {currentSegLayerName, currentSegLayer} from './datasets';
@@ -36,6 +37,7 @@ import { startPulseKey } from './util/pulse_key';
 import { startTwoDColorKey } from './util/two_d_color_key';
 import { startViewerPerf } from './util/viewer_perf';
 import { startThreeDControls } from './util/three_d_controls';
+import { startViewSpin } from './util/view_spin';
 import { startRightHoldDelta } from './util/right_hold_delta';
 import { startKeepToolAcrossViews } from './util/keep_tool_across_views';
 import { startCutPreview } from './util/cut_preview';
@@ -92,6 +94,7 @@ import {UrlHashBinding} from "neuroglancer/ui/url_hash_binding";
 import {bindTitle} from "neuroglancer/ui/title";
 import {UserLayer, UserLayerConstructor, layerTypes} from "neuroglancer/layer";
 import {Tool, restoreTool} from 'neuroglancer/ui/tool';
+import {ngeSetMeshViewOnly} from 'neuroglancer/mesh/frontend';
 import {verifyObject, verifyObjectProperty, verifyString} from 'neuroglancer/util/json';
 import {getLayerScales} from "./widgets/widget_utils";
 import pyrIconUrl from './images/pyr-icon.png';
@@ -100,6 +103,7 @@ import pyrTriageIconUrl from './images/pyr-icon-triage.png';
 // The Access page's own gem, purple, so its tab stands apart from Triage's (Ames 2026-11-12).
 import pyrAccessIconUrl from './images/pyr-icon-access.png';
 import {clearStaleCutPoints} from './util/stale_cut_points';
+import {statusWords} from './util/status_words';
 import {startStarshipFlyby} from './util/starship_flyby';
 
 declare var NEUROGLANCER_DEFAULT_STATE_FRAGMENT: string|undefined;
@@ -490,6 +494,7 @@ function setupViewer() {
   startLantern(viewer);
   startSpooky(viewer);
   startPumpkin(viewer);
+  startNeuronLights(viewer);
   startScytheControls();
   startStarshipIntro();
   startStarshipFlyby();
@@ -501,6 +506,9 @@ function setupViewer() {
   recoverCellHistory();
   startAnnotationClickSelect(viewer);
   startThreeDControls(viewer);
+  // The 3D view turns slowly on load until the first touch, and the spin
+  // button in its corner turns it on demand (reports 651, 653).
+  startViewSpin();
   startRightHoldDelta();
   // Merge or cut mode keeps working in a view loaded in place (Nseraf #203).
   startKeepToolAcrossViews();
@@ -814,6 +822,9 @@ function observeSegmentSelect(targetNode: Element) {
     else if (mode === 'alt') g.set('alt+keyn', 'add-layer');
   }, { immediate: true });
 
+  // Report 649: load only the parts of the 3D cells inside the view.
+  watch(() => useUserPreferencesStore().prefs.meshViewOnly !== false, on => ngeSetMeshViewOnly(on), { immediate: true });
+
   watch(() => useUserPreferencesStore().prefs.segShowId === true, on => {
     document.body.classList.toggle('nge-seg-show-id', on);
     setTimeout(() => document.querySelectorAll<HTMLElement>('.neuroglancer-segment-list-entry.nge-seg-labelled').forEach(remeasureListRow), 0);
@@ -1073,11 +1084,25 @@ function observeSplitMergeTools() {
     const container = document.getElementById('statusContainer');
     if (!container) { setTimeout(watchStatusLines, 1000); return; }
     new MutationObserver(() => {
-      if (!store.toolActive && !store.pendingClose) return;
+      const toolOn = !!store.toolActive || store.pendingClose;
       for (const child of Array.from(container.children)) {
         const el = child as HTMLElement;
         if (shownErrorLines.has(el)) continue;
         const text = el.textContent?.trim() || '';
+        // Raw lines with words of our own (src/util/status_words.ts), in or
+        // out of cut and merge mode: the pop-up says them, the line goes, and
+        // nothing at the bottom is lifted (Nseraf, reports 631 and 642).
+        if (el.style.display !== 'none' && !el.classList.contains('neuroglancer-tool-status')) {
+          const said = statusWords(text);
+          if (said) {
+            shownErrorLines.add(el);
+            el.classList.add('nge-status-taken');
+            el.style.display = 'none';
+            store.showResult(said.kind, said.text, said.ms);
+            continue;
+          }
+        }
+        if (!toolOn) continue;
         const lower = text.toLowerCase();
         // Progress lines the bar already says ("Splitting...", "Merged.",
         // the root lookup while a merge point is placed) are kept out of
@@ -1092,11 +1117,17 @@ function observeSplitMergeTools() {
         // as long as neuroglancer would have shown them: under the cut bar
         // they lifted it and the TODO / PROOFREAD legend for a moment (Nseraf,
         // report 553 reply: "make them appear like the errors do").
-        const note = /has already been selected/.test(lower) ? 7000
+        // A right click on a cell not drawn in 3D (Nseraf, report 620: the
+        // line lifted the TODO list) says so the same way, in plain words.
+        const noPlace = /^no position information loaded for segment (\d+)/.exec(lower);
+        const note = noPlace ? 6000
+          : /has already been selected/.test(lower) ? 7000
           : /but the supervoxels already selected have root/.test(lower) ? 12000 : 0;
         if (note) {
           shownErrorLines.add(el);
-          store.showResult('error', text.replace(/\s*dismiss\s*$/i, '').trim(), note);
+          store.showResult('error', noPlace
+            ? `Can't go to ${noPlace[1]}: it isn't drawn in 3D yet. Show it in 3D first.`
+            : text.replace(/\s*dismiss\s*$/i, '').trim(), note);
           el.classList.add('nge-status-taken');
           el.style.display = 'none';
           continue;
@@ -1399,7 +1430,7 @@ function observeSplitMergeTools() {
       prevSinkCount = 0;
       prevSourceCount = 0;
       store.showResult('success', 'Cut complete', 1500);
-    } else if (!store.resultFlash) {
+    } else if (!store.resultFlash || store.resultFlash === 'info') {
       store.submitting = false;
       store.setStatusMessage('');
     }

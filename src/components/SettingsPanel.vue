@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { pumpkinSeason } from '../util/pumpkin';
 import { turkeySeason } from '../util/turkey';
+import { holidaySeason } from '../util/season';
 import { leavesSeason } from '../util/leaves';
 import { isMac } from '../util/platform';
 import {ref, onMounted, onUnmounted, computed, watch, nextTick} from 'vue';
@@ -122,12 +123,14 @@ const draftShowRadio = ref(true);
 const draftShowPlay = ref(true);
 const draftPumpkin = ref(true);
 const draftTurkey = ref(true);
+const draftLights = ref(true);
 const draftLeaves = ref(true);
 const draftSegShowId = ref(false);
 const draftCalm = ref(false);
 const draftParticles = ref(true);
 const draftCursorXL = ref(false);
 const draftAutoTurn = ref(true);
+const draftMeshViewOnly = ref(true);
 const draftLargeText = ref(false);
 const draftHideTopBar = ref(false);
 const draftImageLayerPanel = ref(false);
@@ -209,12 +212,14 @@ onMounted(() => {
   draftShowPlay.value = prefsStore.prefs.hidePlayButton !== true;
   draftPumpkin.value = prefsStore.prefs.hidePumpkin !== true;
   draftTurkey.value = prefsStore.prefs.hideTurkey !== true;
+  draftLights.value = prefsStore.prefs.hideLights !== true;
   draftLeaves.value = prefsStore.prefs.hideLeaves !== true;
   draftSegShowId.value = prefsStore.prefs.segShowId === true;
   draftCalm.value = prefsStore.prefs.calmScreen === true;
   draftParticles.value = prefsStore.prefs.pointParticles !== false;
   draftCursorXL.value = prefsStore.prefs.cursorXL === true;
   draftAutoTurn.value = prefsStore.prefs.autoTurn !== false;
+  draftMeshViewOnly.value = prefsStore.prefs.meshViewOnly !== false;
   draftLargeText.value = prefsStore.prefs.largeText === true;
   draftHideTopBar.value = prefsStore.prefs.hideTopBar === true;
   draftImageLayerPanel.value = prefsStore.prefs.imageLayerPanel === true;
@@ -257,7 +262,7 @@ async function restoreDefaults() {
       if (q) {
         q.enablePrefetch.value = true;
         q.capacities.download.itemLimit.value = 100;
-        q.capacities.gpuMemory.sizeLimit.value = 2e9;
+        q.capacities.gpuMemory.sizeLimit.value = 1e9;
         q.capacities.systemMemory.sizeLimit.value = 3e9;
       }
     } catch { /* the reload still resets the rest */ }
@@ -293,7 +298,7 @@ async function handleSave() {
   prefsStore.save({
     flag, bio, toolbarIcons: savedToolbar,
     toolbarIconsInjected: markInjected(prefsStore.prefs.toolbarIconsInjected),
-    chatMuted: draftChatMuted.value, helpMuted: draftHelpMuted.value, chatFadeAway: draftChatFade.value, chatMarkMine: draftChatMarkMine.value, showNgControlsButton: draftShowNgControls.value, showXyzCorner: draftShowXyz.value, keepDisplayOnJump: draftKeepDisplay.value, cellCompleteMessage: draftCellCelebration.value ? (savedCellMessage === 'small' ? 'small' : 'full') : 'off', achievementCelebration: draftAchievementCelebration.value, notifCategories: draftNotifCategories.value, showDailyDigest: draftDailyDigest.value, imageDetail: draftImageDetail.value, imageDetailByDataset: detailByDatasetToSave(), imageSource: draftImageSource.value, classicLayerClicks: draftClassicLayers.value, hideRadio: !draftShowRadio.value, hidePlayButton: !draftShowPlay.value, undeleteCounter: draftUndeleteCounter.value, hidePumpkin: !draftPumpkin.value, hideTurkey: !draftTurkey.value, hideLeaves: !draftLeaves.value, segShowId: draftSegShowId.value, calmScreen: draftCalm.value, pointParticles: draftParticles.value, cursorXL: draftCursorXL.value, autoTurn: draftAutoTurn.value, retinaAnnotationLayers: draftRetinaAnnot.value, layerHideButton: draftLayerHide.value, largeText: draftLargeText.value, hideTopBar: draftHideTopBar.value, imageLayerPanel: draftImageLayerPanel.value, cellLibraryStartTab: draftLibraryTab.value, jumpAddsToView: draftJumpAdds.value, quickMergeKey: draftQuickMerge.value, newLayerKey: draftNewLayerKey.value, offerViewRestore: draftOfferRestore.value, annotationSize: undefined, annotationGems: draftAnnotationGems.value, showAnnotationSetupTabs: draftAnnotationSetupTabs.value, showSegSetupTabs: draftSegSetupTabs.value,
+    chatMuted: draftChatMuted.value, helpMuted: draftHelpMuted.value, chatFadeAway: draftChatFade.value, chatMarkMine: draftChatMarkMine.value, showNgControlsButton: draftShowNgControls.value, showXyzCorner: draftShowXyz.value, keepDisplayOnJump: draftKeepDisplay.value, cellCompleteMessage: draftCellCelebration.value ? (savedCellMessage === 'small' ? 'small' : 'full') : 'off', achievementCelebration: draftAchievementCelebration.value, notifCategories: draftNotifCategories.value, showDailyDigest: draftDailyDigest.value, imageDetail: draftImageDetail.value, imageDetailByDataset: detailByDatasetToSave(), imageSource: draftImageSource.value, classicLayerClicks: draftClassicLayers.value, hideRadio: !draftShowRadio.value, hidePlayButton: !draftShowPlay.value, undeleteCounter: draftUndeleteCounter.value, hidePumpkin: !draftPumpkin.value, hideTurkey: !draftTurkey.value, hideLeaves: !draftLeaves.value, hideLights: !draftLights.value, segShowId: draftSegShowId.value, calmScreen: draftCalm.value, pointParticles: draftParticles.value, cursorXL: draftCursorXL.value, autoTurn: draftAutoTurn.value, meshViewOnly: draftMeshViewOnly.value, retinaAnnotationLayers: draftRetinaAnnot.value, layerHideButton: draftLayerHide.value, largeText: draftLargeText.value, hideTopBar: draftHideTopBar.value, imageLayerPanel: draftImageLayerPanel.value, cellLibraryStartTab: draftLibraryTab.value, jumpAddsToView: draftJumpAdds.value, quickMergeKey: draftQuickMerge.value, newLayerKey: draftNewLayerKey.value, offerViewRestore: draftOfferRestore.value, annotationSize: undefined, annotationGems: draftAnnotationGems.value, showAnnotationSetupTabs: draftAnnotationSetupTabs.value, showSegSetupTabs: draftSegSetupTabs.value,
     datasetSwitchOpens: draftSwitchOpens.value, datasetBareSwitch: draftSwitchOpens.value === 'bare', datasetStartViews: draftStartViews.value,
     extraDatasets: draftExtra.value,
     hoverStyle: draftHoverStyle.value, hoverStyleAuto: false, pulseColor: draftPulseColor.value, colorFamilies: [...draftColorFamilies.value],
@@ -513,10 +518,10 @@ const changedKeys = computed(() => {
     ['datasetSwitchOpens', draftSwitchOpens.value !== 'resume'], ['extraDatasets', draftExtra.value.length > 0],
     ['datasetStartViews', Object.keys(draftStartViews.value).length > 0],
     ['toolbarIcons', (() => { const d = DEFAULT_ORDER.filter(id => iconArrived(id)); return d.length !== draftToolbar.value.length || d.some(id => !draftToolbar.value.includes(id)); })()],
-    ['autoTurn', !draftAutoTurn.value], ['pulseColor', draftPulseColor.value !== ''], ['colorFamilies', draftColorFamilies.value.length > 0],
+    ['autoTurn', !draftAutoTurn.value], ['meshViewOnly', !draftMeshViewOnly.value], ['pulseColor', draftPulseColor.value !== ''], ['colorFamilies', draftColorFamilies.value.length > 0],
     ['hidePumpkin', !draftPumpkin.value], ['cellCelebration', !draftCellCelebration.value], ['achievementCelebration', !draftAchievementCelebration.value],
     ['notifCategories', draftNotifCategories.value], ['showDailyDigest', !draftDailyDigest.value], ['pointParticles', !draftParticles.value],
-    ['hideTurkey', !draftTurkey.value], ['hideLeaves', !draftLeaves.value], ['calmScreen', draftCalm.value], ['cursorXL', draftCursorXL.value],
+    ['hideTurkey', !draftTurkey.value], ['hideLeaves', !draftLeaves.value], ['hideLights', !draftLights.value], ['calmScreen', draftCalm.value], ['cursorXL', draftCursorXL.value],
     ['largeText', draftLargeText.value], ['hideTopBar', draftHideTopBar.value], ['segShowId', draftSegShowId.value],
     ['hideRadio', !draftShowRadio.value], ['hidePlayButton', !draftShowPlay.value],
     ['quickMergeKey', draftQuickMerge.value], ['newLayerKey', draftNewLayerKey.value !== 'shift'],
@@ -876,6 +881,12 @@ onUnmounted(() => { navObserver?.disconnect(); navObserver = null; });
               <input type="checkbox" v-model="draftAutoTurn" />
               <span class="nge-settings-toggle-label">Turn cells slowly</span>
             </label>
+            <!-- Report 649 (Nseraf): a folder of 300 cells loaded every piece of
+                 every cell, far outside the view too. -->
+            <label data-set="meshViewOnly" class="nge-settings-toggle" title="When more than 8 cells are shown, only the parts of each cell inside the 3D view load. The rest loads when you turn or zoom to it. This helps with big folders of cells. When it is off, every cell loads whole, with the parts you can see first.">
+              <input type="checkbox" v-model="draftMeshViewOnly" />
+              <span class="nge-settings-toggle-label">3D in view only</span>
+            </label>
             <div data-set="pulseColor" class="nge-settings-toggle nge-settings-pick nge-pulse-color" title="The color of the light that runs along the cell, with the Pulse look and with the P key.">
               <span class="nge-settings-toggle-label">Pulse color</span>
               <div class="nge-pulse-swatches">
@@ -934,6 +945,10 @@ onUnmounted(() => { navObserver?.disconnect(); navObserver = null; });
             <label data-set="hideTurkey" v-if="turkeySeason()" class="nge-settings-toggle" title="For Thanksgiving week, now and then a turkey walks along the bottom of the screen, stops to gobble, and walks off. Click it to make it hop. Off: no turkey. The turkey button by the chat box turns him off and on too. Calm screen keeps him away.">
               <input type="checkbox" v-model="draftTurkey" />
               <span class="nge-settings-toggle-label">Show the Thanksgiving turkey</span>
+            </label>
+            <label data-set="hideLights" v-if="holidaySeason()" class="nge-settings-toggle" title="In December, a string of colored lights hangs along the top bar and twinkles. It never blocks a click. Off: no lights. Calm screen keeps them lit but still.">
+              <input type="checkbox" v-model="draftLights" />
+              <span class="nge-settings-toggle-label">Holiday lights</span>
             </label>
             <label data-set="hideLeaves" v-if="leavesSeason()" class="nge-settings-toggle" title="In the fall, now and then a few autumn leaves drift down from the top of the screen. They never block a click. Off: no leaves. The leaf button by the chat box turns them off and on too. Calm screen keeps them away.">
               <input type="checkbox" v-model="draftLeaves" />

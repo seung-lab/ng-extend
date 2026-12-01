@@ -212,11 +212,17 @@ function cleanProgress(a) {
         root: String(p.root), pt: p.pt.map(n => Math.round(n)),
         cellType: String(p.cellType || '').slice(0, 120), cellTypeCustom: String(p.cellTypeCustom || '').slice(0, 120) }));
     }
+    // The split cells box left open with none added yet, and the nucleus
+    // answer, so a reload comes back as it was (Nseraf, report 639).
+    if (d.piecesOpen === true) out.draft.piecesOpen = true;
+    const nuc = String(d.nucId || '').trim();
+    if (/^\d{1,20}$/.test(nuc)) out.draft.nucId = nuc;
+    if (d.noNucleus === true) out.draft.noNucleus = true;
     out.draft_at = new Date().toISOString();
   }
   return out;
 }
-const draftHasWork = d => !!(d && (d.fixed || d.ends || d.point || d.note.trim() || d.cellType || d.cellTypeCustom.trim() || (d.pieces && d.pieces.length)));
+const draftHasWork = d => !!(d && (d.fixed || d.ends || d.point || d.note.trim() || d.cellType || d.cellTypeCustom.trim() || d.nucId || d.noNucleus || (d.pieces && d.pieces.length)));
 
 // ── Merges, cuts and volume, read with the player's own CAVE sign in ────────
 async function cg(token, path, init = {}) {

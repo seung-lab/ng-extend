@@ -17,7 +17,7 @@
 import {WithParameters} from 'neuroglancer/chunk_manager/backend';
 import {WithSharedCredentialsProviderCounterpart} from 'neuroglancer/credentials_provider/shared_counterpart';
 import {assignMeshFragmentData, FragmentChunk, ManifestChunk, MeshSource} from 'neuroglancer/mesh/backend';
-import {getGrapheneFragmentKey, GRAPHENE_MESH_NEW_SEGMENT_RPC_ID, responseIdentity} from 'neuroglancer/datasource/graphene/base';
+import {getGrapheneFragmentBounds, getGrapheneFragmentKey, GRAPHENE_MESH_NEW_SEGMENT_RPC_ID, responseIdentity} from 'neuroglancer/datasource/graphene/base';
 import {CancellationToken} from 'neuroglancer/util/cancellation';
 import {responseArrayBuffer, responseJson} from 'neuroglancer/util/http_request';
 import {cancellableFetchSpecialOk, SpecialProtocolCredentials, SpecialProtocolCredentialsProvider} from 'neuroglancer/util/special_protocol_request';
@@ -141,6 +141,11 @@ async function decodeDracoFragmentChunk(
   getFragmentKey(objectKey: string|null, fragmentId: string) {
     objectKey;
     return getGrapheneFragmentKey(fragmentId);
+  }
+
+  getFragmentBounds(fragmentId: string) {
+    const p = this.parameters.ngeBounds;
+    return p === undefined ? undefined : getGrapheneFragmentBounds(fragmentId, p);
   }
 }
 

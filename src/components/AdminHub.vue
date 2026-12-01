@@ -10,6 +10,7 @@ import GrowingNeuron from 'components/GrowingNeuron.vue';
 import {etNaiveToUtcIso, utcIsoToEtNaive, formatEt} from '../util/et_time';
 import {renderSafeMarkdown} from '../util/safe_markdown';
 import {withVideoEmbeds} from '../util/video_embeds';
+import {fixVideoDuration} from '../util/video_duration';
 import {htmlToMarkdown, htmlHasFormatting} from '../util/html_to_markdown';
 import {supabase} from '../supabase';
 import {addPilot, welcomeBell, welcomeEmail} from '../beta_let_in';
@@ -383,7 +384,7 @@ function parseSpec(spec: string): { label: string | null; text: string }[] {
 }
 
 // ── Who submitted each report (site_issues, admins only via the gateway) ──
-const reporters = ref<Record<string, { name: string; category: string; at: string; title?: string; message?: string; url?: string; shot?: string; moreShots?: { n: number; href: string }[]; dataset?: string }>>({});
+const reporters = ref<Record<string, { name: string; category: string; at: string; title?: string; message?: string; url?: string; shot?: string; moreShots?: { n: number; href: string }[]; dataset?: string; video?: string; videoExpired?: boolean }>>({});
 /** Reports asked for by id at most this many at a time. The gateway refuses a
  *  filter over 4096 characters (functions/community-data.js), and 100 ids
  *  come to about 3700. 150 came to 5554: once more than about 110 reports
@@ -407,6 +408,11 @@ async function loadReporters(rows: TriageRow[]) {
       if (error) ({ data: got, error } = await supabase.from('site_issues').select('id,user_name,category,created_at,title,message,url,screenshot_url').in('id', part));
       if (error) ({ data: got, error } = await supabase.from('site_issues').select('id,user_name,category,created_at,message,url,screenshot_url').in('id', part));
       if (error) ({ data: got } = await supabase.from('site_issues').select('id,user_name,category,created_at,message,url').in('id', part));
+      // Screen recordings (supabase-report-videos.sql, report 644): asked for
+      // on their own, so a table without the columns loses nothing else.
+      const { data: vids } = await supabase.from('site_issues').select('id,video_url,video_expired_at').in('id', part);
+      const vidOf = new Map((vids ?? []).map((v: any) => [v.id, v]));
+      for (const g of got ?? []) Object.assign(g, vidOf.get((g as any).id) || {});
       data.push(...(got ?? []));
     }
     const next = { ...reporters.value };
@@ -423,7 +429,11 @@ async function loadReporters(rows: TriageRow[]) {
       url: web(i.url), shot: web(i.screenshot_url),
       // More pictures (Kfay #584) ride in the message as "Screenshot 2: <link>".
       moreShots: [...String(i.message || '').matchAll(/^Screenshot (\d+): (https:\/\/\S+)$/gm)].map(m => ({ n: Number(m[1]), href: web(m[2]) })).filter(x => x.href) as { n: number; href: string }[],
-      dataset: i.dataset ? datasetDisplayName(String(i.dataset)) : undefined };
+      dataset: i.dataset ? datasetDisplayName(String(i.dataset)) : undefined,
+      // Videos are deleted after 7 days (scripts/cleanup-screenshots.mjs marks
+      // video_expired_at); past 7 days it is gone even if not marked yet.
+      video: web(i.video_url),
+      videoExpired: !!i.video_expired_at || (!!i.created_at && Date.now() - new Date(i.created_at).getTime() > 7 * 86400000) };
     reporters.value = next;
     // Dataset access requests are answered in Access requests, not here
     // (Ames 2026-10-29: "take them out of triage").
@@ -431,6 +441,9 @@ async function loadReporters(rows: TriageRow[]) {
   } catch (e) { console.warn('[triage] could not load who submitted:', e); }
 }
 const DATASET_ACCESS_CATEGORY = 'Dataset access';
+/** Triage cards whose video is open (report 644). */
+const issueVideoOpen = ref<Record<string, boolean>>({});
+const onTriageVideoMeta = (e: Event) => fixVideoDuration(e.target as HTMLVideoElement);
 const reporterOf = (r: TriageRow) => (r.source === 'site_issue' ? reporters.value[r.source_id] : undefined);
 
 // ── Let them in from a Beta access card (Ames 2026-10-26: "so admin could
@@ -3902,6 +3915,16 @@ function practiceWhen(iso: string | null) {
                title="The screenshot they attached">🖼 Screenshot<template v-if="reporterOf(row)?.moreShots?.length"> 1</template></a>
             <a v-for="s in reporterOf(row)?.moreShots || []" :key="s.n" class="nge-triage-console-btn nge-triage-view-btn" :href="s.href" target="_blank" rel="noopener noreferrer" @click.stop
                title="Another screenshot they attached">🖼 Screenshot {{ s.n }}</a>
+            <!-- A screen recording (report 644), kept 7 days. -->
+            <template v-if="reporterOf(row)?.video">
+              <span v-if="reporterOf(row)?.videoExpired" class="nge-triage-console-btn nge-triage-video-gone" title="Videos are deleted 7 days after the report">🎞 Video expired</span>
+              <button v-else class="nge-triage-console-btn" title="Play the video they recorded (kept 7 days)"
+                      @click.stop="issueVideoOpen[row.id] = !issueVideoOpen[row.id]">{{ issueVideoOpen[row.id] ? '▾ Video' : '▶ Video' }}</button>
+            </template>
+            <div v-if="issueVideoOpen[row.id] && reporterOf(row)?.video && !reporterOf(row)?.videoExpired" class="nge-triage-video-wrap">
+              <video :src="reporterOf(row)?.video" controls autoplay muted playsinline preload="auto" @loadedmetadata="onTriageVideoMeta"></video>
+              <a class="nge-triage-link" :href="reporterOf(row)?.video" target="_blank" rel="noopener noreferrer" @click.stop>Open the video in a new tab</a>
+            </div>
             <button class="nge-triage-console-btn" @click="toggleIssueConsole(row)">
               {{ issueConsole[row.id] === undefined ? '🖥 Console messages' : issueConsoleOpen[row.id] ? '▾ Console messages' : '▸ Console messages' }}
             </button>
@@ -5655,6 +5678,9 @@ li .nge-pilot-name--link { font:inherit; font-weight:700; color:#9fd3ff; backgro
 .nge-triage-light .nge-triage-link { color: #1f5fc4; }
 .nge-triage-light .nge-triage-link:hover { color: #0d3f8f; }
 .nge-triage-view-btn { text-decoration: none; display: inline-flex; align-items: center; margin-right: 6px; }
+.nge-triage-video-gone { opacity: 0.6; cursor: default; margin-right: 6px; }
+.nge-triage-video-wrap { flex-basis: 100%; width: 100%; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; max-width: 640px; }
+.nge-triage-video-wrap video { width: 100%; max-height: 50vh; background: #000; border-radius: 6px; }
 .nge-triage-preview-toggle { margin-left: auto; }
 .nge-triage-preview-toggle[aria-pressed="true"] { border-color: rgba(79, 207, 255, 0.7); }
 .nge-todo-icon { color: #7c9cff; vertical-align: -2px; margin-right: 5px; }

@@ -457,7 +457,7 @@ export const useLayersStore = defineStore('layers', () => {
     viewer = v;
 
     // set default values in settings
-    viewer.chunkQueueManager.capacities.gpuMemory.sizeLimit.value = 2e9;
+    viewer.chunkQueueManager.capacities.gpuMemory.sizeLimit.value = 1e9;  // PYR_GPU_MEMORY in util/viewer_perf.ts
     viewer.chunkQueueManager.capacities.systemMemory.sizeLimit.value = 3e9;
     // 2D detail: a saved view can carry crossSectionRenderScale above 1, which draws the image
     // at a coarser level, counts as fully loaded and never sharpens (seen on practice views,
@@ -1139,6 +1139,12 @@ export interface UserPreferences {
   /** Hide the falling autumn leaves (src/util/leaves.ts). Defaults to false:
    *  they fall now and then in the fall. */
   hideLeaves?: boolean;
+  /** Hide the holiday lights along the top bar (src/components/HolidayLights.vue).
+   *  Defaults to false: they hang there in December. */
+  hideLights?: boolean;
+  /** Hide only the top bar's string of lights, the neuron's lights still
+   *  shown (the holiday lights card, Ames 2026-11-30). Defaults to false. */
+  hideBarLights?: boolean;
   /** The tab the Cell Library opens on (Nik 2026-10-09). Unset: My Cells. */
   cellLibraryStartTab?: 'mine' | 'available' | 'claimed' | 'all' | 'help' | 'links';
   /** Jumping to a cell ADDS it to the view instead of replacing what is
@@ -1206,6 +1212,10 @@ export interface UserPreferences {
   /** The 3D view turns slowly on its own (the new player intro's turn, Ames
    *  2026-11-08: "add a way to turn off cell rotation"). On unless false. */
   autoTurn?: boolean;
+  /** 3D in view only (report 649): with many cells shown, only the parts of
+   *  each cell inside the 3D view load. On unless false. The parts in view
+   *  always load first either way. */
+  meshViewOnly?: boolean;
   /** Large text: Pyr's windows and the layer side panel drawn a fifth bigger
    *  (body.nge-large-text, src/large_text.css; Ames 2026-10-25, for older
    *  players). Defaults to false. */
@@ -1276,7 +1286,7 @@ export const useUserPreferencesStore = defineStore('userPrefs', () => {
   // here: they live on the public profile row. localStorage stays the fast
   // local copy, so the app works before sign in and if Supabase is down.
   const SYNCED: (keyof UserPreferences)[] = ['toolbarIcons', 'toolbarIconsInjected', 'chatMuted', 'chatFadeAway', 'chatMarkMine', 'chatSize', 'radio',
-    'helpMuted', 'showScoutTags', 'segShowId', 'viewerPerf', 'imageDetail', 'imageDetailByDataset', 'imageSource', 'calmScreen', 'pointParticles', 'datasetBareSwitch', 'datasetSwitchOpens', 'datasetStartViews', 'extraDatasets', 'highlightStyles', 'notifDelivered', 'cutPointSize', 'cursorXL', 'autoTurn', 'largeText', 'hideTopBar', 'imageLayerPanel', 'hoverStyle', 'pulseColor', 'colorFamilies', 'toolbarStage', 'notifOneList', 'notifCategories', 'showDailyDigest', 'retinaAnnotationLayers', 'retinaModeAsked'];
+    'helpMuted', 'showScoutTags', 'segShowId', 'viewerPerf', 'imageDetail', 'imageDetailByDataset', 'imageSource', 'calmScreen', 'pointParticles', 'datasetBareSwitch', 'datasetSwitchOpens', 'datasetStartViews', 'extraDatasets', 'highlightStyles', 'notifDelivered', 'cutPointSize', 'cursorXL', 'autoTurn', 'meshViewOnly', 'largeText', 'hideTopBar', 'imageLayerPanel', 'hoverStyle', 'pulseColor', 'colorFamilies', 'toolbarStage', 'notifOneList', 'notifCategories', 'showDailyDigest', 'retinaAnnotationLayers', 'retinaModeAsked'];
   const syncedPart = (src: any) => {
     const out: Record<string, unknown> = {};
     for (const k of SYNCED) if (src && src[k] !== undefined) out[k] = src[k];
@@ -3488,8 +3498,8 @@ export const useSplitMergeOverlayStore = defineStore('splitMergeOverlay', () => 
   const submitting = ref(false);
   /** Status message scraped from neuroglancer's tool UI */
   const statusMessage = ref('');
-  /** Result flash: 'success' | 'error' | '' */
-  const resultFlash = ref<'success' | 'error' | ''>('');
+  /** Result flash: 'success' | 'error' | 'info' (a hint, in blue) | '' */
+  const resultFlash = ref<'success' | 'error' | 'info' | ''>('');
   const resultText = ref('');
   /** When true, bar holds visible in success/error state before closing */
   const pendingClose = ref(false);
@@ -3561,7 +3571,9 @@ export const useSplitMergeOverlayStore = defineStore('splitMergeOverlay', () => 
   }
 
   /** Show inline result on the bar (merge tool stays active after) */
-  function showResult(type: 'success' | 'error', text: string, durationMs = 4000) {
+  function showResult(type: 'success' | 'error' | 'info', text: string, durationMs = 4000) {
+    // A hint never covers an error still up (Nseraf, reports 631 and 642).
+    if (type === 'info' && resultFlash.value === 'error') return;
     resultFlash.value = type;
     resultText.value = text;
     submitting.value = false;
@@ -5077,7 +5089,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   async function loadQuestBoard() {
     try {
       const { nameKey } = await import('./annotation_quests');
-      const { data, error } = await supabase.rpc('ew_quest_board', { p_quest: 'retina_cilia' });
+      const { data, error } = await supabase.rpc('ew_quest_board', { p_quest: 'all' });
       if (error) throw error;
       const byKey = new Map<string, { name: string; today: number; week: number; all: number }>();
       for (const r of (data ?? []) as any[]) {
@@ -7000,6 +7012,19 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     } catch (e: any) { console.warn('[backend] saveTrophyOrder error:', e.message); }
   }
 
+  // The order a player keeps their Datasets Unlocked emblems in (Ames
+  // 2026-11-20: "Let players drag to reorder"). users.dataset_order.
+  const datasetOrder: Ref<string[]> = ref([]);
+  const loadDatasetOrder = (id: string | null) => loadUserList(id, 'dataset_order', 20);
+  async function saveDatasetOrder(list: string[]) {
+    datasetOrder.value = list.slice(0, 20);
+    if (!userId.value) return;
+    try {
+      const { error } = await supabase.from('users').update({ dataset_order: datasetOrder.value }).eq('id', userId.value);
+      if (error) console.warn('[backend] saveDatasetOrder failed:', error.message);
+    } catch (e: any) { console.warn('[backend] saveDatasetOrder error:', e.message); }
+  }
+
   async function saveFavoriteBadge(slug: string) {
     favoriteBadgeSlug.value = slug;
     if (!userId.value) return;
@@ -7054,6 +7079,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     silverBadgeSlugs, loadSilverBadges, saveSilverBadges, MAX_SILVER_BADGES,
     bronzeBadgeSlugs, loadBronzeBadges, saveBronzeBadges, MAX_BRONZE_BADGES,
     trophyOrder, loadTrophyOrder, saveTrophyOrder,
+    datasetOrder, loadDatasetOrder, saveDatasetOrder,
   };
 });
 

@@ -23,6 +23,7 @@ import {LayerManager, MouseSelectionState, SelectedLayerState, TrackableDataSele
 import * as L from 'neuroglancer/layout';
 import {DisplayPose, LinkedOrientationState, LinkedPosition, linkedStateLegacyJsonView, LinkedZoomState, NavigationState, OrientationState, TrackableZoomInterface} from 'neuroglancer/navigation_state';
 import {PerspectivePanel} from 'neuroglancer/perspective_view/panel';
+import {ngeAdd3dControls} from 'neuroglancer/nge_panel_controls';
 import {RenderedDataPanel} from 'neuroglancer/rendered_data_panel';
 import {RenderLayerRole} from 'neuroglancer/renderlayer';
 import {SliceView} from 'neuroglancer/sliceview/frontend';
@@ -192,6 +193,8 @@ function registerRelatedLayouts(
     controls.appendChild(button);
   }
   panel.element.appendChild(controls);
+  // nge: Pyr's buttons in the 3D view's corner (the spin button).
+  if (panel instanceof PerspectivePanel) layout.registerDisposer(ngeAdd3dControls(controls));
 }
 
 function makeSliceViewFromSpecification(

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, toRaw, watch } from 'vue';
 import { useSplitMergeOverlayStore, useUserPreferencesStore } from 'src/store';
 import { ngeCutPointScale } from 'neuroglancer/annotation/point';
 import { useTutorialStore } from '../store-pyr';
@@ -131,6 +131,8 @@ const isPendingClose = computed(() => store.pendingClose);
 const hasResult = computed(() => store.resultFlash !== '');
 const resultIsSuccess = computed(() => store.resultFlash === 'success');
 const resultIsError = computed(() => store.resultFlash === 'error');
+/** A hint, not an error: blue, with no retry (Nseraf, reports 631 and 642). */
+const resultIsInfo = computed(() => store.resultFlash === 'info');
 // Show inline result on bar (merge mode stays open, shows temporary result)
 const hasInlineResult = computed(() => hasResult.value && !store.pendingClose);
 const hasMergeSegments = computed(() => store.mergeSegments.length > 0);
@@ -319,6 +321,50 @@ function setQueueMin(on: boolean) {
   if (!on) placeBesideChat();
 }
 
+// ── Cut points, listed like the Merge Queue (Nseraf, report 645) ─────────
+// Each red and blue point has its own row with an × to take it away, so one
+// point can go without the Graph tab or a Clear of them all. The points are
+// neuroglancer's (graphene frontend.ts MulticutState: sinks red, sources blue).
+interface CutPointRow { key: string; color: 'red' | 'blue'; n: number; seg: string; sel: any }
+// shallowRef: the rows keep neuroglancer's own point objects, not Vue copies of
+// them, or the × asked the set to delete a copy it never had (Ames 2026-11-30).
+const cutPoints = shallowRef<CutPointRow[]>([]);
+function multicutState(): any {
+  try { return (currentSegLayer()?.layer as any)?.graphConnection?.value?.state?.multicutState ?? null; } catch { return null; }
+}
+function readCutPoints() {
+  const ms = multicutState();
+  const rows: CutPointRow[] = [];
+  if (ms) {
+    const add = (set: any, color: 'red' | 'blue') => {
+      let n = 0;
+      for (const sel of Array.from(set ?? []) as any[]) {
+        n++;
+        let seg = '';
+        try { seg = String(sel.rootId ?? sel.segmentId ?? ''); } catch { /* no id */ }
+        rows.push({ key: color + n + ':' + String(sel.segmentId ?? n), color, n, seg, sel });
+      }
+    };
+    add(ms.sinks, 'red');
+    add(ms.sources, 'blue');
+  }
+  cutPoints.value = rows;
+}
+watch(() => [store.redPointCount, store.bluePointCount, isMulticut.value], readCutPoints, { immediate: true });
+function removeCutPoint(p: CutPointRow) {
+  const ms = multicutState();
+  if (!ms) return;
+  // The last point gone reads to the bar's watcher like a cut sent: say it was a clear.
+  if ((ms.sinks?.size ?? 0) + (ms.sources?.size ?? 0) <= 1) store.markCleared();
+  try { (p.color === 'red' ? ms.sinks : ms.sources).delete(toRaw(p.sel)); } catch (e) { console.warn('[cut] could not remove the point:', e); }
+  store.updatePointCounts(ms.sinks?.size ?? 0, ms.sources?.size ?? 0);
+  readCutPoints();
+}
+function goToCutPoint(p: CutPointRow) {
+  try { if (p.sel?.position) (window as any).viewer.navigationState.position.value = Float32Array.from(p.sel.position); } catch { /* the view went away */ }
+}
+watch(() => cutPoints.value.length > 0, shown => { if (shown) placeBesideChat(); });
+
 // Each queued merge says where it stands while a batch is going through
 // (Ames 2026-10-08), and loses its remove button once it has been sent.
 const rowStatus = (i: number) => store.mergeRows[i]?.status || '';
@@ -427,6 +473,9 @@ function cancelTool() {
           <div class="nge-smo-loading-indicator nge-smo-loading-indicator--left" v-if="isSubmitting">
             <span class="nge-smo-spinner"></span>
           </div>
+          <!-- Cancel stays while an edit is sending: a merge the server never
+               answered left a spinner and no way out (Annkri, report 629). -->
+          <button v-if="isSubmitting" class="nge-smo-action-btn cancel-btn" @click="cancelTool" title="Stop waiting and leave this mode. An edit already sent may still go through."><kbd v-if="!isTouchRef">Esc</kbd> Cancel</button>
           <div class="nge-smo-mode-badge split-badge">
             CUT MODE
           </div>
@@ -469,6 +518,9 @@ function cancelTool() {
             <button class="nge-smo-action-btn cancel-btn" @click="cancelTool" title="Exit cut mode"><kbd v-if="!isTouchRef">Esc</kbd> Cancel</button>
           </div>
 
+          <button v-if="queueMin && cutPoints.length" class="nge-smo-action-btn nge-smo-queue-chip" @click="setQueueMin(false)"
+                  title="Show the list of cut points">Cut Points ({{ cutPoints.length }}) <span aria-hidden="true">▴</span></button>
+
           <!-- Points left on a cell that is not shown were cleared as cut
                mode opened, so the player's own cells stay on screen
                (util/stale_cut_points.ts). Undo puts them back. -->
@@ -502,6 +554,9 @@ function cancelTool() {
           <div class="nge-smo-loading-indicator nge-smo-loading-indicator--left" v-if="isSubmitting">
             <span class="nge-smo-spinner"></span>
           </div>
+          <!-- Cancel stays while an edit is sending: a merge the server never
+               answered left a spinner and no way out (Annkri, report 629). -->
+          <button v-if="isSubmitting" class="nge-smo-action-btn cancel-btn" @click="cancelTool" title="Stop waiting and leave this mode. An edit already sent may still go through."><kbd v-if="!isTouchRef">Esc</kbd> Cancel</button>
 
           <!-- The merge controls sit together on the left, as the cut ones do
                (Ames, 2026-10-08), with Clear among them; the hint takes the
@@ -560,10 +615,35 @@ function cancelTool() {
       </div>
     </transition>
 
+    <!-- Cut points (Nseraf, report 645): each one with an × to take it away. -->
+    <transition name="merge-list-fade">
+      <div v-if="isMulticut && cutPoints.length && !isPendingClose && !queueMin" ref="queueEl" class="nge-smo-merge-panel nge-smo-cut-panel" :style="queueStyle">
+        <div class="nge-smo-merge-panel-header" title="Drag to move. Double click to put it back."
+             @mousedown="startQueueDrag" @dblclick="resetQueuePlace">
+          Cut Points ({{ cutPoints.length }})
+          <span class="nge-smo-merge-grip" aria-hidden="true">⠿</span>
+          <button class="nge-smo-merge-min" @mousedown.stop @dblclick.stop @click.stop="setQueueMin(true)"
+                  title="Minimize to the Cut Mode bar" aria-label="Minimize the cut points list">–</button>
+        </div>
+        <div class="nge-smo-merge-panel-list">
+          <div v-for="p in cutPoints" :key="p.key" class="nge-smo-merge-row">
+            <div class="nge-smo-merge-line">
+              <span class="nge-smo-cut-dot" :class="p.color === 'red' ? 'red-dot' : 'blue-dot'" aria-hidden="true"></span>
+              <span class="nge-smo-cut-name" :class="'nge-smo-cut-name--' + p.color">{{ p.color === 'red' ? 'Red' : 'Blue' }} {{ p.n }}</span>
+              <span v-if="p.seg" class="nge-smo-seg-id nge-smo-seg-id--hover" title="The cell this point is on. Hover to light it up in the views."
+                    @mouseenter="hoverSegment(p.seg)" @mouseleave="hoverSegment(null)">{{ p.seg }}</span>
+              <button class="nge-smo-merge-go" @click.stop="goToCutPoint(p)" title="Jump to this point" aria-label="Jump to this cut point">↗</button>
+              <button class="nge-smo-merge-remove" @click.stop="removeCutPoint(p)" title="Remove this point" aria-label="Remove this cut point">×</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </transition>
+
     <!-- Holographic result flash (shows below bar for inline results during merge) -->
     <transition name="flash-pop">
-      <div v-if="hasInlineResult" class="nge-smo-result-flash" :class="{ success: resultIsSuccess, error: resultIsError }">
-        <span class="nge-smo-result-icon">{{ resultIsSuccess ? '✓' : '✗' }}</span>
+      <div v-if="hasInlineResult" class="nge-smo-result-flash" :class="{ success: resultIsSuccess, error: resultIsError, info: resultIsInfo }" :role="resultIsError ? 'alert' : 'status'">
+        <span class="nge-smo-result-icon">{{ resultIsSuccess ? '✓' : resultIsInfo ? 'i' : '✗' }}</span>
         <div class="nge-smo-result-body">
           <span class="nge-smo-result-text">{{ store.resultText }}</span>
           <div v-if="resultIsError" class="nge-smo-result-actions">
@@ -1035,6 +1115,14 @@ function cancelTool() {
 .nge-smo-merge-min:hover { background: rgba(84, 112, 255, 0.18); color: #fff; }
 .nge-smo-queue-chip { white-space: nowrap; }
 
+.nge-smo-cut-panel { max-height: min(360px, calc(100vh - 140px)); }
+.nge-smo-cut-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.nge-smo-cut-dot.red-dot { background: #ff5a5a; box-shadow: 0 0 6px rgba(255, 90, 90, 0.6); }
+.nge-smo-cut-dot.blue-dot { background: #5a8cff; box-shadow: 0 0 6px rgba(90, 140, 255, 0.6); }
+.nge-smo-cut-name { font-size: 11px; font-weight: 600; min-width: 44px; }
+.nge-smo-cut-name--red { color: #ff9a9a; }
+.nge-smo-cut-name--blue { color: #a9c2ff; }
+
 .nge-smo-merge-panel-list {
   overflow-y: auto;
   max-height: 300px;
@@ -1231,6 +1319,20 @@ function cancelTool() {
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px rgba(84, 112, 255, 0.15);
   text-shadow: 0 0 6px rgba(84, 112, 255, 0.4);
   animation: smo-result-glow-green 2s ease-in-out infinite;
+}
+
+/* ── HINT (not an error): blue ── */
+.nge-smo-result-flash.info {
+  background-color: rgba(8, 18, 40, 0.92);
+  border: 1px solid rgba(79, 207, 255, 0.35);
+  color: #cfeaff;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px rgba(79, 207, 255, 0.12);
+  text-shadow: 0 0 6px rgba(79, 207, 255, 0.3);
+}
+.nge-smo-result-flash.info .nge-smo-result-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid currentColor;
+  font: 700 12px/1 'Inter', sans-serif; font-style: italic; flex-shrink: 0;
 }
 
 /* ── ERROR ── */

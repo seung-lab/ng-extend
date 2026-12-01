@@ -105,8 +105,8 @@ async function questList(questKey,credential,api=(path,init)=>sheetsApi(credenti
   if(hit && hit.expires>Date.now()) return hit.rows;
   const title=await questTabCached(api,questKey,quest);
   const q="'"+title.replace(/'/g,"''")+"'";
-  const grid=(await api(quest.id+'/values/'+encodeURIComponent(q+'!A1:Z')+'?valueRenderOption=FORMATTED_VALUE')).values||[];
-  const rows=questRows(grid);
+  const grid=(await api(quest.id+'/values/'+encodeURIComponent(q+(quest.columns?'!A1:AZ':'!A1:Z'))+'?valueRenderOption=FORMATTED_VALUE')).values||[];
+  const rows=questRows(grid,quest);
   listCache.set(questKey,{rows,expires:Date.now()+300000});
   return rows;
 }
@@ -126,7 +126,10 @@ async function syncQuest(input,me,credential,api=(path,init)=>sheetsApi(credenti
   // A submit counts the player's quests so far: their first few are marked
   // "New Player" for the reviewers (Celia 2026-11-06).
   const newPlayer=input.action==='quest_submit' && isNewPlayerSubmit(await questList(input.quest,credential,api),me,input.segmentId);
-  const grid=await readRowsForMatch(api,quest.id,title,false,String(input.segmentId));
+  // A quest keyed by Index and Soma Coords reads its tab whole.
+  const grid=quest.keyBy==='index'
+    ? (await api(quest.id+'/values/'+encodeURIComponent("'"+title.replace(/'/g,"''")+"'!A1:AZ")+'?valueRenderOption=FORMATTED_VALUE')).values||[]
+    : await readRowsForMatch(api,quest.id,title,false,String(input.segmentId));
   const plan=planQuestUpdate(grid,title,quest,input,me,today,{newPlayer});
   if(plan.data.length) await api(quest.id+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:plan.data})});
   if(plan.userEnteredData.length) await api(quest.id+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data:plan.userEnteredData})});
