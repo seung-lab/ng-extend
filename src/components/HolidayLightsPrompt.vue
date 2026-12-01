@@ -13,15 +13,16 @@
  *
  *  - Jump to the decked neuron: off to the lit cell (util/neuron_lights.ts).
  *  - Top bar lights: a switch for the string along the top bar alone.
+ *  - Snow: in the last week of December, a switch for the snow at the neuron.
  *  - Lights out / Turn the lights on: every light off, or all back on,
  *    the top bar's too.
- * More holiday things (snow, ...) go in as more rows. Escape or a click
+ * More holiday things go in as more rows. Escape or a click
  * outside closes it (no close button: Ames 2026-11-30).
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 
-const props = defineProps<{ lightsOff: boolean; barOff: boolean }>();
-const emit = defineEmits({ visit: null, toggle: null, bar: null, close: null });
+const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null }>();
+const emit = defineEmits({ visit: null, toggle: null, bar: null, snow: null, close: null });
 const goEl = ref<HTMLButtonElement | null>(null);
 /** A ring of light from where the button is pressed. */
 const popping = ref(false);
@@ -72,6 +73,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
                   :disabled="props.lightsOff" @click="emit('bar')"
                   :title="props.lightsOff ? 'Turn the lights on first' : (props.barOff ? 'Hang the lights along the top bar' : 'Take down the top bar lights')">
             <span class="nge-glow-switch-label">Top bar lights</span>
+            <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
+          </button>
+          <button v-if="props.snowOff !== null" class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.snowOff"
+                  :disabled="props.lightsOff" @click="emit('snow')"
+                  :title="props.lightsOff ? 'Turn the lights on first' : (props.snowOff ? 'Let it snow at the decked neuron' : 'Clear the snow')">
+            <span class="nge-glow-switch-label">Snow</span>
             <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
           </button>
           <button class="nge-glow-out" @click="emit('toggle')">
@@ -184,7 +191,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 @keyframes nge-glow-pop { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(40); } }
 
 /* the quieter controls below it */
-.nge-glow-opts { display: flex; gap: 10px; margin-top: 12px; }
+.nge-glow-opts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .nge-glow-switch, .nge-glow-out {
   flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 12px; cursor: pointer; white-space: nowrap;

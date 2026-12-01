@@ -67,6 +67,14 @@ export function baublesUp(now = seasonToday()): boolean {
   return holidaySeason(now) && (now.getMonth() === 0 || now.getDate() >= 7);
 }
 
+/** Snow at the lit neuron: the last week of December, and New Year's Day
+ *  (Ames 2026-12-01). */
+export function snowSeason(now = seasonToday()): boolean {
+  // TEST SERVER ONLY (claude/christmas-lights): as holidaySeason.
+  if (location.hostname.startsWith('claude-christmas-lights-dot-')) return true;
+  return holidaySeason(now) && (now.getMonth() === 0 || now.getDate() >= 25);
+}
+
 /** Easter Sunday (Western), worked out for any year (the Gregorian computus). */
 export function easter(year: number): Date {
   const a = year % 19, b = Math.floor(year / 100), c = year % 100;

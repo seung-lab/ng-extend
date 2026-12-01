@@ -37,7 +37,8 @@ import HolidayLightsPrompt from './HolidayLightsPrompt.vue';
 import { visitLitNeuron } from '../util/neuron_lights';
 import { turkeySeason, toggleTurkey, turkeyHidden } from '../util/turkey';
 import { leavesSeason, toggleLeaves, leavesHidden } from '../util/leaves';
-import { holidaySeason } from '../util/season';
+import { holidaySeason, snowSeason } from '../util/season';
+import { snowHidden } from '../util/snow';
 import retinaEmblemArt from '../images/datasets/retina.png';
 import mecEmblemArt from '../images/datasets/mec.png';
 import flywireEmblemArt from '../images/datasets/flywire.png';
@@ -72,6 +73,8 @@ function lightsHidden(): boolean { return useUserPreferencesStore().prefs.hideLi
 function toggleLights() { try { useUserPreferencesStore().save(lightsHidden() ? { hideLights: false, hideBarLights: false } : { hideLights: true }); } catch { /* not signed in */ } }
 function barLightsHidden(): boolean { return useUserPreferencesStore().prefs.hideBarLights === true; }
 function toggleBarLights() { try { useUserPreferencesStore().save({ hideBarLights: !barLightsHidden() }); } catch { /* not signed in */ } }
+const showSnowSwitch = snowSeason();
+function toggleSnow() { try { useUserPreferencesStore().save({ hideSnow: !snowHidden() }); } catch { /* not signed in */ } }
 // It opens the lights card (Ames 2026-11-30: "a pop-up ... that can take you
 // to a neuron that has Christmas lights on it, or can turn lights on the top").
 const askLights = ref(false);
@@ -2134,7 +2137,7 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                 <path d="M4 18 H10 M4 19.8 H10" stroke="#5d6878" stroke-width="0.7" />
               </svg>
             </button>
-            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" :bar-off="barLightsHidden()" @visit="lightsVisit()" @toggle="toggleLights()" @bar="toggleBarLights()" @close="askLights = false" />
+            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" :bar-off="barLightsHidden()" :snow-off="showSnowSwitch ? snowHidden() : null" @snow="toggleSnow()" @visit="lightsVisit()" @toggle="toggleLights()" @bar="toggleBarLights()" @close="askLights = false" />
           </div>
         </div>
         <ScreenshotDialog v-if="showShareShot" :show="showShareShot" mode="attach"

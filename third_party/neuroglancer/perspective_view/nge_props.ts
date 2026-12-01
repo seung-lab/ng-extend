@@ -61,6 +61,8 @@ export interface NgeProp {
   /** 0 = matte (as left out). Up to 1: a shine where the light catches a face
    *  and a pale sheen at its edges, for glass ornaments (src/util/ornaments.ts). */
   gloss?: number;
+  /** 0 = none (as left out). Up to 1: snow lying on what faces up (model +y). */
+  snow?: number;
 }
 
 /** Glowing points (the Starship's engine trail): soft round sprites added
@@ -159,6 +161,7 @@ uniform float uShade;
 uniform vec3 uEye;       // toward the eye, model axes
 uniform vec3 uLight;     // the head light, model axes
 uniform float uGloss;    // 0 matte, 1 glass
+uniform float uSnow;     // 0 bare, 1 snow settled on top
 layout(location = 0) out vec4 out_color;
 
 float hash(vec3 p) {
@@ -195,6 +198,12 @@ void main() {
     float s2 = pow(max(dot(r, normalize(vec3(-0.65, 0.55, 0.5))), 0.0), 60.0);
     float edge = pow(1.0 - clamp(dot(normal, uEye), 0.0, 1.0), 3.0);
     color += uGloss * (vec3(0.75, 0.74, 0.70) * s1 + vec3(0.45, 0.5, 0.6) * s2 + vec3(0.16, 0.18, 0.22) * edge);
+  }
+  if (uSnow > 0.0) {
+    float sn = noise(vPosition * 16.0 + uLook.z * 7.0) - 0.5 + 0.35 * (noise(vPosition * 43.0) - 0.5);
+    float se = mix(1.25, 0.2, sqrt(uSnow));
+    float lies = smoothstep(se - 0.06, se + 0.12, normal.y + 0.55 * sn);
+    color = mix(color, vec3(0.93, 0.96, 1.0) * (0.52 + 0.5 * lit), lies);
   }
   // the edge of what is left burns in the rim colour
   float burn = dissolve > 0.0 ? 1.0 - smoothstep(0.0, 0.07, edge) : 0.0;
@@ -266,7 +275,7 @@ function build(gl: GL): GpuState {
     return state;
   }
   state.program = program;
-  for (const name of ['uModelViewProjection', 'uTexture', 'uLook', 'uGlow', 'uRim', 'uShade', 'uShatter', 'uEye', 'uLight', 'uGloss']) {
+  for (const name of ['uModelViewProjection', 'uTexture', 'uLook', 'uGlow', 'uRim', 'uShade', 'uShatter', 'uEye', 'uLight', 'uGloss', 'uSnow']) {
     state.uniforms[name] = gl.getUniformLocation(program, name);
   }
   return state;
@@ -485,6 +494,7 @@ export function drawNgeProps(gl: GL, viewProjectionMat: mat4) {
     gl.uniform3f(u.uRim, prop.rim[0], prop.rim[1], prop.rim[2]);
     gl.uniform1f(u.uShade, prop.shade);
     gl.uniform1f(u.uGloss, prop.gloss ?? 0);
+    gl.uniform1f(u.uSnow, prop.snow ?? 0);
     setEyeAndLight(gl, u, prop.eye);
     // 1. depth only: where the prop's nearest surface is
     gl.colorMask(false, false, false, false);

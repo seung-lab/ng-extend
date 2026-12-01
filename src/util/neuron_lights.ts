@@ -21,7 +21,8 @@ import {latestDescendants} from '../widgets/pcg_service';
 import {useUserPreferencesStore} from '../store';
 import {setStatedColor} from '../widgets/widget_utils';
 import {baublesUp, holidaySeason} from './season';
-import {aimOrnaments, hideOrnaments, showOrnaments} from './ornaments';
+import {aimOrnaments, hideOrnaments, onOrnamentShaken, showOrnaments} from './ornaments';
+import {puffAt, snowOn} from './snow';
 import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
@@ -242,6 +243,7 @@ function check() {
   } else {
     seenAt = 0;
   }
+  snowOn(viewer, want && cell ? `${cell.seg.low},${cell.seg.high}` : null);
   if (want === showing) { if (want) aim(); return; }
   showing = want;
   if (want) {
@@ -309,6 +311,7 @@ export async function visitLitNeuron(): Promise<boolean> {
 export function startNeuronLights(v: any) {
   if (viewer) return;
   viewer = v;
+  onOrnamentShaken(puffAt);
   // A trip that switched datasets, cut short by the page loading again.
   try {
     const at = Number(sessionStorage.getItem(TRIP_KEY) || 0);

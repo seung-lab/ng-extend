@@ -18,6 +18,7 @@ import {NgeShell} from 'neuroglancer/mesh/nge_hover';
 import {bindNgeMeshTint, getNgeMeshTint, bindNgeMeshTintFine, getNgeMeshTintFine, getNgeReveal} from 'neuroglancer/mesh/nge_tint';
 import {bindNgeLanternMask, ngeLanternLights, getNgeLantern, getNgeLanternSecond, ngeLanternNmFromModel, ngeLanternPositionNm} from 'neuroglancer/mesh/nge_lantern';
 import {getNgeMeshEdge} from 'neuroglancer/mesh/nge_edge';
+import {getNgeMeshSnow} from 'neuroglancer/mesh/nge_snow';
 import {ChunkState} from 'neuroglancer/chunk_manager/base';
 import {Chunk, ChunkManager, ChunkSource} from 'neuroglancer/chunk_manager/frontend';
 import {VisibleLayerInfo} from 'neuroglancer/layer';
@@ -173,6 +174,11 @@ function ngeRevealFor(gl: GL, shader: ShaderProgram, key: string) {
   if (!ngeRevealNow) return;
   const on = key === ngeRevealNow.only;
   gl.uniform4f(shader.uniform('uNgeReveal'), on ? ngeRevealNow.radiusNm : 0, on ? 1 : 0, ngeRevealNow.edgeNm, 0);
+}
+/** The holidays' snow (mesh/nge_snow.ts): on for the one cell it lies on. */
+function ngeSnowFor(gl: GL, shader: ShaderProgram, key: string) {
+  const snow = getNgeMeshSnow();
+  gl.uniform1f(shader.uniform('uNgeSnow'), snow !== null && snow.only === key ? snow.amount : 0);
 }
 const ngeTintMat = mat4.create();
 const ngeFineSamplerSymbol = Symbol('ngeMeshTintFine');
@@ -453,6 +459,7 @@ export class MeshShaderManager {
     ngeTintOnly = null;
     ngeRevealNow = getNgeReveal();
     gl.uniform4f(shader.uniform('uNgeReveal'), 0, 0, 0, 0);
+    gl.uniform1f(shader.uniform('uNgeSnow'), 0);
     if (ngeRevealNow) gl.uniform3f(shader.uniform('uNgeRevealCenter'), ngeRevealNow.center[0], ngeRevealNow.center[1], ngeRevealNow.center[2]);
     const {projectionParameters} = renderContext;
     gl.uniformMatrix4fv(
@@ -593,6 +600,7 @@ export class MeshShaderManager {
         builder.addUniform('highp mat4', 'uNgeTintMatrix');
         builder.addUniform('highp float', 'uNgeTintOn');
         builder.addUniform('highp vec4', 'uNgeReveal');
+        builder.addUniform('highp float', 'uNgeSnow');
         builder.addUniform('highp vec3', 'uNgeRevealCenter');
         builder.addVarying('highp float', 'vNgeRevealD');
         builder.addUniform('highp float', 'uNgeGlow');
@@ -733,6 +741,16 @@ if (uNgeGlow > 4.5) {
   highp float pulseBand = exp(-pulseOff * pulseOff);
   highp vec3 pulseColor = uNgePulseColor.w > 0.5 ? uNgePulseColor.rgb * uColor.a : mix(uColor.rgb, vec3(uColor.a), 0.65);
   vColor.rgb = mix(vColor.rgb, pulseColor, 0.9 * pulseBand * clamp(uNgePulse.w - 1.0, 0.0, 1.0));
+}
+if (uNgeSnow > 0.0) {
+  // EyeWire II holidays: snow on what faces up (the data's -y), in uneven
+  // patches a couple of micrometers across, more of it as it settles. Under
+  // any highlight, which is drawn over it.
+  highp vec3 snowAt = (uNgeModel * vec4(vertexPosition, 1.0)).xyz * uNgePulseScale;
+  highp float snowN = 0.5 * sin(snowAt.x / 700.0 + 2.0 * sin(snowAt.z / 1100.0)) + 0.3 * sin(snowAt.z / 430.0 + snowAt.y / 610.0) + 0.5 * (ngeCrumbleHash(floor(snowAt / 350.0)) - 0.5);
+  highp float snowEdge = mix(1.25, 0.08, sqrt(uNgeSnow));
+  highp float snowLies = smoothstep(snowEdge - 0.08, snowEdge + 0.2, -normal.y + 0.28 * snowN);
+  vColor.rgb = mix(vColor.rgb, min(vec3(0.93, 0.96, 1.0) * (0.6 + 0.45 * lightingFactor), vec3(1.0)) * uColor.a, 0.96 * snowLies);
 }
 if (uNgeTintOn > 0.5) {
   highp vec3 tintCoord = (uNgeTintMatrix * vec4(vertexPosition, 1.0)).xyz;
@@ -1052,6 +1070,7 @@ export class MeshLayer extends
             meshShaderManager.setColor(gl, shader, color!);
             if (ngeTintOnly !== null) gl.uniform1f(shader.uniform('uNgeTintOn'), key === ngeTintOnly ? 1 : 0);
             ngeRevealFor(gl, shader, key);
+            ngeSnowFor(gl, shader, key);
             const pulsing = ngePulseFor(gl, shader, key, hovered);
             meshShaderManager.setGlow(gl, shader, pulsing || (hovered ? ngeHoverGlowMode(color!) : 0));
             // Back to no pulse for the next cell.
@@ -1340,6 +1359,7 @@ export class MultiscaleMeshLayer extends
             meshShaderManager.setColor(gl, shader, color!);
             if (ngeTintOnly !== null) gl.uniform1f(shader.uniform('uNgeTintOn'), key === ngeTintOnly ? 1 : 0);
             ngeRevealFor(gl, shader, key);
+            ngeSnowFor(gl, shader, key);
             const pulsing = ngePulseFor(gl, shader, key, hovered);
             meshShaderManager.setGlow(gl, shader, pulsing || (hovered ? ngeHoverGlowMode(color!) : 0));
             // Back to no pulse for the next cell.

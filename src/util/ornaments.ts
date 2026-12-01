@@ -33,7 +33,7 @@ const HOOKS: V3[] = [
   [90200, 47850, 2088],
 ];
 /** An ornament's height, hook to bottom, in nanometres. */
-const HEIGHT_NM = 17000;
+const HEIGHT_NM = 13000;   // Ames 2026-12-01: "should they be a little smaller?" (17000 before)
 const POP_MS = 420;
 const POP_EVERY_MS = 110;
 /** A swing: its size at the start, its period and how long it takes to die away. */
@@ -218,6 +218,8 @@ interface Ornament {
   push: number;
   dir: number;
   note: number;
+  /** When its snow was shaken off, or 0. */
+  shakenAt: number;
 }
 let viewer: any = null;
 let list: Ornament[] = [];
@@ -238,7 +240,7 @@ function build() {
   const order = [...HOOKS].sort((a, b) => b[1] - a[1]);
   list = order.map((hook, i) => ({
     hook, yaw: Math.sin(i * 12.9898) * 0.7, size: 0.92 + 0.16 * ((i * 0.618) % 1),
-    swungAt: -1e9, push: 0, dir: 0, note: NOTES[(i * 4) % NOTES.length],
+    swungAt: -1e9, push: 0, dir: 0, shakenAt: 0, note: NOTES[(i * 4) % NOTES.length],
     prop: {mesh: meshes[KINDS[i % KINDS.length]] ?? meshes.snow, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
       glow: [0.02, 0.02, 0.02], rim: [0.1, 0.1, 0.12], shade: 1.05, gloss: 0.9} as NgeProp,
   }));
@@ -307,6 +309,29 @@ function frame() {
 }
 const run = () => { if (!raf && shown) raf = requestAnimationFrame(frame); };
 
+/** How settled the snow is, 0 to 1 (util/snow.ts). One just shaken starts bare. */
+let snow = 0;
+const RESETTLE_MS = 30_000;
+let resettling: ReturnType<typeof setTimeout> | null = null;
+export function setOrnamentSnow(amount: number) {
+  snow = amount;
+  const now = performance.now();
+  let again = false;
+  for (const o of list) {
+    const back = o.shakenAt ? Math.min(1, (now - o.shakenAt) / RESETTLE_MS) : 1;
+    if (back >= 1) o.shakenAt = 0; else again = true;
+    o.prop.snow = snow * back;
+  }
+  // Coming back on the shaken ones, a step at a time.
+  if (again && shown && !resettling) {
+    resettling = setTimeout(() => {
+      resettling = null;
+      setOrnamentSnow(snow);
+      try { viewer?.display?.scheduleRedraw(); } catch { /* fine */ }
+    }, 400);
+  }
+}
+
 /** The view turned: the light on them follows. */
 export function aimOrnaments() { if (shown) placeAll(); }
 
@@ -366,6 +391,10 @@ function chime(note: number, loud: number) {
   } catch { /* no sound */ }
 }
 
+/** Told where on the page a snowy one was shaken (snow.ts puffs there). */
+let shaken: ((x: number, y: number, r: number) => void) | null = null;
+export function onOrnamentShaken(f: typeof shaken) { shaken = f; }
+
 let down: {x: number; y: number; hit: number} | null = null;
 const plain = (e: PointerEvent) => e.button === 0 && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
 
@@ -405,6 +434,11 @@ function onUp(e: PointerEvent) {
   const d = down;
   down = null;
   if (!d || d.hit < 0 || !plain(e) || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+  const o = list[d.hit];
+  if ((o?.prop.snow ?? 0) > 0.25) {
+    shaken?.(e.clientX, e.clientY, 22);
+    if (!calm()) { o.shakenAt = performance.now(); setOrnamentSnow(snow); }
+  }
   ring(d.hit);
 }
 
