@@ -329,9 +329,9 @@ const clock = computed(() => {
                    title="Enter saves it. Everyone sees it on this card once the cell is complete." @keydown.enter.prevent="saveName(r)" @keydown.esc.prevent="naming = 0" @blur="saveName(r)" />
             <button v-else-if="r.mine && r.nick" class="nge-race-nameit nge-race-name" type="button" @click="startNaming(r)"
                     title="Rename your cell. Everyone sees the name on this card once the cell is complete."><span class="nge-race-nametext">{{ r.nick }}</span> <span class="nge-race-pen" aria-hidden="true">✎</span></button>
-            <span v-else class="nge-race-name" :title="r.nick || r.type">{{ r.nick || r.type || `Mystery Cell ${r.n}` }}</span>
-            <span v-if="r.nick || r.type" class="nge-race-formerly">cell formerly known as <b>Mystery {{ r.n }}</b></span>
-            <span v-if="r.nick && r.type" class="nge-race-type">{{ r.type }}</span>
+            <span v-else class="nge-race-name" :title="r.nick">{{ r.nick || `Mystery Cell ${r.n}` }}</span>
+            <span v-if="r.nick" class="nge-race-formerly">cell formerly known as <b>Mystery {{ r.n }}</b></span>
+            <span v-if="r.type" class="nge-race-type" :title="'Cell type: ' + r.type">{{ r.type }}</span>
             <button v-if="r.mine && !r.nick && naming !== r.n" class="nge-race-nameit" type="button" @click="startNaming(r)"
                     title="Name your cell. Everyone sees the name on this card once the cell is complete."><span class="nge-race-nametext">Name it</span> <span aria-hidden="true">✎</span></button>
             <span v-if="r.state === 'done'" class="nge-race-state"><span class="nge-race-star">★</span> Completed by {{ r.who }}</span>
@@ -495,7 +495,7 @@ const clock = computed(() => {
 .nge-race-cell--done .nge-race-name { color: #ffd36e; }
 .nge-race-formerly { font-size: 11px; line-height: 1.3; color: rgba(210, 224, 242, 0.75); }
 .nge-race-formerly b { font-weight: 600; white-space: nowrap; }
-.nge-race-type { font-size: 11.5px; font-weight: 600; color: #9fe6ff; }
+.nge-race-type { align-self: flex-start; box-sizing: border-box; max-width: 100%; margin: 2px 0 1px; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; line-height: 1.45; color: #9fe6ff; background: rgba(127, 224, 255, 0.1); border: 1px solid rgba(127, 224, 255, 0.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nge-race .nge-race-nameit { display: inline-flex; align-self: flex-start; align-items: baseline; gap: 5px; max-width: 100%; height: auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer;
   font: 600 12px/1.35 Roboto, Inter, sans-serif; text-transform: none; letter-spacing: 0; color: #9fe6ff; }
 .nge-race .nge-race-nameit.nge-race-name { display: inline-flex; text-align: left; font-size: 13.5px; font-weight: 800; color: inherit; } .nge-race .nge-race-cell--done .nge-race-nameit.nge-race-name { color: #ffd36e; }

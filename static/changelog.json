@@ -6,7 +6,8 @@
       "title": "Race the Lab: nicknames up top",
       "items": [
         "A Race the Lab cell with a nickname now wears it as its title, with the Mystery number under it.",
-        "Icons on each card jump to the cell or copy its ID, and both use the newest ID of the cell."
+        "Icons on each card jump to the cell or copy its ID, and both use the newest ID of the cell.",
+        "A cell type somebody gave the cell shows as a label on its card."
       ]
     },
     {
