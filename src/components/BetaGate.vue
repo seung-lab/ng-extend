@@ -22,6 +22,7 @@ const backend = useProofreadingBackendStore();
 const login = useLoginStore();
 
 const show = ref(false);
+const suspended = ref(false);
 const requested = ref(false);
 // Name and email (Ames 2026-10-24: "It should just ask for their name and
 // email", "and we can have an optional note"), filled in from the sign in.
@@ -107,7 +108,10 @@ async function check(userId: string) {
       show.value = false;
       betaGate.value = 'in';
     }
-  } catch { askedFor = ''; betaGate.value = 'in'; /* fail open; asked again on the next sign in */ }
+  } catch (e: any) {
+    // A banned account (Ames 2026-12-01): said plainly, and nothing else opens.
+    if (e?.status === 403 && /suspended/i.test(String(e?.message))) { suspended.value = true; betaGate.value = 'out'; return; }
+    askedFor = ''; betaGate.value = 'in'; /* fail open; asked again on the next sign in */ }
 }
 watch(() => backend.userId, id => { if (id) void check(id); else { show.value = false; askedFor = ''; betaGate.value = 'unknown'; } }, { immediate: true });
 
@@ -222,7 +226,13 @@ onUnmounted(() => window.clearInterval(waitCheck));
 
 <template>
   <Teleport to="body">
-    <div v-if="show" class="nge-beta-screen" role="presentation">
+    <div v-if="suspended" class="nge-beta-screen" role="presentation">
+      <div class="nge-beta-panel" role="dialog" aria-modal="true" aria-label="Account suspended">
+        <h2 class="nge-beta-title">This account is suspended</h2>
+        <p>Questions? Email <a href="mailto:support@eyewire.ai">support@eyewire.ai</a>.</p>
+      </div>
+    </div>
+    <div v-else-if="show" class="nge-beta-screen" role="presentation">
       <div ref="panelEl" class="nge-beta-panel" role="dialog" aria-modal="true" aria-labelledby="nge-beta-title">
         <div class="nge-beta-kicker"><span class="nge-beta-dot" aria-hidden="true"></span>Closed beta</div>
         <h2 id="nge-beta-title" class="nge-beta-title">Pyr is invite only for now</h2>

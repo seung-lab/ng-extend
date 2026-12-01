@@ -8236,13 +8236,33 @@ export const useChatStore = defineStore('chat', () => {
     // no-ops if the chat_messages table isn't present).
     const row: Record<string, any> = { name, rank, text, dataset: currentDatasetName(), notification_id: notificationId };
     void heartbeat(); // writing in chat means you are here
-    const post = (r: Record<string, any>) => supabase.from('chat_messages').insert(r);
-    // With no live connection the message will not come back by itself: fetch it.
-    const shown = () => { if (polling.value) void loadMissed(); };
-    if (!replyTo) { post(row).then(({ error }) => { if (error) console.warn('[chat] persist failed:', error.message); else shown(); }); return; }
+    const post = (r: Record<string, any>) => supabase.from('chat_messages').insert(r).select('id, user_id, name, rank, text, created_at, dataset, notification_id, reply_to');
+    // With no live connection the message will not come back by itself: fetch
+    // it. With one that is slow, or that dropped it, the server's own answer
+    // is shown, so a message sent is always a message seen.
+    const shown = (saved?: any) => {
+      if (polling.value) { void loadMissed(); return; }
+      const r = Array.isArray(saved) ? saved[0] : saved;
+      if (!r?.id || !r.created_at) return;
+      setTimeout(() => {
+        if (chatMessages.value.some(m => m.id === r.id)) return;
+        addTimeSeparatorIfNeeded(new Date(r.created_at));
+        chatMessages.value.push(rowToMessage(r));
+      }, 900);
+    };
+    // The server said no (muted, or too many at once): say so here, only to them.
+    const refused = (message: string) => {
+      console.warn('[chat] persist failed:', message);
+      if (!/muted|read only|wait|suspended/i.test(message)) return;
+      const at = new Date();
+      chatMessages.value.push({ type: 'message', name: NURRO_NAME, rank: 'bot', time: formatTime(at), dateTime: at,
+        parts: [{ type: 'sender', text: NURRO_NAME }, { type: 'text', text: message }], private: true });
+    };
+    if (!replyTo) { post(row).then(({ data, error }) => { if (error) refused(error.message); else shown(data); }); return; }
     // A reply the database cannot hold yet is still sent, as a plain message.
-    post({ ...row, reply_to: replyTo }).then(({ error }) => {
-      if (!error) { shown(); return; }
+    post({ ...row, reply_to: replyTo }).then(({ data, error }) => {
+      if (!error) { shown(data); return; }
+      if (/muted|read only|wait|suspended/i.test(error.message)) { refused(error.message); return; }
       console.warn('[chat] reply link not stored, sent as a plain message:', error.message);
       post(row).then(({ error: e2 }) => { if (e2) console.warn('[chat] persist failed:', e2.message); });
     });
@@ -8342,7 +8362,7 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  return { chatMessages, connected, polling, unreadMessages, unreadCount, connect, startPresence, sendMessage, postAnnouncement, markRead, disconnect, deleteMessage, onlineCount, onlinePeople, online,
+  return { chatMessages, connected, polling, unreadMessages, unreadCount, connect, startPresence, sendMessage, postAnnouncement, markRead, disconnect, deleteMessage, removeLocal, onlineCount, onlinePeople, online,
     pinned, loadPin, pinMessage, postMessageOfTheDay,
     panelVisible, setPanelVisible, mentionPing, lastMentionFrom, lastMentionId,
     hasMoreHistory, loadingHistory, loadOlder, reactions, toggleReaction, mentionNotify, setMentionNotify };

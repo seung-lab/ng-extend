@@ -5,6 +5,7 @@
  * Messages fade to transparent at top. No chrome except a tiny drag handle.
  * Three states: open, collapsed (just input bar), closed (hidden).
  */
+import { classState, callClasses } from '../classes';
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { richPieces, plainChatText, toggleMark, parseChatQuery, matchesChatQuery } from '../util/chat_text';
 import { booGhost, isBoo, inSeason } from '../util/spooky';
@@ -810,8 +811,27 @@ const pinBody = computed(() => {
 // There is no pin button on the messages themselves.
 const pinMenuFor = ref<string | null>(null);
 const canPin = (m: ChatMessage) => backendStore.showAdminUi && m.id != null && m.rank !== 'bot' && m.rank !== 'pin' && !m.notificationId;
+// Moderation is on the same menu (Ames 2026-12-01): anyone may report a
+// message, moderators and admins may remove it or mute its writer.
+const canReport = (m: ChatMessage) => m.id != null && !!m.userId && m.userId !== backendStore.userId && m.rank !== 'bot' && m.rank !== 'pin' && m.rank !== 'achievement' && !m.notificationId && classState.ready;
+const canModerate = (m: ChatMessage) => classState.role !== 'none' && canReport(m);
+const hasMenu = (m: ChatMessage) => canPin(m) || canReport(m);
+const modNote = ref('');
+async function reportMessage(m: ChatMessage) {
+  pinMenuFor.value = null;
+  const reason = window.prompt('What is wrong with this message? A moderator will look. Nobody is told it was you.');
+  if (!reason || !reason.trim()) return;
+  try { await callClasses('mod.report', { messageId: String(m.id), reason }); modNote.value = 'Reported. Thank you.'; } catch (e: any) { modNote.value = e?.message || 'That did not go through.'; }
+  setTimeout(() => { modNote.value = ''; }, 6000);
+}
+async function removeMessage(m: ChatMessage) {
+  pinMenuFor.value = null;
+  if (!window.confirm(`Remove this message from ${m.name}? It is kept in the moderation log.`)) return;
+  try { await callClasses('mod.remove', { messageId: String(m.id), reason: 'Removed in chat' }); chatStore.removeLocal(m.id!); } catch (e: any) { modNote.value = e?.message || 'That did not go through.'; setTimeout(() => { modNote.value = ''; }, 6000); }
+}
+function muteSender(m: ChatMessage) { pinMenuFor.value = null; document.dispatchEvent(new CustomEvent('nge:moderation', { detail: { id: m.userId, name: m.name } })); }
 function openPinMenu(m: ChatMessage, e: MouseEvent) {
-  if (!canPin(m)) return;            // everyone else keeps the browser's own menu
+  if (!hasMenu(m)) return;            // nothing to offer: the browser's own menu
   e.preventDefault();
   e.stopPropagation();
   pickerFor.value = null;
@@ -1986,8 +2006,8 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                       <button v-if="msg.rank !== 'bot' && !msg.notificationId" class="nge-chat-react-plus nge-chat-reply-btn" @click.stop="startReply(msg)" title="Reply">↩</button>
                       <button class="nge-chat-react-plus" :class="{ 'nge-chat-react-plus--open': pickerFor === String(msg.id) || pinMenuFor === String(msg.id) }"
                               @click.stop="togglePicker(String(msg.id), $event)" @contextmenu="openPinMenu(msg, $event)"
-                              :data-nge-own-menu="canPin(msg) ? '' : undefined"
-                              :title="canPin(msg) ? 'React. Right click to pin this message.' : 'React'">☺+</button>
+                              :data-nge-own-menu="hasMenu(msg) ? '' : undefined"
+                              :title="canPin(msg) ? 'React. Right click to pin or report this message.' : hasMenu(msg) ? 'React. Right click to report this message.' : 'React'">☺+</button>
                       <span v-if="pickerFor === String(msg.id)" class="nge-chat-react-picker nge-chat-react-picker--placed" :style="inlinePickerPlace">
                         <button v-for="e in CHAT_REACTION_QUICK" :key="e" :title="e === CHAT_REACTION_GEM ? 'Pyr gem' : undefined" @click.stop="react(String(msg.id), e)"><img v-if="e === CHAT_REACTION_GEM" :src="pyrGemUrl" class="nge-chat-gem" alt="Pyr gem" /><template v-else>{{ e }}</template></button>
                         <button class="nge-chat-react-more-btn" :class="{ 'nge-chat-react-more-btn--open': pickerMore }" :aria-expanded="pickerMore" title="More reactions" @click.stop="toggleMore($event)">+</button>
@@ -1995,7 +2015,10 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                       <!-- Admins: a right click on React offers the pin (Ames 2026-10-10:
                            no pin button on every message). -->
                       <span v-if="pinMenuFor === String(msg.id)" class="nge-chat-react-picker nge-chat-pin-menu" role="menu">
-                        <button type="button" role="menuitem" :disabled="pinBusy" @click.stop="pinFromMenu(msg)">📌 {{ isPinnedMsg(msg) ? 'Unpin for everyone' : 'Pin for everyone' }}</button>
+                        <button v-if="canPin(msg)" type="button" role="menuitem" :disabled="pinBusy" @click.stop="pinFromMenu(msg)">📌 {{ isPinnedMsg(msg) ? 'Unpin for everyone' : 'Pin for everyone' }}</button>
+                        <button v-if="canReport(msg)" type="button" role="menuitem" @click.stop="reportMessage(msg)">🚩 Report</button>
+                        <button v-if="canModerate(msg)" type="button" role="menuitem" @click.stop="removeMessage(msg)">🗑 Remove message</button>
+                        <button v-if="canModerate(msg)" type="button" role="menuitem" @click.stop="muteSender(msg)">🔇 Mute {{ shortName(msg.name) }}…</button>
                       </span>
                     </span>
                     <div v-if="Object.keys(reactionsOf(msg)).length" class="nge-chat-react-row">
@@ -2056,6 +2079,8 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
             </button>
           </div>
           <div v-if="joinNote" class="nge-chat-join-note" role="status">{{ joinNote }}</div>
+          <div v-if="modNote" class="nge-chat-join-note" role="status">{{ modNote }}</div>
+          <div v-if="classState.mute" class="nge-chat-join-note" role="status">You are muted{{ classState.mute.until ? ` until ${new Date(classState.mute.until).toLocaleString()}` : '' }}. Questions? support@eyewire.ai</div>
           <div v-if="shareError" class="nge-chat-share-error" @click="shareError = ''">{{ shareError }}</div>
           <div v-if="pendingView && !searchOpen" class="nge-chat-pending-view">
             <span class="nge-chat-view-chip nge-chat-view-chip--pending">📍 My view<template v-if="pendingView.shotUrl"> + 📷</template>

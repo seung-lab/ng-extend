@@ -1137,7 +1137,8 @@ async function rateLimit(req, loggedIn, prefix = "a", admin = false) {
   // that high of a limit"). Admins get the bigger allowance below.
   // Admins get far more room (Ames 2026-10-24: "you can give me a higher
   // allowance than regular users"): triage, the To do board and tests add up.
-  const tier = prefix.startsWith("write:") && admin ? {perMin:600,perDay:200000} : prefix.startsWith("write:") ? {perMin:60,perDay:5000} : QUEST_READS ? {perMin:30,perDay:2000} : VISITOR ? {perMin:2,perDay:5} : RL_TIERS.anon;
+  // Chat: 20 a minute is far more than anyone types (Ames 2026-12-01, trolls).
+  const tier = prefix === "write:chat_messages" && !admin ? {perMin:20,perDay:1000} : prefix.startsWith("write:") && admin ? {perMin:600,perDay:200000} : prefix.startsWith("write:") ? {perMin:60,perDay:5000} : QUEST_READS ? {perMin:30,perDay:2000} : VISITOR ? {perMin:2,perDay:5} : RL_TIERS.anon;
   const id = crypto.createHash("sha256").update(clientIp(req)).digest("hex");
   // Signed in writes count per person only (Ames 2026-10-24: "Please wait
   // before sending another change" on the triage board and the Cell
@@ -1724,7 +1725,7 @@ function ewSb(key) {
     const text = await r.text();
     if (!r.ok) {
       let error;try{error=JSON.parse(text);}catch{}
-      if(path.startsWith("rpc/pilot_") && ["P0001","42501","55P03"].includes(error?.code)) throw ewErr(error.code==="42501"?403:409,String(error.message).slice(0,300));
+      if(/^rpc\/(pilot_|ew_(sanction|lift|set_moderator|remove_message|report_message|close_report|class_join)$)/.test(path) && ["P0001","42501","55P03"].includes(error?.code) && !/^permission denied/.test(String(error.message))) throw ewErr(error.code==="42501"?403:409,String(error.message).slice(0,300));
       throw new Error(`supabase ${r.status}`);
     }
     return text ? JSON.parse(text) : null;
@@ -1831,6 +1832,12 @@ exports.ewSecureWrite = onRequest(
       if (!(await rateLimit({ip:who.email}, true, "write:secure", !!isAdmin)).ok) return res.status(429).json({error:"Please wait before sending another change."});
       if(action === "pilot.status") return res.json({ok:true,data:{invited:!!(isAdmin||ctx.isPilot),admin:isAdmin}});
       requirePilot(ctx);
+      // Muted: nothing other players would read. Hellbanned: the same, answered
+      // as if it had worked (voice.js, Ames 2026-12-01).
+      if ((ctx.mute || ctx.hell) && !require("./voice").quietAction(action)) {
+        if (ctx.hell || action === "chat.achievement") return res.json({ ok: true, data: {} });
+        throw ewErr(403, require("./voice").mutedMessage(ctx.mute));
+      }
       const needAdmin = () => { if (!isAdmin) throw ewErr(403, "Admins only"); };
       let out = null;
       switch (action) {
@@ -2715,7 +2722,9 @@ exports.ewHunt = onRequest(
     if (!(await rateLimit({ ip: who.email }, true, "write:secure")).ok) return res.status(429).json({ error: "Please wait a moment, then try again." });
     const sb = ewSb(ewServiceKey.value().trim());
     try {
-      const { me, isAdmin } = await pilotContext(sb, who);
+      const { me, isAdmin, mute, hell } = await pilotContext(sb, who);
+      // Hunt Builder suggestions are read by other players (Ames 2026-12-01).
+      if ((mute || hell) && action.startsWith("build.") && !["build.guard", "build.mine"].includes(action)) throw ewErr(403, mute ? require("./voice").mutedMessage(mute) : "Please wait a moment, then try again.");
       const origin = String(req.headers.origin || "");
       // The award art is served by the game itself (dist/min/hunt/); a test site serves its own copy.
       const site = EW_ORIGINS.some((o) => o.test(origin)) && !/localhost/.test(origin) ? origin : EW_LIVE_SITE;
@@ -2799,6 +2808,20 @@ exports.ewCommunityData = onRequest(
       // your own username / name / flag / bio / avatar.
       if(!read && !(input.table==="users" && input.method==="POST") && !["user_settings","user_views","blog_posts","tutorial_step_events"].includes(input.table) && !isPersonalProfileEdit(input)) requirePilot(context);
       const plan=authorizePilotData(input,context)||authorizeData(input,context);
+      // One chat message at a time, whoever it is: a list of a hundred was one
+      // write against the allowance (Ames 2026-12-01).
+      if(plan.table==="chat_messages" && plan.method==="POST" && Array.isArray(plan.body)) {
+        if(plan.body.length!==1) throw ewErr(400,"One message at a time.");
+        plan.body=plan.body[0];
+      }
+      // Moderation (voice.js, Ames 2026-12-01). Muted: refused. Hellbanned:
+      // their chat goes to a table only they are shown, and anything else other
+      // players would read is answered as if it had been saved.
+      const voice=require("./voice");
+      const hushed=!isAdmin && (context.mute || context.hell) && !voice.quietWrite({table:plan.table,method:plan.method,body:plan.body});
+      if(hushed && !context.hell) throw ewErr(403,voice.mutedMessage(context.mute));
+      // A class's students read chat until an admin opens posting for them.
+      if(plan.table==="chat_messages" && plan.method==="POST" && !isAdmin && await require("./classes").chatOff(sb,me)) throw ewErr(403,"Chat is read only for your class for now.");
       // A new display name or username may not be one another player carries:
       // quest sheet rows are owned by name (name-owner.js; security review 2026-11-13).
       if(plan.table==="users" && plan.method==="PATCH" && me && plan.body) {
@@ -2842,6 +2865,19 @@ exports.ewCommunityData = onRequest(
       if (plan.method !== "GET" && plan.method !== "HEAD") {
         const quota = await rateLimit({ip:who.email}, true, "write:"+plan.table, !!isAdmin);
         if (!quota.ok) throw ewErr(429,"Please wait before sending another change.");
+      }
+      if(hushed) {
+        if(plan.table==="chat_messages" && plan.method==="POST") {
+          const r=plan.body;
+          const kept=await sb("ew_chat_shadow",{method:"POST",body:JSON.stringify({user_id:me.id,name:r.name,rank:r.rank,text:r.text,dataset:r.dataset||null,reply_to:r.reply_to||null})});
+          return res.json({status:201,headers:{"Content-Type":"application/json"},body:JSON.stringify(kept)});
+        }
+        const said=voice.echo(plan,me);
+        return res.json({status:said.status,headers:{"Content-Type":"application/json"},body:said.body});
+      }
+      if(context.hell && plan.table==="chat_messages" && plan.method==="DELETE" && /^eq\.[0-9a-f-]{36}$/i.test(plan.query.get("id")||"")) {
+        const gone=await sb("ew_chat_shadow?user_id=eq."+me.id+"&id="+plan.query.get("id"),{method:"DELETE"});
+        if(gone && gone.length) return res.json({status:200,headers:{"Content-Type":"application/json"},body:JSON.stringify(gone)});
       }
       // Counted activity is recorded by the server, never written as a number
       // by the browser. Once the database function is installed: log rows go
@@ -2906,6 +2942,13 @@ exports.ewCommunityData = onRequest(
         let code; try { code = JSON.parse(body).code; } catch {}
         body = JSON.stringify({code, message:upstream.status===406 ? "Requested row was not found or was not unique." : "The requested operation could not be completed."});
       }
+      // Their own hidden messages, among everyone's, so a reload looks the same.
+      if (upstream.ok && context.hell && plan.table === "chat_messages" && plan.method === "GET") {
+        try {
+          const q = new URLSearchParams(plan.query); q.set("user_id", "eq."+me.id);
+          body = voice.mergeShadow(body, await sb("ew_chat_shadow?"+q.toString()), plan.query);
+        } catch (e) { console.warn("[shadow]", e.message); }
+      }
       // The edit went through: tell Ames, before and after (Ames 2026-11-06).
       if (upstream.ok && editsBefore) {
         try {
@@ -2968,6 +3011,8 @@ exports.ewSecureUpload = onRequest(
    // Blog images: listed authors only (they need not be pilot testers).
    const isBlogAuthor=input.kind==="blog"&&!!uploader.me&&(await sb("blog_authors?user_id=eq."+uploader.me.id+"&select=user_id&limit=1")).length>0;
    if(!isBlogAuthor)requirePilot(uploader);
+   // Muted: no pictures, except the video of a bug report (Ames 2026-12-01).
+   if(!isAdmin && (uploader.mute||uploader.hell) && input.kind!=="help-video")throw ewErr(403,uploader.mute?require("./voice").mutedMessage(uploader.mute):"Please wait before uploading another image.");
    const upload=require("./upload-policy").prepareUpload(input,who,isAdmin,isBlogAuthor);
    // A blog gallery uploads a dozen pictures at once (Ames 2026-11-05): blog
    // authors and admins get the admin write allowance, others keep 8 a minute.
@@ -3208,9 +3253,10 @@ exports.ewMentor = onRequest(
     if (!who) { res.status(401).json({ error: "Sign in to Pyr again, then retry." }); return; }
     const sb = ewSb(ewServiceKey.value().trim());
     try {
-      const { me, isAdmin } = await pilotContext(sb, who);
+      const { me, isAdmin, mute, hell } = await pilotContext(sb, who);
       if (!(await rateLimit({ ip: who.email }, true, "write:secure", !!isAdmin)).ok) return res.status(429).json({ error: "Please wait a moment, then try again." });
       if (!me) throw ewErr(403, "No Pyr profile.");
+      if ((mute || hell) && action !== "mentor.status") throw ewErr(403, mute ? require("./voice").mutedMessage(mute) : "Please wait a moment, then try again.");
       const { mentorAction, restDb } = require("./mentors");
       const key = ewServiceKey.value().trim();
       const data = await mentorAction(action, args, { db: restDb(sb), me, isAdmin, now: new Date(), texts: mentorTextStore,
@@ -3557,6 +3603,52 @@ exports.ewBlogMail = onRequest(
       if (e.status && !e.resend) return res.status(e.status).json({ error: e.message });
       console.error("[ewBlogMail]", action, e.message);
       res.status(500).json({ error: action === "subscribe" ? "We couldn't sign you up just now. Please try again in a moment." : "That did not go through." });
+    }
+  }
+);
+
+// ── Classes and moderation (Ames 2026-12-01) ──────────────────────────────
+// Rules: classes.js, moderation.js and the database functions in
+// supabase-classes.sql and supabase-moderation.sql. One function of its own,
+// like the Hunt's, so a deploy of the shared gateway cannot take it away. No
+// pilot gate: a student is not a tester until they join, and the class link
+// is how they become one.
+const EW_CLASSES_CODE_VERSION = "2026-12-01-classes-1";
+exports.ewClasses = onRequest(
+  { region: "us-central1", secrets: [ewServiceKey], cors: EW_ORIGINS, invoker: "public", maxInstances: 10 },
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (req.method !== "POST") { res.status(405).json({ error: "POST only" }); return; }
+    if (Buffer.byteLength(JSON.stringify(req.body || {})) > 8000) return res.status(413).json({ error: "That is too long." });
+    const { action, token, ...args } = req.body || {};
+    if (action === "health") { res.json({ ok: true, code: EW_CLASSES_CODE_VERSION }); return; }
+    if (typeof action !== "string" || !/^(class|mod)\.[a-zA-Z]{2,20}$/.test(action)) { res.status(400).json({ error: "Unknown action." }); return; }
+    const sb = ewSb(ewServiceKey.value().trim());
+    const bell = async (ids, { title, body }, by) => {
+      const rows = [...new Set(ids)].map((id) => ({ title: String(title).slice(0, 120), body: String(body).slice(0, 1500),
+        target_type: "user", target_id: id, send_at: new Date().toISOString(), created_by: by || null }));
+      if (rows.length) await sb("notifications", { method: "POST", body: JSON.stringify(rows) });
+    };
+    try {
+      const base = { sb, now: new Date(), bellAdmins: async (note) => bell(await adminUserIds(sb), note) };
+      if (action === "class.request") {
+        if (!(await rateLimit(req, false, "visitor:class")).ok) return res.status(429).json({ error: "Please wait a little while, then try again." });
+        res.json({ ok: true, data: await require("./classes").handle(action, args, base) });
+        return;
+      }
+      const who = await ewVerify(token);
+      if (!who) { res.status(401).json({ error: "Sign in to Pyr again, then retry." }); return; }
+      const ctx = await pilotContext(sb, who);
+      if (!(await rateLimit({ ip: who.email }, true, "write:classes", !!ctx.isAdmin)).ok) return res.status(429).json({ error: "Please wait a moment, then try again." });
+      const io = { ...base, who, me: ctx.me, isAdmin: ctx.isAdmin, mute: ctx.mute, hell: ctx.hell, forget: require("./sanctions").forget,
+        bell: (ids, note) => bell(ids, note, null),
+        bellStaff: async (ids, note) => bell([...ids, ...(await adminUserIds(sb))].filter((id) => !ctx.me || id !== ctx.me.id), note, null) };
+      const data = await require(action.startsWith("mod.") ? "./moderation" : "./classes").handle(action, args, io);
+      res.json({ ok: true, data });
+    } catch (e) {
+      if (!e.status && /supabase 404/.test(String(e && e.message))) { res.status(503).json({ error: "This is not set up yet." }); return; }
+      console.warn("[ewClasses]", action, e.status || e.message);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "That did not go through. Please try again." });
     }
   }
 );

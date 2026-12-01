@@ -26,6 +26,9 @@ const HUNT_ENDPOINT = (window as any).__NGE_HUNT_URL
 // holds the answer keys and the CAVE token.
 const MATCH_ENDPOINT = (window as any).__NGE_MATCH_URL
   || functionUrl('ewSandboxMatch');
+// Classes and moderation (ewClasses, src/classes.ts).
+const CLASSES_ENDPOINT = (window as any).__NGE_CLASSES_URL
+  || functionUrl('ewClasses');
 const STICKY_AUTH_URL = 'https://global.daf-apis.com/sticky_auth';
 
 export function caveToken(): string | null {
@@ -50,13 +53,14 @@ export type SecureAction =
   | 'notification.self' | 'notification.helpReply' | 'help.dropReminder' | 'notification.claimChatPost' | 'chat.achievement' | 'chat.pin' | 'chat.unpin'
   | 'hunt.current' | 'hunt.submit' | 'hunt.list' | 'hunt.read' | 'hunt.save' | 'hunt.now' | 'hunt.cancel' | 'hunt.delete' | 'hunt.award' | 'hunt.rescore'
   | 'hunt.notes' | 'hunt.test' | 'hunt.test_drop' | 'hunt.drop' | 'hunt.start' | 'hunt.duplicate'
+  | `class.${string}` | `mod.${string}`
   | 'match.check' | 'match.review' | 'match.hint' | 'match.event' | 'match.mine' | 'match.notes' | 'match.gradeRequest';
 
 /** Returns the row (or result) the function wrote; throws with a readable message. */
 export async function secureWrite<T = any>(action: SecureAction, args: Record<string, any> = {}): Promise<T> {
   const token = caveToken();
   if (!token) throw new Error('Sign in to EyeWire II first.');
-  const res = await fetch(action.startsWith('test.') ? TEST_ENDPOINT : action.startsWith('reply.') ? REPLY_ENDPOINT : action.startsWith('access.') ? ACCESS_ENDPOINT : (action.startsWith('hunt.') || action.startsWith('build.')) ? HUNT_ENDPOINT : action.startsWith('match.') ? MATCH_ENDPOINT : ENDPOINT, {
+  const res = await fetch(action.startsWith('test.') ? TEST_ENDPOINT : action.startsWith('reply.') ? REPLY_ENDPOINT : action.startsWith('access.') ? ACCESS_ENDPOINT : (action.startsWith('hunt.') || action.startsWith('build.')) ? HUNT_ENDPOINT : (action.startsWith('class.') || action.startsWith('mod.')) ? CLASSES_ENDPOINT : action.startsWith('match.') ? MATCH_ENDPOINT : ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...args, action, token }),

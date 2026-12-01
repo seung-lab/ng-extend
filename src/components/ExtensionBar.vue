@@ -20,6 +20,9 @@ import CommunityMilestone from "components/CommunityMilestone.vue";
 import PlayTakeover from "components/PlayTakeover.vue";
 import ActivityFeedPanel from "components/ActivityFeedPanel.vue";
 import AccessRequestPanel from "components/AccessRequestPanel.vue";
+import ClassPanel from "components/ClassPanel.vue";
+import ModerationPanel from "components/ModerationPanel.vue";
+import { classState, loadClassState, joinCode, demoAs } from "../classes";
 import AccessReviewBar from "components/AccessReviewBar.vue";
 import HuntPlacesBox from "components/HuntPlacesBox.vue";
 import HuntReportCard from "components/HuntReportCard.vue";
@@ -583,6 +586,18 @@ const showFeed = ref(false);
 // Retina access requests (Ames 2026-10-16): the Dataset Access form in the
 // game, last in the burger menu. src/access_request.ts.
 const showAccess = ref(false);
+// Classes and moderation (Ames 2026-12-01). A class link opens the join box,
+// before the beta popup, which a student with a link never needs.
+const classStart = ref<'' | 'join' | 'mine' | 'admin'>(joinCode.value ? 'join' : '');
+const showModeration = ref(false);
+const modTarget = ref<{ id: string; name: string } | null>(null);
+document.addEventListener('nge:moderation', (e: Event) => { modTarget.value = (e as CustomEvent).detail ?? null; showModeration.value = true; });
+document.addEventListener('nge:classes-admin', () => { classStart.value = 'admin'; });
+watch(() => useProofreadingBackendStore().userId, id => { if (id || demoAs) void loadClassState(); }, { immediate: true });
+if (demoAs && demoAs !== 'join') void loadClassState().then(() => {
+  if (demoAs === 'mod' || demoAs === 'modadmin') showModeration.value = true;
+  else classStart.value = demoAs === 'admin' ? 'admin' : 'mine';
+});
 function openAccessPanel() { showAccess.value = true; closeHamburger(); }
 document.addEventListener('nge:access-open', () => { showAccess.value = true; });
 
@@ -1447,6 +1462,9 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   />
   <activity-feed-panel v-if="showFeed" @hide="showFeed = false" />
   <access-request-panel v-if="showAccess" @hide="showAccess = false" />
+  <!-- Signed out, a class link waits: the sign in screen comes first. -->
+  <class-panel v-if="classStart && (demoAs || backendStore.userId)" :key="classStart + (backendStore.userId || '')" :start="classStart" @hide="classStart = ''" />
+  <moderation-panel v-if="showModeration" :target="modTarget" @hide="showModeration = false; modTarget = null" />
   <access-review-bar />
   <hunt-places-box />
   <hunt-report-card v-if="huntBackend.isAdmin" />
@@ -1833,6 +1851,19 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
             <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>Cilia Quest Training</span><span v-if="tutorialsDone.has(14)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
+        <!-- Classes and moderation (Ames 2026-12-01): only for the people in them. -->
+        <template v-if="classState.classes.length || classState.role !== 'none'">
+          <li class="nge-menu-heading" @click.stop>{{ classState.classes.length ? 'Class' : 'Team' }}</li>
+          <li v-if="classState.classes.length">
+            <div class="logoutButton button nge-menu-item" @click="classStart = 'mine'; closeHamburger()"><span class="nge-menu-num nge-menu-num--icon">🎓</span><span>{{ classState.classes[0].name }}</span></div>
+          </li>
+          <li v-if="classState.role !== 'none'">
+            <div class="logoutButton button nge-menu-item" @click="modTarget = null; showModeration = true; closeHamburger()"><span class="nge-menu-num nge-menu-num--icon">🛡️</span><span>Moderation</span></div>
+          </li>
+          <li v-if="classState.role === 'admin'">
+            <div class="logoutButton button nge-menu-item" @click="classStart = 'admin'; closeHamburger()"><span class="nge-menu-num nge-menu-num--icon">🏫</span><span>All classes</span></div>
+          </li>
+        </template>
         <li class="nge-menu-heading" @click.stop>Just for fun</li>
         <li v-if="ARCADE_ENABLED">
           <div class="logoutButton button nge-menu-item" @click="showArcade = true; closeHamburger()">
