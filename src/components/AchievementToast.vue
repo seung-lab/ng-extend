@@ -834,7 +834,7 @@ function playBatchChime() {
       <div v-if="questCard" ref="questCardEl" class="nge-qcard" @click="closeQuestCard" role="status">
         <div class="nge-qcard-eyebrow">Quest complete</div>
         <div class="nge-qcard-cell">{{ questCard.title }}</div>
-        <div v-if="questCard.index" class="nge-qcard-label">Cell {{ questCard.index }}</div>
+        <div v-if="questCard.index" class="nge-qcard-label">{{ questCard.index }}</div>
         <div class="nge-qcard-stats">
           <div class="nge-qcard-stat">
             <div class="nge-qcard-num">{{ questCard.done }}</div>

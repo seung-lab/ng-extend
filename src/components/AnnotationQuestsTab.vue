@@ -14,6 +14,7 @@ import { play, startPlay } from '../util/play';
 import { useProofreadingBackendStore } from '../store';
 import { onTextEditAsked } from '../text_edit_links';
 import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, type QuestKey, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
+import { questNickname } from '../util/quest_nickname';
 import { openStartLink } from '../util/start_link';
 import CrosshairHelp from './CrosshairHelp.vue';
 import CentrioleCheck from './CentrioleCheck.vue';
@@ -140,7 +141,7 @@ async function sendUpdate(r: QuestRow) {
   try {
     await replyToReview(r.segmentId, upLink.value.trim(), upNotes.value.trim());
     updating.value = '';
-    message.value = `Your update on ${r.index || label(r)} went to the reviewer. It counts again now.`;
+    message.value = `Your update on ${label(r)} went to the reviewer. It counts again now.`;
     await load();
   } catch (e: any) { upError.value = `Your update was not sent: ${e?.message ?? 'please try again'}`; }
   finally { upSending.value = false; }
@@ -232,7 +233,7 @@ async function playNow() {
   if (!playWanted || loading.value || !hasCells.value || busy.value) return;
   playWanted = false;
   const held = mine.value.find(isActive) ?? mine.value[0];
-  if (held) { await openCell(held); message.value = `${held.index || 'Your cell'} is open. Mark the cilium, then press Submit. The next cell will be waiting.`; landed('Your quest cell', held); return; }
+  if (held) { await openCell(held); message.value = `${label(held)} is open. Mark the cilium, then press Submit. The next cell will be waiting.`; landed('Your quest cell', held); return; }
   const r = nextOpen();
   if (r) { await take(r); if (mine.value.some(m => m.segmentId === r.segmentId)) landed('Your new quest cell', r); }
   else message.value = 'No quest cells are open right now. Try mapping instead.';
@@ -264,8 +265,10 @@ const onPlaySkip = () => { void playSkip(); };
 onMounted(() => document.addEventListener('nge:play-skip-quest', onPlaySkip));
 onUnmounted(() => document.removeEventListener('nge:play-skip-quest', onPlaySkip));
 
-/** "A5, OFF Starburst": the sheet's index and the cell's type, in the players' words. */
-function label(r: QuestRow) {
+/** The cell's nickname, the same for every player (Ames 2026-12-01). */
+function label(r: QuestRow) { return questNickname(r.index || r.segmentId); }
+/** "F9011, H23": the sheet's index and the cell's type, small beside the nickname. */
+function sheetName(r: QuestRow) {
   const kind = cellTypeForPlayers(r.cellType || r.cellClass);
   return kind ? `${r.index || r.segmentId}, ${kind}` : (r.index || r.segmentId);
 }
@@ -375,13 +378,13 @@ async function openCell(r: QuestRow) {
   doneOnScreen.value = '';
   if (isActive(r) && questOnScreen(wid(r))) {
     goToSoma(r);
-    message.value = `You are on ${r.index || 'this cell'}. Your work is as you left it.`;
+    message.value = `You are on ${label(r)}. Your work is as you left it.`;
     return;
   }
   const was = questWork.active;
   if (was && activeWorkId(was) !== wid(r) && questOnScreen(activeWorkId(was))) {
     const ok = await saveQuestWork(activeWorkId(was));
-    if (!ok && !window.confirm(`Your work on ${was.index || 'your current quest'} could not be saved. Open ${r.index || 'this cell'} anyway? Anything not saved would be lost.`)) return;
+    if (!ok && !window.confirm(`Your work on ${was.index ? questNickname(was.index) : 'your current quest'} could not be saved. Open ${label(r)} anyway? Anything not saved would be lost.`)) return;
   }
   questWork.opening = wid(r);
   try {
@@ -395,7 +398,7 @@ async function openCell(r: QuestRow) {
       try { (window as any)['viewer'].state.restoreState(saved); }
       catch (e: any) { error.value = `Your saved work could not be opened: ${e?.message || e}`; return; }
       restoreDisplayAfterLoad(snap);
-      message.value = `Your saved work on ${r.index || 'this cell'} is back.`;
+      message.value = `Your saved work on ${label(r)} is back.`;
     } else if (!openStartLink(r.startLink)) {
       error.value = 'This cell has no start link in the sheet.';
       return;
@@ -418,8 +421,8 @@ async function putConfirmed(r: QuestRow) {
 /** Save now (the work is also saved as annotations are placed). */
 async function saveNow(r: QuestRow) {
   error.value = '';
-  if (!questOnScreen(wid(r))) { error.value = `${r.index || 'This cell'} is not on screen. Press Open first.`; return; }
-  if (await saveQuestWork(wid(r))) message.value = `Your work on ${r.index || 'this cell'} is saved.`;
+  if (!questOnScreen(wid(r))) { error.value = `${label(r)} is not on screen. Press Open first.`; return; }
+  if (await saveQuestWork(wid(r))) message.value = `Your work on ${label(r)} is saved.`;
 }
 // Swap the Basal body and Daughter centriole marks (toknow's idea, report
 // 622): shown once there is something in those layers to trade.
@@ -511,7 +514,7 @@ async function take(r: QuestRow) {
   try {
     await claimQuest(r, props.quest);
     await openCell(r);
-    message.value = `${r.index || 'The cell'} is yours. Mark what you find in its layers, then press Submit.`;
+    message.value = `${label(r)} is yours. Mark what you find in its layers, then press Submit.`;
     await load();
   } catch (e: any) { error.value = e?.message || String(e); }
   finally { busy.value = ''; }
@@ -536,10 +539,10 @@ async function takeNext() {
     if (got.length) {
       current.value = got[0].segmentId;
       await openCell(got[0]);
-      const names = got.map(r => r.index || r.segmentId).join(', ');
+      const names = got.map(r => label(r)).join(', ');
       message.value = got.length === 1
         ? `${names} is yours. Mark what you find in its layers, then press Submit.`
-        : `${names} are yours. ${got[0].index || 'The first'} is open. Mark what you find in its layers, then press Submit.`;
+        : `${names} are yours. ${label(got[0])} is open. Mark what you find in its layers, then press Submit.`;
     } else error.value = problem || 'No cell could be claimed. Try again.';
     await load();
   } catch (e: any) { error.value = e?.message || String(e); }
@@ -552,7 +555,7 @@ async function letGo(r: QuestRow) {
     if (open.value === r.segmentId) open.value = '';
     delete drafts[wid(r)];
     if (isActive(r)) { setActiveQuest(null); markQuestOnScreen(null); }
-    message.value = `${r.index || 'The cell'} is open for someone else.`;
+    message.value = `${label(r)} is open for someone else.`;
     await load();
   } catch (e: any) { error.value = e?.message || String(e); }
   finally { busy.value = ''; }
@@ -639,21 +642,21 @@ async function send(r: QuestRow, e?: Event) {
     open.value = '';
     delete drafts[wid(r)];
     if (isActive(r)) { setActiveQuest(null); markQuestOnScreen(null); }
-    message.value = `${r.index || 'The cell'} is submitted. Thank you.`;
+    message.value = `${label(r)} is submitted. Thank you.`;
     await load();
     // The celebration: a toast with the counts, and confetti (AchievementToast.vue).
-    document.dispatchEvent(new CustomEvent('nge:quest-complete', { detail: { index: r.index, title: title.value, done: mineDone.value, total: await allQuests(), origin } }));
+    document.dispatchEvent(new CustomEvent('nge:quest-complete', { detail: { index: label(r), title: title.value, done: mineDone.value, total: await allQuests(), origin } }));
     // On to your next claimed cell (toknow, report 326), the one after this in
     // your list. With none left, the view stays where it is.
     const next = afterThis.find(x => mine.value.some(m => m.segmentId === x.segmentId));
     if (next) {
-      message.value = `${r.index || 'The cell'} is submitted. Thank you. Opening ${label(next)}.`;
+      message.value = `${label(r)} is submitted. Thank you. Opening ${label(next)}.`;
       try { await openCell(next); } catch (e) { console.warn('[quests] the next cell did not open:', e); }
     } else if (play.on === 'quests') {
       // Playing: the next open cell is claimed and opened (Ames 2026-11-09).
       const fresh = nextOpen();
       busy.value = '';
-      if (fresh) { await take(fresh); message.value = `${r.index || 'The cell'} is submitted. Thank you. ${fresh.index || 'The next cell'} is yours now.`; }
+      if (fresh) { await take(fresh); message.value = `${label(r)} is submitted. Thank you. ${label(fresh)} is yours now.`; }
     }
   } catch (e: any) { error.value = e?.message || String(e); }
   finally { busy.value = ''; }
@@ -720,7 +723,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-row-left">
                 <span class="nge-aq-pip nge-aq-pip--update"></span>
                 <div class="nge-aq-row-info">
-                  <div class="nge-aq-row-name">{{ label(r) }}</div>
+                  <div class="nge-aq-row-name">{{ label(r) }} <span class="nge-aq-sheetname" title="The cell in the lab's sheet, and its type">{{ sheetName(r) }}</span></div>
                   <div class="nge-aq-row-held">{{ reviewNote(r) ? 'A reviewer asked for an update.' : 'A review is on its way to your notifications.' }}</div>
                 </div>
               </div>
@@ -733,7 +736,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               </div>
             </div>
             <div v-if="updating === r.segmentId" class="nge-aq-form">
-              <div class="nge-aq-form-title">Your update on {{ r.index || label(r) }}</div>
+              <div class="nge-aq-form-title">Your update on {{ label(r) }}</div>
               <div class="nge-aq-form-label">Link to your updated view</div>
               <div class="nge-aq-update-link">
                 <input v-model="upLink" class="nge-aq-notes nge-aq-update-input" placeholder="https://…" @keydown.stop @keyup.stop @keypress.stop />
@@ -761,7 +764,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-row-left">
                 <span v-if="!slim" class="nge-aq-pip nge-aq-pip--claimed"></span>
                 <div class="nge-aq-row-info">
-                  <div class="nge-aq-row-name" :title="slim ? `Cell ${r.segmentId}` : undefined">{{ label(r) }}<span v-if="isActive(r) && !slim" class="nge-aq-active-pill" title="The quest you are working on">Active</span></div>
+                  <div class="nge-aq-row-name" :title="slim ? `${sheetName(r)} in the lab's sheet. Cell ID ${r.segmentId}` : undefined">{{ label(r) }}<span v-if="!slim" class="nge-aq-sheetname" title="The cell in the lab's sheet, and its type"> {{ sheetName(r) }}</span><span v-if="isActive(r) && !slim" class="nge-aq-active-pill" title="The quest you are working on">Active</span></div>
                   <!-- Slim view: the essentials on one line (toknow, report 387).
                        The cell ID is the name's tooltip; the save line sits with the buttons. -->
                   <div v-if="!slim" class="nge-aq-row-meta nge-aq-cellid" title="This quest's cell, as the segment list shows it">Cell {{ r.segmentId }}</div>
@@ -805,7 +808,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
             </div>
             <CentrioleCheck v-if="showCheck(r)" :row="r" :slim="slim" @changed="onChecked(r)" />
             <div v-if="open === r.segmentId" class="nge-aq-form">
-              <div class="nge-aq-form-title">Submit {{ r.index || label(r) }}</div>
+              <div class="nge-aq-form-title">Submit {{ label(r) }}</div>
               <div class="nge-aq-form-label">Cilium status</div>
               <select v-model="form.status" class="nge-aq-select" @keydown.stop @keyup.stop @keypress.stop>
                 <option value="" disabled>Choose one</option>
@@ -846,7 +849,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
           <div class="nge-aq-row-left">
             <span class="nge-aq-pip nge-aq-pip--available"></span>
             <div class="nge-aq-row-info">
-              <div class="nge-aq-row-name">{{ label(r) }}</div>
+              <div class="nge-aq-row-name">{{ label(r) }} <span class="nge-aq-sheetname" title="The cell in the lab's sheet, and its type">{{ sheetName(r) }}</span></div>
               <div class="nge-aq-row-meta">{{ r.soma ? 'Soma at ' + r.soma : 'Open' }}</div>
             </div>
           </div>
@@ -871,7 +874,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-row-left">
                 <span class="nge-aq-pip nge-aq-pip--done"></span>
                 <div class="nge-aq-row-info">
-                  <div class="nge-aq-row-name">{{ label(r) }}</div>
+                  <div class="nge-aq-row-name">{{ label(r) }} <span class="nge-aq-sheetname" title="The cell in the lab's sheet, and its type">{{ sheetName(r) }}</span></div>
                   <div class="nge-aq-row-meta">{{ r.status }}{{ r.annotator ? ', ' + (isMine(r) ? 'you' : r.annotator) : '' }}{{ r.date ? ', ' + r.date : '' }}</div>
                   <div v-if="r.held && isMine(r)" class="nge-aq-row-held">A review is waiting for your update. Open it from your notifications.</div>
                 </div>
@@ -884,7 +887,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
             </div>
             <CentrioleCheck v-if="isV2 && open === r.segmentId" :row="r" @changed="onChecked(r)" />
             <div v-if="open === r.segmentId" class="nge-aq-form">
-              <div class="nge-aq-form-title">Submit {{ r.index || label(r) }} again</div>
+              <div class="nge-aq-form-title">Submit {{ label(r) }} again</div>
               <div class="nge-aq-form-label">Cilium status</div>
               <select v-model="form.status" class="nge-aq-select" @keydown.stop @keyup.stop @keypress.stop>
                 <option value="" disabled>Choose one</option>
@@ -1003,14 +1006,9 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 /* The slim bar is always the cell in hand: no green edge, and the Submit form
    runs the full width under it, past the fold arrow (Ames 2026-11-12). */
 .nge-aq--slim .nge-aq-row--active { box-shadow: none; background: transparent; }
-/* Hover on the slim bar: a soft light that sweeps in from the left (Ames 2026-11-12). */
-.nge-aq--slim .nge-aq-row--clickable {
-  background-image: linear-gradient(90deg, rgba(124, 255, 178, 0.10), rgba(124, 255, 178, 0.03) 60%, rgba(124, 255, 178, 0) 100%);
-  background-repeat: no-repeat; background-size: 0% 100%; border-radius: 8px;
-  transition: background-size 0.45s ease-out;
-}
-.nge-aq--slim .nge-aq-row--clickable:hover { background-color: transparent; background-size: 100% 100%; }
-@media (prefers-reduced-motion: reduce) { .nge-aq--slim .nge-aq-row--clickable { transition: none; } }
+/* No light on the slim bar when you point at it (Ames 2026-12-01). */
+.nge-aq--slim .nge-aq-row--mine, .nge-aq--slim .nge-aq-row--mine:hover { background: transparent; box-shadow: none; }
+.nge-aq-sheetname { margin-left: 4px; font-size: 12px; font-weight: 400; color: #93a0b6; }
 .nge-aq--slim .nge-aq-form { margin: 6px 0 4px -40px; }
 .nge-aq-row--clickable { cursor: pointer; }
 .nge-aq-active-pill { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; font: 700 11px/18px 'Inter', 'Roboto', sans-serif; letter-spacing: 0.04em; color: #08140e; background: #7CFFB2; vertical-align: 2px; }
