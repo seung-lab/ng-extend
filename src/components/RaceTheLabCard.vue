@@ -256,7 +256,18 @@ const clock = computed(() => {
           <div class="nge-race-lane">
             <span class="nge-race-lane-label">Pyr</span>
             <div class="nge-race-road"><i class="nge-race-fill nge-race-fill--pyr" :class="{ 'is-flying': flown }" :style="{ width: (flown ? pyrPct : 0) + '%' }"></i>
-              <img class="nge-race-racer" :class="{ 'is-flying': flown }" :src="nurroArt" alt="" :style="{ left: (flown ? pyrPct : 0) + '%' }" /></div>
+              <!-- Nurro and two little jets, drawn in the art's own 640 box: one behind, one on this side. -->
+              <span class="nge-race-racer" :class="{ 'is-flying': flown }" :style="{ left: (flown ? pyrPct : 0) + '%' }" aria-hidden="true"><span class="nge-race-ship">
+                <svg class="nge-race-jet" viewBox="0 0 640 640"><g transform="rotate(12 320 400)">
+                  <g class="nge-race-flame nge-race-flame--far"><path d="M232 342 C150 322 60 340 -40 362 C60 384 150 402 232 382 Z" fill="#8a7dff" /><path d="M232 350 C170 342 110 350 50 362 C110 374 170 382 232 374 Z" fill="#fff" /></g>
+                  <path d="M300 336 L246 340 L226 334 L226 390 L246 384 L300 388 Z" fill="#8fa3bd" stroke="#14304e" stroke-width="11" stroke-linejoin="round" /></g></svg>
+                <img :src="nurroArt" alt="" />
+                <svg class="nge-race-jet" viewBox="0 0 640 640"><g transform="rotate(12 320 400)">
+                  <g class="nge-race-flame"><path d="M204 424 C110 398 0 424 -120 452 C0 480 110 506 204 480 Z" fill="#6f8bff" /><path d="M204 432 C130 418 50 434 -30 452 C50 470 130 486 204 472 Z" fill="#8fe6ff" /><path d="M204 440 C160 434 120 443 70 452 C120 461 160 470 204 464 Z" fill="#fff" /></g>
+                  <path d="M232 426 L204 416 L204 488 L232 478 Z" fill="#5d7392" stroke="#14304e" stroke-width="11" stroke-linejoin="round" />
+                  <path d="M232 422 H330 C362 424 380 440 384 452 C380 464 362 480 330 482 H232 Z" fill="#dfeaf7" stroke="#14304e" stroke-width="11" stroke-linejoin="round" />
+                  <path d="M290 422 V482" stroke="#ff5c5c" stroke-width="20" /></g></svg>
+              </span></span></div>
             <span class="nge-race-lane-num"><b>{{ done }}</b>/18</span>
           </div>
           <div class="nge-race-lane">
@@ -366,23 +377,36 @@ const clock = computed(() => {
 .nge-race-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; transition: width 0.8s cubic-bezier(.2, .8, .2, 1); }
 .nge-race-fill--pyr { background: linear-gradient(90deg, rgba(127, 224, 255, 0.5), #7fe0ff 70%, #ffd36e); box-shadow: 0 0 12px rgba(127, 224, 255, 0.6); }
 .nge-race-fill--lab { background: linear-gradient(90deg, rgba(255, 107, 139, 0.35), rgba(255, 140, 160, 0.8)); }
-.nge-race-racer { position: absolute; top: 50%; width: 38px; height: 38px; object-fit: contain; transform: translate(-60%, -58%) rotate(-12deg);
-  filter: drop-shadow(0 0 8px rgba(127, 224, 255, 0.7)); transition: left 0.8s cubic-bezier(.2, .8, .2, 1); }
-.nge-race-racer.is-flying { animation: nge-race-fly-x 1.9s cubic-bezier(.45, .05, .25, 1) backwards, nge-race-fly-y 1.9s ease-in-out backwards, nge-race-bob 1.6s ease-in-out 1.9s 2; }
-.nge-race-fill--pyr.is-flying { animation: nge-race-fly-fill 1.9s cubic-bezier(.45, .05, .25, 1) backwards; }
+.nge-race-racer { position: absolute; top: 50%; width: 50px; height: 50px; transform: translate(-58%, -56%); pointer-events: none; transition: left 0.8s cubic-bezier(.2, .8, .2, 1); }
+.nge-race-ship { position: absolute; inset: 0; transform: rotate(-12deg); filter: drop-shadow(0 0 6px rgba(127, 224, 255, 0.6)); }
+.nge-race-ship img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.nge-race-jet { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* The flames: small at rest, long while he flies, each drawn back to its own nozzle. */
+.nge-race-flame { transform-box: fill-box; transform-origin: 100% 50%; transform: scale(0.42, 0.75); filter: drop-shadow(0 0 30px rgba(127, 190, 255, 0.95)); }
+/* Straight down the lane (Ames 2026-12-01: "little jets", "a more straight flight"): a nudge
+   back as the jets light, one level dash, and a small settle as he stops. */
+.nge-race-racer.is-flying { animation: nge-race-fly-x 1.9s cubic-bezier(.5, 0, .2, 1) backwards; }
+.nge-race-racer.is-flying .nge-race-ship { animation: nge-race-ship 1.9s ease-in-out; }
+.nge-race-racer.is-flying .nge-race-flame { animation: nge-race-burn 1.9s ease-in-out, nge-race-idle 0.22s ease-in-out 1.9s 16 alternate; }
+.nge-race-racer.is-flying .nge-race-flame--far { animation-delay: 0.05s, 1.98s; }
+@keyframes nge-race-ship {
+  0% { transform: translateX(0) rotate(-12deg); }
+  9% { transform: translateX(-5px) rotate(-15deg); }
+  26% { transform: translateX(0) rotate(-14deg); }
+  72% { transform: translateX(0) rotate(-13deg); }
+  90% { transform: translateX(3px) rotate(-10deg); }
+  100% { transform: translateX(0) rotate(-12deg); }
+}
+@keyframes nge-race-burn {
+  0% { transform: scale(0.05, 0.5); } 8% { transform: scale(0.5, 1.05); } 20% { transform: scale(1.35, 1.1); } 27% { transform: scale(1.15, 1); }
+  34% { transform: scale(1.4, 1.12); } 42% { transform: scale(1.18, 1); } 50% { transform: scale(1.32, 1.08); } 60% { transform: scale(1, 0.98); }
+  70% { transform: scale(0.9, 0.95); } 82% { transform: scale(0.5, 0.8); } 100% { transform: scale(0.42, 0.75); }
+}
+@keyframes nge-race-idle { to { transform: scale(0.56, 0.85); } }
+.nge-race-fill--pyr.is-flying { animation: nge-race-fly-fill 1.9s cubic-bezier(.5, 0, .2, 1) backwards; }
 /* From the start line to where the bar stops: he and the bar's end move together. */
 @keyframes nge-race-fly-x { from { left: 0; } }
 @keyframes nge-race-fly-fill { from { width: 0; } }
-/* Up off the line, swooping, then a small overshoot as he lands. */
-@keyframes nge-race-fly-y {
-  0% { transform: translate(-60%, -58%) rotate(-12deg) scale(0.8); }
-  18% { transform: translate(-60%, -118%) rotate(-32deg) scale(1.25); }
-  45% { transform: translate(-60%, -84%) rotate(-4deg) scale(1.3); }
-  68% { transform: translate(-60%, -112%) rotate(-20deg) scale(1.25); }
-  88% { transform: translate(-60%, -46%) rotate(4deg) scale(0.96); }
-  100% { transform: translate(-60%, -58%) rotate(-12deg) scale(1); }
-}
-@keyframes nge-race-bob { 50% { transform: translate(-60%, -70%) rotate(-8deg); } }
 .nge-race-labdot { position: absolute; top: 50%; transform: translate(-50%, -52%); font-size: 15px; filter: drop-shadow(0 0 6px rgba(255, 107, 139, 0.8)); }
 .nge-race-verdict { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #ffb3c3; }
 .nge-race-verdict.is-ahead { color: #9ff0c4; }
