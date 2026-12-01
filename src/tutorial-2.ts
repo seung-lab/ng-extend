@@ -917,7 +917,7 @@ If you are scouting mergers, you can then tag the spot with the glowing <strong>
     text: `
 One more tool for keeping track: <strong>Highlight</strong> marks the parts of a cell you have already checked, so you never look twice.
 
-<strong>Press SHIFT+H</strong> (or the glowing Highlight button on the top bar), pick <strong>Checked</strong> (pink in this tutorial), then <strong>CTRL+CLICK two points along a branch</strong>. The branch between them lights up.`,
+<strong>Press H</strong> (or the glowing Highlight button on the top bar), pick <strong>Checked</strong> (pink in this tutorial), then <strong>CTRL+CLICK two points along a branch</strong>. The branch between them lights up. The <strong>i</strong> beside the title shows the other ways to mark.`,
     width: "500px",
     position: { element: '#extensionBar [data-icon-id="highlight"]', side: "bottom", offset: { x: 0, y: 4 } },
     highlight: true,
@@ -926,7 +926,7 @@ One more tool for keeping track: <strong>Highlight</strong> marks the parts of a
   {
     part: "Part 4 of 4 · Put it together",
     text: `
-Now pick a <strong>different color</strong> in the Highlight box (<strong>Needs a look</strong>, or make your own with <strong>+ Add</strong>), then <strong>CTRL+CLICK two points</strong> along another branch.`,
+Now pick a <strong>different color</strong> in the Highlight box (<strong>Needs a look</strong>, or make your own with <strong>+ Add</strong>), then <strong>CTRL+CLICK two points</strong> along another branch. Each color remembers its own settings.`,
     width: "500px",
     position: OVER_3D,
     onEnter: () => { pinkHighlights(); nextWhenOtherHighlight(); },
