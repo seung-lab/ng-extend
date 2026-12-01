@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-01T16:50:00Z",
+      "title": "Each Highlight color remembers its own settings",
+      "items": [
+        "Each Highlight color keeps its own Click, Color reach, Each way and Dim.",
+        "Any color can be dimmed, not only Checked.",
+        "Click has a new choice, Point: each click drops a plain point with no glow."
+      ]
+    },
+    {
       "at": "2026-12-01T16:20:00Z",
       "title": "Your points show in 3D again",
       "items": [

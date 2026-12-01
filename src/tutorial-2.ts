@@ -1,7 +1,7 @@
 import { Step, useTutorialStore } from "./store-pyr";
 import { RESOURCES_MENU_SVG } from "./data/toolbar-icons";
 import { lantern } from "./util/lantern";
-import { highlightStyles } from "./util/highlight";
+import { highlightStyles, setHighlightLesson } from "./util/highlight";
 import { setStatedColor } from "./widgets/widget_utils";
 import { Uint64 } from "neuroglancer/util/uint64";
 import { useUserPreferencesStore } from "./store";
@@ -321,10 +321,13 @@ const TUTORIAL_HIGHLIGHT = '#ff6ec7';
 function pinkHighlights() {
   const store = useTutorialStore();
   const tutorial = store.activeTutorial;
+  // Each color's own Click, Color reach and Dim stay out of the lesson, and
+  // what is tried here stays out of them.
+  setHighlightLesson(true);
   // The Highlight box shows Checked in pink too (util/highlight.ts).
   (window as any).__ngeCheckedColor = TUTORIAL_HIGHLIGHT;
   const timer = setInterval(() => {
-    if (store.activeTutorial !== tutorial) { clearInterval(timer); (window as any).__ngeCheckedColor = undefined; return; }
+    if (store.activeTutorial !== tutorial) { clearInterval(timer); (window as any).__ngeCheckedColor = undefined; setHighlightLesson(false); return; }
     for (const ml of (window as any).viewer?.layerManager?.managedLayers ?? []) {
       if (ml.archived || ml.name !== 'Checked ✓') continue;
       try {
@@ -926,7 +929,7 @@ One more tool for keeping track: <strong>Highlight</strong> marks the parts of a
 Now pick a <strong>different color</strong> in the Highlight box (<strong>Needs a look</strong>, or make your own with <strong>+ Add</strong>), then <strong>CTRL+CLICK two points</strong> along another branch.`,
     width: "500px",
     position: OVER_3D,
-    onEnter: () => nextWhenOtherHighlight(),
+    onEnter: () => { pinkHighlights(); nextWhenOtherHighlight(); },
   },
   {
     part: "Part 4 of 4 · Put it together",

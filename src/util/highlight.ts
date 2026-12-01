@@ -139,7 +139,7 @@ function highlightLayers(): { managed: any; src: any; style: HighlightStyle }[] 
     }
     const mine = styles.find(s => s.layer === managed.name);
     let holds = false;
-    for (const ann of src) { if (String(ann.id).startsWith(ID_PREFIX)) { holds = true; } break; }
+    for (const ann of src) { const id = String(ann.id); holds = id.startsWith(ID_PREFIX) || id.startsWith(PLAIN_PREFIX); break; }
     if (!mine && !holds) continue;
     let color = mine?.color ?? '#3dff9a';
     try { const c = String(managed.layer.annotationDisplayState.color.toString()); if (HEX.test(c)) color = c.toLowerCase(); } catch { /* keep */ }
@@ -156,6 +156,8 @@ const STROKE_SHADER = 'void main() {\n' +
   '}\n';
 
 const ID_PREFIX = 'hl_';
+/** A plain point (Click: Point): in a highlight layer, but never a glow. */
+const PLAIN_PREFIX = 'pt_';
 /** A new mark's id: hl_ and the time in base 36, never the same as the last
  *  one, so two marks landing in the same millisecond (a chain's queue) keep
  *  their own ids and their order. */
@@ -716,30 +718,22 @@ export async function addHighlightAround(pick: Pick, style: HighlightStyle, reac
   return segments.length;
 }
 const SPOT_KEY = 'nge_highlight_spot_um';
+const DEFAULT_SPOT_NM = 3000;
 /** How far along the branch one click colors, each way, in nanometers. */
 export function spotReachNm(): number {
   try { const v = Number(localStorage.getItem(SPOT_KEY)); if (v > 0) return v * 1000; } catch { /* */ }
-  return 3000;
-}
-export function setSpotReachUm(um: number) {
-  try { localStorage.setItem(SPOT_KEY, String(um)); } catch { /* */ }
+  return DEFAULT_SPOT_NM;
 }
 const ONE_CLICK_KEY = 'nge_highlight_one_click';
 /** Whether a click colors a stretch around itself, instead of starting a two click mark. */
 export function oneClickHighlight(): boolean {
   try { return localStorage.getItem(ONE_CLICK_KEY) === '1'; } catch { return false; }
 }
-export function setOneClickHighlight(on: boolean) {
-  try { localStorage.setItem(ONE_CLICK_KEY, on ? '1' : '0'); } catch { /* */ }
-}
 const CHAIN_KEY = 'nge_highlight_chain';
 /** Whether two point marks chain: each new point pairs with the one before
  *  (toknow, report 650). One click wins when both are set. */
 export function chainHighlight(): boolean {
   try { return localStorage.getItem(CHAIN_KEY) === '1'; } catch { return false; }
-}
-export function setChainHighlight(on: boolean) {
-  try { localStorage.setItem(CHAIN_KEY, on ? '1' : '0'); } catch { /* */ }
 }
 
 export async function addLabMark(pick: Pick, style: HighlightStyle): Promise<void> {
@@ -1200,32 +1194,55 @@ export type HighlightClickMode = 'two' | 'chain' | 'one' | 'point';
 interface ColorSettings { mode?: HighlightClickMode; reachNm?: number; spotUm?: number }
 const BY_COLOR_KEY = 'nge_highlight_by_color';
 let byColor: Record<string, ColorSettings> | null = null;
+/** Set while a tutorial teaches Highlight: every color starts plain, so the
+ *  box's words fit what the player sees, and nothing is read from or written
+ *  to what the player's colors remember. */
+let lesson: { settings: Record<string, ColorSettings>; dim: string[] } | null = null;
+export function setHighlightLesson(on: boolean) {
+  if (on === !!lesson) return;
+  lesson = on ? { settings: {}, dim: [] } : null;
+  document.dispatchEvent(new CustomEvent('nge:highlight-settings'));
+  scheduleTint();
+}
 function colorSettings(): Record<string, ColorSettings> {
+  if (lesson) return lesson.settings;
   if (byColor) return byColor;
   try { const v = JSON.parse(localStorage.getItem(BY_COLOR_KEY) || '{}'); byColor = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { byColor = {}; }
   return byColor!;
 }
 function saveColorSetting(key: string, patch: ColorSettings) {
+  // Read again: another tab may have saved a color since.
+  if (!lesson) byColor = null;
   const all = colorSettings();
   all[key] = { ...all[key], ...patch };
+  if (lesson) return;
   try { localStorage.setItem(BY_COLOR_KEY, JSON.stringify(all)); } catch { /* private mode */ }
 }
 export function clickModeOf(key: string): HighlightClickMode {
   const m = colorSettings()[key]?.mode;
   if (m === 'two' || m === 'chain' || m === 'one' || m === 'point') return m;
+  if (lesson) return 'two';
   return oneClickHighlight() ? 'one' : chainHighlight() ? 'chain' : 'two';
 }
 export function setClickModeOf(key: string, mode: HighlightClickMode) { saveColorSetting(key, { mode }); }
 /** How far from the path this color's tint reaches, in nanometres. */
 export function reachNmOf(key: string): number {
   const v = Number(colorSettings()[key]?.reachNm);
-  return v >= 500 && v <= 10000 ? v : tintRadiusNm();
+  return v >= 500 && v <= 10000 ? v : lesson ? DEFAULT_REACH_NM : tintRadiusNm();
 }
 export function setReachNmOf(key: string, nm: number) { saveColorSetting(key, { reachNm: Math.round(nm) }); scheduleTint(); }
+/** The color whose Color reach a layer is drawn with: its own, or on MEC the
+ *  lab mark its stretches belong to ("True End highlight", and the axon, which
+ *  is colored beyond the AIS). Those layers are in no color list. */
+function reachKeyOf(style: HighlightStyle): string {
+  if (style.lab || !style.key.startsWith('layer:') || !isMec()) return style.key;
+  if (style.layer === AXON_LAYER) return MEC_AIS.key;
+  return MEC_KINDS.find(k => style.layer === `${k.label} highlight`)?.key ?? style.key;
+}
 /** How far one click colors each way, in micrometres. */
 export function spotUmOf(key: string): number {
   const v = Number(colorSettings()[key]?.spotUm);
-  return v > 0 ? v : spotReachNm() / 1000;
+  return v > 0 && v <= 100 ? v : lesson ? DEFAULT_SPOT_NM / 1000 : spotReachNm() / 1000;
 }
 export function setSpotUmOf(key: string, um: number) { saveColorSetting(key, { spotUm: um }); }
 
@@ -1233,12 +1250,13 @@ export function setSpotUmOf(key: string, um: number) { saveColorSetting(key, { s
  *  shows in 2D and in 3D, and Undo takes it like any point placed by hand. */
 export async function addPlainPoint(pick: Pick, style: HighlightStyle): Promise<void> {
   const src = await strokeSource(style);
-  const id = `pt_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`;
+  const id = `${PLAIN_PREFIX}${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`;
   handPointAt.set(id, Date.now());
   src.add({ id, type: POINT, point: Float32Array.from(pick.global), properties: [], description: style.label }, true).dispose();
 }
 
 const TINT_KEY = 'nge_highlight_tint_nm';
+const DEFAULT_REACH_NM = 2500;
 const DIM_KEY = 'nge_highlight_dim_checked';
 /** Dim checked (Ames 2026-11-02: "hide what's done could be cool!"): the
  *  stretches marked Checked are drawn as a dim grey on the cell instead of
@@ -1250,6 +1268,7 @@ try { localStorage.removeItem(DIM_KEY); } catch { /* */ }
 /** The colors dimmed this visit, by key. Saved as '1' before it was one color's
  *  choice, when it was Checked only. */
 function dimKeys(): string[] {
+  if (lesson) return lesson.dim;
   try {
     const raw = sessionStorage.getItem(DIM_KEY);
     if (raw === '1') return ['checked'];
@@ -1261,17 +1280,14 @@ export function isDimmed(key: string): boolean { return dimKeys().includes(key);
 export function setDimmedOf(key: string, on: boolean) {
   const next = dimKeys().filter(k => k !== key);
   if (on) next.push(key);
+  if (lesson) { lesson.dim = next; scheduleTint(); return; }
   try { sessionStorage.setItem(DIM_KEY, JSON.stringify(next)); } catch { /* */ }
   scheduleTint();
 }
 /** How far from the path the tint reaches, in nanometres. */
 export function tintRadiusNm(): number {
   try { const v = Number(localStorage.getItem(TINT_KEY)); if (v >= 500 && v <= 10000) return v; } catch { /* */ }
-  return 2500;
-}
-export function setTintRadiusNm(nm: number) {
-  try { localStorage.setItem(TINT_KEY, String(Math.round(nm))); } catch { /* */ }
-  scheduleTint();
+  return DEFAULT_REACH_NM;
 }
 /** Whether your highlights are showing. A highlight lives in a layer of its
  *  own, so this is those layers being switched on: the same thing as the eye
@@ -1332,7 +1348,7 @@ function buildTint(): NgeMeshTint | null {
   const dimRgb = dimHex && HEX.test(dimHex) ? hexRgb(dimHex) : null;
   for (const { managed, src, style } of highlightLayers()) {
     if (managed.visible === false) continue;
-    const reach = style.lab ? undefined : reachNmOf(style.key);
+    const reach = reachNmOf(reachKeyOf(style));
     const rgb = dimRgb && dimmedHere.includes(style.key) ? dimRgb : hexRgb(style.color);
     // The newest mark, lifted toward white so it reads apart from older ones.
     const rgbLatest = rgb.map(c => Math.round(c + (255 - c) * LATEST_LIFT));
@@ -1342,7 +1358,7 @@ function buildTint(): NgeMeshTint | null {
       if (style.lab) {
         if (ann.type !== POINT || !ann.point) continue;
         const p = [0, 1, 2].map(i => ann.point[i] * scalesNm[i]);
-        segs.push({ a: p, b: p, rgb, ball: true });
+        segs.push({ a: p, b: p, rgb, ball: true, reach });
         continue;
       }
       if (!String(ann.id).startsWith(ID_PREFIX)) continue;
@@ -1475,7 +1491,7 @@ function tintSignature(): string {
   for (const { managed, src, style } of highlightLayers()) {
     if (managed.visible === false) continue;
     str(`${style.key}|${style.color}|${style.lab ? 1 : 0}`);
-    if (!style.lab) num(reachNmOf(style.key));
+    num(reachNmOf(reachKeyOf(style)));
     // A mark added, moved or removed counts up the layer's change counter:
     // that says as much as reading every mark (Nseraf has 14,000).
     const count = (src as any)?.changed?.count;

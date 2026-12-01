@@ -319,12 +319,17 @@ function onSpotInput(e: Event) {
 }
 /** Each color brings back its own Click, Color reach, Each way and Dim
  *  (annkri 2026-12-01). */
-watch(styleKey, k => {
+function useColorSettings() {
+  const k = styleKey.value;
   useClickMode(clickModeOf(k));
   tintUm.value = reachNmOf(k) / 1000;
   spotUm.value = spotUmOf(k);
   dimmed.value = isDimmed(k);
-});
+}
+watch(styleKey, useColorSettings);
+// A tutorial on Highlight starting or ending (setHighlightLesson).
+document.addEventListener('nge:highlight-settings', useColorSettings);
+onBeforeUnmount(() => document.removeEventListener('nge:highlight-settings', useColorSettings));
 
 // The crosshair cursor shows while a click would place a point.
 const ctrlHeld = ref(false);
