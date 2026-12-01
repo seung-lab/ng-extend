@@ -4503,6 +4503,11 @@ import { announceRaceDone } from '../util/race_cheer';
         <!-- ═══ ORPHAN SEGMENTS (mockup, test sites only) ═══ -->
         <div v-else-if="filter === 'orphans' && orphansHere" class="nge-cl-list">
           <orphan-segments-tab :play-tick="fragmentPlay" :slim="slimOrphan" />
+          <!-- Hide the bar (Ames 2026-12-01): the Playing pill in the top bar, or
+               the Cell Library button, brings it back. Nothing is lost or stopped. -->
+          <button v-if="slimOrphan" class="nge-cl-slim-close" :title="play.on === 'fragments' ? 'Hide. Lost Fragments in the top bar brings it back.' : 'Hide. The Cell Library button brings it back.'" aria-label="Hide the Lost Fragments bar" @mousedown.stop @click="emit('hide')">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
           <button v-if="slimOrphan" class="nge-cl-slim-expand" title="Full view" aria-label="Full view" @click="expandAndStay">
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
@@ -7320,7 +7325,7 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 }
 
 /* ── Slim view: one row, no top bar, no tabs (Ames 2026-10-01) ── */
-.nge-cl-caret, .nge-cl-slim-expand, .nge-cl-slim-next {
+.nge-cl-caret, .nge-cl-slim-expand, .nge-cl-slim-next, .nge-cl-slim-close {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; padding: 0; flex-shrink: 0;
   border-radius: 999px; cursor: pointer;
@@ -7328,7 +7333,7 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
   border: 1px solid rgba(100, 200, 255, 0.4);
   transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.nge-cl-caret:hover, .nge-cl-slim-expand:hover, .nge-cl-slim-next:hover {
+.nge-cl-caret:hover, .nge-cl-slim-expand:hover, .nge-cl-slim-next:hover, .nge-cl-slim-close:hover {
   background: rgba(100, 200, 255, 0.22); border-color: rgba(100, 200, 255, 0.75); color: #d4f0ff;
   box-shadow: 0 0 10px rgba(79, 207, 255, 0.35);
 }
@@ -7381,6 +7386,8 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-btn.nge-cl-slim-claim:disabled { box-shadow: none; }
 .nge-cl-panel--slim .nge-cl-row { border-bottom: none; }
 .nge-cl-slim-expand { position: absolute; left: 12px; top: 18px; }
+/* The X on the slim Lost Fragments bar, level with the caret. .nge-orph-slimrow (OrphanSegmentsTab) leaves room for it. */
+.nge-cl-panel--slim.nge-cl-panel--slimquest .nge-cl-list > .nge-cl-slim-close { position: absolute; right: 16px; top: 16px; margin: 0 !important; z-index: 2; }
 /* The slim bar, easier to read (Ames 2026-11-10: "TINY text"): bigger name
    and buttons, all one shape; no jump arrow (you are on the cell already);
    Complete in green, the thing to do. */
