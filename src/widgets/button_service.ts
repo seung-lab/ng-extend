@@ -742,7 +742,7 @@ export class ButtonService {
       // ends, counts as completed, and the sheet records it with the note.
       if (willBeComplete && plan?.row && !marksProofread(details.status)) {
         const ending = details.status || CANT_COMPLETE;
-        statusLine.textContent = `Writing ${ending} to the sheet…`;
+        statusLine.textContent = plan.noSheet ? `Saving ${ending}…` : `Writing ${ending} to the sheet…`;
         // Axon complete (MEC) also gets its label (lightbulb_service).
         if (ending === AXON_COMPLETE) void labelAxonComplete(localServerURL, plan?.cellRoot ?? segmentIDString);
         try {
@@ -775,7 +775,7 @@ export class ButtonService {
           }
         }
         if (plan?.row) {
-          statusLine.textContent = '✓ Proofread. Writing to the sheet…';
+          statusLine.textContent = plan.noSheet ? '✓ Proofread. Completing your claim…' : '✓ Proofread. Writing to the sheet…';
           try {
             statusLine.textContent = '✓ Proofread. ' + await finishMenuCompletion(plan, details);
           } catch (e: any) {

@@ -132,6 +132,10 @@ async function mapIt(r: Row) {
       note.value = 'Preview: on the live site this takes the cell for you. Here it only flies you to it.';
     }
     if (r.taskId != null && (r.mine || r.state === 'open')) {
+      // The claim's row, as yours, before the Cell Library looks for it: it was
+      // not in My Cells and nothing jumped (Nseraf, report 659).
+      await backend.loadTasks(RACE_DATASET).catch(() => null);
+      await backend.findTasks(RACE_DATASET, [r.now]).catch(() => null);
       // The Cell Library opens it as your working claim, as its own ↗ does:
       // saves the cell you were on, then shows this one, marked Active.
       open.value = false;

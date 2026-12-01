@@ -1210,7 +1210,8 @@ function heldHere(held: ProofreadingTask[]): ProofreadingTask[] {
   return held.filter(t => canonicalDataset((t as any).dataset) === here && !isQuestTask(t));
 }
 /** An interneuron quest added by root ID is in no sheet: nothing is written there for it. */
-const inSheet = (cell: { quest?: boolean; index?: string }) => !cell.quest || !!cell.index;
+/** Neither is a Race the Lab cell ("missing from the source sheet", Nseraf, report 659). */
+const inSheet = (cell: { quest?: boolean; index?: string; questCategory?: string }) => cell.questCategory !== RACE_NAME && (!cell.quest || !!cell.index);
 
 // ── Batch claim (Amy 2026-09-30): fill your claims in one click ─────────
 // Claims the next available cells from the list, top down, up to your limit
@@ -1554,7 +1555,13 @@ async function runCrosshairCheck(cell: CellRow) {
 
 async function submitComplete(cell: CellRow) {
   const c = completing.value;
-  if (c && statusMissing(cell)) { triedWithoutEnding.value = true; return; }
+  if (c && statusMissing(cell)) {
+    // Said where the choice is: the line below the buttons was cut off at the
+    // bottom of the box, so Mark complete looked dead (report 658).
+    triedWithoutEnding.value = true;
+    void nextTick(() => document.querySelector('.nge-cl-complete-statuses')?.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+    return;
+  }
   if (!c || !linkLooksValid(c.link)) return;
   c.submitting = true;
   try {
@@ -2530,7 +2537,8 @@ function takeRaceClaim() {
   const id = raceClaimToOpen.taskId;
   if (!id) return;
   const cell = cells.value.find(c => c.taskId === id);
-  if (!cell) { void backend.loadMyActiveClaims().catch(() => null); return; }
+  // Not here yet: bring in the player's claims. The watch below then opens it.
+  if (!cell) { void backend.loadTasks().catch(() => null); return; }
   raceClaimToOpen.taskId = 0;
   void switchToClaim(cell);
 }
@@ -3869,7 +3877,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('nge:cm-cell-ask', onCmAsk);
   document.dispatchEvent(new CustomEvent('nge:cm-library-gone'));
 });
-import { raceOpen, RACE_CELLS, raceClaimToOpen } from '../data/race-the-lab';
+import { raceOpen, RACE_CELLS, RACE_NAME, raceClaimToOpen } from '../data/race-the-lab';
 import { announceRaceDone } from '../util/race_cheer';
 </script>
 
@@ -5070,7 +5078,7 @@ import { announceRaceDone } from '../util/race_cheer';
             <MecMarkStatus v-if="showsMecMarks(cell)" start-open :super-quest="cell.quest" :started="marksStartLine(cell)" class="nge-cl-complete-marks" />
             <template v-if="completeStatusesFor(cell.dataset).length">
               <label class="nge-cl-complete-label">How did it end?</label>
-              <div class="nge-cl-complete-statuses" role="radiogroup" aria-label="How did it end?">
+              <div class="nge-cl-complete-statuses" :class="{ 'nge-cl-complete-statuses--need': triedWithoutEnding && statusMissing(cell) }" role="radiogroup" aria-label="How did it end?">
                 <button
                   v-for="o in completeStatusesFor(cell.dataset)" :key="o.value" type="button" role="radio"
                   class="nge-cl-complete-status" :class="{ 'nge-cl-complete-status--on': completing.status === o.value }"
@@ -5078,6 +5086,7 @@ import { announceRaceDone } from '../util/race_cheer';
                   @click="completing.status = o.value"
                 >{{ o.value }}</button>
               </div>
+              <div v-if="triedWithoutEnding && statusMissing(cell)" class="nge-cl-complete-msg nge-cl-complete-msg--bad" role="alert">Pick one of these first, then press the button again.</div>
             </template>
             <!-- The cell's type, saved with the completion (Nseraf 2026-10-19):
                  the same list as the Cell Profile, or typed. Optional. -->
@@ -5839,6 +5848,9 @@ import { announceRaceDone } from '../util/race_cheer';
 .nge-cl-add-note:hover { color: #b8e0ff; text-decoration: underline; }
 .nge-cl-complete-label { color: #9ab; font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.08em; margin-top: 2px; }
 .nge-cl-complete-statuses { display: flex; flex-wrap: wrap; gap: 6px; }
+.nge-cl-complete-statuses--need { border-radius: 10px; animation: nge-cl-need 0.9s ease-out 2; box-shadow: 0 0 0 5px rgba(255, 211, 110, 0.1), 0 0 0 6px rgba(255, 211, 110, 0.65); }
+@keyframes nge-cl-need { 0%, 100% { box-shadow: 0 0 0 5px rgba(255, 211, 110, 0.1), 0 0 0 6px rgba(255, 211, 110, 0.65); } 50% { box-shadow: 0 0 0 5px rgba(255, 211, 110, 0.3), 0 0 14px 7px rgba(255, 211, 110, 0.8); } }
+@media (prefers-reduced-motion: reduce) { .nge-cl-complete-statuses--need { animation: none; } }
 .nge-cl-complete-status {
   padding: 4px 10px; border-radius: 999px; cursor: pointer;
   font: 500 0.82em Inter, system-ui, sans-serif; color: #b9c8e0;
