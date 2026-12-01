@@ -25,7 +25,7 @@
 import { Step, useTutorialStore } from './store-pyr';
 import { findDatasetByCanonical } from './datasets';
 import { QUEST_EXAMPLES, QUEST_STATUS_GUIDE, type QuestExample } from './annotation_quest_examples';
-import { questWork, questOnScreen, saveQuestWork, markQuestOnScreen } from './annotation_quests';
+import { questWork, activeWorkId, questOnScreen, saveQuestWork, markQuestOnScreen } from './annotation_quests';
 import { makeLayer } from 'neuroglancer/layer';
 import { stopWatching } from './tutorial-3';
 import { supabase } from './supabase';
@@ -204,7 +204,7 @@ setTimeout(() => { void awardCiliaAchievement(); }, 8000);
  *  the quest's work (annotation_quests.ts startQuestWorkWatch). */
 function leaveQuestScreen() {
   const a = questWork.active;
-  if (a && questOnScreen(a.segmentId)) void saveQuestWork(a.segmentId);  // reads the view at once
+  if (a && questOnScreen(activeWorkId(a))) void saveQuestWork(activeWorkId(a));  // reads the view at once
   markQuestOnScreen(null);
 }
 /** A merge or cut tool left on (merge mode from the Merge tutorial or from

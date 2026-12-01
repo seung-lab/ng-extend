@@ -327,6 +327,8 @@ const COLUMNS: { stage: Stage; title: string; sub: string; ours?: boolean; their
   { stage: 'retina', title: 'Asked for the Retina', sub: 'sent their ten examples, waiting on us', ours: true },
   { stage: 'dataset', title: 'Asked for a dataset', sub: 'waiting on us', ours: true },
   { stage: 'emailed', title: 'Emailed', sub: 'we asked them by email, waiting on their reply', theirs: true },
+  // Its own column (Ames 2026-12-01: "I don't see the waitlist"); it was a fold at the bottom of the page.
+  { stage: 'later', title: 'Waitlist', sub: 'told they are on the list, or moved here by us' },
   { stage: 'letin', title: 'Let in', sub: 'not signed in yet' },
   { stage: 'signedin', title: 'Signed in', sub: 'no tutorial finished yet' },
   { stage: 'tutorial', title: 'Tutorial done', sub: 'no edits yet' },
@@ -399,8 +401,6 @@ const lbMax = computed(() => Math.max(1, ...lbRows.value.map(r => r.v)));
 const lbShown = computed(() => (lbAll.value || words.value.length ? lbRows.value : lbRows.value.slice(0, LB_SHOWN)));
 const LB_BY: { key: LbBy; label: string }[] = [{ key: 'edits', label: 'Edits' }, { key: 'cells', label: 'Cells done' }, { key: 'help', label: 'Help given' }];
 const adminCards = computed(() => inStage('admin').filter(matches).sort((a, b) => nameOf(a).localeCompare(nameOf(b))));
-const laterCards = computed(() => inStage('later').filter(matches).sort((a, b) => String(a.since).localeCompare(String(b.since))));
-const showLater = ref(false);
 // Overall numbers (Ames 2026-11-10: "# users (signed in, passed tutorial 1,
 // production access)"). Admins left out. Dataset access: anyone CAVE lets
 // edit a real dataset (not a public or practice one), as the Users sheet's
@@ -909,7 +909,7 @@ const opName = (e: RecentEdit) => {
             <span class="ah-col-n">{{ inStage(col.stage).length }}</span>
           </div>
           <div class="ah-col-sub">{{ col.sub }}</div>
-          <div v-if="col.stage !== 'editing' && col.stage !== 'emailed' && col.stage !== 'retina'" class="ah-col-typ" title="How long people usually take to move on from this step">usually moves on in {{ span(typical[col.stage]) }}</div>
+          <div v-if="col.stage !== 'editing' && col.stage !== 'emailed' && col.stage !== 'later' && col.stage !== 'retina'" class="ah-col-typ" title="How long people usually take to move on from this step">usually moves on in {{ span(typical[col.stage]) }}</div>
           <div class="ah-col-list">
             <div v-for="c in columnCards(col.stage)" :key="col.stage + c.key" class="ah-card-row" :class="{ 'ah-card-row--pick': PICKABLE.includes(col.stage) && c.p }">
             <input v-if="PICKABLE.includes(col.stage) && c.p" type="checkbox" class="ah-pick" :checked="picked.has(c.key)" :aria-label="`Select ${nameOf(c)}`" @change="togglePick(c)" />
@@ -921,7 +921,7 @@ const opName = (e: RecentEdit) => {
                 <template v-if="col.stage === 'editing'">{{ c.p?.edits.toLocaleString() }} edit{{ c.p?.edits === 1 ? '' : 's' }}<template v-if="c.p?.last_dataset">, {{ dsName(c.p.last_dataset) }}</template>, last {{ ago(c.p?.last_edit_at ?? null) }} ago</template>
                 <template v-else-if="col.stage === 'dataset'">{{ c.ds?.label }}, {{ ago(c.since) }}</template>
                 <template v-else-if="col.stage === 'retina'">{{ examplesOf(c.rq) }} example{{ examplesOf(c.rq) === 1 ? '' : 's' }}, {{ ago(c.since) }}<template v-if="(c.rq?.tries ?? 1) > 1">, try {{ c.rq?.tries }}</template></template>
-                <template v-else>{{ ago(c.since) }}<template v-if="col.stage === 'signedin' && c.p?.tutorial_active">, in tutorial {{ c.p.tutorial_active }}</template><template v-if="col.stage === 'emailed'"> since we emailed, asked {{ day(c.p?.asked_at ?? null) }}</template><template v-if="col.stage === 'asked'">, {{ c.p?.from_site ? 'from connectome.quest' : 'in Pyr' }}</template></template>
+                <template v-else>{{ ago(c.since) }}<template v-if="col.stage === 'signedin' && c.p?.tutorial_active">, in tutorial {{ c.p.tutorial_active }}</template><template v-if="col.stage === 'emailed'"> since we emailed, asked {{ day(c.p?.asked_at ?? null) }}</template><template v-if="col.stage === 'later'"> on the Waitlist, asked {{ day(c.p?.asked_at ?? null) }}</template><template v-if="col.stage === 'asked'">, {{ c.p?.from_site ? 'from connectome.quest' : 'in Pyr' }}</template></template>
               </span>
               <span class="ah-card-tags">
                 <span v-if="(col.stage === 'retina' || col.stage === 'dataset') && (c.p?.username || c.rq?.player_name)" class="ah-tag">Pyr {{ c.p?.username || c.rq?.player_name }}</span>
@@ -1186,15 +1186,6 @@ const opName = (e: RecentEdit) => {
       <button v-for="c in adminCards" :key="'a' + c.key" type="button" class="ah-card" @click="pick(c)">
         <span class="ah-card-name">{{ nameOf(c) }}<span v-if="c.p?.invited_at" class="ah-invited" role="img" :title="invitedLine(c.p)" :aria-label="invitedLine(c.p)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 4.5l6 4.5 6-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span></span><span class="ah-card-email">{{ emailOf(c) }}</span>
         <span class="ah-card-line">{{ c.p?.is_team ? 'Team' : 'Admin' }}<template v-if="c.p?.edits">, {{ c.p.edits.toLocaleString() }} edit{{ c.p.edits === 1 ? '' : 's' }}</template></span>
-      </button>
-    </div>
-    <button v-if="laterCards.length || showLater" type="button" class="ah-fold ah-fold--wide ah-later-fold" @click="showLater = !showLater">
-      {{ showLater ? 'Hide' : 'Show' }} {{ inStage('later').length }} on the Waitlist
-    </button>
-    <div v-if="showLater" class="ah-removed ah-later">
-      <button v-for="c in laterCards" :key="'l' + c.key" type="button" class="ah-card" @click="pick(c)">
-        <span class="ah-card-name">{{ nameOf(c) }}<span v-if="c.p?.invited_at" class="ah-invited" role="img" :title="invitedLine(c.p)" :aria-label="invitedLine(c.p)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 4.5l6 4.5 6-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span></span><span class="ah-card-email">{{ emailOf(c) }}</span>
-        <span class="ah-card-line">Asked {{ day(c.p?.asked_at ?? null) }}<template v-if="c.p?.ew_name"> · {{ ewShort(c.p) }}</template></span>
       </button>
     </div>
     <button v-if="removedCards.length || showRemoved" type="button" class="ah-fold ah-fold--wide" @click="showRemoved = !showRemoved">

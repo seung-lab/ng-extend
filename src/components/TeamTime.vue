@@ -78,15 +78,15 @@ onMounted(async () => {
   const { data, error: e } = await supabase.from('team_time_days')
     .select('user_id,name,day,area,dataset,active_min,open_min,last_at').gte('day', from).order('day', { ascending: false }).limit(500);
   loading.value = false;
-  if (e) { error.value = /does not exist|relation|schema cache/i.test(e.message) ? 'Time in Pyr is not set up on the database yet.' : e.message; return; }
+  if (e) { error.value = /does not exist|relation|schema cache/i.test(e.message) ? 'Admin stats are not set up on the database yet.' : e.message; return; }
   rows.value = (data ?? []) as Row[];
 });
 </script>
 
 <template>
-  <section class="tt" aria-label="Time in Pyr">
+  <section class="tt" aria-label="Admin stats">
     <button type="button" class="tt-head" :aria-expanded="shown" @click="shown = !shown">
-      <span class="tt-title">Time in Pyr</span>
+      <span class="tt-title">Admin stats</span>
       <span class="tt-sub">The team, the last {{ DAYS }} days. Active means Pyr was in front and in use; open counts every minute a tab was open.<template v-if="since"> Counted since {{ since }}.</template></span>
       <span class="tt-caret" aria-hidden="true">{{ shown ? '▾' : '▸' }}</span>
     </button>

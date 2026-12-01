@@ -20,6 +20,7 @@ import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tou
 import { startLoader, type Live } from '../find_path_status';
 import { useProofreadingBackendStore, useUserPreferencesStore } from '../store';
 import EditableText from './EditableText.vue';
+import { QUEST_V2, questPicked, pickQuest } from '../annotation_quests';
 import { canonicalDataset, currentDatasetTag } from '../datasets';
 
 const backend = useProofreadingBackendStore();
@@ -27,8 +28,11 @@ const signedIn = computed(() => !!backend.userId);
 /** The Retina hub (test sites, Ames 2026-11-19) adds Lost Fragments and
  *  Glia Quest beside BC Challenge and Cilia Quest. Those two open their Cell
  *  Library tab; Play's next task loop covers the first two only for now. */
-type HubPick = PlayKind | 'glia';
+type HubPick = PlayKind | 'glia' | 'quests2';
 const picked = ref<HubPick>('cells');
+/** Which Cilia Quest its card is set to. */
+const cilia = ref<'quests' | 'quests2'>('quests');
+function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; cilia.value = k; picked.value = k; }
 const questsOk = computed(() => canQuest());
 const hub = computed(() => retinaHub());
 const glia1Ok = computed(() => canViewRetina());
@@ -90,6 +94,12 @@ const GLIA_LINES = [
   '<b>Stage 1</b> Is it a Muller glia? Yes or no.',
   '<b>Stage 2</b> Two glia stuck together: Cut them apart.',
 ];
+const QUEST2_LINES = [
+  "<b>You</b> check where a computer model put a cell's two centrioles.",
+  '<b>Tools</b> Yes or No, then a traced line for the cilium.',
+  '<b>Finish</b> with Submit and a cilium status.',
+  '<b>Good for</b> players who like looking closely.',
+];
 const QUEST_LINES = [
   "<b>You</b> find the cell's cilium, a tiny antenna, and mark it.",
   '<b>Tools</b> Annotation points, in three layers made for the quest.',
@@ -116,7 +126,9 @@ watch(() => play.choosing, async open => {
   frameObs?.disconnect(); frameObs = null;
   if (!open) return;
   const k = savedKind();
-  picked.value = k && k !== 'cells' && questsOk.value ? k : 'cells';
+  cilia.value = hub.value && questPicked.key === QUEST_V2 ? 'quests2' : 'quests';
+  picked.value = k === 'quests' && questsOk.value ? cilia.value
+    : k && k !== 'cells' && questsOk.value ? k : 'cells';
   ensureIntroStyle();
   await nextTick();
   fw = 0; fh = 0;
@@ -133,8 +145,10 @@ async function go() {
     document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'quests' } }));
     return;
   }
+  // The two Cilia Quests share Play's loop; which one is the Quests tab's pick.
+  if (k === 'quests' || k === 'quests2') pickQuest(k === 'quests2' ? QUEST_V2 : 'retina_cilia');
   busy.value = true;
-  try { await startPlay(k); } finally { busy.value = false; }
+  try { await startPlay(k === 'quests2' ? 'quests' : k); } finally { busy.value = false; }
 }
 // Pressing Play (Ames 2026-11-17: "a very cool animation that plays when you
 // hit it" and a loading one): a launch burst, the key flashing, rings and
@@ -288,12 +302,24 @@ function openRace() { play.choosing = false; document.dispatchEvent(new Event('n
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 2"
-               :class="{ 'nge-play-opt--on': picked === 'quests', 'nge-play-opt--off': !questsOk }"
-               :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'quests' ? 'true' : 'false'"
-               @click="pick('quests')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('quests')">
-            <span class="nge-play-opt-name">Cilia Quest</span>
-            <span class="nge-play-opt-where">Starburst cells on Retina</span>
-            <EditableText text-key="play.quests" :original="QUEST_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest" />
+               :class="{ 'nge-play-opt--on': picked === 'quests' || picked === 'quests2', 'nge-play-opt--off': !questsOk }"
+               :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'quests' || picked === 'quests2' ? 'true' : 'false'"
+               @click="pick(cilia)" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick(cilia)">
+            <span class="nge-play-opt-name nge-play-opt-name--two">Cilia Quest
+              <!-- Cilia Quest 2, inside this card (Ames 2026-12-01). -->
+              <span class="nge-play-two" role="group" aria-label="Which Cilia Quest">
+                <button type="button" :class="{ on: cilia === 'quests' }" :disabled="!questsOk" :aria-pressed="cilia === 'quests'" @click.stop="choose('quests')">Quest 1</button>
+                <button type="button" :class="{ on: cilia === 'quests2' }" :disabled="!questsOk" :aria-pressed="cilia === 'quests2'" @click.stop="choose('quests2')">Quest 2 <i>New</i></button>
+              </span>
+            </span>
+            <template v-if="cilia === 'quests'">
+              <span class="nge-play-opt-where">Starburst cells on Retina</span>
+              <EditableText text-key="play.quests" :original="QUEST_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest" />
+            </template>
+            <template v-else>
+              <span class="nge-play-opt-where">Amacrine cells on Retina</span>
+              <EditableText text-key="play.quests2" :original="QUEST2_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest 2" />
+            </template>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <div role="radio" :tabindex="okFor('glia') ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 3"
@@ -448,7 +474,7 @@ function openRace() { play.choosing = false; document.dispatchEvent(new Event('n
   color: #e6f3ff; font: 16.5px/1.5 'Inter', 'Roboto', sans-serif;
 }
 /* only a very short window gets a scroll, and then the page does it */
-@media (max-height: 640px) { .nge-play-screen { align-items: flex-start; overflow-y: auto; } }
+@media (max-height: 860px) { .nge-play-screen { align-items: flex-start; overflow-y: auto; } }
 .nge-play-card .nge-intro-x { margin-left: auto; }
 .nge-play-sub { font-size: 17px; color: #d6e8fb; }
 .nge-play-card > .nge-edtext { margin-bottom: 14px; }
@@ -487,6 +513,13 @@ function openRace() { play.choosing = false; document.dispatchEvent(new Event('n
 .nge-play-hub .nge-play-opt-where { font-size: 13px; margin-bottom: 4px; }
 .nge-play-hub .nge-play-opt-lines li { font-size: 14px; line-height: 1.4; }
 .nge-play-hub .nge-play-opt--note.nge-play-opt--on { background: rgba(126, 202, 255, 0.09); box-shadow: inset 0 0 0 1.5px #7ecaff, inset 0 0 24px rgba(126, 202, 255, 0.15); }
+.nge-play-opt-name--two { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nge-play-two { display: inline-flex; border: 1px solid rgba(126, 202, 255, 0.4); border-radius: 999px; overflow: hidden; }
+/* the game's general button rule would flatten these */
+.nge-play-card .nge-play-two button { display: inline-flex; align-items: center; min-width: 0; height: 26px; margin: 0; padding: 0 12px; border: none; border-radius: 0; background: transparent; color: #a9c8e4; font: 600 13px 'Inter', sans-serif; line-height: 26px; cursor: pointer; }
+.nge-play-card .nge-play-two button:hover:not(:disabled) { background: rgba(126, 202, 255, 0.14); color: #fff; }
+.nge-play-card .nge-play-two button.on { background: rgba(126, 202, 255, 0.3); color: #fff; }
+.nge-play-two i { margin-left: 5px; font-style: normal !important; font: 600 10px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #9fd6ff; }
 .nge-play-opt-note { margin-top: 6px; font-size: 13.5px; color: #9fd6ff; }
 .nge-play-card .nge-edtext-btn { font-size: 12px; }
 .nge-play-actions { margin-top: 18px; flex-wrap: wrap; row-gap: 10px; }
