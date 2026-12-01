@@ -7466,6 +7466,9 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel > .nge-cl-slim-close { position: absolute; right: 14px; top: 18px; z-index: 3; }
 .nge-cl-panel--playx { --slim-r: 50px; }
 .nge-cl-panel--playx.nge-cl-panel--slimorph { --slim-r: 24px; } /* its row keeps 28px of its own */
+/* A message at the top keeps its own × and its words clear of the X, the caret and the neuron. */
+.nge-cl-panel--slim .nge-cl-list > :is(.nge-cl-error-banner, .nge-cl-limit) { padding-left: 80px; }
+.nge-cl-panel--playx .nge-cl-list > :is(.nge-cl-error-banner, .nge-cl-limit) { padding-right: 54px; }
 /* The quest and fragment rows reach the panel's edge: not under the X. */
 .nge-cl-panel--slim.nge-cl-panel--slimquest.nge-cl-panel--playx .nge-cl-list > :not(.nge-cl-slim-expand) { margin-right: 0 !important; }
 /* The slim bar, easier to read (Ames 2026-11-10: "TINY text"): bigger name
