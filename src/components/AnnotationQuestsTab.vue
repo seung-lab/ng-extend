@@ -13,9 +13,10 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { play, startPlay } from '../util/play';
 import { useProofreadingBackendStore } from '../store';
 import { onTextEditAsked } from '../text_edit_links';
-import { QUEST_TITLE, QUEST_LEAD, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
+import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, type QuestKey, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
 import { openStartLink } from '../util/start_link';
 import CrosshairHelp from './CrosshairHelp.vue';
+import CentrioleCheck from './CentrioleCheck.vue';
 import { canSwapCentrioles, hasCentrioleLayers, swapCentrioles } from '../annotation_quests';
 import { questWork, setActiveQuest, markQuestOnScreen, questOnScreen, saveQuestWork, loadQuestWork, readSavedQuestWork, markQuestWorkClean } from '../annotation_quests';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
@@ -69,7 +70,14 @@ const you = ref('');
 const current = ref('');
 /** The Cell Library's slim bar (toknow, report 288): only the quest cell you
  *  are on (the active one, else the one you last opened, else your first). */
-const props = defineProps<{ slim?: boolean; playEnter?: number }>();
+const props = withDefaults(defineProps<{ slim?: boolean; playEnter?: number; quest?: QuestKey }>(), { quest: 'retina_cilia' });
+/** Cilia Quest 2: the model's centrioles are checked too (Ames 2026-12-01). */
+const isV2 = computed(() => props.quest === QUEST_V2);
+const title = computed(() => isV2.value ? QUEST_V2_TITLE : QUEST_TITLE);
+const lead = computed(() => isV2.value ? QUEST_V2_LEAD : QUEST_LEAD);
+const textKey = (part: string) => `quest.${props.quest}.${part}`;
+/** This quest's name for a cell: the two quests can hold the same one. */
+const wid = (r: QuestRow) => workId(r.segmentId, props.quest);
 
 const myKeys = computed(() => new Set([you.value, backend.userName, backend.username].map(nameKey).filter(Boolean)));
 const isMine = (r: QuestRow) => !!r.annotator && myKeys.value.has(nameKey(r.annotator));
@@ -160,11 +168,11 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const r = await listQuests(); rows.value = r.rows; counts.value = r.counts; if (r.you) you.value = r.you;
+    const r = await listQuests(props.quest); rows.value = r.rows; counts.value = r.counts; if (r.you) you.value = r.you;
     void readSavedQuestWork();
     // Submitted or released somewhere else: it is no longer the one being worked on.
     const a = questWork.active;
-    if (a && rows.value.length && !mine.value.some(m => m.segmentId === a.segmentId)) setActiveQuest(null);
+    if (a && (a.quest ?? QUEST_KEY) === props.quest && rows.value.length && !mine.value.some(m => m.segmentId === a.segmentId)) setActiveQuest(null);
   }
   catch (e: any) { error.value = e?.message || String(e); }
   finally { loading.value = false; }
@@ -200,7 +208,7 @@ onUnmounted(() => { document.removeEventListener('nge:open-cell-library', onLibr
  *  or done and no finished training, and once per browser. */
 const TRAINING_KEY = 'nge-cilia-training-autoplayed';
 async function maybePlayTraining() {
-  if (props.slim || error.value) return;
+  if (props.slim || error.value || isV2.value) return;
   try { if (localStorage.getItem(TRAINING_KEY) === '1') return; } catch { return; }
   if (mine.value.length || mineDone.value || mineHeld.value) return;
   try {
@@ -249,7 +257,7 @@ function landed(title: string, r: QuestRow) {
   document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title, cell: label(r) } }));
   // Saved as you arrive, so the bar never says "Not saved yet" (Ames 2026-11-12).
   setTimeout(() => {
-    if (!questWork.savedAt[r.segmentId] && questOnScreen(r.segmentId)) void saveQuestWork(r.segmentId);
+    if (!questWork.savedAt[wid(r)] && questOnScreen(wid(r))) void saveQuestWork(wid(r));
   }, 5000);
 }
 const onPlaySkip = () => { void playSkip(); };
@@ -264,6 +272,22 @@ function label(r: QuestRow) {
 /** The quest's steps as the code has them (Celia, 2026-10-13). An admin can
  *  change them in the game (EditableText, key quest.retina_cilia.steps). The
  *  sentence on the centerline's keys is ours: the polyline tool is new here. */
+const V2_STEPS: string[] = [
+  '<b>Claim</b> a cell. Its view opens with <b>Predicted centrioles</b>, where a computer model thinks the cell\'s two centrioles are, and three empty layers: <b>Basal body, Daughter centriole, and Cilium centerline.</b>',
+  `New to Cilia Quests? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first, and use <a href="${QUEST_GUIDE_URL}" target="_blank" rel="noopener">this guide</a> to learn how to find and annotate cilia.`,
+  'For each prediction, press <b>Jump</b> and look. Is it a centriole? Choose <b>Yes</b>, <b>No</b> or <b>Unsure</b>.',
+  'If Yes, say which one it is. The <b>basal body</b> is attached to the cilium, so it is usually closer to the surface. The <b>daughter centriole</b> is the other one, deeper in the cell. Pyr puts the point in that layer for you.',
+  'If No, or if the model found fewer than two, mark the right ones yourself in the Basal body and Daughter centriole layers.',
+  'Trace the cilium in the <b>Cilium centerline</b> layer: hold <b>Ctrl</b> and click along it, then press <b>Enter</b>.',
+  `Some cells have no visible cilium. <a href="#" data-nge-action="examples">Here's a reference</a> for the cilium states you may meet.`,
+  'Press <b>Submit</b> and choose a cilium status. You can hold three cells at a time. <b>Release</b> sends a cell back to the queue.',
+];
+const V2_LEGEND = [
+  { name: 'Predicted centrioles', color: '#7ecaff' },
+  { name: 'Basal body', color: '#f5d142' },
+  { name: 'Daughter centriole', color: '#e06060' },
+  { name: 'Cilium centerline', color: '#7CFFB2' },
+];
 const QUEST_STEPS: string[] = [
   '<b>Claim</b> a cell. Its view opens with three annotation layers: <b>Basal body, Daughter centriole, and Cilium centerline.</b>',
   `New to Cilia Quests? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a>: it walks you through a real example and checks your marks. ` +
@@ -274,6 +298,10 @@ const QUEST_STEPS: string[] = [
   'Press <b>Submit</b>, and choose a cilium status from the list. The lab will receive your view as a share link.',
   'You can hold three cells at a time. <b>Release</b> will send your cell back to the queue.',
 ];
+/** The Instructions box's words: the first quest's are its own defaults. */
+const helpProps = computed(() => isV2.value
+  ? { lead: QUEST_V2_LEAD, steps: V2_STEPS, kicker: QUEST_V2_TITLE, title: 'How to do a Cilia Quest 2', leadKey: textKey('lead'), stepsKey: textKey('steps'), imageKey: textKey('image'), legend: V2_LEGEND }
+  : { lead: QUEST_LEAD, steps: QUEST_STEPS });
 function onQuestTextAction(name: string) {
   if (name === 'examples') void openQuestExamples();
   if (name === 'tutorial') { showHelp.value = false; startTutorial(); }
@@ -291,7 +319,7 @@ function startTutorial() {
 const showHelp = ref(false);
 // Open to edit, from Ames's note for an edit (src/text_edit_links.ts).
 let stopTextEdit: (() => void) | null = null;
-onMounted(() => { stopTextEdit = onTextEditAsked(key => { if (key === 'quest.retina_cilia.steps') showHelp.value = true; }); });
+onMounted(() => { stopTextEdit = onTextEditAsked(key => { if (key === textKey('steps')) showHelp.value = true; }); });
 onUnmounted(() => stopTextEdit?.());
 /** The first time a player opens the tab, the Instructions button is lit
  *  once, a few seconds in, so it is not missed (Ames 2026-10-13). Once per
@@ -328,7 +356,7 @@ onUnmounted(() => {
 });
 /** The quest you are working on (a player's report, 2026-10-14: "Can we have
  *  it indicate which quest is currently active"). */
-const isActive = (r: QuestRow) => questWork.active?.segmentId === r.segmentId;
+const isActive = (r: QuestRow) => questWork.active?.segmentId === r.segmentId && (questWork.active.quest ?? QUEST_KEY) === props.quest;
 /** Go to the cell's soma, with nothing else changed. */
 function goToSoma(r: QuestRow) {
   try {
@@ -345,22 +373,22 @@ async function openCell(r: QuestRow) {
   current.value = r.segmentId;
   error.value = '';
   doneOnScreen.value = '';
-  if (isActive(r) && questOnScreen(r.segmentId)) {
+  if (isActive(r) && questOnScreen(wid(r))) {
     goToSoma(r);
     message.value = `You are on ${r.index || 'this cell'}. Your work is as you left it.`;
     return;
   }
   const was = questWork.active;
-  if (was && was.segmentId !== r.segmentId && questOnScreen(was.segmentId)) {
-    const ok = await saveQuestWork(was.segmentId);
+  if (was && activeWorkId(was) !== wid(r) && questOnScreen(activeWorkId(was))) {
+    const ok = await saveQuestWork(activeWorkId(was));
     if (!ok && !window.confirm(`Your work on ${was.index || 'your current quest'} could not be saved. Open ${r.index || 'this cell'} anyway? Anything not saved would be lost.`)) return;
   }
-  questWork.opening = r.segmentId;
+  questWork.opening = wid(r);
   try {
     let saved: any = null;
-    try { saved = await loadQuestWork(r.segmentId); } catch (e: any) { console.warn('[quests] could not read saved work:', e); }
-    setActiveQuest({ segmentId: r.segmentId, index: r.index, label: label(r) });
-    markQuestOnScreen(r.segmentId);
+    try { saved = await loadQuestWork(wid(r)); } catch (e: any) { console.warn('[quests] could not read saved work:', e); }
+    setActiveQuest({ segmentId: r.segmentId, index: r.index, label: label(r), quest: props.quest });
+    markQuestOnScreen(wid(r));
     const before = layerSnapshot();
     if (saved) {
       const snap = keepDisplayEnabled() ? snapshotDisplay() : null;
@@ -374,16 +402,24 @@ async function openCell(r: QuestRow) {
     }
     // Once the layers are in: the game's colours, plus the centerline layer.
     await dressQuestLayers(before);
+    if (isV2.value) await putConfirmed(r);
     markQuestWorkClean();
   } finally {
     questWork.opening = '';
   }
 }
+/** Cilia Quest 2: the confirmed predictions, in their layers once they are in. */
+async function putConfirmed(r: QuestRow) {
+  for (let i = 0; i < 12 && isActive(r) && questOnScreen(wid(r)); i++) {
+    if (placeConfirmed(r)) return;
+    await new Promise(res => setTimeout(res, 250));
+  }
+}
 /** Save now (the work is also saved as annotations are placed). */
 async function saveNow(r: QuestRow) {
   error.value = '';
-  if (!questOnScreen(r.segmentId)) { error.value = `${r.index || 'This cell'} is not on screen. Press Open first.`; return; }
-  if (await saveQuestWork(r.segmentId)) message.value = `Your work on ${r.index || 'this cell'} is saved.`;
+  if (!questOnScreen(wid(r))) { error.value = `${r.index || 'This cell'} is not on screen. Press Open first.`; return; }
+  if (await saveQuestWork(wid(r))) message.value = `Your work on ${r.index || 'this cell'} is saved.`;
 }
 // Swap the Basal body and Daughter centriole marks (toknow's idea, report
 // 622): shown once there is something in those layers to trade.
@@ -406,9 +442,9 @@ function swapBbDc() {
 
 /** "Saved: 2:02 pm", or what is happening to it. */
 function savedLine(r: QuestRow): string {
-  if (questWork.saving === r.segmentId) return 'Saving your work…';
+  if (questWork.saving === wid(r)) return 'Saving your work…';
   if (isActive(r) && questWork.error) return questWork.error;
-  const at = questWork.savedAt[r.segmentId];
+  const at = questWork.savedAt[wid(r)];
   if (at) {
     const d = new Date(at);
     const today = d.toDateString() === new Date().toDateString();
@@ -428,7 +464,7 @@ function showOnly(r: QuestRow) {
     const viewer: any = (window as any)['viewer'];
     const groupState = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value;
     if (!viewer || !groupState?.visibleSegments) { error.value = 'No segmentation layer is open.'; return; }
-    const seg = Uint64.parseString(r.segmentId);
+    const seg = Uint64.parseString(r.latest || r.segmentId);
     groupState.visibleSegments.clear();
     groupState.visibleSegments.add(seg);
     const xyz = (r.soma.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
@@ -442,7 +478,7 @@ function showOnly(r: QuestRow) {
  *  opening it again brings its whole view back. */
 async function leaveQuestOnScreen() {
   const a = questWork.active;
-  if (a && questOnScreen(a.segmentId)) await saveQuestWork(a.segmentId);
+  if (a && questOnScreen(activeWorkId(a))) await saveQuestWork(activeWorkId(a));
   markQuestOnScreen(null);
 }
 /** The submitted cell whose view is on screen, for Again. */
@@ -473,7 +509,7 @@ async function take(r: QuestRow) {
   busy.value = r.segmentId; error.value = ''; message.value = '';
   current.value = r.segmentId;
   try {
-    await claimQuest(r.segmentId);
+    await claimQuest(r, props.quest);
     await openCell(r);
     message.value = `${r.index || 'The cell'} is yours. Mark what you find in its layers, then press Submit.`;
     await load();
@@ -494,7 +530,7 @@ async function takeNext() {
   try {
     for (const r of available.value.slice(0, want + 5)) {
       if (got.length >= want) break;
-      try { await claimQuest(r.segmentId); got.push(r); }
+      try { await claimQuest(r, props.quest); got.push(r); }
       catch (e: any) { problem = e?.message || String(e); }
     }
     if (got.length) {
@@ -512,8 +548,9 @@ async function takeNext() {
 async function letGo(r: QuestRow) {
   busy.value = r.segmentId; error.value = ''; message.value = '';
   try {
-    await releaseQuest(r.segmentId);
+    await releaseQuest(r, props.quest);
     if (open.value === r.segmentId) open.value = '';
+    delete drafts[wid(r)];
     if (isActive(r)) { setActiveQuest(null); markQuestOnScreen(null); }
     message.value = `${r.index || 'The cell'} is open for someone else.`;
     await load();
@@ -537,7 +574,7 @@ const canSubmit = computed(() => check.value.ok || explained.value);
  *  quest work, or its submitted view): an edit can give a cell an ID whose
  *  history the sheet's ID is not found in (toknow, report 625). */
 function shownInOwnView(r: QuestRow, root: string): boolean {
-  if (!questOnScreen(r.segmentId) && doneOnScreen.value !== r.segmentId) return false;
+  if (!questOnScreen(wid(r)) && doneOnScreen.value !== r.segmentId) return false;
   try {
     const shown = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
     if (!shown) return false;
@@ -551,26 +588,34 @@ async function runCheck(r: QuestRow) {
     const at = await cellAtCrosshair();
     if (!at.root && at.supervoxel === '0') { check.value = { busy: false, ok: false, message: 'The crosshairs are on empty space. Place them inside the cell. If what you marked is outside the cell, put the crosshairs in the cell nearby and say so in Notes.' }; return; }
     if (!at.root) { check.value = { busy: false, ok: false, message: at.problem || 'Could not check the crosshairs.' }; return; }
-    if (at.root === r.segmentId) { check.value = { busy: false, ok: true, message: 'The crosshairs are inside this cell.' }; return; }
+    if (at.root === r.segmentId || at.root === r.latest) { check.value = { busy: false, ok: true, message: 'The crosshairs are inside this cell.' }; return; }
     const hit = await ancestorAmong(at.root, [r.segmentId]) || shownInOwnView(r, at.root);
     if (hit) { check.value = { busy: false, ok: true, message: `The crosshairs are inside this cell. It has been edited since the sheet was made, so its ID is now ${at.root}.` }; return; }
     check.value = { busy: false, ok: false, other: true, message: `The crosshairs are inside ${at.root}, not this cell. If that's on purpose, say why in Notes (for example, the daughter centriole is in another segment), then Submit.` };
   } catch (e: any) { check.value = { busy: false, ok: false, message: `Could not check the crosshairs: ${e?.message || e}` }; }
 }
 /** Slim bar: the row opens or folds the Submit form (Ames 2026-11-12). */
+let slimDownAt: { x: number; y: number } | null = null;
+function onSlimRowDown(e: MouseEvent) { slimDownAt = { x: e.screenX, y: e.screenY }; }
 function onSlimRowClick(r: QuestRow, e: MouseEvent) {
+  // The bar was dragged, not clicked (Ames 2026-12-01: "every time I move the
+  // box, it's switching to collapsed versus expanded").
+  if (slimDownAt && Math.hypot(e.screenX - slimDownAt.x, e.screenY - slimDownAt.y) > 4) return;
   if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
   if (open.value === r.segmentId) open.value = ''; else startSubmit(r);
 }
+/** What was chosen in a Submit form not sent yet, per cell: folding the form
+ *  away keeps it (Ames 2026-12-01: "it's erasing my selection"). */
+const drafts: Record<string, { status: string; splitMerged: string; notes: string }> = {};
 function startSubmit(r: QuestRow, later = false) {
   open.value = r.segmentId;
-  form.value = { status: r.status || '', splitMerged: r.splitMerged || '', notes: r.notes || '' };
+  form.value = drafts[wid(r)] ??= { status: r.status || '', splitMerged: r.splitMerged || '', notes: r.notes || '' };
   points.value = annotationCountInView();
   if (!later) void runCheck(r);
 }
 function recount(r: QuestRow) { points.value = annotationCountInView(); void runCheck(r); }
 async function send(r: QuestRow, e?: Event) {
-  if (!form.value.status || busy.value) return;
+  if (!form.value.status || busy.value || checkProblem(r)) return;
   // Where the confetti starts: the Complete button itself (Ames 2026-10-13).
   let origin: { x: number; y: number } | undefined;
   try { const b = (e?.currentTarget as HTMLElement | null)?.getBoundingClientRect(); if (b) origin = { x: b.left + b.width / 2, y: b.top + b.height / 2 }; } catch { /* no button */ }
@@ -583,20 +628,21 @@ async function send(r: QuestRow, e?: Event) {
     await runCheck(r);
     if (!canSubmit.value) throw new Error(check.value.message);
     // The work is kept with the cell too, should it be needed again.
-    if (questOnScreen(r.segmentId)) await saveQuestWork(r.segmentId);
+    if (questOnScreen(wid(r))) await saveQuestWork(wid(r));
     // The share link is the view as it is now, with the annotation layers.
     const link = await mintShortStateLink();
     if (!link) throw new Error('A share link of this view could not be made. Sign in and try again.');
-    const placed = points.value;
     const at = mine.value.findIndex(m => m.segmentId === r.segmentId);
     const afterThis = [...mine.value.slice(at + 1), ...mine.value.slice(0, Math.max(at, 0))];
-    await submitQuest(r.segmentId, { status: form.value.status, splitMerged: form.value.splitMerged, link, notes: form.value.notes });
+    await submitQuest(r, { status: form.value.status, splitMerged: form.value.splitMerged, link, notes: form.value.notes,
+      ...(isV2.value ? { checks: checksFor(r), ...ownMarks(r) } : {}) }, props.quest);
     open.value = '';
+    delete drafts[wid(r)];
     if (isActive(r)) { setActiveQuest(null); markQuestOnScreen(null); }
     message.value = `${r.index || 'The cell'} is submitted. Thank you.`;
     await load();
     // The celebration: a toast with the counts, and confetti (AchievementToast.vue).
-    document.dispatchEvent(new CustomEvent('nge:quest-complete', { detail: { index: r.index, points: placed, done: mineDone.value, origin } }));
+    document.dispatchEvent(new CustomEvent('nge:quest-complete', { detail: { index: r.index, title: title.value, done: mineDone.value, total: await allQuests(), origin } }));
     // On to your next claimed cell (toknow, report 326), the one after this in
     // your list. With none left, the view stays where it is.
     const next = afterThis.find(x => mine.value.some(m => m.segmentId === x.segmentId));
@@ -612,6 +658,22 @@ async function send(r: QuestRow, e?: Event) {
   } catch (e: any) { error.value = e?.message || String(e); }
   finally { busy.value = ''; }
 }
+/** Cilia Quest 2: what is left to answer about the predictions, or ''. */
+const checkProblem = (r: QuestRow) => isV2.value ? checksProblem(r) : '';
+/** The check panel: on the cell being worked on, and where Submit is open. */
+const showCheck = (r: QuestRow) => isV2.value && (isActive(r) || open.value === r.segmentId);
+/** An answer changed: its point goes in, or comes out, if this cell is on screen. */
+function onChecked(r: QuestRow) {
+  if ((isActive(r) && questOnScreen(wid(r))) || doneOnScreen.value === r.segmentId) { placeConfirmed(r); points.value = annotationCountInView(); }
+}
+/** Every quest of this player's, as the leaderboard counts them, or 0 when it
+ *  does not answer soon. */
+async function allQuests(): Promise<number> {
+  try {
+    const { data } = await Promise.race([supabase.rpc('ew_quest_board', { p_quest: 'all' }), new Promise<any>(res => setTimeout(() => res({ data: null }), 2500))]);
+    return ((data ?? []) as any[]).filter(x => myKeys.value.has(nameKey(x.name))).reduce((n, x) => n + (x.alltime | 0), 0);
+  } catch { return 0; }
+}
 const noPoints = computed(() => points.value === 0 && form.value.status.startsWith('Cilium annotated'));
 </script>
 
@@ -619,18 +681,18 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
   <div class="nge-aq" :class="{ 'nge-aq--slim': slim }">
     <div v-if="!slim" class="nge-aq-head">
       <div class="nge-aq-titlerow">
-        <div class="nge-aq-title">{{ QUEST_TITLE }}</div>
+        <div class="nge-aq-title">{{ title }}</div>
         <span class="nge-aq-titlebtns">
           <button ref="infoEl" class="nge-aq-info nge-aq-info--tut" :class="{ 'nge-aq-info--nudge': nudging }" @click="startTutorial" title="Cilia Quest Training: learn on an example cell, with your marks checked">
             <span class="nge-aq-info-i" aria-hidden="true">▶</span><span class="nge-aq-info-word">Training</span>
           </button>
-          <button class="nge-aq-info" :class="{ 'nge-aq-info--open': showHelp }" @click="toggleHelp" title="How to do a Cilia Quest">
+          <button class="nge-aq-info" :class="{ 'nge-aq-info--open': showHelp }" @click="toggleHelp" :title="'How to do a ' + title">
             <span class="nge-aq-info-i" aria-hidden="true">i</span><span class="nge-aq-info-word">Instructions</span>
           </button>
         </span>
       </div>
-      <EditableText text-key="quest.retina_cilia.lead" :original="QUEST_LEAD" text-class="nge-aq-lead" @action="onQuestTextAction" />
-      <QuestInstructions v-if="showHelp" :lead="QUEST_LEAD" :steps="QUEST_STEPS" @close="showHelp = false" @action="onQuestTextAction" />
+      <EditableText :text-key="textKey('lead')" :original="lead" text-class="nge-aq-lead" @action="onQuestTextAction" />
+      <QuestInstructions v-if="showHelp" v-bind="helpProps" @close="showHelp = false" @action="onQuestTextAction" />
       <div v-if="backend.userId" class="nge-aq-headrow">
         <button v-if="!play.on && available.length" class="nge-aq-play" @click="startPlay('quests')"
                 title="Play: claims a quest cell for you and opens it. After Submit, the next one.">
@@ -640,7 +702,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         <span v-if="hasCells" class="nge-aq-tally" title="Cells you have submitted on this quest">Submitted by you: <b>{{ mineDone }}</b></span>
         <span v-if="mineHeld" class="nge-aq-tally nge-aq-tally--held" title="A reviewer sent these back. Send your update from Needs your update below, and they count again.">Waiting on your update: <b>{{ mineHeld }}</b></span>
         <span v-if="hasCells" class="nge-aq-tally" :class="{ 'nge-aq-tally--full': atLimit }" :title="`You can hold ${QUEST_CLAIM_LIMIT} cells at a time`">Holding <b>{{ mine.length }}</b> of {{ QUEST_CLAIM_LIMIT }}</span>
-        <button v-if="backend.showAdminUi" class="nge-aq-btn" :disabled="sendingReviews" @click="sendReviews"
+        <button v-if="backend.showAdminUi && !isV2" class="nge-aq-btn" :disabled="sendingReviews" @click="sendReviews"
                 title="Admins: send every review marked Send Review in the sheet now. Pyr also does this at 8 am and 4 pm Eastern.">{{ sendingReviews ? 'Sending…' : 'Send waiting reviews now' }}</button>
       </div>
     </div>
@@ -695,7 +757,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
           <template v-for="r in mineShown" :key="r.segmentId">
             <div class="nge-aq-row nge-aq-row--mine" :data-seg="r.segmentId" :class="{ 'nge-aq-row--current': current === r.segmentId && !isActive(r), 'nge-aq-row--active': isActive(r), 'nge-aq-row--clickable': slim, 'nge-aq-row--found': found === r.segmentId }"
                  :title="slim ? (open === r.segmentId ? 'Click to fold the form away' : 'Click to submit this quest') : undefined"
-                 @click="slim && onSlimRowClick(r, $event)">
+                 @mousedown="slim && onSlimRowDown($event)" @click="slim && onSlimRowClick(r, $event)">
               <div class="nge-aq-row-left">
                 <span v-if="!slim" class="nge-aq-pip nge-aq-pip--claimed"></span>
                 <div class="nge-aq-row-info">
@@ -703,20 +765,20 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                   <!-- Slim view: the essentials on one line (toknow, report 387).
                        The cell ID is the name's tooltip; the save line sits with the buttons. -->
                   <div v-if="!slim" class="nge-aq-row-meta nge-aq-cellid" title="This quest's cell, as the segment list shows it">Cell {{ r.segmentId }}</div>
-                  <div v-if="!slim" class="nge-aq-row-meta nge-aq-saved" :class="{ 'nge-aq-saved--bad': isActive(r) && !!questWork.error && questWork.saving !== r.segmentId }">
+                  <div v-if="!slim" class="nge-aq-row-meta nge-aq-saved" :class="{ 'nge-aq-saved--bad': isActive(r) && !!questWork.error && questWork.saving !== wid(r) }">
                     <span>{{ savedLine(r) }}</span>
-                    <button v-if="isActive(r)" class="nge-aq-save" :disabled="questWork.saving === r.segmentId" @click="saveNow(r)" title="Save your work on this quest now. It is also saved as you place annotations.">Save now</button>
+                    <button v-if="isActive(r)" class="nge-aq-save" :disabled="questWork.saving === wid(r)" @click="saveNow(r)" title="Save your work on this quest now. It is also saved as you place annotations.">Save now</button>
                   </div>
                 </div>
               </div>
               <div class="nge-aq-row-actions">
                 <!-- The instructions, on the slim bar too (Ames 2026-11-17: Play hid them). -->
-                <button v-if="slim" class="nge-aq-info nge-aq-info--slim" :class="{ 'nge-aq-info--open': showHelp }" @click="toggleHelp" title="How to do a Cilia Quest" aria-label="Instructions"><span class="nge-aq-info-i" aria-hidden="true">i</span></button>
-                <span v-if="slim" class="nge-aq-saved nge-aq-saved--slim" :class="{ 'nge-aq-saved--bad': isActive(r) && !!questWork.error && questWork.saving !== r.segmentId }" :title="savedLine(r)">
+                <button v-if="slim" class="nge-aq-info nge-aq-info--slim" :class="{ 'nge-aq-info--open': showHelp }" @click="toggleHelp" :title="'How to do a ' + title" aria-label="Instructions"><span class="nge-aq-info-i" aria-hidden="true">i</span></button>
+                <span v-if="slim" class="nge-aq-saved nge-aq-saved--slim" :class="{ 'nge-aq-saved--bad': isActive(r) && !!questWork.error && questWork.saving !== wid(r) }" :title="savedLine(r)">
                   <span>{{ savedLine(r) }}</span>
-                  <button v-if="isActive(r)" class="nge-aq-save" :disabled="questWork.saving === r.segmentId" @click="saveNow(r)" title="Save your work on this quest now. It is also saved as you place annotations.">Save</button>
+                  <button v-if="isActive(r)" class="nge-aq-save" :disabled="questWork.saving === wid(r)" @click="saveNow(r)" title="Save your work on this quest now. It is also saved as you place annotations.">Save</button>
                 </span>
-                <button v-if="isActive(r) && swapReady" class="nge-aq-btn nge-aq-btn--swap" @click.stop="swapBbDc"
+                <button v-if="isActive(r) && swapReady && !isV2" class="nge-aq-btn nge-aq-btn--swap" @click.stop="swapBbDc"
                         title="Swap the Basal body and Daughter centriole marks" aria-label="Swap the Basal body and Daughter centriole marks">
                   <svg class="nge-aq-swap-icon" width="34" height="18" viewBox="0 0 34 18" aria-hidden="true">
                     <defs>
@@ -741,6 +803,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <button class="nge-aq-btn nge-aq-btn--submit" :class="{ 'nge-aq-btn--submit-open': open === r.segmentId }" @click="open === r.segmentId ? (open = '') : startSubmit(r)" title="Submit this quest: your answer and a share link of this view go to the sheet">Submit</button>
               </div>
             </div>
+            <CentrioleCheck v-if="showCheck(r)" :row="r" :slim="slim" @changed="onChecked(r)" />
             <div v-if="open === r.segmentId" class="nge-aq-form">
               <div class="nge-aq-form-title">Submit {{ r.index || label(r) }}</div>
               <div class="nge-aq-form-label">Cilium status</div>
@@ -763,9 +826,10 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <span title="The share link is made from the view as it is when you submit">Share link: current view</span>
                 <span>Annotation points: {{ points }}</span>
               </div>
+              <div v-if="form.status && checkProblem(r)" class="nge-aq-form-msg nge-aq-form-todo">{{ checkProblem(r) }}</div>
               <div class="nge-aq-form-actions">
                 <button class="nge-aq-btn" @click="open = ''">Not now</button>
-                <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : play.on === 'quests' ? 'Submit and next' : 'Submit' }}</button>
+                <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : play.on === 'quests' ? 'Submit and next' : 'Submit' }}</button>
               </div>
             </div>
           </template>
@@ -818,6 +882,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <button v-if="isMine(r)" class="nge-aq-btn nge-aq-btn--submit" :class="{ 'nge-aq-btn--submit-open': open === r.segmentId }" @click="again(r)" title="Open your submitted view and submit this cell again with a new answer">Again</button>
               </div>
             </div>
+            <CentrioleCheck v-if="isV2 && open === r.segmentId" :row="r" @changed="onChecked(r)" />
             <div v-if="open === r.segmentId" class="nge-aq-form">
               <div class="nge-aq-form-title">Submit {{ r.index || label(r) }} again</div>
               <div class="nge-aq-form-label">Cilium status</div>
@@ -840,9 +905,10 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <span title="The share link is made from the view as it is when you submit">Share link: current view</span>
                 <span>Annotation points: {{ points }}</span>
               </div>
+              <div v-if="form.status && checkProblem(r)" class="nge-aq-form-msg nge-aq-form-todo">{{ checkProblem(r) }}</div>
               <div class="nge-aq-form-actions">
                 <button class="nge-aq-btn" @click="open = ''">Not now</button>
-                <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : 'Submit' }}</button>
+                <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : 'Submit' }}</button>
               </div>
             </div>
           </template>
@@ -850,7 +916,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         </template>
       </template>
       <div v-else-if="!loading && !error" class="nge-aq-empty">The quest sheet has no cells yet.</div>
-      <QuestInstructions v-if="slim && showHelp" :lead="QUEST_LEAD" :steps="QUEST_STEPS" @close="showHelp = false" @action="onQuestTextAction" />
+      <QuestInstructions v-if="slim && showHelp" v-bind="helpProps" @close="showHelp = false" @action="onQuestTextAction" />
       <div v-if="message && !slim" class="nge-aq-msg">{{ message }}</div>
     </template>
   </div>
@@ -1052,6 +1118,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-notes:focus { outline: none; border-color: rgba(68, 170, 255, 0.5); }
 .nge-aq-form-msg { font-size: 14px; line-height: 1.4; color: #bcd; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .nge-aq-form-msg--bad { color: #f98; }
+.nge-aq-form-todo { color: #9fc4e6; }
 .nge-aq-form-msg--ok { color: #6d9; }
 .nge-aq-tick { font-weight: 700; margin-right: 6px; }
 .nge-aq-form-facts { flex-direction: column; align-items: flex-start; gap: 2px; }

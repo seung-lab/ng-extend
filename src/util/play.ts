@@ -25,7 +25,7 @@ import { DATASETS, findDatasetBySegName, findDatasetByCanonical, currentSegLayer
 import { datasetAccess, loadDatasetPermissions, refreshDatasetPermissions } from './dataset_access';
 import { startDatasetTransition, transitionDone } from './dataset_transition';
 import { skipNextViewRestoreOffer } from './view_autosave';
-import { QUEST_DATASET } from '../annotation_quests';
+import { QUEST_DATASET, QUEST_V2, QUEST_TITLE, QUEST_V2_TITLE, questPicked } from '../annotation_quests';
 import { useProofreadingBackendStore } from '../store';
 import { trainingLeft, openTraining } from './play_training';
 import { ON_TEST_SITE } from '../hunt';
@@ -217,7 +217,7 @@ export function openMyCell(ds: DatasetEntry): Promise<boolean> { return startPla
 
 /** What is being played, for the top bar: "BC Challenge", "Cilia Quest". */
 export function playLabel(): string {
-  if (play.on === 'quests') return 'Cilia Quest';
+  if (play.on === 'quests') return questPicked.key === QUEST_V2 ? QUEST_V2_TITLE : QUEST_TITLE;
   if (play.on === 'fragments') return 'Lost Fragments';
   const ds = mappingDataset();
   if (ds?.id === 'stroeh_mouse_retina') return 'BC Challenge';

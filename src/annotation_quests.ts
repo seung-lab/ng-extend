@@ -21,6 +21,13 @@ import imgCiliaAnnotated from './images/cilia-annotated.jpg';
 export const QUEST_KEY = 'retina_cilia';
 export const QUEST_DATASET = 'stroeh_mouse_retina';
 export const QUEST_TITLE = 'Cilia Quest';
+/** The quests in the Quests tab. Cilia Quest 2 (Ames 2026-12-01): a model's
+ *  centriole predictions come with each cell, and the player checks them
+ *  before marking the cilium as in the first one. */
+export type QuestKey = 'retina_cilia' | 'retina_cilia_v2';
+export const QUEST_V2: QuestKey = 'retina_cilia_v2';
+export const QUEST_V2_TITLE = 'Cilia Quest 2';
+export const QUEST_V2_LEAD = 'A model marked this cell\'s centrioles. Check them, then trace the cilium.';
 /** The lab's own words for the quest (Celia, 2026-10-13), shown under its name. */
 export const QUEST_LEAD = 'We\'re on the hunt for primary cilia, important cellular appendages that receive and process environmental signals. Cilia serve as “antennas” that cells use to sense the chemistry of their environment. Each cell only has one primary cilium, will you be the one to find it?';
 /** The lab's guide to locating and annotating cilia (opens without a sign in). */
@@ -76,18 +83,31 @@ export interface QuestRow {
    *  yet: it is left out of their quest counts until they do (Celia
    *  2026-11-06). Set by the server from the sheet's Review status. */
   held?: boolean;
+  /** Cilia Quest 2: the cell's newest ID, the model's one or two points
+   *  ("x, y, z", or '' for none), the sheet's Flag, and the answers so far. */
+  latest?: string;
+  predictions?: string[];
+  flag?: string;
+  checks?: CentrioleCheck[];
 }
+/** What a player says of one prediction, in the sheet's own options. */
+export interface CentrioleCheck { correct: string; is: string }
+/** One name for a quest cell in this browser and in saved views. The first
+ *  Cilia Quest's is the cell's ID alone, as it always was; the two quests can
+ *  hold the same cell, so the second's carries its quest. */
+export const workId = (segmentId: string, quest: QuestKey = QUEST_KEY) => quest === QUEST_KEY ? segmentId : quest + '.' + segmentId;
+export const activeWorkId = (a: { segmentId: string; quest?: QuestKey }) => workId(a.segmentId, a.quest);
 
 /** Letters and digits only, lower case: the server matches names the same way. */
 export const nameKey = (v: string | null | undefined) => String(v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
-async function call(action: string, body: Record<string, unknown> = {}): Promise<any> {
+async function call(quest: QuestKey, action: string, body: Record<string, unknown> = {}): Promise<any> {
   let token: string | null = null;
   try { token = JSON.parse(localStorage.getItem('auth_token_v2_https://global.daf-apis.com/sticky_auth') || '{}').accessToken || null; } catch { /* signed out */ }
   if (!token) throw new Error('Sign in to take a quest.');
   const response = await fetch(functionUrl('ewSheetSync'), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error',
-    body: JSON.stringify({ quest: QUEST_KEY, action, token, ...body }),
+    body: JSON.stringify({ quest, action, token, ...body }),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || 'The quest sheet could not be reached.');
@@ -96,7 +116,9 @@ async function call(action: string, body: Record<string, unknown> = {}): Promise
 
 /** The last list read, shared by the Quests tab, the Cell Library's tab
  *  count and the profile, so one read serves all three. */
-export const questState = reactive({ rows: [] as QuestRow[], you: '', loaded: false, counts: null as QuestCounts | null });
+const freshState = () => reactive({ rows: [] as QuestRow[], you: '', loaded: false, counts: null as QuestCounts | null });
+const questStates = { retina_cilia: freshState(), retina_cilia_v2: freshState() };
+export const questState = questStates.retina_cilia;
 /** The rows, and `you`: the name the sheet carries for this player (the
  *  server writes it, so it is the one to match rows against).
  *
@@ -115,35 +137,36 @@ export interface QuestCounts { open: number; taken: number; done: number; total:
 type QuestList = { rows: QuestRow[]; you: string; counts: QuestCounts | null };
 const countsFrom = (c: any): QuestCounts | null => c && typeof c === 'object' && ['open', 'taken', 'done', 'total'].every(k => Number.isFinite(c[k]))
   ? { open: c.open, taken: c.taken, done: c.done, total: c.total } : null;
-let listing: Promise<QuestList> | null = null;
-let listSeq = 0;
-let lastList: { at: number; value: QuestList } | null = null;
+type Reading = { listing: Promise<QuestList> | null; seq: number; last: { at: number; value: QuestList } | null };
+const reading: Record<QuestKey, Reading> = { retina_cilia: { listing: null, seq: 0, last: null }, retina_cilia_v2: { listing: null, seq: 0, last: null } };
 const LIST_REUSE_MS = 3000;
-export function listQuests(): Promise<QuestList> {
-  if (listing) return listing;
-  if (lastList && Date.now() - lastList.at < LIST_REUSE_MS) return Promise.resolve(lastList.value);
-  const seq = ++listSeq;
+export function listQuests(quest: QuestKey = QUEST_KEY): Promise<QuestList> {
+  const at = reading[quest], state = questStates[quest];
+  if (at.listing) return at.listing;
+  if (at.last && Date.now() - at.last.at < LIST_REUSE_MS) return Promise.resolve(at.last.value);
+  const seq = ++at.seq;
   const mine: Promise<QuestList> = (async () => {
-    const r = await call('quest_list');
+    const r = await call(quest, 'quest_list');
     const out = { rows: Array.isArray(r.rows) ? r.rows : [], you: typeof r.you === 'string' ? r.you : '', counts: countsFrom(r.counts) };
-    if (seq === listSeq) {
-      questState.rows = out.rows;
-      questState.you = out.you;
-      questState.counts = out.counts;
-      questState.loaded = true;
-      lastList = { at: Date.now(), value: out };
+    if (seq === at.seq) {
+      state.rows = out.rows;
+      state.you = out.you;
+      state.counts = out.counts;
+      state.loaded = true;
+      at.last = { at: Date.now(), value: out };
     }
     return out;
   })();
-  listing = mine;
-  const clear = () => { if (listing === mine) listing = null; };
+  at.listing = mine;
+  const clear = () => { if (at.listing === mine) at.listing = null; };
   mine.then(clear, clear);
   return mine;
 }
 /** A read under way was started before this write: the next one starts afresh. */
-async function writing<T>(write: Promise<T>): Promise<T> {
-  listing = null; lastList = null; listSeq++;
-  try { return await write; } finally { listing = null; lastList = null; listSeq++; }
+async function writing<T>(quest: QuestKey, write: Promise<T>): Promise<T> {
+  const fresh = () => { const at = reading[quest]; at.listing = null; at.last = null; at.seq++; };
+  fresh();
+  try { return await write; } finally { fresh(); }
 }
 /** Cells nobody holds and nobody has completed: what there is to claim. */
 export function questOpenCount(): number {
@@ -155,22 +178,28 @@ export function questOpenCount(): number {
 function tellScripts(event: 'claim' | 'release' | 'complete', segmentId: string) {
   emitScriptEvent(event, { taskId: null, cellId: String(segmentId), dataset: QUEST_DATASET, kind: 'quest' });
 }
-export async function claimQuest(segmentId: string) {
-  const out = await writing(call('quest_claim', { segmentId }));
-  tellScripts('claim', segmentId);
+/** What the server needs to find the row: the second quest's rows are found by
+ *  Index and Soma Coords, never by the segment ID, which changes with edits. */
+const which = (r: QuestRow, quest: QuestKey) => quest === QUEST_KEY ? { segmentId: r.segmentId } : { segmentId: r.segmentId, index: r.index, soma: r.soma };
+export async function claimQuest(r: QuestRow, quest: QuestKey = QUEST_KEY) {
+  const out = await writing(quest, call(quest, 'quest_claim', which(r, quest)));
+  tellScripts('claim', r.segmentId);
   return out;
 }
-export async function releaseQuest(segmentId: string) {
-  const out = await writing(call('quest_release', { segmentId }));
-  tellScripts('release', segmentId);
+export async function releaseQuest(r: QuestRow, quest: QuestKey = QUEST_KEY) {
+  const out = await writing(quest, call(quest, 'quest_release', which(r, quest)));
+  tellScripts('release', r.segmentId);
   // A released cell goes back to the queue as it came: claimed again, it
   // opens fresh, without the marks placed before (toknow, report 635).
-  await forgetQuestWork(segmentId);
+  await forgetQuestWork(workId(r.segmentId, quest));
+  if (quest === QUEST_V2) forgetChecks(r);
   return out;
 }
-export async function submitQuest(segmentId: string, done: { status: string; splitMerged: string; link: string; notes: string }) {
-  const out = await writing(call('quest_submit', { segmentId, ...done }));
-  tellScripts('complete', segmentId);
+export interface QuestAnswer { status: string; splitMerged: string; link: string; notes: string; checks?: CentrioleCheck[]; basal?: string; daughter?: string }
+export async function submitQuest(r: QuestRow, done: QuestAnswer, quest: QuestKey = QUEST_KEY) {
+  const out = await writing(quest, call(quest, 'quest_submit', { ...which(r, quest), ...done }));
+  tellScripts('complete', r.segmentId);
+  if (quest === QUEST_V2) forgetChecks(r);
   return out;
 }
 
@@ -187,9 +216,14 @@ export async function submitQuest(segmentId: string, done: { status: string; spl
  *  the layers are put in: centerline, daughter centriole, basal body. */
 export const QUEST_LAYER_COLORS: { match: RegExp; color: string }[] = [
   { match: /cent(er|re)line|cilium/i, color: '#7CFFB2' }, // green
-  { match: /centriole/i, color: '#e06060' },             // red
+  // Not "Predicted centrioles", Cilia Quest 2's own layer: the swap and the
+  // marks would take the model's points for the player's.
+  { match: /^(?!.*predict).*centriole/i, color: '#e06060' }, // red
   { match: /basal/i, color: '#f5d142' },                 // gold
 ];
+/** The model's points (Cilia Quest 2), in the game's light blue. */
+export const PREDICTED_LAYER = /predicted centriole/i;
+export const PREDICTED_COLOR = '#7ecaff';
 /** Spelled as the lab's own views spell it ("Cilium centerline", read from
  *  its example views 2026-10-13), so whatever of the lab's reads a share link
  *  by layer name finds the centerline where it expects it. */
@@ -223,7 +257,7 @@ export async function dressQuestLayers(before?: Set<any>): Promise<{ colored: st
   if (!lab().length) return out;
   for (const ml of layers()) {
     if (!isAnnotation(ml)) continue;
-    const rule = QUEST_LAYER_COLORS.find(q => q.match.test(ml.name));
+    const rule = PREDICTED_LAYER.test(ml.name) ? { color: PREDICTED_COLOR } : QUEST_LAYER_COLORS.find(q => q.match.test(ml.name));
     if (!rule) continue;
     try { ml.layer.annotationDisplayState.color.value = parseRGBColorSpecification(rule.color); out.colored.push(ml.name); }
     catch (e) { console.warn('[quests] could not colour layer', ml.name, e); }
@@ -264,7 +298,8 @@ export function annotationCountInView(): number {
     // The layers as they are, from the viewer itself.
     for (const ml of viewer?.layerManager?.managedLayers ?? []) {
       const layer = ml?.layer;
-      if (!layer || layer.type !== 'annotation') continue;
+      // The model's points are not the player's.
+      if (!layer || layer.type !== 'annotation' || PREDICTED_LAYER.test(ml.name)) continue;
       const local = layer.localAnnotations?.toJSON?.();
       const pending = Array.isArray(layer.localAnnotationsJson) ? layer.localAnnotationsJson.length : 0;
       n += Array.isArray(local) && local.length ? local.length : pending;
@@ -272,7 +307,7 @@ export function annotationCountInView(): number {
     if (n > 0) return n;
     // Otherwise what a share link would carry: the saved state.
     const layers: any[] = viewer?.state?.toJSON?.()?.layers ?? [];
-    return layers.filter(l => l && l.type === 'annotation' && Array.isArray(l.annotations))
+    return layers.filter(l => l && l.type === 'annotation' && Array.isArray(l.annotations) && !PREDICTED_LAYER.test(String(l.name)))
       .reduce((m, l) => m + l.annotations.length, 0);
   } catch { return 0; }
 }
@@ -295,7 +330,7 @@ export function annotationCountInView(): number {
 //     another quest is opened, before Submit, and on Save.
 //   * Open brings a cell's saved view back before the lab's Start Link.
 
-export interface ActiveQuest { segmentId: string; index: string; label: string }
+export interface ActiveQuest { segmentId: string; index: string; label: string; quest?: QuestKey }
 const ACTIVE_KEY = 'nge-quest-active';
 /** Which quest this browser tab has on screen: set when one is opened, so a
  *  reload of the same tab still knows (the view itself is in the address). */
@@ -324,10 +359,24 @@ export const questWork = reactive({
   error: '',
 });
 
-const workKey = (segmentId: string) => WORK_PREFIX + segmentId;
+/** The quest the Quests tab and Play show: the one being worked on, else the
+ *  last picked, in the tab or on the Play card (Ames 2026-12-01). */
+const PICK_KEY = 'nge_quest_pick_v1';
+export const questPicked = reactive({ key: ((): QuestKey => {
+  const a = readActive();
+  if (a) return a.quest ?? QUEST_KEY;
+  try { return localStorage.getItem(PICK_KEY) === 'cilia2' ? QUEST_V2 : QUEST_KEY; } catch { return QUEST_KEY; }
+})() });
+export function pickQuest(key: QuestKey) {
+  questPicked.key = key;
+  try { localStorage.setItem(PICK_KEY, key === QUEST_V2 ? 'cilia2' : 'cilia'); } catch { /* private window */ }
+}
+
+const workKey = (id: string) => id.includes('.') ? 'quest.' + id : WORK_PREFIX + id;
 
 export function setActiveQuest(a: ActiveQuest | null) {
   questWork.active = a;
+  if (a) pickQuest(a.quest ?? QUEST_KEY);
   questWork.error = '';
   try { a ? localStorage.setItem(ACTIVE_KEY, JSON.stringify(a)) : localStorage.removeItem(ACTIVE_KEY); } catch { /* a private window */ }
 }
@@ -412,9 +461,11 @@ export async function readSavedQuestWork(): Promise<void> {
     if (error || !Array.isArray(data)) return;
     const next: Record<string, number> = {};
     for (const row of data as any[]) {
-      if (typeof row?.dataset !== 'string' || !row.dataset.startsWith(WORK_PREFIX)) continue;
+      if (typeof row?.dataset !== 'string') continue;
+      const id = row.dataset.startsWith(WORK_PREFIX) ? row.dataset.slice(WORK_PREFIX.length)
+        : row.dataset.startsWith('quest.' + QUEST_V2 + '.') ? row.dataset.slice('quest.'.length) : '';
       const at = Date.parse(row.updated_at || '');
-      if (Number.isFinite(at)) next[row.dataset.slice(WORK_PREFIX.length)] = at;
+      if (id && Number.isFinite(at)) next[id] = at;
     }
     questWork.savedAt = { ...next, ...Object.fromEntries(Object.entries(questWork.savedAt).filter(([k, v]) => !next[k] || v > next[k])) };
   } catch { /* the list still works without it */ }
@@ -433,9 +484,9 @@ export async function readSavedQuestWork(): Promise<void> {
 export function leaveQuestFor(segId: string | null | undefined) {
   const a = questWork.active;
   if (questWork.opening || (a && segId && segId === a.segmentId)) return;
-  if (a && questOnScreen(a.segmentId)) {
+  if (a && questOnScreen(activeWorkId(a))) {
     // saveQuestWork reads the view before its first await, so this is the quest.
-    if (workSignature() !== lastSavedSig) void saveQuestWork(a.segmentId);
+    if (workSignature() !== lastSavedSig) void saveQuestWork(activeWorkId(a));
     markQuestOnScreen(null);
   }
   // The quest's layers go even when this tab does not count the quest as on
@@ -445,7 +496,7 @@ export function leaveQuestFor(segId: string | null | undefined) {
     const lm = (window as any)['viewer']?.layerManager;
     const isAnnotation = (ml: any) => ml?.layer?.type === 'annotation' || ml?.layer?.constructor?.type === 'annotation';
     for (const ml of [...(lm?.managedLayers ?? [])]) {
-      if (isAnnotation(ml) && QUEST_LAYER_COLORS.some(q => q.match.test(ml.name))) lm.removeManagedLayer(ml);
+      if (isAnnotation(ml) && (PREDICTED_LAYER.test(ml.name) || QUEST_LAYER_COLORS.some(q => q.match.test(ml.name)))) lm.removeManagedLayer(ml);
     }
   } catch (e) { console.warn('[quests] could not take the quest layers out:', e); }
 }
@@ -461,19 +512,19 @@ export function startQuestWorkWatch(viewer: any, userId: () => string | null) {
   const maybeSave = async () => {
     timer = null;
     const a = questWork.active;
-    if (!a || !userId() || !questOnScreen(a.segmentId) || questWork.saving || questWork.opening) return;
+    if (!a || !userId() || !questOnScreen(activeWorkId(a)) || questWork.saving || questWork.opening) return;
     const sig = workSignature();
     if (!sig || sig === lastSavedSig) return;
     const wait = WORK_MIN_GAP_MS - (Date.now() - lastSaveAt);
     if (wait > 0) { timer = setTimeout(maybeSave, wait); return; }
     lastSaveAt = Date.now();
-    await saveQuestWork(a.segmentId);
+    await saveQuestWork(activeWorkId(a));
   };
   // Any jump to another cell leaves the quest first (src/store.ts jumpToCell).
   document.addEventListener('nge:leaving-for-cell', (e: Event) => leaveQuestFor((e as CustomEvent).detail?.segId));
   viewer.state.changed.add(() => {
     const a = questWork.active;
-    if (!a || !questOnScreen(a.segmentId)) return;
+    if (!a || !questOnScreen(activeWorkId(a))) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(maybeSave, WORK_QUIET_MS);
   });
@@ -490,7 +541,7 @@ function centrioleSources(): { basal: any; daughter: any } | null {
   const layers: any[] = viewer?.layerManager?.managedLayers ?? [];
   const find = (re: RegExp) => layers.find(ml => !ml.archived && re.test(ml.name) && ml.layer?.localAnnotations)?.layer?.localAnnotations;
   const basal = find(/basal/i);
-  const daughter = find(/centriole/i);
+  const daughter = find(/^(?!.*predict).*centriole/i);
   return basal && daughter ? { basal, daughter } : null;
 }
 function annotationsOf(src: any): any[] {
@@ -527,4 +578,96 @@ export function swapCentrioles(): number {
   for (const a of fromBasal) s.daughter.add(fit(a, s.daughter), true).dispose();
   for (const a of fromDaughter) s.basal.add(fit(a, s.basal), true).dispose();
   return fromBasal.length + fromDaughter.length;
+}
+
+// ── Cilia Quest 2: the model's centrioles, checked (Ames 2026-12-01) ────────
+// Each prediction is answered Yes, No or Unsure; a Yes says which centriole it
+// is. A confirmed one is put into its layer for the player, under an id of its
+// own, so changing the answer moves it or takes it out again. Answers are kept
+// in this browser until the quest is submitted.
+export const CHECK_YES = 'Yes', CHECK_NO = 'No', CHECK_UNSURE = 'unsure';
+export const ROLE_BASAL = 'The basal body', ROLE_DAUGHTER = 'The daughter centriole';
+const CHECKS_KEY = 'nge-quest-checks-v1';
+const readChecks = (): Record<string, CentrioleCheck[]> => {
+  try { const v = JSON.parse(localStorage.getItem(CHECKS_KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+};
+const checkDrafts = reactive<Record<string, CentrioleCheck[]>>(readChecks());
+function keepChecks() { try { localStorage.setItem(CHECKS_KEY, JSON.stringify(checkDrafts)); } catch { /* a private window */ } }
+function forgetChecks(r: QuestRow) { if (r.index in checkDrafts) { delete checkDrafts[r.index]; keepChecks(); } }
+/** The answers for a cell: this browser's, else the sheet's, else none. */
+export function checksFor(r: QuestRow): CentrioleCheck[] {
+  const kept = Array.isArray(checkDrafts[r.index]) ? checkDrafts[r.index] : r.checks ?? [];
+  return [0, 1].map(i => ({ correct: kept[i]?.correct || '', is: kept[i]?.is || '' }));
+}
+export function setCheck(r: QuestRow, i: number, change: Partial<CentrioleCheck>) {
+  const all = checksFor(r);
+  all[i] = { ...all[i], ...change };
+  if (all[i].correct !== CHECK_YES) all[i].is = '';
+  checkDrafts[r.index] = all;
+  keepChecks();
+}
+/** "x, y, z" as numbers, or null. */
+export function pointOf(v: string | undefined): number[] | null {
+  const n = String(v ?? '').match(/\d+(?:\.\d+)?/g);
+  return n && n.length === 3 ? n.map(Number) : null;
+}
+export const predictionCount = (r: QuestRow) => (r.predictions ?? []).filter(p => !!pointOf(p)).length;
+/** Two Yeses given the same role. */
+export function sameRole(r: QuestRow): boolean {
+  const [a, b] = checksFor(r);
+  return !!a.is && a.is === b.is && a.is !== CHECK_UNSURE;
+}
+/** What is still to answer before this cell can be submitted, or ''. */
+export function checksProblem(r: QuestRow): string {
+  const all = checksFor(r);
+  for (let i = 0; i < 2; i++) {
+    if (!pointOf(r.predictions?.[i])) continue;
+    if (!all[i].correct) return `Still to check: centriole ${i + 1}.`;
+    if (all[i].correct === CHECK_YES && !all[i].is) return `Still to say: which one centriole ${i + 1} is.`;
+  }
+  return sameRole(r) ? `Only one can be the ${all[0].is === ROLE_BASAL ? 'basal body' : 'daughter centriole'}.` : '';
+}
+const confirmedId = (i: number) => `pyr-centriole-${i + 1}`;
+/** Go to a prediction: its center, as the lab's link places it. */
+export function goToPrediction(r: QuestRow, i: number) {
+  const p = pointOf(r.predictions?.[i]);
+  try { if (p) (window as any)['viewer'].navigationState.position.value = Float32Array.from(p.map(v => Math.floor(v) + 0.5)); } catch { /* the view stays */ }
+}
+/** Put each confirmed prediction in its layer, and take out any that no longer
+ *  belongs there. False when the layers are not in yet. One the player moved
+ *  stays where they put it. */
+export function placeConfirmed(r: QuestRow): boolean {
+  const s = centrioleSources();
+  if (!s) return false;
+  const all = checksFor(r);
+  for (let i = 0; i < 2; i++) {
+    const p = pointOf(r.predictions?.[i]), id = confirmedId(i);
+    const home = !p || all[i].correct !== CHECK_YES ? null : all[i].is === ROLE_BASAL ? s.basal : all[i].is === ROLE_DAUGHTER ? s.daughter : null;
+    for (const src of [s.basal, s.daughter]) {
+      if (src === home || !src.get(id)) continue;
+      const ref = src.getReference(id);
+      try { src.delete(ref); } finally { ref.dispose(); }
+    }
+    if (!home || !p || home.get(id)) continue;
+    const specs: any[] = home.properties?.value ?? home.properties ?? [];
+    home.add({
+      type: 0 /* a point */, id, point: Float32Array.from(p.map(v => Math.floor(v) + 0.5)),
+      relatedSegments: (home.relationships ?? []).map(() => []), properties: specs.map((q: any) => q?.default ?? 0),
+    }, true).dispose();
+  }
+  return true;
+}
+/** The player's own marks in each layer, "x, y, z" ("; " between several):
+ *  every point that is not a confirmed prediction where the model put it. */
+export function ownMarks(r: QuestRow): { basal: string; daughter: string } {
+  const s = centrioleSources();
+  const read = (src: any) => annotationsOf(src)
+    .filter(a => a?.point && a.point.length === 3)
+    .filter(a => {
+      const i = [0, 1].find(n => confirmedId(n) === a.id);
+      const p = i === undefined ? null : pointOf(r.predictions?.[i]);
+      return !p || p.some((v, k) => Math.floor(a.point[k]) !== Math.floor(v));
+    })
+    .slice(0, 4).map(a => Array.from(a.point as ArrayLike<number>).map(v => Math.max(0, Math.floor(v))).join(', ')).join('; ');
+  return s ? { basal: read(s.basal), daughter: read(s.daughter) } : { basal: '', daughter: '' };
 }
