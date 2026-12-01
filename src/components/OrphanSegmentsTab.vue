@@ -1389,7 +1389,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <div class="nge-orph-slimid">
         <div class="nge-orph-slimtop"><span class="nge-orph-slimlabel">Lost Fragments</span></div>
         <!-- No Easy, Medium or Hard on the bar (Ames 2026-12-01): they are for picking a group. -->
-        <div v-if="!isPool(group)" class="nge-orph-slimmeta" :style="{ color: cur.color }">{{ cur.label }}</div>
+        <div v-if="group === 'stashed'" class="nge-orph-slimmeta" :style="{ color: cur.color }">{{ cur.label }}</div>
       </div>
       <div class="nge-orph-slimbtns">
         <button v-if="playing" class="nge-orph-btn nge-orph-skip" @click="skip" title="Give this one back and go to the next fragment"><span class="nge-orph-label">Skip</span></button>
@@ -1773,7 +1773,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
    breaks at two pads three quarters across. 3px of headroom above the edge
    holds the pads, which sit half above it. */
 .nge-orph-slimbtns { gap: 10px !important; }
-.nge-orph-slimrow { padding-right: 52px !important; } /* room for the X (CellLibraryPanel .nge-cl-slim-close) */
+.nge-orph-slimrow { padding-right: 28px !important; }
 .nge-orph-slimrow .nge-orph-btn { --edge: rgba(74, 158, 255, 0.6); --face: #0a1326; --pad: var(--edge);
   position: relative; isolation: isolate; height: 33px; box-sizing: border-box; display: inline-flex; align-items: center;
   padding: 1px 16px 0 13px !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;

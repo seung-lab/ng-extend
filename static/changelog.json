@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-01T16:16:00Z",
+      "title": "Hide the collapsed Cell Library while you play",
+      "items": [
+        "The collapsed Cell Library has an X while you play. The pill in the top bar brings it back, and you keep playing.",
+        "A Lost Fragment you have held for a while no longer says Easy."
+      ]
+    },
+    {
       "at": "2026-12-01T15:40:00Z",
       "title": "Highlight in pictures, and a report form you can read",
       "items": [
@@ -25,10 +33,9 @@
     },
     {
       "at": "2026-12-01T15:17:00Z",
-      "title": "Hide the Lost Fragments bar",
+      "title": "Lost Fragments without Easy, Medium or Hard",
       "digest": "minor",
       "items": [
-        "The small Lost Fragments bar has an X. Your fragment and checklist are kept, and Lost Fragments in the top bar brings it back.",
         "Fragments no longer say Easy, Medium or Hard on the bar or in My Cells. You still pick a group in the full view."
       ]
     },

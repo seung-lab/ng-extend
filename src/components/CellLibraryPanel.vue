@@ -3779,6 +3779,8 @@ function onSlimMouseDown(e: MouseEvent) {
 // The slim bar is wider than the full panel can be (Ames 2026-10-20: "this
 // should be wider"), so the cell's ID shows whole beside its buttons.
 const SLIM_MIN_WIDTH = 640;
+/** Playing, the bar is wider by the X's room, so the ID still shows whole. */
+const slimMinWidth = computed(() => SLIM_MIN_WIDTH + (play.on ? 60 : 0));
 /** The tab you are on, by the name its button shows: the folded header. */
 const currentTabName = computed(() => {
   const f = filter.value;
@@ -3791,7 +3793,7 @@ const currentTabName = computed(() => {
 const panelStyle = computed(() => slimOrphan.value ? {
   left: panelPos.value.x + 'px',
   top: panelPos.value.y + 'px',
-  width: Math.min(orphSlimSize.value.w ?? SLIM_MIN_WIDTH, window.innerWidth - panelPos.value.x - 8) + 'px',
+  width: Math.min(orphSlimSize.value.w ?? slimMinWidth.value, window.innerWidth - panelPos.value.x - 8) + 'px',
   // The height is a floor: the checklist opens below, and the box grows to
   // show it (Ames 2026-11-20: "it should expand it down so I can fill in the
   // appropriate boxes").
@@ -3800,7 +3802,7 @@ const panelStyle = computed(() => slimOrphan.value ? {
   left: panelPos.value.x + 'px',
   top: panelPos.value.y + 'px',
   width: (slim.value
-    ? Math.min(Math.max(panelWidth.value, SLIM_MIN_WIDTH), window.innerWidth - panelPos.value.x - 8)
+    ? Math.min(Math.max(panelWidth.value, slimMinWidth.value), window.innerWidth - panelPos.value.x - 8)
     : panelWidth.value) + 'px',
   ...(resizedHeight.value != null && !slim.value
     ? { height: resizedHeight.value + 'px', maxHeight: 'none' }
@@ -3884,7 +3886,7 @@ import { announceRaceDone } from '../util/race_cheer';
 <template>
   <Teleport to="body">
     <Transition name="nge-cl" appear>
-      <div ref="panelEl" class="nge-cl-panel" :class="{ 'nge-cl-panel--slim': slim, 'nge-cl-panel--slimquest': slimQuest || slimOrphan, 'nge-cl-panel--slimorph': slimOrphan, 'nge-cl-panel--opening': playOpening && !slim }" :style="panelStyle" @mousedown="onSlimMouseDown">
+      <div ref="panelEl" class="nge-cl-panel" :class="{ 'nge-cl-panel--slim': slim, 'nge-cl-panel--slimquest': slimQuest || slimOrphan, 'nge-cl-panel--slimorph': slimOrphan, 'nge-cl-panel--playx': slim && !!play.on, 'nge-cl-panel--opening': playOpening && !slim }" :style="panelStyle" @mousedown="onSlimMouseDown">
     <!-- "Your new cell" (showStartNote): over the view, for a moment. -->
     <Teleport to="body">
       <div v-if="startNote" :key="startNoteN" class="nge-cl-newcell" :style="{ animationDuration: startNoteMs + 'ms', ...(startNotePos || {}) }" role="status" aria-live="polite" @click="startNote = ''">
@@ -3894,6 +3896,12 @@ import { announceRaceDone } from '../util/race_cheer';
         <span v-if="startNoteCell" class="nge-cl-newcell-id">{{ startNoteCell }}</span>
       </div>
     </Teleport>
+
+        <!-- Hide the collapsed library while playing, whatever is played (Ames
+             2026-12-01). The pill in the top bar brings it back; nothing stops. -->
+        <button v-if="slim && play.on" class="nge-cl-slim-close" type="button" title="Hide. The pill in the top bar brings it back, and you keep playing." aria-label="Hide the Cell Library" @mousedown.stop @click.stop="emit('hide')">
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
 
         <!-- Top bar -->
         <div class="nge-cl-topbar" @mousedown="startDrag" :class="{ 'nge-cl-dragging': isDragging }">
@@ -4511,11 +4519,6 @@ import { announceRaceDone } from '../util/race_cheer';
         <!-- ═══ ORPHAN SEGMENTS (mockup, test sites only) ═══ -->
         <div v-else-if="filter === 'orphans' && orphansHere" class="nge-cl-list">
           <orphan-segments-tab :play-tick="fragmentPlay" :slim="slimOrphan" />
-          <!-- Hide the bar (Ames 2026-12-01): the Playing pill in the top bar, or
-               the Cell Library button, brings it back. Nothing is lost or stopped. -->
-          <button v-if="slimOrphan" class="nge-cl-slim-close" :title="play.on === 'fragments' ? 'Hide. Lost Fragments in the top bar brings it back.' : 'Hide. The Cell Library button brings it back.'" aria-label="Hide the Lost Fragments bar" @mousedown.stop @click="emit('hide')">
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          </button>
           <button v-if="slimOrphan" class="nge-cl-slim-expand" title="Full view" aria-label="Full view" @click="expandAndStay">
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
@@ -7353,14 +7356,14 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-topbar .nge-cl-gear { margin-left: 0; }
 .nge-cl-caret { margin-right: 10px; }
 .nge-cl-panel--slim { max-height: calc(100 * var(--nge-vh, 1vh) - 64px); cursor: grab; }
-.nge-cl-panel--slim > :not(.nge-cl-list):not(.nge-cl-play-bar):not(.nge-cl-start-note) { display: none !important; }
+.nge-cl-panel--slim > :not(.nge-cl-list):not(.nge-cl-play-bar):not(.nge-cl-start-note):not(.nge-cl-slim-close) { display: none !important; }
 /* The slim Lost Fragments box keeps its resize corner (Ames 2026-11-20: "I want to be able to resize this box, period"). */
 .nge-cl-panel.nge-cl-panel--slim.nge-cl-panel--slimorph > .nge-cl-resize.nge-cl-resize { display: flex !important; }
 .nge-cl-panel--slim .nge-cl-list {
   flex: 0 1 auto; overflow-y: auto; position: relative;
   /* The expand arrow on the left, where the full panel keeps its shrink
      arrow; the next cell arrow on the right (Ames 2026-10-20). */
-  padding: 4px 14px 4px 76px;
+  padding: 4px var(--slim-r, 14px) 4px 76px;
 }
 /* The one row needs no "this is the one" marking: no green wash or rail
    pressed against the caret, no "viewing" tag. */
@@ -7369,7 +7372,7 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel--slim .nge-cl-viewing { display: none; }
 /* Complete, in the slim view: part of the panel, not a box inside a box. */
 .nge-cl-panel--slim .nge-cl-list > .nge-cl-complete {
-  margin: 4px -14px -4px -76px; padding: 12px 16px 16px;
+  margin: 4px calc(-1 * var(--slim-r, 14px)) -4px -76px; padding: 12px 16px 16px;
   border: none; border-top: 1px solid rgba(74, 150, 224, 0.25); border-radius: 0;
   background: rgba(10, 24, 44, 0.55);
 }
@@ -7385,7 +7388,7 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-list > .nge-cl-quest { margin-left: 10px; margin-right: 10px; }
 /* Banners (errors, the claim limit) and the Complete form still show: the
    slim panel grows to fit them. */
-.nge-cl-panel--slim .nge-cl-list > :not(.nge-cl-row):not(.nge-cl-slim-expand):not(.nge-cl-slim-next):not(.nge-cl-slim-icon):not(.nge-cl-slim-claim-row) { margin-left: -76px; margin-right: -14px; cursor: default; }
+.nge-cl-panel--slim .nge-cl-list > :not(.nge-cl-row):not(.nge-cl-slim-expand):not(.nge-cl-slim-next):not(.nge-cl-slim-icon):not(.nge-cl-slim-claim-row) { margin-left: -76px; margin-right: calc(-1 * var(--slim-r, 14px)); cursor: default; }
 /* "Claim a new cell" on the empty slim bar: the library's own Claim button,
    a little stronger, so it reads as the next thing to do (Ames 2026-10-21). */
 .nge-cl-slim-claim-row { display: flex; align-items: center; min-height: 52px; padding-left: 4px; }
@@ -7398,8 +7401,13 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-btn.nge-cl-slim-claim:disabled { box-shadow: none; }
 .nge-cl-panel--slim .nge-cl-row { border-bottom: none; }
 .nge-cl-slim-expand { position: absolute; left: 12px; top: 18px; }
-/* The X on the slim Lost Fragments bar, level with the caret. .nge-orph-slimrow (OrphanSegmentsTab) leaves room for it. */
-.nge-cl-panel--slim.nge-cl-panel--slimquest .nge-cl-list > .nge-cl-slim-close { position: absolute; right: 16px; top: 16px; margin: 0 !important; z-index: 2; }
+/* The X on the collapsed library while playing: level with the caret, and the
+   row leaves room for it on the right. */
+.nge-cl-panel > .nge-cl-slim-close { position: absolute; right: 14px; top: 18px; z-index: 3; }
+.nge-cl-panel--playx { --slim-r: 50px; }
+.nge-cl-panel--playx.nge-cl-panel--slimorph { --slim-r: 24px; } /* its row keeps 28px of its own */
+/* The quest and fragment rows reach the panel's edge: not under the X. */
+.nge-cl-panel--slim.nge-cl-panel--slimquest.nge-cl-panel--playx .nge-cl-list > :not(.nge-cl-slim-expand) { margin-right: 0 !important; }
 /* The slim bar, easier to read (Ames 2026-11-10: "TINY text"): bigger name
    and buttons, all one shape; no jump arrow (you are on the cell already);
    Complete in green, the thing to do. */
