@@ -15,10 +15,13 @@ import { isTouchRef } from '../util/mobile';
 import type { BranchWay } from '../util/branch_tree';
 import { runPanelTrace, runParticleBurst, runPanelLap } from '../util/holo_trace';
 import { pointParticlesOn } from '../util/point_particles';
+import HighlightHelp from './HighlightHelp.vue';
 import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, tintRadiusNm, setTintRadiusNm, dimChecked, setDimChecked, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, spotReachNm, setSpotReachUm, oneClickHighlight, setOneClickHighlight, chainHighlight, setChainHighlight, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, type Pick, type HighlightStyle } from '../util/highlight';
 import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer } from '../util/mec_marks';
 
 const emit = defineEmits({ hide: null });
+/** The (i): what each option does, as pictures. */
+const helpOpen = ref(false);
 const panelEl = ref<HTMLElement | null>(null);
 
 // ── Colours: the built in three (any colour you like) and your own ────────
@@ -888,25 +891,15 @@ onBeforeUnmount(() => {
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5 6 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <span class="nge-hl-title">Highlight</span>
+        <!-- What each option does, as pictures (Ames 2026-12-01, instead of two paragraphs). -->
+        <button class="nge-hl-info" type="button" title="What each Highlight option does" aria-label="What each Highlight option does" @mousedown.stop @click="helpOpen = true">i</button>
+        <HighlightHelp v-if="helpOpen" :touch="isTouchRef" :color="styleOf().color" @hide="helpOpen = false" />
         <button class="nge-hl-close" aria-label="Close" @click="emit('hide')">×</button>
       </div>
       <p v-if="mec" class="nge-hl-how">
         Pick a lab mark, then {{ isTouchRef ? 'tap' : 'Ctrl + click' }} the cell to drop it.
         <template v-if="noTrace">Or pick a highlight color to mark a spot.<br><span class="nge-hl-dim">{{ noTrace }}</span></template>
         <template v-else>Or pick a highlight color and mark a checked stretch.</template>
-      </p>
-      <p v-else class="nge-hl-how">
-        <template v-if="isTouchRef">
-          Tap where a checked stretch starts, then where it ends.
-          After the first tap you can also mark <b>to the soma</b> or <b>beyond</b>.
-        </template>
-        <template v-else>
-          <kbd>Ctrl</kbd> + click where a checked stretch starts, then where it ends.
-          After the first click you can also mark <b>to the soma</b> or <b>beyond</b>.
-        </template>
-      </p>
-      <p v-if="chainOn" class="nge-hl-how nge-hl-how--chain">
-        Chain: {{ isTouchRef ? 'tap' : 'Ctrl + click' }} point after point along a branch. Each new point marks the stretch from the one before, so keep going while it traces. <b>Done</b> or <kbd>Esc</kbd> ends the chain.
       </p>
       <div v-if="mec" class="nge-hl-mec">
         <div class="nge-hl-mec-head">
@@ -938,7 +931,7 @@ onBeforeUnmount(() => {
                   :title="labCounts['mec:ais'] ? 'Color everything beyond the AIS, away from the soma: the axon.' : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
         </div>
       </div>
-      <div class="nge-hl-styles" role="radiogroup" aria-label="Mark as">
+      <div class="nge-hl-styles nge-hl-styles--mine" role="radiogroup" aria-label="Mark as">
         <span
           v-for="s in styles" :key="s.key" role="radio" tabindex="0" :aria-checked="styleKey === s.key ? 'true' : 'false'"
           class="nge-hl-style" :class="{ 'nge-hl-style--on': styleKey === s.key }" :style="{ '--hl': s.color }"
@@ -1064,6 +1057,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.nge-hl-info {
+  width: 20px; height: 20px; padding: 0; margin-right: auto; border-radius: 50%; cursor: pointer; flex: none;
+  font: italic 700 13px/1 Georgia, serif; color: #bff5d8; background: rgba(61, 255, 154, 0.08); border: 1px solid rgba(61, 255, 154, 0.5);
+}
+.nge-hl-info:hover { color: #fff; background: rgba(61, 255, 154, 0.25); }
 .nge-hl-panel {
   position: fixed; left: 16px; bottom: 56px; z-index: 9000;
   width: 320px; max-width: calc(100vw - 24px); box-sizing: border-box;
@@ -1153,6 +1151,7 @@ onBeforeUnmount(() => {
 .nge-hl-how { margin: 8px 0 10px; font-size: 13px; line-height: 1.45; color: rgba(220, 230, 245, 0.72); }
 .nge-hl-how kbd { padding: 0 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); font: 600 11px 'JetBrains Mono', 'Consolas', monospace; color: #fff; }
 .nge-hl-styles { display: flex; gap: 6px; flex-wrap: wrap; }
+.nge-hl-styles--mine { margin-top: 10px; }
 .nge-hl-style {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
   font-size: 11.5px; color: #c9d6ea; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
