@@ -839,7 +839,6 @@ onBeforeUnmount(() => {
         <div v-if="recordable || recState === 'ready'" class="nge-fb-video">
           <button v-if="recState === 'idle'" class="nge-fb-chip nge-fb-shot-btn" type="button" :disabled="sending"
                   :title="`Record up to ${REC_MAX_S} seconds of Pyr to show what the bug does`" @click="startVideo">
-            <span class="nge-fb-rec-dot nge-fb-rec-dot--still" aria-hidden="true"></span>
             <span>Record a video</span>
           </button>
           <span v-if="recState === 'idle'" class="nge-fb-video-note">Up to {{ REC_MAX_S }} seconds. Your browser asks which tab to share: pick this one. Kept for 7 days.</span>
@@ -1092,7 +1091,6 @@ onBeforeUnmount(() => {
   display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #ff4d5e; flex: none;
   box-shadow: 0 0 8px rgba(255, 77, 94, 0.8); animation: nge-fb-rec-blink 1s steps(2, start) infinite;
 }
-.nge-fb-rec-dot--still { animation: none; box-shadow: none; }
 @keyframes nge-fb-rec-blink { to { opacity: 0.25; } }
 .nge-fb-rec-bar { max-width: calc(100vw - 32px); flex-wrap: wrap; justify-content: center; }
 .nge-fb-rec-count { color: #fff; font-size: 1.15em; }
