@@ -13,7 +13,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { play, startPlay } from '../util/play';
 import { useProofreadingBackendStore } from '../store';
 import { onTextEditAsked } from '../text_edit_links';
-import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, swapChecks, type QuestKey, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
+import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, type QuestKey, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
 import { openStartLink } from '../util/start_link';
 import CrosshairHelp from './CrosshairHelp.vue';
 import CentrioleCheck from './CentrioleCheck.vue';
@@ -276,7 +276,7 @@ const V2_STEPS: string[] = [
   '<b>Claim</b> a cell. Its view opens with <b>Predicted centrioles</b>, where a computer model thinks the cell\'s two centrioles are, and three empty layers: <b>Basal body, Daughter centriole, and Cilium centerline.</b>',
   `New to Cilia Quests? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first, and use <a href="${QUEST_GUIDE_URL}" target="_blank" rel="noopener">this guide</a> to learn how to find and annotate cilia.`,
   'For each prediction, press <b>Jump</b> and look. Is it a centriole? Choose <b>Yes</b>, <b>No</b> or <b>Unsure</b>.',
-  'If Yes, say which one it is. The <b>basal body</b> is the one the cilium grows from; the other is the <b>daughter centriole</b>. Pyr puts the point in that layer for you.',
+  'If Yes, say which one it is. The <b>basal body</b> is attached to the cilium, so it is usually closer to the surface. The <b>daughter centriole</b> is the other one, deeper in the cell. Pyr puts the point in that layer for you.',
   'If No, or if the model found fewer than two, mark the right ones yourself in the Basal body and Daughter centriole layers.',
   'Trace the cilium in the <b>Cilium centerline</b> layer: hold <b>Ctrl</b> and click along it, then press <b>Enter</b>.',
   `Some cells have no visible cilium. <a href="#" data-nge-action="examples">Here's a reference</a> for the cilium states you may meet.`,
@@ -435,8 +435,6 @@ onMounted(() => { swapLook(); swapTimer = setInterval(swapLook, 1000); });
 onUnmounted(() => { clearInterval(swapTimer); clearTimeout(swapNoteTimer); });
 function swapBbDc() {
   const n = swapCentrioles();
-  const r = isV2.value ? mine.value.find(isActive) : undefined;
-  if (r && n) swapChecks(r);
   swapNote.value = n ? 'Swapped' : '';
   clearTimeout(swapNoteTimer);
   swapNoteTimer = setTimeout(() => { swapNote.value = ''; }, 1800);
@@ -552,6 +550,7 @@ async function letGo(r: QuestRow) {
   try {
     await releaseQuest(r, props.quest);
     if (open.value === r.segmentId) open.value = '';
+    delete drafts[wid(r)];
     if (isActive(r)) { setActiveQuest(null); markQuestOnScreen(null); }
     message.value = `${r.index || 'The cell'} is open for someone else.`;
     await load();
@@ -596,13 +595,21 @@ async function runCheck(r: QuestRow) {
   } catch (e: any) { check.value = { busy: false, ok: false, message: `Could not check the crosshairs: ${e?.message || e}` }; }
 }
 /** Slim bar: the row opens or folds the Submit form (Ames 2026-11-12). */
+let slimDownAt: { x: number; y: number } | null = null;
+function onSlimRowDown(e: MouseEvent) { slimDownAt = { x: e.screenX, y: e.screenY }; }
 function onSlimRowClick(r: QuestRow, e: MouseEvent) {
+  // The bar was dragged, not clicked (Ames 2026-12-01: "every time I move the
+  // box, it's switching to collapsed versus expanded").
+  if (slimDownAt && Math.hypot(e.screenX - slimDownAt.x, e.screenY - slimDownAt.y) > 4) return;
   if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
   if (open.value === r.segmentId) open.value = ''; else startSubmit(r);
 }
+/** What was chosen in a Submit form not sent yet, per cell: folding the form
+ *  away keeps it (Ames 2026-12-01: "it's erasing my selection"). */
+const drafts: Record<string, { status: string; splitMerged: string; notes: string }> = {};
 function startSubmit(r: QuestRow, later = false) {
   open.value = r.segmentId;
-  form.value = { status: r.status || '', splitMerged: r.splitMerged || '', notes: r.notes || '' };
+  form.value = drafts[wid(r)] ??= { status: r.status || '', splitMerged: r.splitMerged || '', notes: r.notes || '' };
   points.value = annotationCountInView();
   if (!later) void runCheck(r);
 }
@@ -625,17 +632,17 @@ async function send(r: QuestRow, e?: Event) {
     // The share link is the view as it is now, with the annotation layers.
     const link = await mintShortStateLink();
     if (!link) throw new Error('A share link of this view could not be made. Sign in and try again.');
-    const placed = points.value;
     const at = mine.value.findIndex(m => m.segmentId === r.segmentId);
     const afterThis = [...mine.value.slice(at + 1), ...mine.value.slice(0, Math.max(at, 0))];
     await submitQuest(r, { status: form.value.status, splitMerged: form.value.splitMerged, link, notes: form.value.notes,
       ...(isV2.value ? { checks: checksFor(r), ...ownMarks(r) } : {}) }, props.quest);
     open.value = '';
+    delete drafts[wid(r)];
     if (isActive(r)) { setActiveQuest(null); markQuestOnScreen(null); }
     message.value = `${r.index || 'The cell'} is submitted. Thank you.`;
     await load();
     // The celebration: a toast with the counts, and confetti (AchievementToast.vue).
-    document.dispatchEvent(new CustomEvent('nge:quest-complete', { detail: { index: r.index, points: placed, done: mineDone.value, origin } }));
+    document.dispatchEvent(new CustomEvent('nge:quest-complete', { detail: { index: r.index, title: title.value, done: mineDone.value, total: await allQuests(), origin } }));
     // On to your next claimed cell (toknow, report 326), the one after this in
     // your list. With none left, the view stays where it is.
     const next = afterThis.find(x => mine.value.some(m => m.segmentId === x.segmentId));
@@ -658,6 +665,14 @@ const showCheck = (r: QuestRow) => isV2.value && (isActive(r) || open.value === 
 /** An answer changed: its point goes in, or comes out, if this cell is on screen. */
 function onChecked(r: QuestRow) {
   if ((isActive(r) && questOnScreen(wid(r))) || doneOnScreen.value === r.segmentId) { placeConfirmed(r); points.value = annotationCountInView(); }
+}
+/** Every quest of this player's, as the leaderboard counts them, or 0 when it
+ *  does not answer soon. */
+async function allQuests(): Promise<number> {
+  try {
+    const { data } = await Promise.race([supabase.rpc('ew_quest_board', { p_quest: 'all' }), new Promise<any>(res => setTimeout(() => res({ data: null }), 2500))]);
+    return ((data ?? []) as any[]).filter(x => myKeys.value.has(nameKey(x.name))).reduce((n, x) => n + (x.alltime | 0), 0);
+  } catch { return 0; }
 }
 const noPoints = computed(() => points.value === 0 && form.value.status.startsWith('Cilium annotated'));
 </script>
@@ -742,7 +757,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
           <template v-for="r in mineShown" :key="r.segmentId">
             <div class="nge-aq-row nge-aq-row--mine" :data-seg="r.segmentId" :class="{ 'nge-aq-row--current': current === r.segmentId && !isActive(r), 'nge-aq-row--active': isActive(r), 'nge-aq-row--clickable': slim, 'nge-aq-row--found': found === r.segmentId }"
                  :title="slim ? (open === r.segmentId ? 'Click to fold the form away' : 'Click to submit this quest') : undefined"
-                 @click="slim && onSlimRowClick(r, $event)">
+                 @mousedown="slim && onSlimRowDown($event)" @click="slim && onSlimRowClick(r, $event)">
               <div class="nge-aq-row-left">
                 <span v-if="!slim" class="nge-aq-pip nge-aq-pip--claimed"></span>
                 <div class="nge-aq-row-info">
@@ -763,7 +778,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                   <span>{{ savedLine(r) }}</span>
                   <button v-if="isActive(r)" class="nge-aq-save" :disabled="questWork.saving === wid(r)" @click="saveNow(r)" title="Save your work on this quest now. It is also saved as you place annotations.">Save</button>
                 </span>
-                <button v-if="isActive(r) && swapReady" class="nge-aq-btn nge-aq-btn--swap" @click.stop="swapBbDc"
+                <button v-if="isActive(r) && swapReady && !isV2" class="nge-aq-btn nge-aq-btn--swap" @click.stop="swapBbDc"
                         title="Swap the Basal body and Daughter centriole marks" aria-label="Swap the Basal body and Daughter centriole marks">
                   <svg class="nge-aq-swap-icon" width="34" height="18" viewBox="0 0 34 18" aria-hidden="true">
                     <defs>
@@ -811,7 +826,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <span title="The share link is made from the view as it is when you submit">Share link: current view</span>
                 <span>Annotation points: {{ points }}</span>
               </div>
-              <div v-if="checkProblem(r)" class="nge-aq-form-msg nge-aq-form-msg--bad">{{ checkProblem(r) }}</div>
+              <div v-if="form.status && checkProblem(r)" class="nge-aq-form-msg nge-aq-form-todo">{{ checkProblem(r) }}</div>
               <div class="nge-aq-form-actions">
                 <button class="nge-aq-btn" @click="open = ''">Not now</button>
                 <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : play.on === 'quests' ? 'Submit and next' : 'Submit' }}</button>
@@ -890,7 +905,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <span title="The share link is made from the view as it is when you submit">Share link: current view</span>
                 <span>Annotation points: {{ points }}</span>
               </div>
-              <div v-if="checkProblem(r)" class="nge-aq-form-msg nge-aq-form-msg--bad">{{ checkProblem(r) }}</div>
+              <div v-if="form.status && checkProblem(r)" class="nge-aq-form-msg nge-aq-form-todo">{{ checkProblem(r) }}</div>
               <div class="nge-aq-form-actions">
                 <button class="nge-aq-btn" @click="open = ''">Not now</button>
                 <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : 'Submit' }}</button>
@@ -1103,6 +1118,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-notes:focus { outline: none; border-color: rgba(68, 170, 255, 0.5); }
 .nge-aq-form-msg { font-size: 14px; line-height: 1.4; color: #bcd; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .nge-aq-form-msg--bad { color: #f98; }
+.nge-aq-form-todo { color: #9fc4e6; }
 .nge-aq-form-msg--ok { color: #6d9; }
 .nge-aq-tick { font-weight: 700; margin-right: 6px; }
 .nge-aq-form-facts { flex-direction: column; align-items: flex-start; gap: 2px; }

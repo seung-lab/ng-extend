@@ -359,10 +359,24 @@ export const questWork = reactive({
   error: '',
 });
 
+/** The quest the Quests tab and Play show: the one being worked on, else the
+ *  last picked, in the tab or on the Play card (Ames 2026-12-01). */
+const PICK_KEY = 'nge_quest_pick_v1';
+export const questPicked = reactive({ key: ((): QuestKey => {
+  const a = readActive();
+  if (a) return a.quest ?? QUEST_KEY;
+  try { return localStorage.getItem(PICK_KEY) === 'cilia2' ? QUEST_V2 : QUEST_KEY; } catch { return QUEST_KEY; }
+})() });
+export function pickQuest(key: QuestKey) {
+  questPicked.key = key;
+  try { localStorage.setItem(PICK_KEY, key === QUEST_V2 ? 'cilia2' : 'cilia'); } catch { /* private window */ }
+}
+
 const workKey = (id: string) => id.includes('.') ? 'quest.' + id : WORK_PREFIX + id;
 
 export function setActiveQuest(a: ActiveQuest | null) {
   questWork.active = a;
+  if (a) pickQuest(a.quest ?? QUEST_KEY);
   questWork.error = '';
   try { a ? localStorage.setItem(ACTIVE_KEY, JSON.stringify(a)) : localStorage.removeItem(ACTIVE_KEY); } catch { /* a private window */ }
 }
@@ -608,8 +622,8 @@ export function checksProblem(r: QuestRow): string {
   const all = checksFor(r);
   for (let i = 0; i < 2; i++) {
     if (!pointOf(r.predictions?.[i])) continue;
-    if (!all[i].correct) return `Is centriole ${i + 1} right? Choose Yes, No or Unsure.`;
-    if (all[i].correct === CHECK_YES && !all[i].is) return `Which one is centriole ${i + 1}?`;
+    if (!all[i].correct) return `Still to check: centriole ${i + 1}.`;
+    if (all[i].correct === CHECK_YES && !all[i].is) return `Still to say: which one centriole ${i + 1} is.`;
   }
   return sameRole(r) ? `Only one can be the ${all[0].is === ROLE_BASAL ? 'basal body' : 'daughter centriole'}.` : '';
 }
@@ -642,13 +656,6 @@ export function placeConfirmed(r: QuestRow): boolean {
     }, true).dispose();
   }
   return true;
-}
-/** After the Swap button: each confirmed answer follows its mark. */
-export function swapChecks(r: QuestRow) {
-  checksFor(r).forEach((c, i) => {
-    if (c.is === ROLE_BASAL) setCheck(r, i, { is: ROLE_DAUGHTER });
-    else if (c.is === ROLE_DAUGHTER) setCheck(r, i, { is: ROLE_BASAL });
-  });
 }
 /** The player's own marks in each layer, "x, y, z" ("; " between several):
  *  every point that is not a confirmed prediction where the model put it. */

@@ -183,7 +183,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     let b = await board();
     const errText = await page.$eval('.ah-error', e => e.textContent).catch(() => '');
     check('every part reads without an error (the 500 row limit)', !errText, errText);
-    check('waiting on us first, then the steps, Editing off by default', b.map(c => c.title).join('|') === 'Asked|Asked for the Retina|Asked for a dataset|Emailed|Let in|Signed in|Tutorial done', b.map(c => c.title));
+    check('waiting on us first, then the steps, Editing off by default', b.map(c => c.title).join('|') === 'Asked|Asked for the Retina|Asked for a dataset|Emailed|Waitlist|Let in|Signed in|Tutorial done', b.map(c => c.title));
     const groups = await page.$$eval('.ah-group-title', els => els.map(e => e.textContent.replace(/[▾▸]/g, '').trim()));
     check('two rows: Waiting on us above Getting started', groups.join('|') === 'Waiting on us|Getting started', groups);
     // The admins' leaderboard ranks everyone who edited (Ames 2026-11-10).
@@ -269,10 +269,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     await page.click('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")');
     const summary = await page.textContent('.ah-sum');
     check('the head counts what waits on us, and Later', /3 Beta requests, 1 dataset request and 2 Retina requests waiting on us, 1 on the Waitlist/.test(summary), summary);
-    await page.click('.ah-later-fold');
-    const later = await page.$$eval('.ah-later .ah-card', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
-    check('Later folds away below', later.length === 1 && /Rae Lin/.test(later[0]), later);
-    await page.click('.ah-later-fold');
+    check('the Waitlist is a column of its own', col(b, 'Waitlist') && col(b, 'Waitlist').n === '1' && col(b, 'Waitlist').cards[0].name === 'Rae Lin', col(b, 'Waitlist'));
     await page.screenshot({ path: path.join(OUT, 'access-hub.png'), fullPage: false });
 
     await page.click('.ah-fold');

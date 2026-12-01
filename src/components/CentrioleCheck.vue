@@ -5,7 +5,8 @@
  * answers go to the sheet with Submit; a confirmed point goes into its layer
  * at once (src/annotation_quests.ts placeConfirmed).
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
+import CentrioleDifference from './CentrioleDifference.vue';
 import { CHECK_YES, CHECK_NO, CHECK_UNSURE, ROLE_BASAL, ROLE_DAUGHTER, checksFor, setCheck, sameRole, pointOf, predictionCount, goToPrediction, type QuestRow } from '../annotation_quests';
 
 const props = defineProps<{ row: QuestRow; slim?: boolean }>();
@@ -28,22 +29,30 @@ const ROLES = [{ v: ROLE_BASAL, t: 'Basal body', c: 'gold' }, { v: ROLE_DAUGHTER
 function answer(i: number, v: string) { setCheck(props.row, i, { correct: checks.value[i].correct === v ? '' : v }); emit('changed'); }
 function role(i: number, v: string) { setCheck(props.row, i, { is: checks.value[i].is === v ? '' : v }); emit('changed'); }
 
-/** The (i): open by itself the first time, then folded. */
-const SEEN = 'nge-centriole-check-seen';
-const about = ref((() => { try { return localStorage.getItem(SEEN) !== '1'; } catch { return false; } })());
-function toggleAbout() { about.value = !about.value; if (!about.value) try { localStorage.setItem(SEEN, '1'); } catch { /* private window */ } }
+/** The whole box folds from its title (Ames 2026-12-01), and stays as left. */
+const FOLD = 'nge-centriole-check-folded';
+const folded = ref((() => { try { return localStorage.getItem(FOLD) === '1'; } catch { return false; } })());
+function fold() { folded.value = !folded.value; try { localStorage.setItem(FOLD, folded.value ? '1' : '0'); } catch { /* private window */ } }
+const answered = computed(() => made.value.filter(i => checks.value[i].correct && (checks.value[i].correct !== CHECK_YES || checks.value[i].is)).length);
+/** "What's the difference?" (CentrioleDifference.vue). */
+const showDiff = ref(false);
+
+/** Opened with a cell: brought into view, so the questions are not below the fold. */
+const el = ref<HTMLElement | null>(null);
+onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 400)); });
 </script>
 
 <template>
-  <div class="nge-cc" :class="{ 'nge-cc--slim': slim }">
+  <div ref="el" class="nge-cc" :class="{ 'nge-cc--slim': slim }">
     <div class="nge-cc-head">
-      <span class="nge-cc-title">Check the model's centrioles</span>
-      <button class="nge-cc-i" :class="{ on: about }" @click="toggleAbout" aria-label="About the predictions" title="About the predictions">i</button>
+      <button class="nge-cc-fold" :aria-expanded="!folded" @click="fold" :title="folded ? 'Show the questions' : 'Fold this away'">
+        <svg class="nge-cc-chev" :class="{ folded }" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="nge-cc-title">Check the model's centrioles</span>
+        <span v-if="count" class="nge-cc-count">{{ answered }} of {{ count }}</span>
+      </button>
+      <button class="nge-cc-diff" @click="showDiff = true">What's the difference?</button>
     </div>
-    <div v-if="about" class="nge-cc-about">
-      A computer model looked for this cell's two centrioles. You decide if it got them right. The basal body is the one the cilium grows from; the other is the daughter centriole. If a prediction is wrong, mark the right one in its layer.
-      <button class="nge-cc-ok" @click="toggleAbout">Got it</button>
-    </div>
+    <template v-if="!folded">
     <div v-for="i in made" :key="i" class="nge-cc-one" :data-centriole="i + 1">
       <div class="nge-cc-line">
         <span class="nge-cc-name">Centriole {{ i + 1 }}</span>
@@ -64,18 +73,23 @@ function toggleAbout() { about.value = !about.value; if (!about.value) try { loc
     </div>
     <div v-if="clash" class="nge-cc-note nge-cc-note--bad">Only one can be the {{ checks[0].is === ROLE_BASAL ? 'basal body' : 'daughter centriole' }}.</div>
     <div v-if="note" class="nge-cc-note">{{ note }}</div>
+    </template>
+    <CentrioleDifference v-if="showDiff" @close="showDiff = false" />
   </div>
 </template>
 
 <style scoped>
 .nge-cc { margin: 2px 6px 8px; padding: 9px 12px 10px; border: 1px solid rgba(126, 202, 255, 0.3); border-radius: 8px; background: rgba(10, 24, 44, 0.85); display: flex; flex-direction: column; gap: 7px; font-family: 'Inter', system-ui, sans-serif; }
 .nge-cc--slim { margin: 6px 0 4px -40px; }
-.nge-cc-head { display: flex; align-items: center; gap: 8px; }
+.nge-cc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .nge-cc-title { color: #9fd8ff; font-weight: 600; font-size: 14px; }
-.nge-cc-i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(126, 202, 255, 0.5); background: transparent; color: #9fd8ff; font: 700 11px/1 'Inter', sans-serif; cursor: pointer; padding: 0; }
-.nge-cc-i:hover, .nge-cc-i.on { background: #7ecaff; color: #06111f; }
-.nge-cc-about { font-size: 13px; line-height: 1.5; color: #b9cbe0; }
-.nge-cc-ok { margin-left: 6px; padding: 1px 9px; border-radius: 999px; border: 1px solid rgba(126, 202, 255, 0.45); background: rgba(126, 202, 255, 0.1); color: #cfe8ff; font: 600 12px 'Inter', sans-serif; cursor: pointer; }
+.nge-cc-fold { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: none; background: none; color: #9fd8ff; font: inherit; cursor: pointer; text-align: left; }
+.nge-cc-fold:hover .nge-cc-title { color: #eaf6ff; }
+.nge-cc-chev { flex: 0 0 auto; transition: transform 0.15s; }
+.nge-cc-chev.folded { transform: rotate(-90deg); }
+.nge-cc-count { font-size: 12.5px; color: #93a9c2; white-space: nowrap; }
+.nge-cc-diff { margin-left: auto; padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(126, 202, 255, 0.45); background: rgba(126, 202, 255, 0.08); color: #cfe8ff; font: 600 12.5px 'Inter', sans-serif; cursor: pointer; white-space: nowrap; }
+.nge-cc-diff:hover { background: rgba(126, 202, 255, 0.22); color: #fff; }
 .nge-cc-one { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px solid rgba(126, 202, 255, 0.12); }
 .nge-cc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .nge-cc-name { font-size: 14px; font-weight: 600; color: #e4eefb; }

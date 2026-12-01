@@ -370,17 +370,21 @@ document.addEventListener('nge:quest-confetti', onQuestConfetti);
 /** The card with the counts, once the sheet has the quest: a holo card at the
  *  top, in the site's own style, traced once as it arrives, gone after a few
  *  seconds or a click. */
-const questCard = ref<{ index: string; points: number; done: number } | null>(null);
+// The quest's own name is the headline, the cell's index small under it, and
+// the two counts are the player's: this quest, and every quest (Ames
+// 2026-12-01, about the annotations count and the cell's name).
+interface QuestCard { index: string; title: string; done: number; total: number }
+const questCard = ref<QuestCard | null>(null);
 const questCardEl = ref<HTMLElement | null>(null);
 let questCardTimer: ReturnType<typeof setTimeout> | null = null;
 function closeQuestCard() { questCard.value = null; if (questCardTimer) { clearTimeout(questCardTimer); questCardTimer = null; } }
 function onQuestComplete(e: Event) {
-  const d = ((e as CustomEvent).detail || {}) as { index?: string; points?: number; done?: number };
+  const d = ((e as CustomEvent).detail || {}) as { index?: string; title?: string; done?: number; total?: number };
   if (messagePref('cellCompleteMessage') === 'off') return;
-  const card = { index: String(d.index || ''), points: Math.max(0, Number(d.points) || 0), done: Math.max(0, Number(d.done) || 0) };
+  const card: QuestCard = { index: String(d.index || ''), title: String(d.title || 'Cilia Quest'), done: Math.max(0, Number(d.done) || 0), total: Math.max(0, Number(d.total) || 0) };
   void takeTurn('quest-card', () => !!questCard.value && questCard.value.index === card.index && questCard.value.done === card.done, { priority: 8 }).then(ok => { if (ok) showQuestCard(card); });
 }
-function showQuestCard(card: { index: string; points: number; done: number }) {
+function showQuestCard(card: QuestCard) {
   questCard.value = card;
   if (questCardTimer) clearTimeout(questCardTimer);
   questCardTimer = setTimeout(closeQuestCard, 7000);
@@ -829,15 +833,16 @@ function playBatchChime() {
     <Transition name="nge-qcard">
       <div v-if="questCard" ref="questCardEl" class="nge-qcard" @click="closeQuestCard" role="status">
         <div class="nge-qcard-eyebrow">Quest complete</div>
-        <div class="nge-qcard-cell">{{ questCard.index || 'Cell' }}</div>
+        <div class="nge-qcard-cell">{{ questCard.title }}</div>
+        <div v-if="questCard.index" class="nge-qcard-label">Cell {{ questCard.index }}</div>
         <div class="nge-qcard-stats">
           <div class="nge-qcard-stat">
-            <div class="nge-qcard-num">{{ questCard.points }}</div>
-            <div class="nge-qcard-label">{{ questCard.points === 1 ? 'annotation' : 'annotations' }} on this cell</div>
+            <div class="nge-qcard-num">{{ questCard.done }}</div>
+            <div class="nge-qcard-label">{{ questCard.title }} by you</div>
           </div>
-          <div class="nge-qcard-stat">
-            <div class="nge-qcard-num nge-qcard-num--total">{{ questCard.done }}</div>
-            <div class="nge-qcard-label">{{ questCard.done === 1 ? 'quest' : 'quests' }} completed by you</div>
+          <div v-if="questCard.total" class="nge-qcard-stat">
+            <div class="nge-qcard-num nge-qcard-num--total">{{ questCard.total }}</div>
+            <div class="nge-qcard-label">{{ questCard.total === 1 ? 'Quest' : 'Quests' }}, all time</div>
           </div>
         </div>
       </div>

@@ -150,14 +150,32 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.waitForFunction(() => /G2278/.test((document.querySelector('.nge-aq') || {}).innerText || ''), null, { timeout: 10000 });
     check('the second quest lists its cells under its own name', (await page.textContent('.nge-aq-title')) === 'Cilia Quest 2');
     await shot('1-list');
+    await page.click('.nge-aq-info:has-text("Instructions")'); await page.waitForSelector('.nge-qi');
+    check('the Instructions are this quest\'s own', /How to do a Cilia Quest 2/i.test(await page.textContent('.nge-qi')) && /Predicted centrioles/.test(await page.textContent('.nge-qi')));
+    await shot('1b-help'); await page.click('.nge-qi-close');
     await take('H1745', 2);
     check('a claim writes only Checked by', cell('H1745', 'Checked by') === 'Test R. Player' && !cell('H1745', 'Cilium status'));
     check('the claim named the row by index and soma', calls.some(c => c.action === 'quest_claim' && c.index === 'H1745' && c.soma === '23889, 20875, 834'));
     check('the predictions are light blue, the daughter layer red', JSON.stringify([await color('Predicted centrioles'), await color('Daugther centriole')]) === '[[126,202,255],[224,96,96]]', [await color('Predicted centrioles'), await color('Daugther centriole')]);
     check('two predictions to check, the weak one said so', await page.locator('.nge-cc-one').count() === 2 && /not sure/.test(await one(2).textContent()));
     await shot('2-check');
-    await page.click('.nge-cc-ok');
-    check('the swap waits for a mark of the player\'s', !await page.locator('.nge-aq-btn--swap').count());
+    await page.click('.nge-cc-diff'); await page.waitForSelector('.nge-cd');
+    for (const [w, h] of [[1920, 969], [1366, 600], [390, 780], [1400, 900]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(400);
+      const b = await page.locator('.nge-cd').boundingBox();
+      check(`What's the difference fits ${w}x${h}`, b.x >= 0 && b.y >= 0 && b.x + b.width <= w && b.y + b.height <= h, b);
+      await shot('2d-' + w);
+    }
+    for (const n of ['Basal body', 'Daughter centriole', 'Cilium']) {
+      await page.locator('.nge-cd-part', { hasText: new RegExp('^' + n) }).click(); await page.waitForTimeout(150);
+      check(`${n}: its slice, ringed`, (await page.textContent('.nge-cd-tag')) === n && await page.locator('.nge-cd-ring').count() === 1);
+      await page.locator('.nge-cd').screenshot({ path: path.join(OUT, '2e-' + n.replace(' ', '-') + '.png') });
+    }
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    check('Escape closes it', !await page.locator('.nge-cd').count());
+    await page.click('.nge-cc-fold');
+    check('the box folds from its title', !await page.locator('.nge-cc-one').count() && /0 of 2/.test(await page.textContent('.nge-cc')));
+    await page.click('.nge-cc-fold');
     await one(2).locator('.nge-cc-jump').click();
     check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23948.5,20973.5,866.5]');
     await say(1, 'Yes'); await role(1, 'Basal body');
@@ -168,14 +186,35 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await role(2, 'Daughter'); m = await marks();
     check('the choice moves the point', m['Basal body'].length === 1 && m['Daugther centriole'].length === 1 && m['Daugther centriole'][0].id === 'pyr-centriole-2', m);
     check('the model\'s own layer is untouched', m['Predicted centrioles'].length === 2);
-    await page.waitForSelector('.nge-aq-btn--swap', { timeout: 4000 });
-    await page.click('.nge-aq-btn--swap'); await page.waitForTimeout(300); m = await marks();
-    check('Swap trades the marks and the answers, not the predictions', m['Basal body'][0].id === 'pyr-centriole-2' && m['Predicted centrioles'].length === 2 && await one(1).locator('.nge-cc-line--role .on').textContent() === 'Daughter centriole', m);
-    await page.click('.nge-aq-btn--swap'); await page.waitForTimeout(300);
+    await page.waitForTimeout(1500);
+    check('no Swap here: the answers say which is which', !await page.locator('.nge-aq-btn--swap').count());
     await say(2, 'No'); m = await marks();
     check('No takes the point out again', m['Daugther centriole'].length === 0 && m['Basal body'].length === 1, m);
     check('and says to mark the right one', /Mark the right one in its layer/.test(await one(2).textContent()));
     await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => x.name === 'Daugther centriole').layer.localAnnotations; s.add({ type: 0, id: 'mine', point: Float32Array.from([23950.2, 20970.7, 860.5]), relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
+    // The slim bar: the arrow stays by the row, clear of the box.
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.nge-cl-panel .nge-cl-caret, .nge-cl-panel button')].find(x => /slim|collapse|fold|just (this|your) cell/i.test((x.title || '') + (x.getAttribute('aria-label') || '')) && !x.closest('.nge-cc')); if (b) b.click(); });
+    await page.waitForTimeout(700);
+    if (await page.locator('.nge-aq--slim').count()) {
+      const arrow = await page.locator('.nge-cl-slim-expand').boundingBox(), box = await page.locator('.nge-cc').first().boundingBox();
+      check('slim: the arrow is above the check box', !!arrow && !!box && arrow.y + arrow.height <= box.y + 1, { arrow, box });
+      await shot('3s-slim');
+      const rowBox = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox();
+      const drag = async () => { const bb = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox(); await page.mouse.move(bb.x + 190, bb.y + bb.height / 2 + 12); await page.mouse.down(); await page.mouse.move(bb.x + 240, bb.y + 60, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(400); };
+      await page.locator('.nge-aq--slim .nge-aq-btn--submit').first().click(); await page.waitForTimeout(400);
+      check('nothing red before the player is done', !await page.locator('.nge-aq-form-todo').count());
+      await page.locator('.nge-aq-form select').first().selectOption('Need help');
+      await drag();
+      const moved = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox();
+      check('dragging the bar moves it and leaves the form open, status kept', Math.abs(moved.x - rowBox.x) > 20 && await page.locator('.nge-aq-form').count() === 1 && await page.locator('.nge-aq-form select').first().inputValue() === 'Need help', { moved, rowBox });
+      await page.locator('.nge-aq-form button', { hasText: 'Not now' }).click();
+      await drag();
+      check('folded, dragging does not open it', !await page.locator('.nge-aq-form').count());
+      await page.locator('.nge-aq--slim .nge-aq-btn--submit').first().click(); await page.waitForTimeout(300);
+      check('opened again, the status is still chosen', await page.locator('.nge-aq-form select').first().inputValue() === 'Need help');
+      await page.locator('.nge-aq-form button', { hasText: 'Not now' }).click();
+      await page.locator('.nge-cl-slim-expand').click(); await page.waitForTimeout(600);
+    } else check('the slim bar opened', false, await page.evaluate(() => [...document.querySelectorAll('.nge-cl-panel button')].slice(0, 12).map(b => b.title)));
     await shot('3-answered');
     await row('H1745').locator('button', { hasText: /^Save now$/ }).click(); await page.waitForTimeout(600);
     check('work is saved under the quest\'s own key', Object.keys(views).includes('quest.retina_cilia_v2.720575940559865187') && !Object.keys(views).includes('quest.retina_cilia.720575940559865187'), Object.keys(views));
@@ -197,7 +236,8 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await shot('4-submit');
     const send = form.locator('.nge-aq-btn--send');
     await send.click({ timeout: 5000 }).catch(e => console.log('  submit: ' + String(e).slice(0, 120)));
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(1800);
+    await page.waitForTimeout(2500);
     const sent = calls.find(c => c.action === 'quest_submit');
     if (!sent) console.log('  ' + await page.textContent('.nge-aq-error').catch(() => ''));
     check('the submit carries the answers and the player\'s own mark', !!sent && JSON.stringify([sent.checks, sent.basal, sent.daughter]) === JSON.stringify([[{ correct: 'Yes', is: 'The basal body' }, { correct: 'No', is: '' }], '', '23950, 20970, 860']), sent);
@@ -218,6 +258,30 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
       check(`the check fits ${w}x${h}`, !!b && b.x >= -1 && b.x + b.width <= w + 1, b);
       await shot(`7-${w}`);
     }
+    await page.setViewportSize({ width: 1400, height: 900 });
+    // Play stays away while a tutorial is on screen: take it off, and play as an admin.
+    await page.evaluate(() => {
+      document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('proofreadingBackend').isAdmin = true;
+      setInterval(() => document.querySelectorAll('.introductionStep, .nge-intro').forEach(e => e.classList.remove('introductionStep', 'nge-intro')), 100);
+    });
+    await page.evaluate(() => { const x = document.querySelector('.nge-cl-panel .nge-cl-close, .nge-cl-panel [aria-label="Close"]'); if (x) x.click(); document.dispatchEvent(new CustomEvent('nge:close-cell-library')); });
+    // The quest card waited its turn behind the tutorial: now it shows.
+    await page.waitForSelector('.nge-qcard', { timeout: 15000 }).catch(() => {});
+    const card = await page.evaluate(() => (document.querySelector('.nge-qcard') || {}).innerText || '');
+    if (card) { await page.waitForTimeout(700); await page.locator('.nge-qcard').screenshot({ path: path.join(OUT, '5c-card.png') }); }
+    check('the card names the quest, with no annotation count', /Cilia Quest 2/i.test(card) && /H1745/.test(card) && !/annotation/i.test(card), card);
+    await page.waitForTimeout(8000);
+    await page.evaluate(() => { const b = document.querySelector('.nge-play-btn'); if (b) b.click(); });
+    await page.waitForTimeout(1500);
+    if (await page.locator('.nge-play-card').count()) {
+      for (const [w, h] of [[1400, 900], [1366, 600], [390, 780]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(400); await shot('8-play-' + w); }
+      await page.setViewportSize({ width: 1400, height: 900 });
+      await page.locator('.nge-play-two button').nth(0).click(); await page.waitForTimeout(200);
+      check('the Cilia Quest card, set to 1', /Starburst cells/.test(await page.locator('.nge-play-opt--on').textContent()));
+      await page.locator('.nge-play-two button').nth(1).click(); await page.waitForTimeout(200);
+      check('and set to 2', /computer model/.test(await page.locator('.nge-play-opt--on').textContent()) && await page.locator('.nge-play-opt-name', { hasText: 'Glia Quest' }).count() === 1);
+      await shot('8-play-two');
+    } else console.log('  (the Play box did not open here: no edit access in the test)');
     check('nothing was asked of the first quest but its list', calls.filter(c => c.quest === 'retina_cilia').every(c => c.action === 'quest_list'));
     const txt = await page.evaluate(() => [...document.querySelectorAll('.nge-cc, .nge-aq-head')].map(e => e.innerText).join(' '));
     check('no dashes in the words', !/[\u2013\u2014]/.test(txt));

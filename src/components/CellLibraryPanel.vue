@@ -56,7 +56,7 @@ import { orphanName } from '../data/orphan-segments';
 import { fragmentsToDo } from '../util/fragment_milestones';
 import { secureWrite as fragmentsWrite } from '../secure_write';
 import { CAST, CAST_DATASET, setCastClaimHooks } from '../retina_cast';
-import { QUEST_DATASET, QUEST_V2, questState, questOpenCount, listQuests, questWork, questOnScreen, activeWorkId, type QuestKey } from '../annotation_quests';
+import { QUEST_DATASET, QUEST_V2, questState, questOpenCount, listQuests, questWork, questOnScreen, activeWorkId, questPicked, pickQuest, type QuestKey } from '../annotation_quests';
 import { pendingCompleteRequest } from '../util/complete_claim';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { ensureMecLayers, SUPER_QUEST_LAYERS, SUPER_QUEST_DROP } from '../util/mec_layers';
@@ -2546,15 +2546,9 @@ watch(() => cells.value.length, () => takeRaceClaim());
 onMounted(() => { document.addEventListener('nge:race-claim', takeRaceClaim); setTimeout(takeRaceClaim, 600); });
 onBeforeUnmount(() => document.removeEventListener('nge:race-claim', takeRaceClaim));
 function raceNumber(segId: string): string { const i = RACE_CELLS.findIndex(c => c.listed === segId || c.now === segId); return i < 0 ? '' : String(i + 1); }
-/** Which quest the Quests tab shows: the one being worked on, else the last
- *  picked (Cilia Quest 2, Ames 2026-12-01). */
-const questPick = ref<'cilia' | 'cilia2'>((() => {
-  if (questWork.active) return questWork.active.quest === QUEST_V2 ? 'cilia2' : 'cilia';
-  try { return localStorage.getItem('nge_quest_pick_v1') === 'cilia2' ? 'cilia2' : 'cilia'; } catch { return 'cilia'; }
-})());
-function pickQuest(q: 'cilia' | 'cilia2') { questPick.value = q; try { localStorage.setItem('nge_quest_pick_v1', q); } catch { /* private window */ } }
-const questShown = computed<QuestKey>(() => questPick.value === 'cilia2' ? QUEST_V2 : 'retina_cilia');
-watch(() => questWork.active, a => { if (a) questPick.value = a.quest === QUEST_V2 ? 'cilia2' : 'cilia'; });
+/** The Quests tab's two buttons (Cilia Quest 2, Ames 2026-12-01). Picking one
+ *  by hand is not Play: nothing is claimed by it. */
+function showQuest(q: QuestKey) { questPlay.value = 0; pickQuest(q); }
 const castHere = computed(() => canonicalDataset(activeDataset.value || getCurrentDatasetName()) === CAST_DATASET);
 /** Orphan segments mockup: Retina, and never on the live site until Ames says so. */
 // Lost Fragments: test sites, and admins on live (Ames 2026-11-19: "Admins only").
@@ -4509,10 +4503,10 @@ import { announceRaceDone } from '../util/race_cheer';
         <!-- ═══ QUESTS TAB (annotate a cell, apart from completing it) ═══ -->
         <div v-else-if="filter === 'quests'" class="nge-cl-list">
           <div v-if="questsHere && !slimQuest" class="nge-cl-questpick">
-            <button :class="{ on: questPick === 'cilia' }" @click="pickQuest('cilia')">Cilia Quest</button>
-            <button :class="{ on: questPick === 'cilia2' }" @click="pickQuest('cilia2')">Cilia Quest 2 <span class="nge-cl-questpick-new">New</span></button>
+            <button :class="{ on: questPicked.key !== QUEST_V2 }" @click="showQuest('retina_cilia')">Cilia Quest</button>
+            <button :class="{ on: questPicked.key === QUEST_V2 }" @click="showQuest(QUEST_V2)">Cilia Quest 2 <span class="nge-cl-questpick-new">New</span></button>
           </div>
-          <annotation-quests-tab v-if="questsHere" :key="questShown" :quest="questShown" :slim="slimQuest" :play-enter="questPlay" />
+          <annotation-quests-tab v-if="questsHere" :key="questPicked.key" :quest="questPicked.key" :slim="slimQuest" :play-enter="questPlay" />
           <div v-else class="nge-cl-empty nge-cl-quests-elsewhere">
             <div class="nge-cl-quests-elsewhere-text">Quests are on <b>{{ questDatasetName }}</b> for now. You are on <b>{{ datasetDisplayName(activeDataset || getCurrentDatasetName()) || 'another dataset' }}</b>.</div>
             <div v-if="questsLocked" class="nge-cl-quests-elsewhere-text">Unlock Level 1 ({{ questDatasetName }}) to take them.</div>
@@ -7435,7 +7429,7 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel--slimquest .nge-cl-list { padding-left: 46px; }
 /* !important: the slim bar's pull-left rule (many :not()s) outranks a plain selector. */
 .nge-cl-panel--slim.nge-cl-panel--slimquest .nge-cl-list > :not(.nge-cl-slim-expand) { margin-left: 0 !important; }
-.nge-cl-panel--slimquest .nge-cl-list:not(:has(.nge-aq-form)) > .nge-cl-slim-expand { top: 50%; transform: translateY(-50%); }
+.nge-cl-panel--slimquest .nge-cl-list:not(:has(.nge-aq-form)):not(:has(.nge-cc)) > .nge-cl-slim-expand { top: 50%; transform: translateY(-50%); }
 /* Lost Fragments slim: the caret stays at the top, beside the row, when Complete opens the checklist. */
 .nge-cl-panel--slimquest .nge-cl-list:has(.nge-orph--slim) > .nge-cl-slim-expand { top: 16px; transform: none; }
 /* Bigger, and no status dot beside it: the slim bar is always your cell (Ames 2026-10-20) */
@@ -7505,7 +7499,8 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-race-flag { width: 14px; height: 11px; border-radius: 2px; transform: skewX(-12deg); background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 5.5px 5.5px; }
 .ng-extend .nge-cl-race-badge { display: inline-flex; align-items: center; gap: 5px; color: #1a1430; background: linear-gradient(90deg, #ffd36e, #ffb36e); border-color: #ffd36e; font-weight: 700; }
 .nge-cl-race-badge .nge-cl-race-flag { width: 11px; height: 8px; background: conic-gradient(#1a1430 25%, #fff 0 50%, #1a1430 0 75%, #fff 0) 0 0 / 4px 4px; }
-.nge-cl-questpick { display: flex; gap: 6px; padding: 10px 12px 2px; }
+/* Stays at the top as the list scrolls to the cell in hand (Ames 2026-12-01: "I don't see it"). */
+.nge-cl-questpick { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; padding: 8px 12px 6px; background: rgba(9, 13, 28, 0.97); }
 .nge-cl-questpick button { flex: 1; padding: 7px 10px; border-radius: 7px; cursor: pointer; border: 1px solid rgba(120, 140, 255, 0.18); background: transparent; color: #a9b8cc; font: 600 13px 'Inter', sans-serif; }
 .nge-cl-questpick button.on { border-color: rgba(74, 158, 255, 0.7); background: rgba(74, 158, 255, 0.12); color: #e6f0ff; }
 .nge-cl-questpick-new { margin-left: 4px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #9fc4ff; }
