@@ -367,3 +367,15 @@ test('MEC: Complete replaces Axon complete (the upgrade), never the other way, a
  assert.equal(statusAfter('pni_mec','Axon complete','Complete'),undefined);
  assert.equal(statusAfter('pni_mec','Axon complete','WIP'),'Axon complete');
 });
+
+test('the leaderboard copy takes only cells with a player on them, held ones without a status',()=>{
+ const {questMirrorRows}=require('./sheet-policy');
+ const rows=[{segmentId:'1',annotator:'Ann',status:'Cilium annotated',date:'11/27/2026'},
+  {segmentId:'2',annotator:'',status:'',date:''},{segmentId:'3',annotator:'  ',status:'',date:''},
+  {segmentId:'4',annotator:'Bo',status:'No cilium',date:'11/26/2026',held:true}];
+ assert.deepEqual(questMirrorRows(rows),[
+  {segment_id:'1',annotator:'Ann',status:'Cilium annotated',date:'11/27/2026'},
+  {segment_id:'4',annotator:'Bo',status:'',date:'11/26/2026'}]);
+ assert.deepEqual(questMirrorRows(Array.from({length:6000},(_,i)=>({segmentId:String(i),annotator:''}))),[]);
+ assert.deepEqual(questMirrorRows(null),[]);
+});

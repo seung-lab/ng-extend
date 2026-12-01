@@ -109,11 +109,13 @@ const TUTS = [{ user_id: UID(11), tutorial: 3, last_step: 2, last_left: 'next', 
       calls.push({ action: input.action, args: input });
       const a = input.action;
       if (a === 'access.betaMarks') return r.fulfill(ok(marks));
-      if (a === 'access.betaMark') { if (input.mark === 'waiting') delete marks[input.email]; else marks = { ...marks, [input.email]: { mark: input.mark, at: new Date().toISOString() } }; return r.fulfill(ok(marks)); }
+      if (a === 'access.betaMark') { marks = { ...marks, [input.email]: { mark: input.mark, at: new Date().toISOString() } }; return r.fulfill(ok(marks)); }
       if (a === 'access.datasetList') return r.fulfill(ok(DS));
       if (a === 'access.datasetDecide') return r.fulfill(ok(DS));
       // Retina requests waiting on us (Ames 2026-11-17): Jo Kim's second try, and
       // someone not on the list.
+      if (a === 'match.gradeRequest') return r.fulfill(ok({ requestId: input.requestId, score: 70, graded: 10, total: 10, right: 5, close: 4, wrong: 1,
+        examples: [{ kind: 'cut', slot: 1, verdict: 'close', why: 'separated two cells, the line took a little of one', crossing: 67 }, { kind: 'cut', slot: 6, verdict: 'wrong', why: 'much of a cell ended on the wrong side', misplaced: 31 }, { kind: 'merge', slot: 1, verdict: 'right', why: 'joined pieces of one cell' }] }));
       if (a === 'access.decide') return r.fulfill(ok({ id: input.requestId, status: 'invited', cave_granted: true, pilot_added: true, redos: 0 }));
       if (a === 'access.list') return r.fulfill(ok({ requests: input.status === 'submitted' ? RETINA : [] }));
       if (a === 'access.grantEmail') return r.fulfill(ok(input.preview ? { to: 'lou@example.org', subject: 'You can now edit MEC in Pyr', text: "Hi Lou, congratulations!" } : { sent: true, to: 'lou@example.org' }));
@@ -266,7 +268,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     check('the Retina panel has Grant', (await page.$$('.ah-panel .ah-grant button:has-text("Grant Retina access")')).length === 1);
     await page.click('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")');
     const summary = await page.textContent('.ah-sum');
-    check('the head counts what waits on us, and Later', /3 Beta requests, 1 dataset request and 2 Retina requests waiting on us, 1 for later/.test(summary), summary);
+    check('the head counts what waits on us, and Later', /3 Beta requests, 1 dataset request and 2 Retina requests waiting on us, 1 on the Waitlist/.test(summary), summary);
     await page.click('.ah-later-fold');
     const later = await page.$$eval('.ah-later .ah-card', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     check('Later folds away below', later.length === 1 && /Rae Lin/.test(later[0]), later);
@@ -318,7 +320,13 @@ Amy Sterling and the Pyr Team at Princeton` }));
     await page.waitForTimeout(300);
     const waitAfter = await page.textContent('.ah-wait').catch(() => '');
     check('Send it sends once and says so, and the card is tagged', calls.filter(c => c.action === 'access.waitlistEmail' && !c.args.preview).length === 1 && /On the list email sent .*, as #3/.test(waitAfter)
-      && /On the list #3, sent/.test(col(await board(), 'Asked').cards.find(c => c.name === 'Ken Mierow')?.text || ''), waitAfter);
+      && /On the list email sent .*, as #3/.test(waitAfter), waitAfter);
+    // On the list is the list (Ames 2026-11-30): he leaves Asked for Later,
+    // and Back to Asked brings him back.
+    check('told they are on the list, they move from Asked to the Waitlist', !col(await board(), 'Asked').cards.some(c => c.name === 'Ken Mierow'), col(await board(), 'Asked'));
+    await page.click('.ah-panel button:has-text("Back to Asked")');
+    await page.waitForTimeout(300);
+    check('Back to Asked outranks the On the list email', /On the list #3, sent/.test(col(await board(), 'Asked').cards.find(c => c.name === 'Ken Mierow')?.text || ''), col(await board(), 'Asked'));
     await page.fill('.ah-panel textarea', 'Do we know him?');
     await page.click('.ah-panel button:has-text("Add note")');
     await page.waitForSelector('.ah-note-text');
@@ -378,7 +386,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     check('Change opens the field again with the name in it', await page.$eval('.ah-ewset-input', e => e.value).catch(() => '') === 'kmierow');
     await page.click('.ah-ewset button:has-text("Cancel")');
     // Later takes them off the Asked list.
-    await page.click('.ah-panel button:has-text("Later")');
+    await page.click('.ah-panel button:has-text("Waitlist")');
     await page.waitForTimeout(400);
     const laterCall = [...calls].reverse().find(c => c.action === 'access.betaMark');
     b = await board();
@@ -443,11 +451,11 @@ Amy Sterling and the Pyr Team at Princeton` }));
     const marksBefore = calls.filter(c => c.action === 'access.betaMark').length;
     let asked1 = '';
     page.once('dialog', d => { asked1 = d.message(); d.accept(); });
-    await page.click('.ah-bulk button:has-text("Later")');
+    await page.click('.ah-bulk button:has-text("Waitlist")');
     await page.waitForSelector('.ah-bulk-said', { timeout: 5000 }).catch(() => {});
     const said1 = await page.textContent('.ah-bulk-said').catch(() => '');
     const laterCalls = calls.filter(c => c.action === 'access.betaMark').slice(marksBefore);
-    check('one action does them all, after asking first', new RegExp(`Move ${askedNow.length} people to Later`).test(asked1) && laterCalls.length === askedNow.length && laterCalls.every(c => c.args.mark === 'listed') && new RegExp(`Later: ${askedNow.length} done`).test(said1), { asked1, said1, n: laterCalls.length });
+    check('one action does them all, after asking first', new RegExp(`Move ${askedNow.length} people to the Waitlist\?`).test(asked1) && laterCalls.length === askedNow.length && laterCalls.every(c => c.args.mark === 'listed') && new RegExp(`Waitlist: ${askedNow.length} done`).test(said1), { asked1, said1, n: laterCalls.length });
     b = await board();
     check('and they move to Later', !col(b, 'Asked').cards.length, col(b, 'Asked'));
 
@@ -465,6 +473,13 @@ Amy Sterling and the Pyr Team at Princeton` }));
     // Grant Retina access from the Access page (Ames 2026-11-19).
     await page.click('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")');
     await page.waitForSelector('.ah-panel .ah-grant', { timeout: 3000 }).catch(() => {});
+    // The answer key grade loads on opening (Ames 2026-11-30).
+    await page.waitForSelector('.ah-panel .ah-grades li', { timeout: 5000 }).catch(() => {});
+    const gradeText = await page.textContent('.ah-panel .ah-gradeall').catch(() => '');
+    const gradeCall = calls.find(c => c.action === 'match.gradeRequest');
+    check('opening a Retina request grades its examples with the answer key', gradeCall?.args.requestId === 7 && /Answer key grade: 70 \/ 100/.test(gradeText)
+      && /5 right, 4 close, 1 wrong/.test(gradeText) && /Cut 6 Wrong: much of a cell ended on the wrong side \(31% of the volume on the wrong side\)/.test(gradeText) && /Merge 1 Right/.test(gradeText), { gradeCall, gradeText });
+    await (await page.$('.ah-panel')).screenshot({ path: path.join(OUT, 'access-hub-grade.png') }).catch(() => {});
     let grantAsk = '';
     page.once('dialog', d => { grantAsk = d.message(); d.accept(); });
     await page.click('.ah-panel .ah-grant button:has-text("Grant Retina access")');

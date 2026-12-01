@@ -191,6 +191,9 @@ test('silver favorites: a short list of badge slugs, nothing else',()=>{
  assert.equal(JSON.stringify((x=>x.body??x.rows)(plan('users','PATCH',`id=eq.${a}`,{trophy_order:['special','cells','editor','loyalty']}))).includes('"trophy_order":["special","cells","editor","loyalty"]'),true);
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{trophy_order:['cells','cells']}),/Invalid order/);
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{trophy_order:['nope']}),/Invalid order/);
+ assert.equal(JSON.stringify((x=>x.body??x.rows)(plan('users','PATCH',`id=eq.${a}`,{dataset_order:['banc','zheng_ca3']}))).includes('"dataset_order":["banc","zheng_ca3"]'),true);
+ assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{dataset_order:['banc','banc']}),/Invalid order/);
+ assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{dataset_order:['<x>']}),/Invalid order/);
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{trophy_order:'cells'}),/Invalid order/);
 });
 test('blog: public reads published only; only listed authors write',()=>{
@@ -277,4 +280,11 @@ test('a researcher from the labs posts in chat as researcher (a gold name), with
   const jan = { ...user, me: { ...user.me, id: [...RESEARCHERS][0] }, production: true, isAdmin: false };
   assert.equal(authorizeData({ table: 'chat_messages', method: 'POST', query: '', body: { text: 'hi', rank: 'admin' } }, jan).body.rank, 'researcher');
   assert.throws(() => authorizeData({ table: 'chat_messages', method: 'POST', query: '', body: { text: 'hi', notification_id: 5 } }, jan), /admin/);
+});
+test('site issues can carry a screen recording uploaded through Pyr, nothing else',()=>{
+ const ok='https://javthknksdcrlhiaaptj.supabase.co/storage/v1/object/public/admin-uploads/help-videos/0123456789abcdef01234567/11111111-2222-4333-8444-555555555555.webm';
+ assert.equal(plan('site_issues','POST','',{category:'Bug',message:'m',video_url:ok}).body.video_url,ok);
+ assert.throws(()=>plan('site_issues','POST','',{category:'Bug',message:'m',video_url:'https://evil.example/x.webm'}),/uploaded through Pyr/);
+ assert.throws(()=>plan('site_issues','POST','',{category:'Bug',message:'m',video_url:ok.replace('help-videos','help-screenshots')}),/uploaded through Pyr/);
+ assert.equal(plan('site_issues','POST','',{category:'Bug',message:'m',video_expired_at:'2026-01-01'}).body.video_expired_at,undefined);
 });

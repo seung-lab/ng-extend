@@ -45,3 +45,15 @@ test('To do board images: admins only, in their own folder',()=>{
  assert.throws(()=>prepareUpload({...image,kind:'instructions'},who,false),/Admins only/);
  assert.match(prepareUpload({...image,kind:'instructions'},who,true).path,/^instructions\//);
 });
+test('bug report videos: any signed in player, WebM or MP4 by their bytes, 6 MB, in help-videos',()=>{
+ const webm=Buffer.concat([Buffer.from('1a45dfa3','hex'),Buffer.alloc(64)]).toString('base64');
+ const mp4=Buffer.concat([Buffer.from('00000018','hex'),Buffer.from('ftypisom'),Buffer.alloc(64)]).toString('base64');
+ assert.throws(()=>prepareUpload({kind:'help-video',data:webm,contentType:'video/webm'},null,false),/Sign in/);
+ const v=prepareUpload({kind:'help-video',data:webm,contentType:'video/webm',path:'../x'},who,false);
+ assert.equal(v.contentType,'video/webm');
+ assert.match(v.path,/^help-videos\/[a-f0-9]{24}\/[a-f0-9-]+\.webm$/);
+ assert.match(prepareUpload({kind:'help-video',data:mp4,contentType:'video/mp4'},who,false).path,/\.mp4$/);
+ assert.throws(()=>prepareUpload({kind:'help-video',data:webm,contentType:'video/mp4'},who,false),/do not match/);
+ assert.throws(()=>prepareUpload({kind:'help-video',data:image.data,contentType:'video/webm'},who,false),/do not match/);
+ assert.throws(()=>prepareUpload({kind:'help-video',data:Buffer.concat([Buffer.from('1a45dfa3','hex'),Buffer.alloc(6*1024*1024)]).toString('base64'),contentType:'video/webm'},who,false),/(under 6|Invalid video)/);
+});

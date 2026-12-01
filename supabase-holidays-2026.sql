@@ -127,8 +127,9 @@ AS $function$
     FROM public.muller_glia_answers a JOIN public.users u ON u.id = a.user_id
     WHERE p_quest IN ('retina_muller_glia', 'all')
   ),
-  -- Black Friday 2026: a quest done that day counts twice (Ames 2026-11-24).
-  w AS (SELECT r.*, CASE WHEN r.d = DATE '2026-11-27' THEN 2 ELSE 1 END AS w FROM r)
+  -- Black Friday 2026 (Ames 2026-11-24), extended through Cyber Monday
+  -- (Ames 2026-11-30): a quest done Nov 27 to Nov 30 counts twice.
+  w AS (SELECT r.*, CASE WHEN r.d BETWEEN DATE '2026-11-27' AND DATE '2026-11-30' THEN 2 ELSE 1 END AS w FROM r)
   SELECT min(w.n),
          (coalesce(sum(w.w) FILTER (WHERE w.d = t.today), 0))::int,
          (coalesce(sum(w.w) FILTER (WHERE w.d > t.today - 7 AND w.d <= t.today), 0))::int,

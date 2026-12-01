@@ -46,7 +46,7 @@ let styled = false;
  * when this dataset has nothing to ask, or with null when the player cancels
  * (the completion must then not go ahead).
  */
-export function askCompletionDetails(dataset: string, cellLabel = '', preset = ''): Promise<CompletionDetails | null> {
+export function askCompletionDetails(dataset: string, cellLabel = '', preset = '', noSheet = false): Promise<CompletionDetails | null> {
   const options = completeStatusesFor(dataset);
   if (!options.length) return Promise.resolve({});
   if (!styled) {
@@ -72,7 +72,7 @@ export function askCompletionDetails(dataset: string, cellLabel = '', preset = '
       + `<label class="nge-cd-label" for="nge-cd-notes">Notes (optional)</label><textarea class="nge-cd-notes" id="nge-cd-notes" maxlength="500"></textarea>`
       + `<div class="nge-cd-actions"><button type="button" class="nge-cd-btn nge-cd-btn--cancel">Cancel</button>`
       + `<button type="button" class="nge-cd-btn nge-cd-btn--go">Complete</button></div>`;
-    (box.querySelector('.nge-cd-sub') as HTMLElement).textContent = cellLabel
+    (box.querySelector('.nge-cd-sub') as HTMLElement).textContent = noSheet ? `${cellLabel ? cellLabel + '. ' : ''}This completes your Race the Lab claim.` : cellLabel
       ? `${cellLabel}. This is written to the Cell Library sheet.` : 'This is written to the Cell Library sheet.';
     const group = box.querySelector('.nge-cd-options') as HTMLElement;
     const go = box.querySelector('.nge-cd-btn--go') as HTMLButtonElement;

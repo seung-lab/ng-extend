@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { spotLinkHref } from '../util/cell_link';
+import { spotLinkHref, visibleSegIds } from '../util/cell_link';
 import { currentSegLayer } from '../datasets';
 import { recentConsoleCount, recentConsoleText } from '../util/console_buffer';
 import { version, reloadForUpdate } from '../util/version_watch';
@@ -18,8 +18,14 @@ import ScreenshotDialog from 'components/ScreenshotDialog.vue';
 import GrowingNeuron from 'components/GrowingNeuron.vue';
 import { useProofreadingBackendStore } from '../store';
 import { mintShortStateLink } from '../util/state_link';
+import { SHOT_KEY_LABEL, SHOT_KEY_ALT_LABEL, REC_MAX_S, REC_MAX_BYTES, canRecord, getRecordingStream, startRecording, type Recording } from '../util/report_capture';
+import { fixVideoDuration } from '../util/video_duration';
+import { secureUpload } from '../secure_upload';
 
 const emit = defineEmits({ hide: null });
+/** A picture taken with the screenshot key (F9, util/report_capture.ts): the
+ *  page as it was the moment the key went down (report 644). */
+const props = defineProps<{ quickShot?: HTMLCanvasElement | null }>();
 const backend = useProofreadingBackendStore();
 
 const ISSUE_URL =
@@ -170,6 +176,132 @@ function onScreenshotAttached(payload: { url: string }) {
 function clearScreenshot(i: number) {
   screenshotUrls.value = screenshotUrls.value.filter((_, k) => k !== i);
 }
+// ── The screenshot key (report 644, synapse123: bugs that vanish when the
+// mouse moves to the Screenshot button). The picture was taken on the key
+// press; here it is uploaded and attached as it is, no dialog.
+const shotUploading = ref(0);
+async function attachQuickShot(canvas: HTMLCanvasElement) {
+  if (screenshotUrls.value.length >= MAX_SHOTS) { error.value = `You can attach up to ${MAX_SHOTS} screenshots.`; return; }
+  shotUploading.value++;
+  try {
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(b => b ? resolve(b) : reject(new Error('The picture could not be saved.')), 'image/png'));
+    onScreenshotAttached({ url: await backend.uploadHelpScreenshot(blob) });
+  } catch (e: any) {
+    error.value = `The screenshot did not attach. ${e?.message || ''}`.trim();
+  } finally {
+    shotUploading.value--;
+  }
+}
+watch(() => props.quickShot, c => { if (c) void attachQuickShot(c); }, { immediate: true });
+
+// ── A short video of the bug (report 644; Ames 2026-11-30: "make it load and
+// process quickly and delete or compress them after 7 days"). The form steps
+// aside, a 3 second count gives time to get ready, then up to REC_MAX_S
+// seconds of the tab are recorded (util/report_capture.ts). The clip comes
+// back here to watch before sending, and starts uploading at once so Submit
+// does not wait. Kept 7 days (scripts/cleanup-screenshots.mjs).
+const recordable = canRecord();
+type RecState = 'idle' | 'countdown' | 'recording' | 'ready';
+const recState = ref<RecState>('idle');
+const recCount = ref(3);
+const recSecs = ref(0);
+const videoPreview = ref('');
+const videoSize = ref(0);
+const videoUrl = ref('');
+const videoUploading = ref(false);
+const videoError = ref('');
+let videoBlob: Blob | null = null;
+let videoUpload: Promise<string> | null = null;
+let recording: Recording | null = null;
+let recStream: MediaStream | null = null;
+let countTimer = 0;
+const recClock = computed(() => `0:${String(Math.floor(recSecs.value)).padStart(2, '0')}`);
+const videoMb = computed(() => (videoSize.value / 1048576).toFixed(1));
+
+async function startVideo() {
+  error.value = '';
+  videoError.value = '';
+  try {
+    recStream = (await getRecordingStream()).stream;
+  } catch (e: any) {
+    // Cancelled in the browser's own box: nothing to say.
+    if (e?.name !== 'NotAllowedError' && e?.name !== 'AbortError') error.value = `Could not start recording. ${e?.message || ''}`.trim();
+    return;
+  }
+  // Sharing stopped from the browser's bar during the count: back to the form.
+  recStream.getVideoTracks().forEach(t => t.addEventListener('ended', () => { if (recState.value === 'countdown') cancelVideo(); }));
+  recCount.value = 3;
+  recState.value = 'countdown';
+  countTimer = window.setInterval(() => {
+    recCount.value--;
+    if (recCount.value > 0) return;
+    clearInterval(countTimer);
+    beginRecording();
+  }, 1000);
+}
+function beginRecording() {
+  if (!recStream) return;
+  recSecs.value = 0;
+  recState.value = 'recording';
+  recording = startRecording(recStream, s => { recSecs.value = s; });
+  recording.done.then(blob => {
+    recording = null; recStream = null;
+    if (blob.size > REC_MAX_BYTES) {
+      recState.value = 'idle';
+      error.value = 'That video is too large to send. Try a shorter one.';
+      return;
+    }
+    setVideo(blob);
+  }).catch((e: any) => {
+    recording = null; recStream = null;
+    recState.value = 'idle';
+    error.value = `The recording did not work. ${e?.message || ''}`.trim();
+  });
+}
+function stopVideo() { recording?.stop(); }
+function cancelVideo() {
+  clearInterval(countTimer);
+  recStream?.getTracks().forEach(t => t.stop());
+  recStream = null;
+  recState.value = 'idle';
+}
+function setVideo(blob: Blob) {
+  videoBlob = blob;
+  videoSize.value = blob.size;
+  if (videoPreview.value) URL.revokeObjectURL(videoPreview.value);
+  videoPreview.value = URL.createObjectURL(blob);
+  recState.value = 'ready';
+  uploadVideo();
+}
+function uploadVideo() {
+  if (!videoBlob) return;
+  const blob = videoBlob;
+  videoUrl.value = '';
+  videoError.value = '';
+  videoUploading.value = true;
+  const job = secureUpload(blob, 'help-video');
+  videoUpload = job;
+  job.then(url => { if (videoUpload === job) videoUrl.value = url; })
+    .catch((e: any) => { if (videoUpload === job) videoError.value = e?.message || 'The video did not upload.'; })
+    .finally(() => { if (videoUpload === job) videoUploading.value = false; });
+}
+function removeVideo() {
+  videoBlob = null;
+  videoUpload = null;
+  if (videoPreview.value) URL.revokeObjectURL(videoPreview.value);
+  videoPreview.value = '';
+  videoUrl.value = '';
+  videoError.value = '';
+  videoUploading.value = false;
+  recState.value = 'idle';
+}
+const onVideoMeta = (e: Event) => fixVideoDuration(e.target as HTMLVideoElement);
+onBeforeUnmount(() => {
+  cancelVideo();
+  recording?.stop();
+  if (videoPreview.value) URL.revokeObjectURL(videoPreview.value);
+});
 // ── Set up the screen first (Celia #446, Ames 2026-11-09) ──
 // The form steps out of the way and a small bar waits at the top of the
 // screen. Open whatever the picture should show (Profile, Settings, the Admin
@@ -222,10 +354,18 @@ async function submit() {
     if (!heading) error.value = 'Write a few words about it first.';
     return;
   }
+  // A video still going up is waited for; one that failed must be dealt with first.
+  if (recState.value === 'ready' && videoError.value) { error.value = 'The video did not upload. Press Try again, or remove it.'; return; }
+  if (shotUploading.value) { error.value = 'Wait a moment, the screenshot is still attaching.'; return; }
   sending.value = true;
   neuronSeed.value = Math.floor(Math.random() * 1e9);
   error.value = '';
   try {
+    let video = '';
+    if (recState.value === 'ready' && videoUpload) {
+      try { video = await videoUpload; }
+      catch (e: any) { throw new Error(`The video did not upload. ${e?.message || ''}`.trim()); }
+    }
     // NEVER send window.location.href: the hash carries the full viewer
     // state (multiple KB) and relays like Slack truncate it, leaving a link
     // that dies with "Error parsing state: Unterminated string in JSON".
@@ -244,7 +384,7 @@ async function submit() {
       // made a link to a page that does not exist (Ames 2026-10-18).
       const v: any = (window as any)['viewer'];
       const pos = v?.navigationState?.position?.value;
-      pageUrl = pos ? spotLinkHref(pos, currentSegLayer()?.name || null) : `${window.location.origin}${window.location.pathname}`;
+      pageUrl = pos ? spotLinkHref(pos, currentSegLayer()?.name || null, visibleSegIds()) : `${window.location.origin}${window.location.pathname}`;
     }
     const shot = screenshotUrls.value[0] || '';
     // The submitIssue Cloud Function only relays message/category/url/
@@ -253,6 +393,7 @@ async function submit() {
     // the function learns to read it.
     const consoleLog = attachConsole.value && recentConsoleCount() ? recentConsoleText() : '';
     let slackText = shot ? `${text}\n\nScreenshot: ${shot}` : text;
+    if (video) slackText += `\n\nVideo (kept 7 days): ${video}`;
     // The log itself stays in Admin Hub; Slack just says it's there.
     if (consoleLog) slackText += `\n\nConsole: ${recentConsoleCount()} recent warnings/errors attached (Admin Hub > Triage)`;
     // A report must never be lost to a failed relay (Ames 2026-10-02: "Could
@@ -303,6 +444,7 @@ async function submit() {
         user_name: backend.userName || null,
       };
       if (shot) row.screenshot_url = shot;
+      if (video) row.video_url = video;
       if (consoleLog) row.console_log = consoleLog;
       let { error: insErr } = await supabase.from('site_issues').insert(row);
       // Until supabase-site-issues-screenshot.sql runs, the column is
@@ -323,6 +465,13 @@ async function submit() {
         if (details) row.message = `${heading}\n\n${row.message}`;
         ({ error: insErr } = await supabase.from('site_issues').insert(row));
       }
+      // Until supabase-report-videos.sql runs, the video link rides in the message.
+      if (insErr && 'video_url' in row &&
+          (insErr.code === 'PGRST204' || /video_url/.test(insErr.message || ''))) {
+        delete row.video_url;
+        row.message = `${row.message}\n\nVideo: ${video}`;
+        ({ error: insErr } = await supabase.from('site_issues').insert(row));
+      }
       // Until supabase-site-issues-console.sql runs, drop the log rather than the report.
       if (insErr && 'console_log' in row &&
           (insErr.code === 'PGRST204' || /console_log/.test(insErr.message || ''))) {
@@ -341,6 +490,7 @@ async function submit() {
       { k: 'View', v: shortLink ? 'attached' : 'position only' },
       { k: 'Console', v: consoleLog ? `${recentConsoleCount()} lines` : 'none' },
       { k: 'Screenshot', v: screenshotUrls.value.length > 1 ? `${screenshotUrls.value.length} attached` : shot ? 'attached' : 'none' },
+      ...(video ? [{ k: 'Video', v: 'attached' }] : []),
     ];
     done.value = true;
     setTimeout(() => emit('hide'), 4200);
@@ -515,17 +665,35 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div v-if="settingUp" class="nge-fb-setup-bar" role="toolbar" aria-label="Screenshot setup">
+  <!-- Each bar has a Teleport of its own, there only while the bar is: one
+       Teleport holding two hidden bars lost them once a screenshot was
+       attached to the open form, and closing it threw and left it up (Ames
+       2026-12-01, report 661). -->
+  <Teleport v-if="settingUp" to="body">
+    <div class="nge-fb-setup-bar" role="toolbar" aria-label="Screenshot setup">
       <span class="nge-fb-setup-text">Set up the screen, then</span>
       <button class="nge-fb-setup-go" type="button" @click="takeSetupShot">📸 Take screenshot</button>
       <button class="nge-fb-setup-back" type="button" @click="endSetup">Back to report</button>
     </div>
   </Teleport>
-  <modal-overlay id="nge-feedback-modal" class="nge-feedback-modal" :class="{ 'nge-fb-hidden': settingUp }" @hide="outsideClick">
+  <!-- Recording a video: the form steps aside, this small bar counts. -->
+  <Teleport v-if="recState === 'countdown' || recState === 'recording'" to="body">
+    <div class="nge-fb-setup-bar nge-fb-rec-bar" role="status" aria-live="polite">
+      <template v-if="recState === 'countdown'">
+        <span class="nge-fb-setup-text">Get ready. Recording starts in <b class="nge-fb-rec-count">{{ recCount }}</b></span>
+        <button class="nge-fb-setup-back" type="button" @click="cancelVideo">Cancel</button>
+      </template>
+      <template v-else>
+        <span class="nge-fb-rec-dot" aria-hidden="true"></span>
+        <span class="nge-fb-setup-text">Recording {{ recClock }} of 0:{{ REC_MAX_S }}</span>
+        <button class="nge-fb-setup-go" type="button" @click="stopVideo">Stop</button>
+      </template>
+    </div>
+  </Teleport>
+  <modal-overlay id="nge-feedback-modal" class="nge-feedback-modal" :class="{ 'nge-fb-hidden': settingUp || recState === 'countdown' || recState === 'recording' }" @hide="outsideClick">
     <div class="nge-fb-shell">
       <canvas ref="fxCanvas" class="nge-fb-fx" aria-hidden="true"></canvas>
-      <button class="nge-fb-exit" @click="emit('hide')">×</button>
+      <button class="nge-fb-exit" type="button" aria-label="Close" @click="emit('hide')">×</button>
 
       <!-- The same capture + annotate + upload dialog the help request form
            uses. Teleported to <body>: .nge-overlay-content has a
@@ -627,6 +795,7 @@ onBeforeUnmount(() => {
             <button class="nge-fb-shot-remove" :disabled="sending" title="Remove screenshot"
                     aria-label="Remove screenshot" @click="clearScreenshot(i)">×</button>
           </div>
+          <div v-if="shotUploading" class="nge-fb-shot-preview nge-fb-shot-pending" role="status">Attaching…</div>
           <button
             v-if="screenshotUrls.length < MAX_SHOTS"
             class="nge-fb-chip nge-fb-shot-btn"
@@ -644,6 +813,29 @@ onBeforeUnmount(() => {
           <button v-if="screenshotUrls.length < MAX_SHOTS" class="nge-fb-setup-link" type="button" :disabled="sending"
                   title="Close this for a moment, open what the picture should show (Profile, Settings...), then take it"
                   @click="startSetup">or set up the screen first</button>
+        </div>
+        <!-- The screenshot key (report 644): for bugs that vanish when the mouse moves. -->
+        <div class="nge-fb-keyhint">Tip: press <kbd>{{ SHOT_KEY_LABEL }}</kbd> or <kbd>{{ SHOT_KEY_ALT_LABEL }}</kbd> any time in Pyr. It takes the screenshot right away, without moving the mouse, and opens this form.</div>
+
+        <!-- A short video of the bug (report 644). -->
+        <div v-if="recordable || recState === 'ready'" class="nge-fb-video">
+          <button v-if="recState === 'idle'" class="nge-fb-chip nge-fb-shot-btn" type="button" :disabled="sending"
+                  :title="`Record up to ${REC_MAX_S} seconds of Pyr to show what the bug does`" @click="startVideo">
+            <span class="nge-fb-rec-dot nge-fb-rec-dot--still" aria-hidden="true"></span>
+            <span>Record a video</span>
+          </button>
+          <span v-if="recState === 'idle'" class="nge-fb-video-note">Up to {{ REC_MAX_S }} seconds. Your browser asks which tab to share: pick this one. Kept for 7 days.</span>
+          <div v-if="recState === 'ready' && videoPreview" class="nge-fb-video-preview">
+            <video :src="videoPreview" controls muted playsinline preload="metadata" @loadedmetadata="onVideoMeta"></video>
+            <div class="nge-fb-video-row">
+              <span v-if="videoUploading" class="nge-fb-video-note">Uploading ({{ videoMb }} MB)…</span>
+              <span v-else-if="videoError" class="nge-fb-video-note nge-fb-video-note--err">{{ videoError }}</span>
+              <span v-else-if="videoUrl" class="nge-fb-video-note">✓ Video ready ({{ videoMb }} MB)</span>
+              <button v-if="videoError" class="nge-fb-setup-link" type="button" @click="uploadVideo">Try again</button>
+              <button class="nge-fb-setup-link" type="button" :disabled="sending" @click="removeVideo(); startVideo()">Record again</button>
+              <button class="nge-fb-setup-link" type="button" :disabled="sending" @click="removeVideo">Remove</button>
+            </div>
+          </div>
         </div>
 
         <div v-if="error" class="nge-fb-err">{{ error }}</div>
@@ -692,9 +884,10 @@ onBeforeUnmount(() => {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-width: 340px;
-  max-width: 460px;
-  padding: 20px 22px;
+  box-sizing: border-box;
+  /* Wide enough for text you can read (Ames 2026-12-01: "the text here is TINY"). */
+  width: min(640px, calc(100vw - 48px));
+  padding: 14px 18px;
 }
 /* Lives in .nge-overlay-blocker after mount: above the dim backdrop
    (z-index auto), below the .overlay-content dialog (z-index 100). */
@@ -706,38 +899,49 @@ onBeforeUnmount(() => {
 }
 .nge-fb-exit {
   position: absolute;
-  top: 8px;
-  right: 10px;
+  top: 0;
+  right: 0;
+  /* Over the sent message and its moving parts, and big enough to hit: it
+     was 12px wide (synapse123, report 661). */
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   background: none;
   border: none;
   color: #889;
-  font-size: 1.4em;
+  font-size: 24px;
   cursor: pointer;
   line-height: 1;
 }
 .nge-fb-exit:hover { color: #ccd; }
 /* ── The form, dressed like the tutorial boxes (Ames 2026-11-12: "stylize this box too") ── */
-.nge-fb-body { position: relative; z-index: 1; }
+/* A short window scrolls the form; the close button stays put. */
+.nge-fb-body {
+  position: relative; z-index: 1; box-sizing: border-box; padding: 6px;
+  max-height: calc(100vh - 110px); overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: rgba(126, 224, 255, 0.4) transparent;
+}
 .nge-fb-kicker {
-  font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.18em; text-transform: uppercase;
-  color: rgba(126, 224, 255, 0.7); margin-bottom: 6px;
+  font: 600 13px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase;
+  color: rgba(126, 224, 255, 0.8); margin: 0 40px 8px 0;
 }
 .nge-fb-title {
   display: flex; align-items: center; gap: 9px;
-  font: 700 1.2em 'Orbitron', 'Inter', sans-serif;
+  font: 700 22px 'Orbitron', 'Inter', sans-serif;
   letter-spacing: 0.1em; text-transform: uppercase;
   color: #f2f8ff; text-shadow: 0 0 12px rgba(126, 224, 255, 0.35);
   margin-bottom: 6px;
 }
 .nge-fb-title-dot { color: #7ee0ff; font-size: 0.7em; filter: drop-shadow(0 0 5px rgba(126, 224, 255, 0.8)); }
 .nge-fb-kind-label {
-  font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase;
-  color: #9fb4d8; margin-bottom: 7px;
+  font: 600 13px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.14em; text-transform: uppercase;
+  color: #b4c6e6; margin-bottom: 9px;
 }
 .nge-fb-hint {
-  font-size: 0.82em;
-  color: #99a;
-  margin-bottom: 14px;
+  font-size: 16px; line-height: 1.4;
+  color: #b9c6dc;
+  margin-bottom: 16px;
 }
 .nge-fb-chips {
   display: flex;
@@ -746,9 +950,9 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
 }
 .nge-fb-chip {
-  font-size: 0.78em;
-  padding: 4px 12px;
-  border-radius: 14px;
+  font-size: 15px;
+  padding: 6px 14px;
+  border-radius: 16px;
   color: #bcd;
   background: rgba(120, 140, 255, 0.08);
   border: 1px solid rgba(120, 140, 255, 0.2);
@@ -765,7 +969,7 @@ onBeforeUnmount(() => {
 .nge-fb-kind {
   --kind: 126, 224, 255;
   display: inline-flex; align-items: center; gap: 6px;
-  font-size: 0.86em; font-weight: 600; padding: 6px 14px; border-radius: 8px;
+  font-size: 16px; font-weight: 600; padding: 8px 18px; border-radius: 8px;
   color: #c9d6ee; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(160, 190, 230, 0.25);
   transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s, transform 0.15s;
 }
@@ -785,40 +989,42 @@ onBeforeUnmount(() => {
 .nge-fb-note.nge-fb-headline { box-sizing: border-box; min-height: 0; resize: none; padding: 9px 10px; }
 .nge-fb-more {
   display: block; background: none; border: none; padding: 2px 0; margin: 2px 0 8px;
-  color: #9db3ff; font: inherit; font-size: 0.82em; cursor: pointer;
+  color: #9db3ff; font: inherit; font-size: 15px; cursor: pointer;
 }
 .nge-fb-more:hover { color: #c5d3ff; text-decoration: underline; }
-.nge-fb-count { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -2px 0 8px; font-size: 0.78em; color: #8a9bc0; }
+.nge-fb-count { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -2px 0 8px; font-size: 14px; color: #a3b3d4; }
 .nge-fb-count--full span { color: #ffd08a; }
 .nge-fb-more--inline { display: inline; margin: 0; }
 .nge-fb-note {
   width: 100%;
+  box-sizing: border-box;
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   color: #e3e8f5;
-  /* Big enough to read while typing (Nseraf, #401): a fixed 16px, not a
+  /* Big enough to read while typing (Nseraf, #401): a fixed size, not a
      fraction of the modal's small text. */
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.45;
   font-family: inherit;
   padding: 8px 10px;
   resize: vertical;
-  min-height: 84px;
+  min-height: 96px;
 }
 .nge-fb-note:focus { outline: none; border-color: rgba(126, 224, 255, 0.6); box-shadow: 0 0 0 3px rgba(126, 224, 255, 0.12), 0 0 14px rgba(126, 224, 255, 0.15); }
-.nge-fb-note::placeholder { color: #667; }
-.nge-fb-err { color: #ff9d9d; font-size: 0.78em; margin-top: 6px; }
+.nge-fb-note::placeholder { color: #8b95ab; }
+.nge-fb-err { color: #ff9d9d; font-size: 15px; margin-top: 6px; }
 .nge-fb-attach {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   margin-top: 10px;
-  font-size: 0.78em;
-  color: #9ab;
+  font-size: 15px;
+  line-height: 1.35;
+  color: #c0cde0;
   cursor: pointer;
 }
-.nge-fb-attach input { accent-color: #7890ff; }
+.nge-fb-attach input { accent-color: #7890ff; width: 17px; height: 17px; flex: none; margin: 0; }
 .nge-fb-attach--off { opacity: 0.45; cursor: default; }
 .nge-fb-attach--off input { cursor: default; }
 .nge-fb-shot-row {
@@ -836,15 +1042,40 @@ onBeforeUnmount(() => {
 .nge-fb-shot-btn:disabled { opacity: 0.5; cursor: default; }
 .nge-fb-fmt { display: flex; gap: 4px; margin: 6px 0 4px; }
 .nge-fb-fmt button {
-  padding: 2px 9px; font-size: 12px; line-height: 1.6; cursor: pointer; border-radius: 6px;
+  padding: 3px 11px; font-size: 14.5px; line-height: 1.6; cursor: pointer; border-radius: 6px;
   color: #b9c6e6; background: rgba(120, 140, 255, 0.08); border: 1px solid rgba(120, 140, 255, 0.25);
 }
 .nge-fb-fmt button:hover { color: #e6ecff; background: rgba(120, 140, 255, 0.18); }
 .nge-fb-setup-link {
   margin-left: 10px; padding: 0; border: none; background: none; cursor: pointer;
-  font-size: 0.8em; color: #8fa0c8; text-decoration: underline; text-underline-offset: 3px;
+  font-size: 15px; color: #a9b9de; text-decoration: underline; text-underline-offset: 3px;
 }
 .nge-fb-setup-link:hover:not(:disabled) { color: #c8d4ff; }
+/* The screenshot key, and the video (report 644). */
+.nge-fb-keyhint { margin-top: 10px; font-size: 15px; line-height: 1.5; color: #b0bedd; }
+.nge-fb-keyhint kbd {
+  display: inline-block; padding: 0 5px; border-radius: 4px; font: 13.5px/1.5 'Inter', sans-serif; color: #dfe6ff;
+  background: rgba(120, 140, 255, 0.14); border: 1px solid rgba(120, 140, 255, 0.35);
+}
+.nge-fb-shot-pending { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; line-height: 1; font-size: 15px; color: #aab6d8; }
+.nge-fb-video { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.nge-fb-video-note { font-size: 15px; line-height: 1.4; color: #b0bedd; flex: 1 1 160px; }
+.nge-fb-video-note--err { color: #ff9a9a; }
+.nge-fb-video-preview { width: 100%; }
+.nge-fb-video-preview video {
+  display: block; width: 100%; max-height: min(220px, 30vh); background: #000; border-radius: 8px;
+  border: 1px solid rgba(120, 140, 255, 0.3);
+}
+.nge-fb-video-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin-top: 6px; }
+.nge-fb-video-row .nge-fb-setup-link:first-of-type { margin-left: 0; }
+.nge-fb-rec-dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #ff4d5e; flex: none;
+  box-shadow: 0 0 8px rgba(255, 77, 94, 0.8); animation: nge-fb-rec-blink 1s steps(2, start) infinite;
+}
+.nge-fb-rec-dot--still { animation: none; box-shadow: none; }
+@keyframes nge-fb-rec-blink { to { opacity: 0.25; } }
+.nge-fb-rec-bar { max-width: calc(100vw - 32px); flex-wrap: wrap; justify-content: center; }
+.nge-fb-rec-count { color: #fff; font-size: 1.15em; }
 /* While the screen is set up, the form (and its dim backdrop) steps aside. */
 .nge-feedback-modal.nge-fb-hidden { display: none; }
 .nge-fb-setup-bar {
@@ -905,8 +1136,8 @@ onBeforeUnmount(() => {
   margin-top: 14px;
 }
 .nge-fb-submit {
-  padding: 8px 22px;
-  font: 700 0.8em 'Orbitron', 'Inter', sans-serif;
+  padding: 11px 28px;
+  font: 700 15px 'Orbitron', 'Inter', sans-serif;
   letter-spacing: 0.12em; text-transform: uppercase;
   color: #04121f;
   background: linear-gradient(135deg, #7ee0ff, #8fa8ff);
@@ -919,9 +1150,9 @@ onBeforeUnmount(() => {
 .nge-fb-submit:hover:not(:disabled) { box-shadow: 0 0 20px rgba(126, 224, 255, 0.6); transform: translateY(-1px); }
 .nge-fb-submit:disabled { opacity: 0.5; cursor: default; }
 .nge-fb-cancel {
-  padding: 7px 16px;
-  font-size: 0.84em;
-  color: #99a;
+  padding: 9px 20px;
+  font-size: 16px;
+  color: #b4bccd;
   background: none;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 7px;
@@ -932,11 +1163,11 @@ onBeforeUnmount(() => {
 /* ── Sending: a neuron that grows as the report goes, and the real steps ── */
 .nge-fb-sending {
   display: flex; flex-direction: column; align-items: center;
-  gap: 12px; padding: 22px 12px 18px; min-width: 320px;
+  gap: 12px; padding: 22px 12px 18px;
 }
-.nge-fb-sending-title { font-size: 1.05em; font-weight: 700; color: #eef; }
+.nge-fb-sending-title { font-size: 19px; font-weight: 700; color: #eef; }
 .nge-fb-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; align-self: center; }
-.nge-fb-step { display: flex; align-items: center; gap: 9px; font-size: 0.86em; color: #6f7c96; transition: color 0.2s; }
+.nge-fb-step { display: flex; align-items: center; gap: 9px; font-size: 16px; color: #8b98b2; transition: color 0.2s; }
 .nge-fb-step-mark {
   width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
@@ -960,7 +1191,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 18px 20px 20px;
-  min-width: 340px;
+  min-width: 0;
   cursor: pointer;
   /* Host requirements for the scan pass (scifi-ui scan-pass.css). */
   position: relative;
@@ -1007,21 +1238,21 @@ onBeforeUnmount(() => {
 @keyframes nge-fb-wave { 0% { opacity: 0.9; transform: scale(1); } 100% { opacity: 0; transform: scale(2.7); } }
 
 .nge-fb-done-kicker {
-  font-family: 'Consolas', 'Monaco', monospace; font-size: 0.72em; font-weight: 700;
+  font-family: 'Consolas', 'Monaco', monospace; font-size: 14px; font-weight: 700;
   letter-spacing: 0.22em; text-transform: uppercase; color: #34e6a8;
   animation: nge-fb-rise 0.4s ease-out 1.2s both;
 }
-.nge-fb-done-text { color: #f0f6ff; font-size: 1.08em; font-weight: 700; animation: nge-fb-rise 0.4s ease-out 1.3s both; }
-.nge-fb-done-next { color: #a9bbd3; font-size: 0.84em; text-align: center; max-width: 300px; animation: nge-fb-rise 0.4s ease-out 1.45s both; }
+.nge-fb-done-text { color: #f0f6ff; text-align: center; font-size: 20px; font-weight: 700; animation: nge-fb-rise 0.4s ease-out 1.3s both; }
+.nge-fb-done-next { color: #b9c9de; font-size: 16px; text-align: center; max-width: 300px; animation: nge-fb-rise 0.4s ease-out 1.45s both; }
 /* What went with it, as a data readout. */
-.nge-fb-readout { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; margin: 10px 0 0; }
+.nge-fb-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); width: 100%; box-sizing: border-box; gap: 6px; margin: 10px 0 0; }
 .nge-fb-readout-cell {
   display: flex; flex-direction: column; gap: 2px; padding: 5px 9px; min-width: 62px;
   border: 1px solid rgba(74, 150, 224, 0.3); border-radius: 6px; background: rgba(8, 16, 30, 0.6);
   animation: nge-fb-rise 0.35s ease-out calc(1.6s + var(--i, 0) * 0.08s) both;
 }
-.nge-fb-readout dt { font-family: 'Consolas', 'Monaco', monospace; font-size: 0.62em; letter-spacing: 0.14em; text-transform: uppercase; color: #6f8bb0; }
-.nge-fb-readout dd { margin: 0; font-size: 0.8em; font-weight: 600; color: #dcebff; white-space: nowrap; }
+.nge-fb-readout dt { font-family: 'Consolas', 'Monaco', monospace; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #8ba6cc; }
+.nge-fb-readout dd { margin: 0; font-size: 15px; font-weight: 600; color: #dcebff; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .nge-fb-done *, .nge-fb-done *::before { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
   .nge-fb-seal-wave { display: none; }
@@ -1055,11 +1286,11 @@ onBeforeUnmount(() => {
 .nge-fb-update {
   display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 8px 10px;
   border: 1px solid rgba(53, 181, 255, 0.45); border-radius: 8px; background: rgba(53, 181, 255, 0.08);
-  font-size: 12.5px; line-height: 1.4; color: #cfe2f7;
+  font-size: 15px; line-height: 1.4; color: #cfe2f7;
 }
 .nge-fb-update span { flex: 1; }
 .nge-fb-update-btn {
-  flex-shrink: 0; font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.12em; text-transform: uppercase;
+  flex-shrink: 0; font: 600 13px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.12em; text-transform: uppercase;
   padding: 6px 10px; border-radius: 6px; cursor: pointer;
   background: rgba(53, 181, 255, 0.18); border: 1px solid rgba(53, 181, 255, 0.75); color: #eef7ff;
 }

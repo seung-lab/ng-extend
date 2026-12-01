@@ -2196,8 +2196,25 @@ export class SegmentDisplayTab extends Tab {
                   }, 'nge-pick-info');
                   mergeInfoBtn.setAttribute('aria-label', 'What does Merge do?');
                   mergeRow.append(mergePicked, mergeInfoBtn, mergeInfo);
+                  // nge: Select all picks every cell in the same folder (or the
+                  // In view list, or the pasted list) as the cell picked last.
+                  // Only that one list, never every folder (Nseraf, report 655).
+                  const sectionOfPick = () => {
+                    const ids = Array.from(pickedSegments.ids);
+                    const at = pickedSegments.anchor !== undefined && pickedSegments.ids.has(pickedSegments.anchor) ?
+                        pickedSegments.anchor : ids[ids.length - 1];
+                    if (at === undefined) return undefined;
+                    return allSections().find(sec => (sec.source.explicitSegments ?? []).some(id => id.toString() === at));
+                  };
+                  const selectAll = barBtn('Select all', 'Pick every cell in this folder', () => {
+                    const sec = sectionOfPick();
+                    if (sec === undefined) return;
+                    const anchor = pickedSegments.anchor;
+                    pickedSegments.set((sec.source.explicitSegments ?? []).map(id => id.toString()));
+                    pickedSegments.anchor = anchor;
+                  }, 'nge-pick-all');
                   bar.append(
-                      barCount, moveTo,
+                      barCount, selectAll, moveTo,
                       barBtn('Show', 'Show the picked cells', () => group.visibleSegments.set(pickedIds(), true)),
                       barBtn('Hide', 'Hide the picked cells', () => group.visibleSegments.set(pickedIds(), false)),
                       recolorPicked,
@@ -2232,6 +2249,14 @@ export class SegmentDisplayTab extends Tab {
                     const n = pickedSegments.ids.size;
                     bar.style.display = n ? '' : 'none';
                     barCount.textContent = `${n} picked`;
+                    // Its tooltip names the list it picks from.
+                    const sec = n ? sectionOfPick() : undefined;
+                    const mode = sec?.source.mode;
+                    const fname = typeof mode === 'object' ? folders?.value.find(f => f.id === mode.folder)?.name : undefined;
+                    selectAll.title = fname !== undefined ? `Pick every cell in the folder ${fname}` :
+                        mode === 'pasted' ? 'Pick every pasted cell' : 'Pick every cell in In view (not the ones in folders)';
+                    const all = sec !== undefined && (sec.source.explicitSegments ?? []).every(id => pickedSegments.ids.has(id.toString()));
+                    selectAll.style.display = sec === undefined || all ? 'none' : '';
                     mergeRow.style.display = n >= 2 ? '' : 'none';
                     removeChildren(moveTo);
                     const opt = (value: string, text: string) => {

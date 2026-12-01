@@ -39,7 +39,10 @@ const where = computed(() => mappingWhere());
 const busy = ref(false);
 /** Settings, Screen: "Show the Play button" (Ames 2026-11-12). */
 const prefs = useUserPreferencesStore();
-const hidden = computed(() => prefs.prefs.hidePlayButton === true);
+/** Right-click hides it until the page reloads (annkri, report 652; Ames
+ *  2026-11-30: it should mostly be there). Settings hides it for good. */
+const hiddenNow = ref(false);
+const hidden = computed(() => prefs.prefs.hidePlayButton === true || hiddenNow.value);
 // On the Sandbox the button is big (Ames 2026-11-14: in EyeWire players said
 // they did not know what to do), and it stays away while a tutorial is on
 // screen, where the tutorial says what to do. Both read from the page, as the
@@ -196,14 +199,21 @@ watch(searching, async on => {
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && play.choosing) { e.stopPropagation(); play.choosing = false; } }
 onMounted(() => { document.addEventListener('keydown', onKey, true); readScreen(); watchTimer = setInterval(readScreen, 400); });
 onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameObs?.disconnect(); if (watchTimer) clearInterval(watchTimer); });
+
+import { raceOpen, RACE_ENDS } from '../data/race-the-lab';
+import { ON_TEST_SITE as RACE_TEST } from '../hunt';
+/** Race the Lab: open while it runs, and on a test site to try it. */
+const raceOn = raceOpen() || RACE_TEST;
+const raceLeft = (() => { const ms = Math.max(0, RACE_ENDS - Date.now()); const h = Math.floor(ms / 3600000); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : `${h}h left`; })();
+function openRace() { play.choosing = false; document.dispatchEvent(new Event('nge:open-race-the-lab')); }
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="nge-play-fade">
     <div v-if="dockShown" class="nge-play-dock" :class="{ 'nge-play-dock--big': onSandbox }">
-    <button class="nge-play-btn" :class="{ 'is-launch': launching, 'is-loading': loading && !launching }" @click="onButton"
-            :aria-busy="loading" title="Play: Pyr teleports you to a neuron to work on. After each one, the next.">
+    <button class="nge-play-btn" :class="{ 'is-launch': launching, 'is-loading': loading && !launching }" @click="onButton" @contextmenu.prevent="hiddenNow = true"
+            :aria-busy="loading" title="Play: Pyr takes you back to the cell you were last working on, or teleports you to a new one. Right-click to hide this button until you reload.">
       <span class="nge-play-key" aria-hidden="true"><svg class="nge-play-icon" viewBox="0 0 12 12"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg></span>
       <span class="nge-play-label" :class="{ 'is-searching': searching }"><span class="nge-play-word">{{ searching ? 'Teleporting' : 'Play' }}</span><canvas v-if="searching" ref="loaderCv" class="nge-play-loader" aria-hidden="true"></canvas></span>
       <span class="nge-play-fx" aria-hidden="true">
@@ -225,6 +235,17 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
           </button>
         </div>
         <div class="nge-intro-title">What would you like to do?</div>
+
+        <!-- Race the Lab (Ames 2026-11-30), until the cells go to the class on Wednesday. -->
+        <div v-if="raceOn" role="button" tabindex="0" class="nge-play-race" @click="openRace" @keydown.enter.self="openRace" @keydown.space.self.prevent="openRace">
+          <span class="nge-play-race-flag" aria-hidden="true"></span>
+          <span class="nge-play-race-body">
+            <span class="nge-play-race-kicker"><span class="nge-play-race-live"></span>Special event · until Wednesday</span>
+            <span class="nge-play-race-name">Race the Lab</span>
+            <span class="nge-play-race-text">18 cells in the ganglion cell layer. Complete one before the Princeton Tracers jump in on Wednesday!</span>
+          </span>
+          <span class="nge-play-race-go">{{ raceLeft }} <b>Race ➜</b></span>
+        </div>
 
         <div v-if="!hub" class="nge-play-options" role="radiogroup" aria-label="Kind of task">
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" :class="{ 'nge-play-opt--on': picked === 'cells' }"
@@ -477,4 +498,26 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-card .nge-go { display: inline-flex; flex-direction: row; align-items: stretch; height: 50px; }
 .nge-play-card .nge-go .nge-go-label { display: flex; align-items: center; }
 .nge-play-actions .nge-go:disabled { opacity: 0.6; cursor: default; }
+.nge-play-race { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; margin: 0 0 14px; padding: 12px 16px; cursor: pointer; outline: none; text-align: left;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  background: linear-gradient(100deg, rgba(255, 211, 110, 0.16), rgba(201, 166, 255, 0.1) 55%, rgba(126, 224, 255, 0.1));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 211, 110, 0.7), inset 0 0 26px rgba(255, 211, 110, 0.14); transition: background 0.15s, box-shadow 0.15s; }
+.nge-play-race::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 38%, rgba(255, 240, 200, 0.16) 50%, transparent 62%); background-size: 250% 100%; animation: nge-play-race-gleam 4s ease-in-out infinite; }
+@keyframes nge-play-race-gleam { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+.nge-play-race:hover, .nge-play-race:focus-visible { background: linear-gradient(100deg, rgba(255, 211, 110, 0.24), rgba(201, 166, 255, 0.15) 55%, rgba(126, 224, 255, 0.15));
+  box-shadow: inset 0 0 0 1.5px #ffd36e, inset 0 0 30px rgba(255, 211, 110, 0.22); }
+.nge-play-race-flag { flex: none; width: 34px; height: 26px; border-radius: 3px; transform: skewX(-12deg);
+  background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 13px 13px; box-shadow: 0 0 12px rgba(255, 255, 255, 0.3); }
+.nge-play-race-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.nge-play-race-kicker { display: flex; align-items: center; gap: 7px; font: 600 11px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: #ffd36e; }
+.nge-play-race-live { width: 7px; height: 7px; border-radius: 50%; background: #ff6b8b; box-shadow: 0 0 8px #ff6b8b; animation: nge-play-race-blink 1.2s ease-in-out infinite; }
+@keyframes nge-play-race-blink { 50% { opacity: 0.25; } }
+.nge-play-race-name { font: 700 20px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 14px rgba(255, 211, 110, 0.45); }
+.nge-play-race-text { font-size: 14px; line-height: 1.4; color: #d6e8fb; }
+.nge-play-race-go { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font: 600 11px ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.08em; color: #8fb4d4; }
+.nge-play-race-go b { padding: 6px 14px; font: 700 12px 'Orbitron', Inter, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #1a1430;
+  background: linear-gradient(90deg, #ffd36e, #ffb36e); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+@media (max-width: 620px) { .nge-play-race-go { display: none; } }
+@media (prefers-reduced-motion: reduce) { .nge-play-race::after, .nge-play-race-live { animation: none; } }
 </style>

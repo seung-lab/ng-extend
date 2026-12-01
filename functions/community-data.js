@@ -25,10 +25,11 @@ const RESEARCHERS = new Set([
 // users.last_edit_date and users.total_days are never writable from a browser:
 // the database decides when a new day starts (supabase-days-need-action.sql),
 // and a browser that could set the date back could count one day many times.
-// favorite_badges_bronze and trophy_order need supabase-trophy-case-favorites.sql
+// favorite_badges_bronze and trophy_order need supabase-trophy-case-favorites.sql,
+// and dataset_order supabase-dataset-order.sql,
 // run BEFORE this is deployed: a select of a column that is not there fails,
 // and every profile read uses this list.
-const PUBLIC_USER_COLUMNS = 'id,display_name,flag,bio,total_edits,total_merges,total_splits,cells_completed,current_streak,longest_streak,last_edit_date,created_at,updated_at,favorite_badge,avatar_json,avatar_thumbnail_url,avatar_coins_spent,avatar_updated_at,tutorial_active,tutorial_1_step,tutorial_2_step,tutorial_3_step,cave_user_id,username,last_edit_at,last_cave_sync_at,total_annotations,favorite_badges,favorite_badges_bronze,trophy_order,total_days';
+const PUBLIC_USER_COLUMNS = 'id,display_name,flag,bio,total_edits,total_merges,total_splits,cells_completed,current_streak,longest_streak,last_edit_date,created_at,updated_at,favorite_badge,avatar_json,avatar_thumbnail_url,avatar_coins_spent,avatar_updated_at,tutorial_active,tutorial_1_step,tutorial_2_step,tutorial_3_step,cave_user_id,username,last_edit_at,last_cave_sync_at,total_annotations,favorite_badges,favorite_badges_bronze,trophy_order,dataset_order,total_days';
 const columns = {
   users: PUBLIC_USER_COLUMNS+',middleauth_email',
   admins: 'id,user_id,email,created_at',
@@ -40,7 +41,8 @@ const columns = {
   // Who is in chat right now. Public: usernames are already public in chat.
   chat_presence: 'user_id,name,last_seen_at,joined_at,dataset',
   feedback_triage: 'id,source,source_id,source_excerpt,recommendation,rationale,proposed_message,spec,status,reviewed_by,reviewed_at,created_at,slack_channel,slack_ts,result_note,done_slack_ts,approver_slack_id,approver_note,decision_slack_ts,impl_state,impl_branch,impl_summary,impl_run_url,impl_attempts,impl_started_at,preview_url,feedback_log,last_reply_ts,last_nag_at,nag_count,tested_by,tested_at',
-  site_issues: 'id,category,title,message,url,dataset,user_id,user_name,created_at,screenshot_url,console_log',
+  // video_url, video_expired_at: supabase-report-videos.sql (report 644).
+  site_issues: 'id,category,title,message,url,dataset,user_id,user_name,created_at,screenshot_url,console_log,video_url,video_expired_at',
   user_groups: 'id,name,description,color,created_at,created_by',
   user_group_members: 'id,group_id,user_id,added_at,added_by',
   chat_messages: 'id,user_id,name,rank,text,created_at,dataset,notification_id,reply_to',
@@ -78,7 +80,7 @@ const columns = {
   team_time_days: 'user_id,name,day,area,dataset,active_min,open_min,last_at',
 };
 const writable = {
-  users: 'display_name,username,flag,bio,favorite_badge,avatar_json,avatar_thumbnail_url,avatar_coins_spent,avatar_updated_at,tutorial_active,tutorial_1_step,tutorial_2_step,tutorial_3_step,last_edit_at,updated_at,total_edits,total_merges,total_splits,cells_completed,current_streak,longest_streak,total_annotations,favorite_badges,favorite_badges_bronze,trophy_order',
+  users: 'display_name,username,flag,bio,favorite_badge,avatar_json,avatar_thumbnail_url,avatar_coins_spent,avatar_updated_at,tutorial_active,tutorial_1_step,tutorial_2_step,tutorial_3_step,last_edit_at,updated_at,total_edits,total_merges,total_splits,cells_completed,current_streak,longest_streak,total_annotations,favorite_badges,favorite_badges_bronze,trophy_order,dataset_order',
   working_links: 'title,note,starred,url,dataset,position_x,position_y,position_z,visible_segments,is_public,shared_group_id,updated_at,screenshot_url',
   // Identity and time are set below from the verified sign-in. The one field
   // kept from the client is the dataset it has open, checked there as a tag.
@@ -86,7 +88,7 @@ const writable = {
   notification_reads: 'notification_id,dismissed,dismissed_at',
   user_groups: 'name,description,color',
   user_group_members: 'group_id,user_id',
-  site_issues: 'category,title,message,url,dataset,screenshot_url,console_log',
+  site_issues: 'category,title,message,url,dataset,screenshot_url,console_log,video_url',
   chat_messages: 'text,dataset,notification_id,reply_to',
   chat_reactions: 'message_id,emoji',
   user_settings: 'settings,updated_at',
@@ -246,6 +248,11 @@ function authorizeData(input, ctx) {
         const known = ['cells', 'editor', 'loyalty', 'special'];
         if (!Array.isArray(f) || f.length > known.length || new Set(f).size !== f.length || f.some(x => !known.includes(x))) fail(400, 'Invalid order');
       }
+      // The order of a player's Datasets Unlocked emblems (Ames 2026-11-20).
+      if ('dataset_order' in row) {
+        const f = row.dataset_order;
+        if (!Array.isArray(f) || f.length > 20 || new Set(f).size !== f.length || f.some(x => typeof x !== 'string' || !/^[a-z0-9_]{1,60}$/.test(x))) fail(400, 'Invalid order');
+      }
       for (const field of ['total_edits','total_merges','total_splits','cells_completed','current_streak','longest_streak','total_annotations']) {
         if (field in row && (!Number.isSafeInteger(row[field]) || row[field]<0 || row[field]>1000000000)) fail(400,'Invalid counter');
       }
@@ -296,6 +303,11 @@ function authorizeData(input, ctx) {
       row.user_id=own(); row.user_name=me.display_name || 'Player';
       if (row.console_log != null && (typeof row.console_log !== 'string' || row.console_log.length > 40000)) fail(400, 'Console log too large.');
       if (row.title != null && (typeof row.title !== 'string' || row.title.length > 120)) fail(400, 'Title too long.');
+      // A screen recording, uploaded through ewSecureUpload (kind help-video) only.
+      if (row.video_url != null && (typeof row.video_url !== 'string' || row.video_url.length > 1024 ||
+          !/^admin-uploads\/help-videos\/[a-f0-9]{24}\/[a-f0-9-]{36}\.(webm|mp4)$/.test(row.video_url.startsWith(OWN_STORAGE) ? row.video_url.slice(OWN_STORAGE.length) : ''))) {
+        fail(400, 'Videos must be uploaded through Pyr.');
+      }
     }
     if (table === 'chat_messages') {
       if (typeof row.text !== 'string' || !row.text.trim() || row.text.length > 5000) fail(400,'Message must contain 1–5000 characters.');
@@ -356,7 +368,7 @@ function authorizeData(input, ctx) {
  * gate still covers everything else, including the client-reported stats on
  * the same row. Ownership is enforced by authorizeData (id = own row).
  */
-const PERSONAL_PROFILE_FIELDS = new Set(['username','display_name','flag','bio','favorite_badge','favorite_badges','favorite_badges_bronze','trophy_order','avatar_json',
+const PERSONAL_PROFILE_FIELDS = new Set(['username','display_name','flag','bio','favorite_badge','favorite_badges','favorite_badges_bronze','trophy_order','dataset_order','avatar_json',
   'avatar_thumbnail_url','avatar_coins_spent','avatar_updated_at','updated_at']);
 function isPersonalProfileEdit(input) {
   if (!input || input.table !== 'users' || String(input.method || '').toUpperCase() !== 'PATCH') return false;

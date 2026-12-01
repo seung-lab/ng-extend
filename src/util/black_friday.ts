@@ -24,3 +24,13 @@ function todayEastern(now = new Date()): string {
 export function isBlackFriday(now = new Date()): boolean {
   return todayEastern(now) === BLACK_FRIDAY;
 }
+
+/** Extended through Cyber Monday (Ames 2026-11-30): quests from Nov 27 to
+ *  Nov 30 count twice, so the leaderboard's 2× tag shows on all four days.
+ *  The banner stays Black Friday only. */
+export const DOUBLE_QUESTS_END = '2026-11-30';
+
+export function isDoubleQuestDay(now = new Date()): boolean {
+  const d = todayEastern(now);
+  return d >= BLACK_FRIDAY && d <= DOUBLE_QUESTS_END;
+}

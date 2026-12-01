@@ -56,7 +56,7 @@ import { orphanName } from '../data/orphan-segments';
 import { fragmentsToDo } from '../util/fragment_milestones';
 import { secureWrite as fragmentsWrite } from '../secure_write';
 import { CAST, CAST_DATASET, setCastClaimHooks } from '../retina_cast';
-import { QUEST_DATASET, questState, questOpenCount, listQuests, questWork } from '../annotation_quests';
+import { QUEST_DATASET, questState, questOpenCount, listQuests, questWork, questOnScreen } from '../annotation_quests';
 import { pendingCompleteRequest } from '../util/complete_claim';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { ensureMecLayers, SUPER_QUEST_LAYERS, SUPER_QUEST_DROP } from '../util/mec_layers';
@@ -176,8 +176,15 @@ const filter = ref<'mine' | 'all' | 'available' | 'completed' | 'claimed' | 'hun
   // chose in Settings, else My Cells.
   // Lost Fragments open when the library closed (or being played) opens it
   // again there (Ames 2026-11-19: reopening took her to My Cells).
-  (props.initialTab as any) || (orphansWereOpen() ? 'orphans' : '') || useUserPreferencesStore().prefs.cellLibraryStartTab || 'mine',
+  (props.initialTab as any) || (orphansWereOpen() ? 'orphans' : '') || (questUnderWay() ? 'quests' : '') || useUserPreferencesStore().prefs.cellLibraryStartTab || 'mine',
 );
+/** A Cilia Quest cell is open on screen: the library opens on Quests, at that
+ *  cell, ready to submit (wolfryder101, report 630). */
+function questUnderWay(): boolean {
+  const a = questWork.active;
+  if (!a || play.on) return false;
+  try { return canonicalDataset(getCurrentDatasetName()) === QUEST_DATASET && questOnScreen(a.segmentId); } catch { return false; }
+}
 function orphansWereOpen(): boolean {
   if (play.on === 'fragments') return true;
   try { return sessionStorage.getItem('nge_cl_orphans_open') === '1'; } catch { return false; }
@@ -1203,7 +1210,8 @@ function heldHere(held: ProofreadingTask[]): ProofreadingTask[] {
   return held.filter(t => canonicalDataset((t as any).dataset) === here && !isQuestTask(t));
 }
 /** An interneuron quest added by root ID is in no sheet: nothing is written there for it. */
-const inSheet = (cell: { quest?: boolean; index?: string }) => !cell.quest || !!cell.index;
+/** Neither is a Race the Lab cell ("missing from the source sheet", Nseraf, report 659). */
+const inSheet = (cell: { quest?: boolean; index?: string; questCategory?: string }) => cell.questCategory !== RACE_NAME && (!cell.quest || !!cell.index);
 
 // ── Batch claim (Amy 2026-09-30): fill your claims in one click ─────────
 // Claims the next available cells from the list, top down, up to your limit
@@ -1547,7 +1555,13 @@ async function runCrosshairCheck(cell: CellRow) {
 
 async function submitComplete(cell: CellRow) {
   const c = completing.value;
-  if (c && statusMissing(cell)) { triedWithoutEnding.value = true; return; }
+  if (c && statusMissing(cell)) {
+    // Said where the choice is: the line below the buttons was cut off at the
+    // bottom of the box, so Mark complete looked dead (report 658).
+    triedWithoutEnding.value = true;
+    void nextTick(() => document.querySelector('.nge-cl-complete-statuses')?.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+    return;
+  }
   if (!c || !linkLooksValid(c.link)) return;
   c.submitting = true;
   try {
@@ -1595,6 +1609,10 @@ async function submitComplete(cell: CellRow) {
     // claimed and you are taken there: the cell you land on is yours (Ames
     // 2026-11-09: "it should just take you there").
     if (await nextClaimAfter(cell, claimsBefore)) showStartNote('Your next cell');
+    // Only Play claims a new cell for you (annkri, report 652; Ames
+    // 2026-11-30 "ok"): Mark complete outside Play leaves you with no claim,
+    // for a break or another dataset.
+    else if (!play.on) { if (slim.value) { slimSeg.value = null; slimEmpty.value = true; } }
     else {
       await claimNewCell();
       if (myOpenClaims.value.length) showStartNote('Your new cell');
@@ -1647,6 +1665,10 @@ async function completeCell(cell: CellRow, done: { finalSegId: string; coords: s
   // Celebration! Axon complete counts as a completed cell, so it gets its
   // own (Ames 2026-11-14). Can't Complete stays quiet.
   if (proofread) triggerCellCelebration(done.finalSegId);
+  // Race the Lab: confetti for everyone in the game (Ames 2026-11-30).
+  if (proofread && cell.questCategory === 'Race the Lab' && raceNumber(cell.segId)) {
+    void announceRaceDone(backend.chatHandle, Number(raceNumber(cell.segId)));
+  }
   else if (done.status === AXON_COMPLETE) triggerCellCelebration(done.finalSegId, 'axon');
 }
 
@@ -2508,6 +2530,22 @@ watch(teamsHere, here => { if (!here && filter.value === 'teams') filter.value =
 const questsHere = computed(() => canonicalDataset(activeDataset.value || getCurrentDatasetName()) === QUEST_DATASET);
 /** The cast of the retina (Ames 2026-10-24): one example of each cell type,
  *  on the Retina only. */
+const raceShown = raceOpen() || ON_TEST_SITE;
+function openRace() { document.dispatchEvent(new Event('nge:open-race-the-lab')); }
+/** Map it on Race the Lab: open that claim as the working one, once its row is here. */
+function takeRaceClaim() {
+  const id = raceClaimToOpen.taskId;
+  if (!id) return;
+  const cell = cells.value.find(c => c.taskId === id);
+  // Not here yet: bring in the player's claims. The watch below then opens it.
+  if (!cell) { void backend.loadTasks().catch(() => null); return; }
+  raceClaimToOpen.taskId = 0;
+  void switchToClaim(cell);
+}
+watch(() => cells.value.length, () => takeRaceClaim());
+onMounted(() => { document.addEventListener('nge:race-claim', takeRaceClaim); setTimeout(takeRaceClaim, 600); });
+onBeforeUnmount(() => document.removeEventListener('nge:race-claim', takeRaceClaim));
+function raceNumber(segId: string): string { const i = RACE_CELLS.findIndex(c => c.listed === segId || c.now === segId); return i < 0 ? '' : String(i + 1); }
 const castHere = computed(() => canonicalDataset(activeDataset.value || getCurrentDatasetName()) === CAST_DATASET);
 /** Orphan segments mockup: Retina, and never on the live site until Ames says so. */
 // Lost Fragments: test sites, and admins on live (Ames 2026-11-19: "Admins only").
@@ -3839,6 +3877,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('nge:cm-cell-ask', onCmAsk);
   document.dispatchEvent(new CustomEvent('nge:cm-library-gone'));
 });
+import { raceOpen, RACE_CELLS, RACE_NAME, raceClaimToOpen } from '../data/race-the-lab';
+import { announceRaceDone } from '../util/race_cheer';
 </script>
 
 <template>
@@ -3965,6 +4005,11 @@ onBeforeUnmount(() => {
               <button v-if="orphansHere" :class="{ active: filter === 'orphans', 'nge-cl-orphans-tab': true }" @click="filter = 'orphans'"
                       title="Lost Fragments: pieces of the retina nobody has traced yet. Tidy one up and record what it is (test site preview)">
                 {{ orphanTitle }} <b v-if="orphanCount" title="Still to do">{{ orphanCount }}</b>
+              </button>
+              <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->
+              <button v-if="castHere && raceShown" class="nge-cl-race-tab" @click="openRace"
+                      title="Race the Lab: 18 Mystery Cells in the ganglion cell layer, until Wednesday">
+                <span class="nge-cl-race-flag" aria-hidden="true"></span>Race the Lab
               </button>
               <button v-if="tabShown('completed')" :class="{ active: filter === 'completed' }" @click="filter = 'completed'">
                 Completed <b>{{ completedCount }}</b>
@@ -4466,6 +4511,11 @@ onBeforeUnmount(() => {
         <!-- ═══ ORPHAN SEGMENTS (mockup, test sites only) ═══ -->
         <div v-else-if="filter === 'orphans' && orphansHere" class="nge-cl-list">
           <orphan-segments-tab :play-tick="fragmentPlay" :slim="slimOrphan" />
+          <!-- Hide the bar (Ames 2026-12-01): the Playing pill in the top bar, or
+               the Cell Library button, brings it back. Nothing is lost or stopped. -->
+          <button v-if="slimOrphan" class="nge-cl-slim-close" :title="play.on === 'fragments' ? 'Hide. Lost Fragments in the top bar brings it back.' : 'Hide. The Cell Library button brings it back.'" aria-label="Hide the Lost Fragments bar" @mousedown.stop @click="emit('hide')">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
           <button v-if="slimOrphan" class="nge-cl-slim-expand" title="Full view" aria-label="Full view" @click="expandAndStay">
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
@@ -4927,9 +4977,12 @@ onBeforeUnmount(() => {
                   <span v-if="cell.aiType" class="nge-cl-badge nge-cl-ai-type" :title="aiTypeTitle(cell.aiType)">AI: {{ cell.aiType }}</span>
                   <span v-if="cell.quest" class="nge-cl-badge nge-cl-giant-cell" title="A Super Quest: one at a time, for up to 2 months, and Pyr counts your active time on it.">Super Quest</span>
                   <span v-if="cell.quest && cell.questCategory" class="nge-cl-notes nge-cl-giant-cat" :title="cell.questCategory">{{ cell.questCategory }}</span>
+                  <!-- A Race the Lab cell says so, and which one (Ames 2026-11-30: "it's not clear which cell is my Race the Lab cell"). -->
+                  <span v-if="cell.questCategory === 'Race the Lab'" class="nge-cl-badge nge-cl-race-badge" title="A Race the Lab cell: open Race the Lab to see the race">
+                    <span class="nge-cl-race-flag" aria-hidden="true"></span>Race the Lab · Mystery Cell {{ raceNumber(cell.segId) }}</span>
                   <span v-if="/^Hunt (cell|candidate)/.test(cell.notes || '')" class="nge-cl-badge nge-cl-hunt-cell" title="Proofread this one fully, to every end. It may become a Hunt. A claim on it is let go 24 hours after you claim it.">Hunt candidate</span>
                   <!-- The Hunt candidate tag says it (its tooltip has the note) -->
-                  <span v-if="cell.notes && !/^Hunt (cell|candidate)/.test(cell.notes)" class="nge-cl-notes">{{ cell.notes }}</span>
+                  <span v-if="cell.notes && !/^Hunt (cell|candidate)/.test(cell.notes) && cell.questCategory !== 'Race the Lab'" class="nge-cl-notes">{{ cell.notes }}</span>
                 </div>
                 <div v-if="questEndsSoon(cell)" class="nge-cl-time nge-cl-quest-ends">{{ questEndsSoon(cell) }}</div>
                 <div v-if="isMyClaim(cell) && claimTimeLabel(cell.taskId)" class="nge-cl-time" :class="{ 'nge-cl-time--on': claimTime.running === cell.taskId }"
@@ -5025,7 +5078,7 @@ onBeforeUnmount(() => {
             <MecMarkStatus v-if="showsMecMarks(cell)" start-open :super-quest="cell.quest" :started="marksStartLine(cell)" class="nge-cl-complete-marks" />
             <template v-if="completeStatusesFor(cell.dataset).length">
               <label class="nge-cl-complete-label">How did it end?</label>
-              <div class="nge-cl-complete-statuses" role="radiogroup" aria-label="How did it end?">
+              <div class="nge-cl-complete-statuses" :class="{ 'nge-cl-complete-statuses--need': triedWithoutEnding && statusMissing(cell) }" role="radiogroup" aria-label="How did it end?">
                 <button
                   v-for="o in completeStatusesFor(cell.dataset)" :key="o.value" type="button" role="radio"
                   class="nge-cl-complete-status" :class="{ 'nge-cl-complete-status--on': completing.status === o.value }"
@@ -5033,6 +5086,7 @@ onBeforeUnmount(() => {
                   @click="completing.status = o.value"
                 >{{ o.value }}</button>
               </div>
+              <div v-if="triedWithoutEnding && statusMissing(cell)" class="nge-cl-complete-msg nge-cl-complete-msg--bad" role="alert">Pick one of these first, then press the button again.</div>
             </template>
             <!-- The cell's type, saved with the completion (Nseraf 2026-10-19):
                  the same list as the Cell Profile, or typed. Optional. -->
@@ -5794,6 +5848,9 @@ onBeforeUnmount(() => {
 .nge-cl-add-note:hover { color: #b8e0ff; text-decoration: underline; }
 .nge-cl-complete-label { color: #9ab; font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.08em; margin-top: 2px; }
 .nge-cl-complete-statuses { display: flex; flex-wrap: wrap; gap: 6px; }
+.nge-cl-complete-statuses--need { border-radius: 10px; animation: nge-cl-need 0.9s ease-out 2; box-shadow: 0 0 0 5px rgba(255, 211, 110, 0.1), 0 0 0 6px rgba(255, 211, 110, 0.65); }
+@keyframes nge-cl-need { 0%, 100% { box-shadow: 0 0 0 5px rgba(255, 211, 110, 0.1), 0 0 0 6px rgba(255, 211, 110, 0.65); } 50% { box-shadow: 0 0 0 5px rgba(255, 211, 110, 0.3), 0 0 14px 7px rgba(255, 211, 110, 0.8); } }
+@media (prefers-reduced-motion: reduce) { .nge-cl-complete-statuses--need { animation: none; } }
 .nge-cl-complete-status {
   padding: 4px 10px; border-radius: 999px; cursor: pointer;
   font: 500 0.82em Inter, system-ui, sans-serif; color: #b9c8e0;
@@ -7280,7 +7337,7 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 }
 
 /* ── Slim view: one row, no top bar, no tabs (Ames 2026-10-01) ── */
-.nge-cl-caret, .nge-cl-slim-expand, .nge-cl-slim-next {
+.nge-cl-caret, .nge-cl-slim-expand, .nge-cl-slim-next, .nge-cl-slim-close {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; padding: 0; flex-shrink: 0;
   border-radius: 999px; cursor: pointer;
@@ -7288,7 +7345,7 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
   border: 1px solid rgba(100, 200, 255, 0.4);
   transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.nge-cl-caret:hover, .nge-cl-slim-expand:hover, .nge-cl-slim-next:hover {
+.nge-cl-caret:hover, .nge-cl-slim-expand:hover, .nge-cl-slim-next:hover, .nge-cl-slim-close:hover {
   background: rgba(100, 200, 255, 0.22); border-color: rgba(100, 200, 255, 0.75); color: #d4f0ff;
   box-shadow: 0 0 10px rgba(79, 207, 255, 0.35);
 }
@@ -7341,6 +7398,8 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-btn.nge-cl-slim-claim:disabled { box-shadow: none; }
 .nge-cl-panel--slim .nge-cl-row { border-bottom: none; }
 .nge-cl-slim-expand { position: absolute; left: 12px; top: 18px; }
+/* The X on the slim Lost Fragments bar, level with the caret. .nge-orph-slimrow (OrphanSegmentsTab) leaves room for it. */
+.nge-cl-panel--slim.nge-cl-panel--slimquest .nge-cl-list > .nge-cl-slim-close { position: absolute; right: 16px; top: 16px; margin: 0 !important; z-index: 2; }
 /* The slim bar, easier to read (Ames 2026-11-10: "TINY text"): bigger name
    and buttons, all one shape; no jump arrow (you are on the cell already);
    Complete in green, the thing to do. */
@@ -7419,4 +7478,10 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-popout-reply { margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); font-size: 14px; }
 .nge-cl-popout-reply-text { color: #dde; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 960px) { .nge-cl-popout { right: 8px; } }
+.ng-extend .nge-cl-race-tab { display: inline-flex; align-items: center; gap: 7px; color: #ffe3a3; border-color: rgba(255, 211, 110, 0.55);
+  background: linear-gradient(100deg, rgba(255, 211, 110, 0.16), rgba(201, 166, 255, 0.1)); }
+.ng-extend .nge-cl-race-tab:hover { border-color: #ffd36e; color: #fff; background: linear-gradient(100deg, rgba(255, 211, 110, 0.26), rgba(201, 166, 255, 0.16)); }
+.nge-cl-race-flag { width: 14px; height: 11px; border-radius: 2px; transform: skewX(-12deg); background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 5.5px 5.5px; }
+.ng-extend .nge-cl-race-badge { display: inline-flex; align-items: center; gap: 5px; color: #1a1430; background: linear-gradient(90deg, #ffd36e, #ffb36e); border-color: #ffd36e; font-weight: 700; }
+.nge-cl-race-badge .nge-cl-race-flag { width: 11px; height: 8px; background: conic-gradient(#1a1430 25%, #fff 0 50%, #1a1430 0 75%, #fff 0) 0 0 / 4px 4px; }
 </style>

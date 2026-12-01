@@ -9,7 +9,7 @@
  * cilia with annotation points, and submits: the sheet's own status choices,
  * split or merged, a note, and a share link of the view as it is.
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { play, startPlay } from '../util/play';
 import { useProofreadingBackendStore } from '../store';
 import { onTextEditAsked } from '../text_edit_links';
@@ -170,7 +170,31 @@ async function load() {
   finally { loading.value = false; }
   void playNow();
 }
-onMounted(() => { if (backend.userId) void load().then(maybePlayTraining); });
+onMounted(() => { if (backend.userId) void load().then(() => { focusActive(); return maybePlayTraining(); }); });
+/** Opened to submit (wolfryder101, report 630): the list opens at the cell
+ *  you are working on, scrolled to it and lit for a moment, not at its top. */
+const found = ref('');
+let foundTimer: ReturnType<typeof setTimeout> | undefined;
+function focusActive() {
+  if (props.slim) return;
+  const r = mine.value.find(isActive);
+  if (!r) return;
+  current.value = r.segmentId;
+  void nextTick(() => {
+    const el = document.querySelector<HTMLElement>(`.nge-aq-row[data-seg="${r.segmentId}"]`);
+    if (!el) return;
+    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { el.scrollIntoView(); }
+    found.value = r.segmentId;
+    clearTimeout(foundTimer);
+    foundTimer = setTimeout(() => { found.value = ''; }, 1800);
+  });
+}
+// The full view again, from the slim bar: to the cell you are on.
+watch(() => props.slim, s => { if (!s) focusActive(); });
+// Asked for Quests while the library is already open on it.
+const onLibraryAsked = (e: Event) => { if ((e as CustomEvent).detail?.tab === 'quests' && !loading.value) setTimeout(focusActive, 50); };
+onMounted(() => document.addEventListener('nge:open-cell-library', onLibraryAsked));
+onUnmounted(() => { document.removeEventListener('nge:open-cell-library', onLibraryAsked); clearTimeout(foundTimer); });
 /** The first time a new player opens Cilia Quests, Cilia Quest Training
  *  plays by itself (Ames 2026-11-10). Only for a player with no quest held
  *  or done and no finished training, and once per browser. */
@@ -669,7 +693,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         <template v-if="mineShown.length">
           <div v-if="!slim" class="nge-aq-section">Yours</div>
           <template v-for="r in mineShown" :key="r.segmentId">
-            <div class="nge-aq-row nge-aq-row--mine" :class="{ 'nge-aq-row--current': current === r.segmentId && !isActive(r), 'nge-aq-row--active': isActive(r), 'nge-aq-row--clickable': slim }"
+            <div class="nge-aq-row nge-aq-row--mine" :data-seg="r.segmentId" :class="{ 'nge-aq-row--current': current === r.segmentId && !isActive(r), 'nge-aq-row--active': isActive(r), 'nge-aq-row--clickable': slim, 'nge-aq-row--found': found === r.segmentId }"
                  :title="slim ? (open === r.segmentId ? 'Click to fold the form away' : 'Click to submit this quest') : undefined"
                  @click="slim && onSlimRowClick(r, $event)">
               <div class="nge-aq-row-left">
@@ -907,6 +931,9 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 /* The quest being worked on: Highlight's green, the colour key's (player report 2026-10-14). */
 .nge-aq-row--active { background: rgba(124, 255, 178, 0.09); box-shadow: inset 3px 0 0 #7CFFB2; }
 .nge-aq-row--active:hover { background: rgba(124, 255, 178, 0.13); }
+.nge-aq-row--found { animation: nge-aq-found 1.6s ease-out; }
+@keyframes nge-aq-found { 0%, 40% { background: rgba(124, 255, 178, 0.28); } 100% { background: rgba(124, 255, 178, 0.09); } }
+@media (prefers-reduced-motion: reduce) { .nge-aq-row--found { animation: none; } }
 /* The slim bar is always the cell in hand: no green edge, and the Submit form
    runs the full width under it, past the fold arrow (Ames 2026-11-12). */
 .nge-aq--slim .nge-aq-row--active { box-shadow: none; background: transparent; }

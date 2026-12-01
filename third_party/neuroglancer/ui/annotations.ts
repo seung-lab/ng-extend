@@ -1242,8 +1242,17 @@ abstract class TwoStepAnnotationTool extends PlaceAnnotationTool {
     }
     if (mouseState.updateUnconditionally()) {
       const updatePointB = () => {
-        const state = inProgressAnnotation.value!;
+        const state = inProgressAnnotation.value;
+        if (state === undefined) return;
         const reference = state.reference;
+        // nge: the half-drawn line was deleted under the tool (the merge
+        // queue's x, synapse123 report 643). Without this every mouse stop
+        // threw mid-frame and the views went black. Drop it and start over.
+        if (reference.value == null) {
+          state.disposer();
+          inProgressAnnotation.value = undefined;
+          return;
+        }
         const newAnnotation =
             this.getUpdatedAnnotation(reference.value!, mouseState, annotationLayer);
         if (JSON.stringify(annotationToJson(newAnnotation, annotationLayer.source)) ===
@@ -1271,6 +1280,7 @@ abstract class TwoStepAnnotationTool extends PlaceAnnotationTool {
       } else {
         updatePointB();
         const state = inProgressAnnotation.value;
+        if (state === undefined) return;
         state.annotationLayer.source.commit(state.reference);
         state.disposer();
         inProgressAnnotation.value = undefined;

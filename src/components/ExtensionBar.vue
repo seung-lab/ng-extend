@@ -31,6 +31,8 @@ import TestQueueCard from "components/TestQueueCard.vue";
 import CellLibraryPanel from "components/CellLibraryPanel.vue";
 import ChatPanel from "components/ChatPanel.vue";
 import PlayButton from "components/PlayButton.vue";
+import RaceTheLabCard from "components/RaceTheLabCard.vue";
+import RaceCheer from "components/RaceCheer.vue";
 import AssistantDock from "components/AssistantDock.vue";
 import { runSpotlight } from "../assistant/spotlight";
 import { showDefaultCell } from "../widgets/widget_utils";
@@ -53,6 +55,7 @@ import { isShowcaseHash, showcaseOpened } from "../showcase";
 import { mintShortStateLink } from "../util/state_link";
 import { fullViewUrl } from "../util/local_view";
 import FeedbackModal from "components/FeedbackModal.vue";
+import { installShotKey, QUICK_SHOT_EVENT } from "../util/report_capture";
 import NurroProfile from "components/NurroProfile.vue";
 import NotificationFeedPanel from "components/NotificationFeedPanel.vue";
 import HuntPanel from "components/HuntPanel.vue";
@@ -329,7 +332,7 @@ onMounted(() => {
     }
     // Plain H opens Highlight too (Ames 2026-11-12; it opened neuroglancer's
     // out of date controls list). Once open, H is held to place a point
-    // (HighlightModePanel), so it does not close it: Shift+H or its × does.
+    // (HighlightModePanel), so its quick tap closes it there: Shift+H or the × does too.
     if (!typing && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (e.key === 'h' || e.key === 'H')
         && !showHighlight.value && !highlightOff.value) {
       e.preventDefault();
@@ -505,6 +508,23 @@ function openWeekRecap() {
 }
 const showRecap = ref(false);
 const showFeedback = ref(false);
+// The screenshot key (F9 or Alt+Shift+S, report 644): the page is copied on
+// the key press, then the report form opens with it (util/report_capture.ts).
+const quickShot = ref<HTMLCanvasElement | null>(null);
+const onQuickShot = ((e: CustomEvent) => {
+  if (!(e.detail instanceof HTMLCanvasElement)) return;
+  quickShot.value = e.detail;
+  showFeedback.value = true;
+}) as EventListener;
+let removeShotKey: (() => void) | null = null;
+onMounted(() => {
+  removeShotKey = installShotKey();
+  document.addEventListener(QUICK_SHOT_EVENT, onQuickShot);
+});
+onUnmounted(() => {
+  removeShotKey?.();
+  document.removeEventListener(QUICK_SHOT_EVENT, onQuickShot);
+});
 // Nurro's joke profile, opened from Nurro's name in chat.
 const showNurroProfile = ref(false);
 document.addEventListener('nge:open-nurro-profile', () => { showNurroProfile.value = true; });
@@ -1436,6 +1456,9 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <test-queue-card />
   <!-- Help requests now live in Cell Library's Help tab -->
   <proofreading-queue-panel v-if="showQueue" @hide="showQueue = false" />
+  <!-- Race the Lab (Ames 2026-11-30): the 18 ganglion cells before the class gets them. -->
+  <RaceTheLabCard />
+  <RaceCheer />
   <cell-library-panel v-if="showCellLibrary" :initial-tab="cellLibraryInitialTab" @hide="showCellLibrary = false; cellLibraryInitialTab = undefined" />
   <batch-processor-panel v-if="showBatchProcessor" @hide="showBatchProcessor = false" />
   <tag-mode-panel v-if="showTagMode" @hide="showTagMode = false" />
@@ -1454,7 +1477,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <beta-gate />
   <principles-gate />
   <user-profile-panel v-if="showProfile" :key="profileKey" :view-user-id="profileUserId" :initial-tab="profileInitialTab" @hide="onProfileHide" @open-settings="profileInitialTab = 'settings'; showProfile = true" />
-  <feedback-modal v-if="showFeedback" @hide="showFeedback = false" />
+  <feedback-modal v-if="showFeedback" :quick-shot="quickShot" @hide="showFeedback = false; quickShot = null" />
   <nurro-profile v-if="showNurroProfile" @hide="showNurroProfile = false" />
   <!-- Always a peek on desktop (Ames 2026-09-30): no dim, the site stays usable, a click elsewhere puts it away (except on the bug report, #512). Phones keep the sheet. -->
   <leaderboard-panel v-if="showLeaderboard" :peek="leaderboardPeek || !isMobileRef" @hide="showLeaderboard = false; leaderboardPeek = false" />
@@ -3018,7 +3041,7 @@ button.nge-hunt-pill.nge-hunt-pill--live:hover, button.nge-hunt-pill.nge-hunt-pi
    goes. body.nge-bar-tucked: it is up, out of sight. `top` slides it rather
    than a transform, so the bar's fixed position children (share toast) keep
    the window as their frame. */
-body.nge-bar-autohide .ng-extend {
+body.nge-bar-autohide #vueMain > .ng-extend {
   position: relative;
   flex: 0 0 0;
   height: 0;

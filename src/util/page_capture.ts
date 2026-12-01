@@ -49,6 +49,11 @@ function loadFontCss(): Promise<string> {
   return fontCss;
 }
 
+/** Fetch the fonts ahead of time, so a picture taken with the bug report
+ *  key (util/report_capture.ts, report 644) starts copying the page at once
+ *  instead of after the font download, while the bug is still on screen. */
+export function warmPageCapture(): void { void loadFontCss(); }
+
 /** A picture cannot load files from the network, so each font file the
  *  stylesheet points at is fetched and written into it as data. */
 async function inlineFontFiles(css: string): Promise<string> {
@@ -76,7 +81,9 @@ function syncFormState() {
   }
 }
 
-export async function capturePage(timeoutMs = 12000): Promise<HTMLCanvasElement> {
+/** `quick`: the bug report key. The same picture, at the screen's own size
+ *  and without what is not showing, so the page is held for less time. */
+export async function capturePage(timeoutMs = 12000, quick = false): Promise<HTMLCanvasElement> {
   const snap = snapshotViewer();
   const cleanup: Array<() => void> = [];
   try {
@@ -94,7 +101,7 @@ export async function capturePage(timeoutMs = 12000): Promise<HTMLCanvasElement>
     syncFormState();
     const cssText = await Promise.race([loadFontCss(), new Promise<string>(r => setTimeout(() => r(''), 4000))]);
     const w = window.innerWidth, h = window.innerHeight;
-    const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    const scale = quick ? 1 : Math.min(2, Math.max(1, window.devicePixelRatio || 1));
     const work = domToCanvas(document.body, {
       width: w, height: h, scale,
       backgroundColor: '#000000',
@@ -107,12 +114,20 @@ export async function capturePage(timeoutMs = 12000): Promise<HTMLCanvasElement>
       filter: (node: Node) => {
         if (!(node instanceof Element)) return true;
         if (node.hasAttribute(MARK)) return false;
+        // Not showing: nothing to draw, and copying it takes as long as anything.
+        if (quick && node instanceof HTMLElement && node !== document.body && getComputedStyle(node).display === 'none') return false;
         // Hidden for the shot (this dialog, modal pop-ups): leave them out
         // entirely instead of drawing an invisible box.
         if (node instanceof HTMLElement && getComputedStyle(node).visibility === 'hidden' && node !== document.body) {
           return node.querySelector(':scope *') ? !node.matches('.nge-overlay-blocker, .nge-shotdlg-overlay') : false;
         }
         return true;
+      },
+      // The blur behind see-through panels spills past them in the copy, and
+      // drawing it is slow; the panels' own dark background stays.
+      onCloneEachNode: (copy: Node) => {
+        const st = (copy as HTMLElement).style;
+        if (st?.getPropertyValue?.('backdrop-filter')) { st.setProperty('backdrop-filter', 'none'); st.setProperty('-webkit-backdrop-filter', 'none'); }
       },
       // A font or image that cannot be fetched must not sink the picture.
       fetch: { bypassingCache: false, placeholderImage: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' },

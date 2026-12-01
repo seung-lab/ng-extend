@@ -48,3 +48,15 @@ export enum VertexPositionFormat {
   uint10,
   uint16,
 }
+
+/**
+ * nge (report 649): what the frontend tells each mesh layer about loading.
+ * viewOnly: fetch only the pieces in the 3D view (a player setting), once more
+ * than NGE_VIEW_ONLY_MIN_CELLS cells are shown. whole: object keys always
+ * loaded whole, for Pyr code that reads every vertex of a cell.
+ */
+export interface NgeMeshLoadState {
+  viewOnly: boolean;
+  whole: string[];
+}
+export const NGE_VIEW_ONLY_MIN_CELLS = 8;

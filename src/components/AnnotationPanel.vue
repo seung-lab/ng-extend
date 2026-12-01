@@ -151,7 +151,7 @@ async function toggleComplete() {
   // own form does, before anything is written. Cancel leaves it untouched.
   let details: CompletionDetails = {};
   if (plan && needsCompletionDetails(plan)) {
-    const asked = await askCompletionDetails(plan.dataset, plan.row?.index || '');
+    const asked = await askCompletionDetails(plan.dataset, plan.row?.index || '', '', !!plan.noSheet);
     if (!asked) { savingComplete.value = false; return; }
     details = asked;
   }

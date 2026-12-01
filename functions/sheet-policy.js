@@ -409,6 +409,16 @@ function planQuestUpdate(grid, title, quest, input, me, today, opts = {}) {
   }
   return {valueInputOption:'RAW',data,userEnteredData};
 }
+/** The rows the leaderboard's copy needs (supabase-quest-sheet-mirror.sql):
+ *  only cells with a player's name on them, which are the only ones that can
+ *  ever count. The open cells nobody has taken stay on the sheet; they were
+ *  most of the tab, over 5000 rows once it was read whole (Ames 2026-11-27:
+ *  "why read all the old rows?"). A quest held for review (REVIEW_HOLDS) goes
+ *  with no status, so it is not counted until the player sends their update. */
+function questMirrorRows(rows) {
+  return (Array.isArray(rows)?rows:[]).filter(r=>r&&String(r.annotator||'').trim())
+    .map(r=>({segment_id:r.segmentId,annotator:r.annotator,status:r.held?'':r.status,date:r.date}));
+}
 module.exports={SOURCES,SEGMENT_HEADERS,START_COORD_HEADERS,sourceFor,sheetValues,sheetSpelling,nameKey,planSheetUpdate,pointKey,
-  QUESTS,QUEST_COLUMNS,questFor,questHeader,questRows,questListFor,QUEST_LIST_OPEN,planQuestUpdate,questClaimRoom,
+  QUESTS,QUEST_COLUMNS,questFor,questHeader,questRows,questListFor,questMirrorRows,QUEST_LIST_OPEN,planQuestUpdate,questClaimRoom,
   REVIEW_HOLDS,NEW_PLAYER_STATUS,NEW_PLAYER_QUESTS,isNewPlayerSubmit};

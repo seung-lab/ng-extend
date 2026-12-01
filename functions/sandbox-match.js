@@ -949,6 +949,8 @@ async function handle({action, args, me, isAdmin, io}) {
   if (action === 'match.mine') return mine(io, {me, userId: args && args.userId});
   if (action === 'match.event') return event(io, {taskId: args && args.taskId, me, isAdmin, kind: args && args.kind, idleSecs: args && args.idleSecs, score: args && args.score, note: args && args.note});
   if (action === 'match.notes') return notes(io, {me, isAdmin, limit: args && args.limit});
+  // An access request's example edits against the answer key (example-grade.js).
+  if (action === 'match.gradeRequest') return require('./example-grade').gradeRequest(io, {requestId: args && args.requestId, isAdmin});
   fail(400, `unknown action ${action}`);
 }
 
