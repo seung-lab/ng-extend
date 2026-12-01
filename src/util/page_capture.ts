@@ -81,7 +81,9 @@ function syncFormState() {
   }
 }
 
-export async function capturePage(timeoutMs = 12000): Promise<HTMLCanvasElement> {
+/** `quick`: the bug report key. The same picture, at the screen's own size
+ *  and without what is not showing, so the page is held for less time. */
+export async function capturePage(timeoutMs = 12000, quick = false): Promise<HTMLCanvasElement> {
   const snap = snapshotViewer();
   const cleanup: Array<() => void> = [];
   try {
@@ -99,7 +101,7 @@ export async function capturePage(timeoutMs = 12000): Promise<HTMLCanvasElement>
     syncFormState();
     const cssText = await Promise.race([loadFontCss(), new Promise<string>(r => setTimeout(() => r(''), 4000))]);
     const w = window.innerWidth, h = window.innerHeight;
-    const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    const scale = quick ? 1 : Math.min(2, Math.max(1, window.devicePixelRatio || 1));
     const work = domToCanvas(document.body, {
       width: w, height: h, scale,
       backgroundColor: '#000000',
@@ -112,6 +114,8 @@ export async function capturePage(timeoutMs = 12000): Promise<HTMLCanvasElement>
       filter: (node: Node) => {
         if (!(node instanceof Element)) return true;
         if (node.hasAttribute(MARK)) return false;
+        // Not showing: nothing to draw, and copying it takes as long as anything.
+        if (quick && node instanceof HTMLElement && node !== document.body && getComputedStyle(node).display === 'none') return false;
         // Hidden for the shot (this dialog, modal pop-ups): leave them out
         // entirely instead of drawing an invisible box.
         if (node instanceof HTMLElement && getComputedStyle(node).visibility === 'hidden' && node !== document.body) {

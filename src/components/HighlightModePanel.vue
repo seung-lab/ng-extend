@@ -371,8 +371,20 @@ interface ChainSeg {
   mark?: string;
 }
 /** The points of the chain being made: each one's gem, and the stretch that
- *  joins it to the point before (none for the first). */
+ *  joins it to the point before (none for the first). Only the newest point
+ *  shows its gem: a gem at every point hid the cell when zoomed out (Ames
+ *  2026-12-01). */
 const chainPts = ref<{ pick: Pick; gem: string; seg: ChainSeg | null }[]>([]);
+/** Gems shown and taken away one after another, so a gem whose layer is still
+ *  loading is never added after it was to go. */
+let gemJobs: Promise<void> = Promise.resolve();
+function showGem(p: { pick: Pick; gem: string }, style: ReturnType<typeof styleOf>) {
+  gemJobs = gemJobs.then(() => showChainPoint(p.gem, p.pick, style)).catch(e => console.warn('[highlight] chain point failed:', e));
+}
+function hideGem(gem: string) {
+  removeChainGuide(gem);
+  gemJobs = gemJobs.then(() => removeChainGuide(gem));
+}
 /** Stretches still waiting or being traced. */
 const chainPending = ref(0);
 let chainQueue: ChainSeg[] = [];
@@ -388,7 +400,8 @@ function placeChain(pick: Pick) {
   let newCell = false;
   if (prev && prev.pick.root !== pick.root) { dropChainPoints(); prev = undefined as any; newCell = true; }
   const gem = `hl-chain-p-${++guideN}`;
-  void showChainPoint(gem, pick, style).catch(e => console.warn('[highlight] chain point failed:', e));
+  if (prev) hideGem(prev.gem);
+  showGem({ pick, gem }, style);
   if (!prev) {
     chainPts.value = [{ pick, gem, seg: null }];
     first.value = pick;
@@ -451,7 +464,7 @@ async function runChain() {
 }
 /** Take the chain's points away; stretches already placed go on being traced. */
 function dropChainPoints() {
-  for (const p of chainPts.value) removeChainGuide(p.gem);
+  for (const p of chainPts.value) hideGem(p.gem);
   chainPts.value = [];
 }
 /** End the chain (Done, or Esc). Its stretches stay. */
@@ -466,7 +479,9 @@ function undoChainPoint() {
   const pts = chainPts.value;
   const last = pts[pts.length - 1];
   if (!last) return;
-  removeChainGuide(last.gem);
+  hideGem(last.gem);
+  const before = pts[pts.length - 2];
+  if (before) showGem(before, styleOf());
   const seg = last.seg;
   if (seg) {
     removeChainGuide(seg.line);

@@ -374,8 +374,8 @@ export function clearStartMarker(removeLayer = false) {
 // Points A, B, C... placed one after another, like neuroglancer's line tool:
 // each new point is joined to the one before by a straight line at once, in
 // the start layer, while the real stretch is traced in the background. The
-// line goes when its stretch lands (or fails). The points stay until the
-// chain ends.
+// line goes when its stretch lands (or fails). Only the newest point keeps
+// its gem (HighlightModePanel).
 async function guideSource(style: HighlightStyle): Promise<any> {
   const viewer = viewerOf();
   let managed = managedLayer(START_LAYER);

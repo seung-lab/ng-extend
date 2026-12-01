@@ -48,16 +48,25 @@ function flash(text: string, ms: number): () => void {
   return remove;
 }
 
+/** The next frame on screen (a hidden page draws none: then a moment). */
+function painted(): Promise<void> {
+  return new Promise(resolve => {
+    const t = setTimeout(resolve, 120);
+    requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); resolve(); }, 0));
+  });
+}
+
 /** Copy the page now, then ask the report form to open with it. */
 export async function takeQuickShot(): Promise<void> {
   if (busy) return;
   busy = true;
-  // Shown only after the copy has started, and never in the picture itself.
-  let hide = () => {};
-  const work = capturePage();
-  setTimeout(() => { if (busy) hide = flash('Taking a screenshot for your report…', 0); }, 0);
+  // The note first, painted before the copy starts: the copy holds the page
+  // for a moment, and the note came only after it (Ames 2026-12-01). It is
+  // never in the picture itself.
+  const hide = flash('Taking a screenshot for your report…', 0);
+  await painted();
   try {
-    const canvas = await work;
+    const canvas = await capturePage(12000, true);
     document.dispatchEvent(new CustomEvent(QUICK_SHOT_EVENT, { detail: canvas }));
   } catch (e: any) {
     console.warn('[report] screenshot key failed:', e);

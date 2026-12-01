@@ -665,14 +665,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div v-if="settingUp" class="nge-fb-setup-bar" role="toolbar" aria-label="Screenshot setup">
+  <!-- Each bar has a Teleport of its own, there only while the bar is: one
+       Teleport holding two hidden bars lost them once a screenshot was
+       attached to the open form, and closing it threw and left it up (Ames
+       2026-12-01, report 661). -->
+  <Teleport v-if="settingUp" to="body">
+    <div class="nge-fb-setup-bar" role="toolbar" aria-label="Screenshot setup">
       <span class="nge-fb-setup-text">Set up the screen, then</span>
       <button class="nge-fb-setup-go" type="button" @click="takeSetupShot">📸 Take screenshot</button>
       <button class="nge-fb-setup-back" type="button" @click="endSetup">Back to report</button>
     </div>
-    <!-- Recording a video: the form steps aside, this small bar counts. -->
-    <div v-if="recState === 'countdown' || recState === 'recording'" class="nge-fb-setup-bar nge-fb-rec-bar" role="status" aria-live="polite">
+  </Teleport>
+  <!-- Recording a video: the form steps aside, this small bar counts. -->
+  <Teleport v-if="recState === 'countdown' || recState === 'recording'" to="body">
+    <div class="nge-fb-setup-bar nge-fb-rec-bar" role="status" aria-live="polite">
       <template v-if="recState === 'countdown'">
         <span class="nge-fb-setup-text">Get ready. Recording starts in <b class="nge-fb-rec-count">{{ recCount }}</b></span>
         <button class="nge-fb-setup-back" type="button" @click="cancelVideo">Cancel</button>
@@ -878,9 +884,10 @@ onBeforeUnmount(() => {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-width: 340px;
-  max-width: 460px;
-  padding: 20px 22px;
+  box-sizing: border-box;
+  /* Wide enough for text you can read (Ames 2026-12-01: "the text here is TINY"). */
+  width: min(640px, calc(100vw - 48px));
+  padding: 14px 18px;
 }
 /* Lives in .nge-overlay-blocker after mount: above the dim backdrop
    (z-index auto), below the .overlay-content dialog (z-index 100). */
@@ -903,33 +910,38 @@ onBeforeUnmount(() => {
   background: none;
   border: none;
   color: #889;
-  font-size: 1.4em;
+  font-size: 24px;
   cursor: pointer;
   line-height: 1;
 }
 .nge-fb-exit:hover { color: #ccd; }
 /* ── The form, dressed like the tutorial boxes (Ames 2026-11-12: "stylize this box too") ── */
-.nge-fb-body { position: relative; z-index: 1; }
+/* A short window scrolls the form; the close button stays put. */
+.nge-fb-body {
+  position: relative; z-index: 1; box-sizing: border-box; padding: 6px;
+  max-height: calc(100vh - 110px); overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: rgba(126, 224, 255, 0.4) transparent;
+}
 .nge-fb-kicker {
-  font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.18em; text-transform: uppercase;
-  color: rgba(126, 224, 255, 0.7); margin-bottom: 6px;
+  font: 600 13px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase;
+  color: rgba(126, 224, 255, 0.8); margin: 0 40px 8px 0;
 }
 .nge-fb-title {
   display: flex; align-items: center; gap: 9px;
-  font: 700 1.2em 'Orbitron', 'Inter', sans-serif;
+  font: 700 22px 'Orbitron', 'Inter', sans-serif;
   letter-spacing: 0.1em; text-transform: uppercase;
   color: #f2f8ff; text-shadow: 0 0 12px rgba(126, 224, 255, 0.35);
   margin-bottom: 6px;
 }
 .nge-fb-title-dot { color: #7ee0ff; font-size: 0.7em; filter: drop-shadow(0 0 5px rgba(126, 224, 255, 0.8)); }
 .nge-fb-kind-label {
-  font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase;
-  color: #9fb4d8; margin-bottom: 7px;
+  font: 600 13px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.14em; text-transform: uppercase;
+  color: #b4c6e6; margin-bottom: 9px;
 }
 .nge-fb-hint {
-  font-size: 0.82em;
-  color: #99a;
-  margin-bottom: 14px;
+  font-size: 16px; line-height: 1.4;
+  color: #b9c6dc;
+  margin-bottom: 16px;
 }
 .nge-fb-chips {
   display: flex;
@@ -938,9 +950,9 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
 }
 .nge-fb-chip {
-  font-size: 0.78em;
-  padding: 4px 12px;
-  border-radius: 14px;
+  font-size: 15px;
+  padding: 6px 14px;
+  border-radius: 16px;
   color: #bcd;
   background: rgba(120, 140, 255, 0.08);
   border: 1px solid rgba(120, 140, 255, 0.2);
@@ -957,7 +969,7 @@ onBeforeUnmount(() => {
 .nge-fb-kind {
   --kind: 126, 224, 255;
   display: inline-flex; align-items: center; gap: 6px;
-  font-size: 0.86em; font-weight: 600; padding: 6px 14px; border-radius: 8px;
+  font-size: 16px; font-weight: 600; padding: 8px 18px; border-radius: 8px;
   color: #c9d6ee; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(160, 190, 230, 0.25);
   transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s, transform 0.15s;
 }
@@ -977,40 +989,42 @@ onBeforeUnmount(() => {
 .nge-fb-note.nge-fb-headline { box-sizing: border-box; min-height: 0; resize: none; padding: 9px 10px; }
 .nge-fb-more {
   display: block; background: none; border: none; padding: 2px 0; margin: 2px 0 8px;
-  color: #9db3ff; font: inherit; font-size: 0.82em; cursor: pointer;
+  color: #9db3ff; font: inherit; font-size: 15px; cursor: pointer;
 }
 .nge-fb-more:hover { color: #c5d3ff; text-decoration: underline; }
-.nge-fb-count { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -2px 0 8px; font-size: 0.78em; color: #8a9bc0; }
+.nge-fb-count { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -2px 0 8px; font-size: 14px; color: #a3b3d4; }
 .nge-fb-count--full span { color: #ffd08a; }
 .nge-fb-more--inline { display: inline; margin: 0; }
 .nge-fb-note {
   width: 100%;
+  box-sizing: border-box;
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   color: #e3e8f5;
-  /* Big enough to read while typing (Nseraf, #401): a fixed 16px, not a
+  /* Big enough to read while typing (Nseraf, #401): a fixed size, not a
      fraction of the modal's small text. */
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.45;
   font-family: inherit;
   padding: 8px 10px;
   resize: vertical;
-  min-height: 84px;
+  min-height: 96px;
 }
 .nge-fb-note:focus { outline: none; border-color: rgba(126, 224, 255, 0.6); box-shadow: 0 0 0 3px rgba(126, 224, 255, 0.12), 0 0 14px rgba(126, 224, 255, 0.15); }
-.nge-fb-note::placeholder { color: #667; }
-.nge-fb-err { color: #ff9d9d; font-size: 0.78em; margin-top: 6px; }
+.nge-fb-note::placeholder { color: #8b95ab; }
+.nge-fb-err { color: #ff9d9d; font-size: 15px; margin-top: 6px; }
 .nge-fb-attach {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   margin-top: 10px;
-  font-size: 0.78em;
-  color: #9ab;
+  font-size: 15px;
+  line-height: 1.35;
+  color: #c0cde0;
   cursor: pointer;
 }
-.nge-fb-attach input { accent-color: #7890ff; }
+.nge-fb-attach input { accent-color: #7890ff; width: 17px; height: 17px; flex: none; margin: 0; }
 .nge-fb-attach--off { opacity: 0.45; cursor: default; }
 .nge-fb-attach--off input { cursor: default; }
 .nge-fb-shot-row {
@@ -1028,24 +1042,24 @@ onBeforeUnmount(() => {
 .nge-fb-shot-btn:disabled { opacity: 0.5; cursor: default; }
 .nge-fb-fmt { display: flex; gap: 4px; margin: 6px 0 4px; }
 .nge-fb-fmt button {
-  padding: 2px 9px; font-size: 12px; line-height: 1.6; cursor: pointer; border-radius: 6px;
+  padding: 3px 11px; font-size: 14.5px; line-height: 1.6; cursor: pointer; border-radius: 6px;
   color: #b9c6e6; background: rgba(120, 140, 255, 0.08); border: 1px solid rgba(120, 140, 255, 0.25);
 }
 .nge-fb-fmt button:hover { color: #e6ecff; background: rgba(120, 140, 255, 0.18); }
 .nge-fb-setup-link {
   margin-left: 10px; padding: 0; border: none; background: none; cursor: pointer;
-  font-size: 0.8em; color: #8fa0c8; text-decoration: underline; text-underline-offset: 3px;
+  font-size: 15px; color: #a9b9de; text-decoration: underline; text-underline-offset: 3px;
 }
 .nge-fb-setup-link:hover:not(:disabled) { color: #c8d4ff; }
 /* The screenshot key, and the video (report 644). */
-.nge-fb-keyhint { margin-top: 8px; font-size: 0.78em; line-height: 1.45; color: #8fa0c8; }
+.nge-fb-keyhint { margin-top: 10px; font-size: 15px; line-height: 1.5; color: #b0bedd; }
 .nge-fb-keyhint kbd {
-  display: inline-block; padding: 0 5px; border-radius: 4px; font: 11px/1.5 'Inter', sans-serif; color: #dfe6ff;
+  display: inline-block; padding: 0 5px; border-radius: 4px; font: 13.5px/1.5 'Inter', sans-serif; color: #dfe6ff;
   background: rgba(120, 140, 255, 0.14); border: 1px solid rgba(120, 140, 255, 0.35);
 }
-.nge-fb-shot-pending { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; line-height: 1; font-size: 0.8em; color: #aab6d8; }
+.nge-fb-shot-pending { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; line-height: 1; font-size: 15px; color: #aab6d8; }
 .nge-fb-video { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.nge-fb-video-note { font-size: 0.78em; line-height: 1.4; color: #8fa0c8; flex: 1 1 160px; }
+.nge-fb-video-note { font-size: 15px; line-height: 1.4; color: #b0bedd; flex: 1 1 160px; }
 .nge-fb-video-note--err { color: #ff9a9a; }
 .nge-fb-video-preview { width: 100%; }
 .nge-fb-video-preview video {
@@ -1122,8 +1136,8 @@ onBeforeUnmount(() => {
   margin-top: 14px;
 }
 .nge-fb-submit {
-  padding: 8px 22px;
-  font: 700 0.8em 'Orbitron', 'Inter', sans-serif;
+  padding: 11px 28px;
+  font: 700 15px 'Orbitron', 'Inter', sans-serif;
   letter-spacing: 0.12em; text-transform: uppercase;
   color: #04121f;
   background: linear-gradient(135deg, #7ee0ff, #8fa8ff);
@@ -1136,9 +1150,9 @@ onBeforeUnmount(() => {
 .nge-fb-submit:hover:not(:disabled) { box-shadow: 0 0 20px rgba(126, 224, 255, 0.6); transform: translateY(-1px); }
 .nge-fb-submit:disabled { opacity: 0.5; cursor: default; }
 .nge-fb-cancel {
-  padding: 7px 16px;
-  font-size: 0.84em;
-  color: #99a;
+  padding: 9px 20px;
+  font-size: 16px;
+  color: #b4bccd;
   background: none;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 7px;
@@ -1149,11 +1163,11 @@ onBeforeUnmount(() => {
 /* ── Sending: a neuron that grows as the report goes, and the real steps ── */
 .nge-fb-sending {
   display: flex; flex-direction: column; align-items: center;
-  gap: 12px; padding: 22px 12px 18px; min-width: 320px;
+  gap: 12px; padding: 22px 12px 18px;
 }
-.nge-fb-sending-title { font-size: 1.05em; font-weight: 700; color: #eef; }
+.nge-fb-sending-title { font-size: 19px; font-weight: 700; color: #eef; }
 .nge-fb-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; align-self: center; }
-.nge-fb-step { display: flex; align-items: center; gap: 9px; font-size: 0.86em; color: #6f7c96; transition: color 0.2s; }
+.nge-fb-step { display: flex; align-items: center; gap: 9px; font-size: 16px; color: #8b98b2; transition: color 0.2s; }
 .nge-fb-step-mark {
   width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
@@ -1177,7 +1191,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 18px 20px 20px;
-  min-width: 340px;
+  min-width: 0;
   cursor: pointer;
   /* Host requirements for the scan pass (scifi-ui scan-pass.css). */
   position: relative;
@@ -1224,21 +1238,21 @@ onBeforeUnmount(() => {
 @keyframes nge-fb-wave { 0% { opacity: 0.9; transform: scale(1); } 100% { opacity: 0; transform: scale(2.7); } }
 
 .nge-fb-done-kicker {
-  font-family: 'Consolas', 'Monaco', monospace; font-size: 0.72em; font-weight: 700;
+  font-family: 'Consolas', 'Monaco', monospace; font-size: 14px; font-weight: 700;
   letter-spacing: 0.22em; text-transform: uppercase; color: #34e6a8;
   animation: nge-fb-rise 0.4s ease-out 1.2s both;
 }
-.nge-fb-done-text { color: #f0f6ff; font-size: 1.08em; font-weight: 700; animation: nge-fb-rise 0.4s ease-out 1.3s both; }
-.nge-fb-done-next { color: #a9bbd3; font-size: 0.84em; text-align: center; max-width: 300px; animation: nge-fb-rise 0.4s ease-out 1.45s both; }
+.nge-fb-done-text { color: #f0f6ff; text-align: center; font-size: 20px; font-weight: 700; animation: nge-fb-rise 0.4s ease-out 1.3s both; }
+.nge-fb-done-next { color: #b9c9de; font-size: 16px; text-align: center; max-width: 300px; animation: nge-fb-rise 0.4s ease-out 1.45s both; }
 /* What went with it, as a data readout. */
-.nge-fb-readout { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; margin: 10px 0 0; }
+.nge-fb-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); width: 100%; box-sizing: border-box; gap: 6px; margin: 10px 0 0; }
 .nge-fb-readout-cell {
   display: flex; flex-direction: column; gap: 2px; padding: 5px 9px; min-width: 62px;
   border: 1px solid rgba(74, 150, 224, 0.3); border-radius: 6px; background: rgba(8, 16, 30, 0.6);
   animation: nge-fb-rise 0.35s ease-out calc(1.6s + var(--i, 0) * 0.08s) both;
 }
-.nge-fb-readout dt { font-family: 'Consolas', 'Monaco', monospace; font-size: 0.62em; letter-spacing: 0.14em; text-transform: uppercase; color: #6f8bb0; }
-.nge-fb-readout dd { margin: 0; font-size: 0.8em; font-weight: 600; color: #dcebff; white-space: nowrap; }
+.nge-fb-readout dt { font-family: 'Consolas', 'Monaco', monospace; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #8ba6cc; }
+.nge-fb-readout dd { margin: 0; font-size: 15px; font-weight: 600; color: #dcebff; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .nge-fb-done *, .nge-fb-done *::before { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
   .nge-fb-seal-wave { display: none; }
@@ -1272,11 +1286,11 @@ onBeforeUnmount(() => {
 .nge-fb-update {
   display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 8px 10px;
   border: 1px solid rgba(53, 181, 255, 0.45); border-radius: 8px; background: rgba(53, 181, 255, 0.08);
-  font-size: 12.5px; line-height: 1.4; color: #cfe2f7;
+  font-size: 15px; line-height: 1.4; color: #cfe2f7;
 }
 .nge-fb-update span { flex: 1; }
 .nge-fb-update-btn {
-  flex-shrink: 0; font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.12em; text-transform: uppercase;
+  flex-shrink: 0; font: 600 13px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.12em; text-transform: uppercase;
   padding: 6px 10px; border-radius: 6px; cursor: pointer;
   background: rgba(53, 181, 255, 0.18); border: 1px solid rgba(53, 181, 255, 0.75); color: #eef7ff;
 }
