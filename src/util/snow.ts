@@ -242,41 +242,39 @@ function flakesReached(): boolean {
   return false;
 }
 
-/* Spinning it off. Every turn of the view adds to `spin` (radians a second,
-   smoothed); past a brisk turn, the snow comes off, quicker the faster it
-   spins. A fast shake to and fro counts the same. */
-const SPIN_FREE = 2.2;
+/* Spinning it off. How fast the view is turning is measured from one frame to
+   the next (radians a second, smoothed); past a brisk turn the snow comes off,
+   quicker the faster it spins. A fast shake to and fro counts the same. */
+const SPIN_FREE = 1.8;
 let spin = 0, spinDir = 0, turnAt = 0;
-let lastQ: number[] | null = null, lastAxes: number[] | null = null;
-export function snowTurned() {
-  const q = viewer?.projectionOrientation?.orientation ?? viewer?.navigationState?.pose?.orientation?.orientation;
+let lastQ: number[] | null = null;
+/** The view turned: look again at the next frame. */
+export function snowTurned() { if (on && amount > 0.02) run(); }
+function measure(now: number) {
+  const q = viewer?.projectionOrientation?.orientation;
   if (!q) return;
-  const now = performance.now();
   const cur = [q[0], q[1], q[2], q[3]];
-  if (lastQ && now - turnAt < 400) {
+  const dt = (now - turnAt) / 1000;
+  if (lastQ && dt > 0.005 && dt < 0.4) {
     const dot = Math.min(1, Math.abs(cur[0] * lastQ[0] + cur[1] * lastQ[1] + cur[2] * lastQ[2] + cur[3] * lastQ[3]));
-    const dt = Math.max(0.008, (now - turnAt) / 1000);
-    const w = Math.min(14, 2 * Math.acos(dot) / dt);
-    const k = 1 - Math.exp(-dt / 0.12);
-    spin += (w - spin) * k;
-    const right = (x: number[]) => 2 * (x[0] * x[2] + x[3] * x[1]);
-    if (lastAxes) spinDir += (Math.sign(right(cur) - lastAxes[0]) - spinDir) * k;
+    const k = 1 - Math.exp(-dt / 0.1);
+    spin += (Math.min(14, 2 * Math.acos(dot) / dt) - spin) * k;
+    // which way things move across the screen: the turn about the vertical
+    const about = 2 * (lastQ[3] * cur[1] - lastQ[1] * cur[3]);
+    spinDir += ((Math.abs(about) > 1e-4 ? Math.sign(about) : 0) - spinDir) * k;
   } else spin = 0;
   lastQ = cur;
-  lastAxes = [2 * (cur[0] * cur[2] + cur[3] * cur[1])];
   turnAt = now;
-  if (on && spin > SPIN_FREE && amount > 0.02) run();
 }
 
 function fling(dt: number, now: number) {
-  // The turning has stopped.
-  if (now - turnAt > 90) spin *= Math.exp(-dt / 0.15);
+  measure(now);
   if (!on || calm() || spin < SPIN_FREE) return;
   jostle((spin - SPIN_FREE) / 4 + 0.25);
   if (amount <= 0.02) return;
   const hard = Math.min(1, (spin - SPIN_FREE) / 5);
   const before = amount;
-  amount = Math.max(0, amount - (0.25 + 1.1 * hard) * dt);
+  amount = Math.max(0, amount - (0.35 + 1.5 * hard) * dt);
   settleFrom = now + 6000;
   // What comes off leaves from where the snow lay.
   for (const s of sheets) {

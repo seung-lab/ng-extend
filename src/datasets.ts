@@ -793,7 +793,7 @@ export function datasetLocked(ds: DatasetEntry | undefined): boolean {
 
 /** startingView: open the dataset's starting view even when the player's
  *  switches pick up where they left off (the bar's "Starting view"). */
-export async function switchToDataset(ds: DatasetEntry, opts: {forJump?: boolean, startingView?: boolean} = {}): Promise<boolean> {
+export async function switchToDataset(ds: DatasetEntry, opts: {forJump?: boolean, startingView?: boolean, noPanel?: boolean} = {}): Promise<boolean> {
   if (datasetLocked(ds)) {
     StatusMessage.showTemporaryMessage('Retina opens once you unlock Level 1: send your edits with Ask for Edit Access in the menu.', 6000);
     return false;
@@ -808,7 +808,7 @@ export async function switchToDataset(ds: DatasetEntry, opts: {forJump?: boolean
     if (segName) localStorage.setItem('nge_dataset_preference', segName);
     const cfg = getDatasetCaveConfig(ds.id);
     console.info(`[datasets] Switched to ${ds.id} — CAVE: ${cfg.datastack}, tables: ${cfg.cellStatusTable}/${cfg.cellTypeTable}`);
-    openSegPanel();
+    if (!opts.noPanel) openSegPanel();
     return true;
   } catch (e) {
     console.error('[datasets] Switch failed:', e);

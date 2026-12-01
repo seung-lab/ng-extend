@@ -289,7 +289,7 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
     // The dataset Pyr opens on next time stays the player's own.
     let keep: string | null = null;
     try { keep = localStorage.getItem('nge_dataset_preference'); } catch { /* fine */ }
-    if (!ds || !(await switchToDataset(ds, {forJump: true}))) return false;
+    if (!ds || !(await switchToDataset(ds, {forJump: true, noPanel: !tree.edited}))) return false;
     try { if (!tree.edited && keep) localStorage.setItem('nge_dataset_preference', keep); } catch { /* fine */ }
   }
   for (let tries = 0; tries < 40; tries++) {

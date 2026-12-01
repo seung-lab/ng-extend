@@ -167,7 +167,7 @@ const MEC: HolidayTree = {
     [2426104,2050764,177217], [2532131,2233629,95105],
   ],
   top: 1963935, bottom: 2333134,
-  center: [2542553, 2148534, 153191], viewNm: 520000,
+  center: [2542553, 2148534, 153191], viewNm: 440000,
 };
 
 export const TREES: HolidayTree[] = [SANDBOX, MEC];
