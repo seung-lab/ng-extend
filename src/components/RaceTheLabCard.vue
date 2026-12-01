@@ -6,7 +6,7 @@
  * completed by someone, or completed and named for who did it. See
  * src/data/race-the-lab.ts.
  */
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { supabase } from '../supabase';
 import { useProofreadingBackendStore, useCellHistoryStore } from '../store';
 import { DATASETS, switchToDataset } from '../datasets';
@@ -14,6 +14,7 @@ import { datasetHere } from '../util/play';
 import { getCellStatus, activeCaveServer } from '../widgets/lightbulb_service';
 import { ON_TEST_SITE } from '../hunt';
 import { RACE_NAME, RACE_DATASET, RACE_ENDS, RACE_FROM, RACE_CELLS, raceClaimToOpen, type RaceCell } from '../data/race-the-lab';
+import { nicknameOf, nicknameKeyOf, setNickname, ensureNicknames, NICKNAME_MAX } from '../util/nicknames';
 import nurroArt from '../../static/nurro/nurro-super-v2.png';
 
 const backend = useProofreadingBackendStore();
@@ -21,7 +22,7 @@ const history = useCellHistoryStore();
 const open = ref(false);
 const AFTER_SWITCH = 'nge-race-after-switch';
 
-interface Row extends RaceCell { n: number; taskId: number | null; state: 'open' | 'held' | 'done'; who: string; mine: boolean; type: string; nick: string; }
+interface Row extends RaceCell { n: number; taskId: number | null; state: 'open' | 'held' | 'done'; who: string; mine: boolean; type: string; nick: string; segId: string; root: string; }
 interface TaskRow { id: number; segment_id: string; final_segment_id: string | null; status: string; assigned_to: string | null; }
 const tasks = ref<Map<string, TaskRow>>(new Map());
 /** The cell type a player gave it in CAVE (Ames: "if player can ID the cell the ID type will show up"), by root. */
@@ -40,7 +41,7 @@ const rows = computed<Row[]>(() => RACE_CELLS.map((c, i) => {
   const n = i + 1;
   if (preview.value) {
     const p = PREVIEW[n];
-    return { ...c, n, taskId: null, state: p ? p[0] : 'open', who: p ? p[1] : '', mine: false, type: p ? p[2] : '', nick: p ? p[3] : '' };
+    return { ...c, n, taskId: null, state: p ? p[0] : 'open', who: p ? p[1] : '', mine: false, type: p ? p[2] : '', nick: p ? p[3] : '', segId: c.now, root: c.now };
   }
   const t = tasks.value.get(c.listed) || tasks.value.get(c.now);
   const state = !t ? 'open' : t.status === 'completed' ? 'done' : (t.status === 'assigned' || t.status === 'in_progress') ? 'held' : 'open';
@@ -48,9 +49,38 @@ const rows = computed<Row[]>(() => RACE_CELLS.map((c, i) => {
   const root = t?.final_segment_id || c.now;
   const mine = !!t?.assigned_to && t.assigned_to === backend.userId;
   // Your own nickname shows at once, from this browser; everyone else's once the server has it.
-  const own = mine ? history.cells.find(h => h.segId === root || h.segId === c.now)?.nickname || '' : '';
-  return { ...c, n, taskId: t?.id ?? null, state, who, mine, type: types.value.get(root) || '', nick: (t && nicks.value.get(t.id)) || own };
+  const own = mine ? ownName(t!.segment_id, root, c) : '';
+  return { ...c, n, taskId: t?.id ?? null, state, who, mine, type: types.value.get(root) || '', nick: own || (t && nicks.value.get(t.id)) || '', segId: t?.segment_id || c.now, root };
 }));
+function ownName(segId: string, root: string, c: RaceCell): string {
+  for (const id of [segId, root, c.now, c.listed]) { const n = nicknameOf(id); if (n) return n; }
+  return history.cells.find(h => h.segId === root || h.segId === c.now)?.nickname || '';
+}
+/** Naming your own cell here (Ames 2026-12-01: "Aren't the players supposed to
+ *  be able to nickname these cells?"): the same nickname as the Complete form's. */
+const naming = ref(0);
+const nameText = ref('');
+const nameBusy = ref(false);
+async function startNaming(r: Row) {
+  naming.value = r.n; nameText.value = r.nick; note.value = '';
+  await nextTick();
+  const el = document.querySelector<HTMLInputElement>('.nge-race-nameinput');
+  el?.focus(); el?.select();
+}
+async function saveName(r: Row) {
+  if (naming.value !== r.n || nameBusy.value) return;
+  const name = nameText.value.replace(/\s+/g, ' ').trim();
+  if (name === r.nick) { naming.value = 0; return; }
+  nameBusy.value = true;
+  try {
+    const key = [r.segId, r.root, r.now, r.listed].map(id => nicknameKeyOf(id)).find(Boolean) || r.segId;
+    const ok = await setNickname(key, name, { ids: [r.segId, r.root], dataset: RACE_DATASET });
+    for (const h of history.cells) if (h.segId === r.root || h.segId === r.now) h.nickname = name || undefined;
+    if (r.taskId != null) { const m = new Map(nicks.value); m.delete(r.taskId); nicks.value = m; }
+    naming.value = 0;
+    if (!ok) note.value = 'Pyr could not reach the server, so this name is only in this browser for now.';
+  } finally { nameBusy.value = false; }
+}
 const done = computed(() => rows.value.filter(r => r.state === 'done').length);
 const left = computed(() => rows.value.filter(r => r.state === 'open').length);
 
@@ -160,7 +190,8 @@ async function copyIds(which: 'fair' | 'rest') {
 const flown = ref(false);
 async function show() {
   flown.value = false;
-  open.value = true; now.value = Date.now();
+  open.value = true; now.value = Date.now(); naming.value = 0;
+  ensureNicknames();
   await load();
   setTimeout(() => { flown.value = true; }, 250);
 }
@@ -248,7 +279,11 @@ const clock = computed(() => {
             </svg>
             <span class="nge-race-n">#{{ r.n }}</span>
             <span class="nge-race-name">{{ r.type || `Mystery Cell ${r.n}` }}</span>
-            <span v-if="r.nick" class="nge-race-nick">“{{ r.nick }}”</span>
+            <input v-if="naming === r.n" v-model="nameText" class="nge-race-nameinput" :maxlength="NICKNAME_MAX" :disabled="nameBusy" :placeholder="'Name Mystery Cell ' + r.n" :aria-label="'Name Mystery Cell ' + r.n"
+                   title="Enter saves it. Everyone sees it on this card once the cell is complete." @keydown.enter.prevent="saveName(r)" @keydown.esc.prevent="naming = 0" @blur="saveName(r)" />
+            <button v-else-if="r.mine" class="nge-race-nameit" :class="{ 'has-name': r.nick }" type="button" @click="startNaming(r)"
+                    title="Name your cell. Everyone sees the name on this card once the cell is complete."><span class="nge-race-nametext">{{ r.nick ? `“${r.nick}”` : 'Name it' }}</span> <span aria-hidden="true">✎</span></button>
+            <span v-else-if="r.nick" class="nge-race-nick" :title="r.nick">“{{ r.nick }}”</span>
             <span class="nge-race-id">{{ r.now }}</span>
             <span v-if="r.state === 'done'" class="nge-race-state"><span class="nge-race-star">★</span> Completed by {{ r.who }}</span>
             <span v-else-if="r.state === 'held'" class="nge-race-state nge-race-state--held">{{ r.mine ? 'Yours, in progress' : r.who + ' is on it' }}</span>
@@ -263,7 +298,7 @@ const clock = computed(() => {
         </ol>
 
         <footer class="nge-race-foot">
-          <span><span class="nge-race-star">★</span> Every cell you complete can be named by you, and goes on the class list as a Science Fair cell, done in Pyr.</span>
+          <span><span class="nge-race-star">★</span> Name your own cells with ✎. Each one you complete goes on the class list as a Science Fair cell, done in Pyr.</span>
           <span v-if="backend.isAdmin" class="nge-race-copies">
             <button type="button" class="nge-race-copy" :disabled="!done" @click="copyIds('fair')">{{ copied === 'fair' ? 'Copied' : `Copy Science Fair IDs (${done})` }}</button>
             <button type="button" class="nge-race-copy" @click="copyIds('rest')">{{ copied === 'rest' ? 'Copied' : `Copy IDs to trace (${18 - done})` }}</button>
@@ -393,6 +428,12 @@ const clock = computed(() => {
 .nge-race-cell--done .nge-race-name { color: #ffd36e; }
 .nge-race-id { font: 500 10px/1.2 ui-monospace, 'Cascadia Code', monospace; color: rgba(200, 215, 235, 0.6); user-select: all; }
 .nge-race-nick { font-size: 12px; font-style: italic; color: #ffe3a3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nge-race .nge-race-nameit { display: inline-flex; align-self: flex-start; align-items: baseline; gap: 5px; max-width: 100%; height: auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer;
+  font: 600 12px/1.35 Roboto, Inter, sans-serif; text-transform: none; letter-spacing: 0; color: #9fe6ff; }
+.nge-race .nge-race-nameit.has-name { color: #ffe3a3; }
+.nge-race .nge-race-nameit:hover .nge-race-nametext, .nge-race .nge-race-nameit:focus-visible .nge-race-nametext { text-decoration: underline; }
+.nge-race-nametext { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nge-race .nge-race-nameinput { box-sizing: border-box; width: 100%; height: 24px; margin: 0; padding: 2px 7px; border-radius: 6px; font: 500 12px/1.2 Roboto, Inter, sans-serif; color: #fff; background: rgba(5, 10, 26, 0.8); border: 1px solid rgba(255, 211, 110, 0.7); outline: none; }
 .nge-race-state { margin-top: 2px; font-size: 11.5px; font-weight: 600; color: rgb(255, 225, 160); }
 .nge-race-state--held { color: #dcc9ff; }
 .nge-race-star { color: #ffd36e; text-shadow: 0 0 6px rgba(255, 211, 110, 0.8); }

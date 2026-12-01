@@ -5131,7 +5131,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
               <div v-if="completing.typeNote" class="nge-cl-complete-msg nge-cl-complete-msg--bad">{{ completing.typeNote }}</div>
             </template>
             <!-- Your own name for the cell, not a cell type (Nseraf, report 602). -->
-            <NicknameField look="cl" :seg-key="cell.segId" :ids="[cell.liveSegId, completing.check?.root]"
+            <NicknameField look="cl" :race="cell.questCategory === RACE_NAME" :seg-key="cell.segId" :ids="[cell.liveSegId, completing.check?.root]"
                            :anchor="cell.svId ? String(cell.svId) : completing.check?.supervoxel || null" :dataset="cell.dataset" />
             <label class="nge-cl-complete-label">Link to your finished cell</label>
             <div class="nge-cl-complete-linkrow">
