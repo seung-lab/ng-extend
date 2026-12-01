@@ -160,6 +160,7 @@ export class AnnotationLayer extends RefCounted {
 
   private handleChangeAffectingBuffer = (() => {
     this.generation = -1;
+    if (this.ngeHand !== undefined) this.ngeHand.generation = -1;
     this.redrawNeeded.dispatch();
   });
 
@@ -241,6 +242,29 @@ export class AnnotationLayer extends RefCounted {
         this.numPickIds = computeNumPickIds(serializedAnnotations);
       }
     }
+  }
+
+  /** nge: set by the 3D panel around a draw of a layer with hideIn3d: only
+   *  what was placed by hand is drawn. */
+  ngeHandOnly = false;
+  private ngeHand: {generation: number, buffer: Buffer, serializedAnnotations: SerializedAnnotations, numPickIds: number}|undefined;
+  /** nge: the annotations placed by hand in a layer with hideIn3d (Highlight's
+   *  own marks have ids that start hl_). Highlight hid the whole layer in 3D,
+   *  and points placed in it showed in 2D and the list only (annkri, report
+   *  662). Undefined when there are none. */
+  ngeHandPlaced() {
+    const {source} = this;
+    if (!(source instanceof AnnotationSource)) return undefined;
+    const generation = source.changed.count;
+    if (this.ngeHand === undefined || this.ngeHand.generation !== generation) {
+      const inSegments = segmentationFilter(this.segmentationStates.value);
+      const buffer = this.ngeHand?.buffer ?? this.registerDisposer(new Buffer(this.chunkManager.gl));
+      const serializedAnnotations = serializeAnnotationSet(
+          source, annotation => !String(annotation.id).startsWith('hl_') && (inSegments === undefined || inSegments(annotation)));
+      buffer.setData(serializedAnnotations.data);
+      this.ngeHand = {generation, buffer, serializedAnnotations, numPickIds: computeNumPickIds(serializedAnnotations)};
+    }
+    return this.ngeHand.numPickIds > 0 ? this.ngeHand : undefined;
   }
 }
 
@@ -618,6 +642,11 @@ const NonSpatiallyIndexedAnnotationRenderLayer =
     if (source instanceof AnnotationSource) {
       const {base} = this;
       base.updateBuffer();
+      if (base.ngeHandOnly) {
+        const hand = base.ngeHandPlaced();
+        if (hand !== undefined) this.drawGeometry(hand, renderContext, chunkRenderParameters);
+        return;
+      }
       this.drawGeometry(
           base as AnnotationGeometryDataInterface, renderContext, chunkRenderParameters);
     } else {
