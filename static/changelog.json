@@ -2,6 +2,18 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-01T15:40:00Z",
+      "title": "Highlight in pictures, and a report form you can read",
+      "items": [
+        "The i button in the Highlight box shows what each option does, in small moving pictures.",
+        "In Highlight's Chain mode only the newest point keeps its gem, so the cell stays in view.",
+        "Highlight no longer leaves a path finding error on screen when the stretch was marked anyway.",
+        "The report form has bigger text in a wider box.",
+        "The report form closes again after you press F9 while it is open.",
+        "F9 says it is taking a screenshot right away, holds the page for less time, and its pictures are cleaner."
+      ]
+    },
+    {
       "at": "2026-12-01T15:21:00Z",
       "title": "Race the Lab: finishing your cell",
       "items": [
