@@ -134,7 +134,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
   const one = n => page.locator(`.nge-cc-one[data-centriole="${n}"]`).first();
   const say = async (n, t) => { await one(n).locator('.nge-cc-pill', { hasText: new RegExp('^' + t + '$') }).first().click(); await page.waitForTimeout(250); };
   const role = async (n, t) => { await one(n).locator('.nge-cc-line--role .nge-cc-pill', { hasText: t }).click(); await page.waitForTimeout(250); };
-  const row = t => page.locator('.nge-aq-row', { has: page.locator('.nge-aq-row-name', { hasText: t + ',' }) }).first();
+  const row = t => page.locator('.nge-aq-row', { has: page.locator('.nge-aq-sheetname', { hasText: t + ',' }) }).first();
   const take = async (t, n) => {
     await row(t).locator('button', { hasText: /^Claim$/ }).click();
     await page.waitForSelector('.nge-cc', { timeout: 20000 });
@@ -269,7 +269,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.waitForSelector('.nge-qcard', { timeout: 15000 }).catch(() => {});
     const card = await page.evaluate(() => (document.querySelector('.nge-qcard') || {}).innerText || '');
     if (card) { await page.waitForTimeout(700); await page.locator('.nge-qcard').screenshot({ path: path.join(OUT, '5c-card.png') }); }
-    check('the card names the quest, with no annotation count', /Cilia Quest 2/i.test(card) && /H1745/.test(card) && !/annotation/i.test(card), card);
+    check('the card names the quest, with no annotation count', /Cilia Quest 2/i.test(card) && /[A-Z][\w-]+ [A-Z][\w-]+/.test(card) && !/H1745/.test(card) && !/annotation/i.test(card), card);
     await page.waitForTimeout(8000);
     await page.evaluate(() => { const b = document.querySelector('.nge-play-btn'); if (b) b.click(); });
     await page.waitForTimeout(1500);
