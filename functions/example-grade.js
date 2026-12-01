@@ -12,9 +12,11 @@
 // supervoxels it cut apart or joined, and pinky_training (TRUTH, the same
 // supervoxels, sandbox-match.js) says which true cell each belongs to:
 //   merge  right when every joined pair is one true cell, else wrong.
-//   cut    by volume when the edit's two pieces can be read (cutByVolume):
-//          each piece is mostly one true cell; the share of the volume left
-//          on the wrong side is at most CUT_VOL_RIGHT for right, CUT_VOL_CLOSE
+//   cut    by what it took off, when the edit's two pieces can be read
+//          (cutByPiece): the smaller piece is what the cut took off, and the
+//          bigger one is mostly one true cell. The share of the piece that
+//          belongs to that cell is what the cut took by mistake: at most
+//          CUT_LOST_RIGHT is right, CUT_LOST_CLOSE
 //          for close. Otherwise (no edit, or the pieces unreadable) by links:
 //          the two sides (the red and blue supervoxels) must be different
 //          true cells; then the share of the cut's broken links that run
@@ -41,9 +43,15 @@ const MATCH_VOX = 400;
 const Z_SCALE = 5;
 const CUT_RIGHT = 0.8;
 const CUT_CLOSE = 0.3;
-/** By volume: at most this share on the wrong side is right, then close. */
-const CUT_VOL_RIGHT = 0.05;
-const CUT_VOL_CLOSE = 0.2;
+/** By piece: at most this share of the piece cut off may belong to the cell it
+ *  was cut off: right, then close. */
+const CUT_LOST_RIGHT = 0.05;
+const CUT_LOST_CLOSE = 0.2;
+/** More than this share of the other cell still on the cell: close at best. */
+const CUT_LEFT_MAX = 0.5;
+/** A piece this small cut off its own cell is close, not wrong (the match
+ *  score's tiny piece, MIN_PIECE in sandbox-match.js). */
+const TINY = 50;
 /** Supervoxels sampled from each piece a cut leaves. */
 const SAMPLE = 3000;
 const SV = /^\d{1,20}$/;
@@ -123,37 +131,45 @@ function verdictOf(kind, {edges, sources, sinks}, truthOf) {
   return {verdict: 'wrong', why: 'the line ran mostly through one cell', crossing: share, cells};
 }
 
-/** A cut by volume (Ames 2026-11-30, after counting links read too harsh):
- *  each piece the cut left is mostly one true cell; the share of the two
- *  pieces' volume that sits on the wrong side (piece A's cell stranded in
- *  piece B, and B's in A) is what the cut got wrong. Pieces are given as
- *  {size, counts: Map(true cell -> sampled supervoxels), n: sampled}. */
-function cutByVolume(a, b) {
-  const majA = mostOfCounts(a.counts), majB = mostOfCounts(b.counts);
-  if (!majA || !majB) return {verdict: null, why: 'no pieces to check'};
-  const p = (piece, cell) => (piece.n ? (piece.counts.get(cell) || 0) / piece.n : 0);
-  if (majA === majB) {
-    const small = a.size <= b.size ? a : b;
-    const share = small.size / (a.size + b.size);
-    const pct = Math.round(share * 1000) / 10;
-    // A sliver off the cell is a small loss (the match score leaves tiny
-    // pieces out too); more than that is a real cut through the cell.
-    if (share <= CUT_VOL_RIGHT) return {verdict: 'close', why: 'cut a small piece off a cell it belongs to', misplaced: pct, cells: [majA]};
-    return {verdict: 'wrong', why: 'cut a piece off a cell it belongs to', misplaced: pct, cells: [majA]};
+/** A cut by the piece it took off (Ames 2026-12-01: "fix the grader"). The
+ *  share used to be of both pieces together, so beside a whole cell any small
+ *  piece read as right whatever was in it. Now it is of the smaller piece:
+ *    lost  the share of it that belongs to the cell it was cut off
+ *    left  the other cell's supervoxels still on the cell, out of those and
+ *          the ones cut off (leftCount, null when it could not be read)
+ *  Pieces are given as {size, counts: Map(true cell -> sampled), n: sampled}. */
+function cutByPiece(a, b, leftCount = null) {
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+  const host = mostOfCounts(big.counts), other = mostOfCounts(small.counts, host);
+  if (!host || !small.n) return {verdict: null, why: 'no pieces to check'};
+  const share = cell => (small.counts.get(cell) || 0) / small.n;
+  const lost = share(host);
+  const pct = x => Math.round(x * 1000) / 10;
+  const cut = other ? small.size * share(other) : 0;
+  const left = leftCount != null && cut > 0 ? leftCount / (leftCount + cut) : null;
+  const out = {misplaced: pct(lost), left: left == null ? null : pct(left), size: small.size, cells: other ? [host, other] : [host]};
+  if (lost > 0.5) {
+    if (small.size < TINY) return {verdict: 'close', why: 'cut a tiny piece off a cell it belongs to', ...out};
+    return {verdict: 'wrong', why: 'cut a piece off a cell it belongs to', ...out};
   }
-  const misplaced = b.size * p(b, majA) + a.size * p(a, majB);
-  const kept = a.size * p(a, majA) + b.size * p(b, majB);
-  const share = kept + misplaced > 0 ? misplaced / (kept + misplaced) : 0;
-  const pct = Math.round(share * 1000) / 10;
-  const cells = [majA, majB];
-  if (share <= CUT_VOL_RIGHT) return {verdict: 'right', why: 'separated two cells', misplaced: pct, cells};
-  if (share <= CUT_VOL_CLOSE) return {verdict: 'close', why: 'separated two cells, a little ended on the wrong side', misplaced: pct, cells};
-  return {verdict: 'wrong', why: 'much of a cell ended on the wrong side', misplaced: pct, cells};
+  if (lost > CUT_LOST_CLOSE) return {verdict: 'wrong', why: 'took much of the cell along with the other one', ...out};
+  if (lost > CUT_LOST_RIGHT) return {verdict: 'close', why: 'separated two cells, but took some of the cell along', ...out};
+  if (left != null && left > CUT_LEFT_MAX) return {verdict: 'close', why: 'a clean cut, but most of the other cell is still attached', ...out};
+  return {verdict: 'right', why: 'separated two cells', ...out};
 }
 
-function mostOfCounts(counts) {
+/** How many of sorted set a are in sorted set b. */
+function countIn(a, b) {
+  let i = 0, j = 0, n = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { n++; i++; j++; } else if (a[i] < b[j]) i++; else j++;
+  }
+  return n;
+}
+
+function mostOfCounts(counts, except = null) {
   let best = null, top = 0;
-  for (const [v, c] of counts) if (v && c > top) { best = v; top = c; }
+  for (const [v, c] of counts) if (v && v !== '0' && v !== except && c > top) { best = v; top = c; }
   return best;
 }
 
@@ -254,9 +270,9 @@ async function gradeRequest(io, {requestId, isAdmin}) {
   const roots = all.length ? await cave(io).roots(TRUTH, all, TRUTH.at) : [];
   const truthOf = new Map(all.map((sv, i) => [sv, roots[i]]));
 
-  // A cut with its two pieces is judged by volume; anything else by its links.
+  // A cut with its two pieces is judged by the piece it took off; anything else by its links.
   const cg = cave(io);
-  const byVolume = new Map();
+  const byPiece = new Map();
   // Three cuts at a time (Ames 2026-11-30: "grading takes a while eh?").
   const cuts = plans.filter(({it, op}) => it.kind === 'cut' && op && op.roots.length === 2);
   for (let i = 0; i < cuts.length; i += 3) await Promise.all(cuts.slice(i, i + 3).map(async ({it, op}) => {
@@ -271,11 +287,17 @@ async function gradeRequest(io, {requestId, isAdmin}) {
         for (let j = 0; j < smp.length; j++, k++) counts.set(truth[k], (counts.get(truth[k]) || 0) + 1);
         return {size: pieces[i].length, counts, n: smp.length};
       });
-      byVolume.set(`${it.kind}:${it.slot}`, cutByVolume(a, b));
-    } catch (e) { console.warn('[example-grade] by volume failed', op.id, e.message); }
+      // The rest of the other cell, counted exactly: a sample of a whole
+      // neuron cannot see a small piece of another cell on it.
+      const [small, bigSet] = a.size <= b.size ? [a, pieces[1]] : [b, pieces[0]];
+      const other = mostOfCounts(small.counts, mostOfCounts((small === a ? b : a).counts));
+      let left = null;
+      if (other) try { left = countIn(await cg.leaves(TRUTH, other), bigSet); } catch (e) { console.warn('[example-grade] no rest', op.id, e.message); }
+      byPiece.set(`${it.kind}:${it.slot}`, cutByPiece(a, b, left));
+    } catch (e) { console.warn('[example-grade] by piece failed', op.id, e.message); }
   }));
   const rows = plans.map(({it, op, edges, sources, sinks}) => {
-    const v = byVolume.get(`${it.kind}:${it.slot}`) || ((op || edges.length || (sources.length && sinks.length))
+    const v = byPiece.get(`${it.kind}:${it.slot}`) || ((op || edges.length || (sources.length && sinks.length))
       ? verdictOf(it.kind, {edges, sources, sinks}, truthOf)
       : {verdict: null, why: 'no edit found for this example'});
     return {kind: it.kind, slot: it.slot, operation: op ? op.id : null, from: op ? 'edit' : 'points', ...v};
@@ -289,4 +311,4 @@ async function gradeRequest(io, {requestId, isAdmin}) {
   return out;
 }
 
-module.exports = {_reset() { memo.clear(); }, gradeRequest, matchOps, verdictOf, cutByVolume, sampleOf, uniqueEdges, scoreOf, parseBig, CUT_RIGHT, CUT_CLOSE, MATCH_VOX};
+module.exports = {_reset() { memo.clear(); }, gradeRequest, matchOps, verdictOf, cutByPiece, sampleOf, uniqueEdges, scoreOf, parseBig, CUT_RIGHT, CUT_CLOSE, MATCH_VOX};

@@ -17,7 +17,8 @@ const AREA_NAMES: Record<string, string> = {
   profile: 'Profile', leaderboard: 'Leaderboard', settings: 'Settings', admin: 'Admin pages',
 };
 const areaName = (a: string) => AREA_NAMES[a] || a.replace(/_/g, ' ');
-const DAYS = 14;
+// Days in the bars; the all time number counts everything kept (since 2026-11-20).
+const DAYS = 30;
 
 const rows = ref<Row[]>([]);
 const loading = ref(true);
@@ -62,6 +63,7 @@ const people = computed(() => {
       id, name: rs[0].name,
       todayActive: sum(r => r.day === today.value, 'active_min'), todayOpen: sum(r => r.day === today.value, 'open_min'),
       weekActive, weekOpen: sum(wk, 'open_min'),
+      allActive: sum(() => true, 'active_min'), allOpen: sum(() => true, 'open_min'),
       daysActive: perDay.slice(-7).filter(d => d.active > 0).length,
       perDay,
       areas: [...areas].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([a, n]) => ({ name: areaName(a), pct: pct(n) })),
@@ -71,15 +73,21 @@ const people = computed(() => {
   }).sort((a, b) => a.name.localeCompare(b.name));
 });
 const barMax = computed(() => Math.max(60, ...people.value.flatMap(p => p.perDay.map(d => d.open))));
-const since = computed(() => rows.value.reduce((a, r) => (!a || r.day < a ? r.day : a), ''));
 
 onMounted(async () => {
-  const from = dayList.value[0];
-  const { data, error: e } = await supabase.from('team_time_days')
-    .select('user_id,name,day,area,dataset,active_min,open_min,last_at').gte('day', from).order('day', { ascending: false }).limit(500);
+  // Every row kept, a page at a time (the gateway gives 500 at most).
+  const PAGE = 500;
+  const all: Row[] = [];
+  for (let from = 0; from < 40 * PAGE; from += PAGE) {
+    const { data, error: e } = await supabase.from('team_time_days')
+      .select('user_id,name,day,area,dataset,active_min,open_min,last_at')
+      .order('day', { ascending: false }).order('user_id').order('area').order('dataset').range(from, from + PAGE - 1);
+    if (e) { loading.value = false; error.value = /does not exist|relation|schema cache/i.test(e.message) ? 'Admin stats are not set up on the database yet.' : e.message; return; }
+    all.push(...((data ?? []) as Row[]));
+    if ((data ?? []).length < PAGE) break;
+  }
   loading.value = false;
-  if (e) { error.value = /does not exist|relation|schema cache/i.test(e.message) ? 'Admin stats are not set up on the database yet.' : e.message; return; }
-  rows.value = (data ?? []) as Row[];
+  rows.value = all;
 });
 </script>
 
@@ -87,7 +95,6 @@ onMounted(async () => {
   <section class="tt" aria-label="Admin stats">
     <button type="button" class="tt-head" :aria-expanded="shown" @click="shown = !shown">
       <span class="tt-title">Admin stats</span>
-      <span class="tt-sub">The team, the last {{ DAYS }} days. Active means Pyr was in front and in use; open counts every minute a tab was open.<template v-if="since"> Counted since {{ since }}.</template></span>
       <span class="tt-caret" aria-hidden="true">{{ shown ? '▾' : '▸' }}</span>
     </button>
     <template v-if="shown">
@@ -103,6 +110,7 @@ onMounted(async () => {
           <div class="tt-nums">
             <div><b>{{ hm(p.todayActive) }}</b><span>active today</span><i>{{ hm(p.todayOpen) }} open</i></div>
             <div><b>{{ hm(p.weekActive) }}</b><span>active, last 7 days</span><i>{{ hm(p.weekOpen) }} open · on {{ p.daysActive }} of 7 days</i></div>
+            <div><b>{{ hm(p.allActive) }}</b><span>active, all time</span><i>{{ hm(p.allOpen) }} open</i></div>
           </div>
           <div class="tt-bars" role="img" :aria-label="`Minutes active each day, the last ${DAYS} days`">
             <div v-for="d in p.perDay" :key="d.day" class="tt-bar" :title="`${d.day}: ${hm(d.active)} active, ${hm(d.open)} open`">
@@ -126,20 +134,19 @@ onMounted(async () => {
 .tt { margin: 0 0 14px; border: 1px solid rgba(110,150,220,.25); border-radius: 10px; background: rgba(14,22,40,.75); }
 .tt-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .tt-title { font-weight: 700; font-size: 15px; color: #eef4ff; }
-.tt-sub { color: #93a8c6; font-size: 12.5px; flex: 1; min-width: 240px; }
-.tt-caret { color: #93a8c6; }
+.tt-caret { margin-left: auto; color: #93a8c6; }
 .tt-quiet { margin: 0; padding: 0 14px 12px; color: #93a8c6; }
 .tt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; padding: 0 14px 14px; }
 .tt-card { display: flex; flex-direction: column; gap: 9px; padding: 11px 12px; border-radius: 9px; border: 1px solid rgba(110,150,220,.25); background: rgba(24,38,66,.9); }
 .tt-card-head { display: flex; align-items: baseline; gap: 8px; }
 .tt-name { color: #f2f7ff; font-size: 15px; }
 .tt-last { margin-left: auto; color: #93a8c6; font-size: 12px; }
-.tt-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tt-nums { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 8px; }
 .tt-nums > div { display: flex; flex-direction: column; }
 .tt-nums b { font-size: 19px; color: #9fe0b8; font-variant-numeric: tabular-nums; }
 .tt-nums span { color: #c9d7ea; font-size: 12px; }
 .tt-nums i { color: #8197b5; font-size: 11.5px; font-style: normal; }
-.tt-bars { display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; align-items: end; height: 44px; }
+.tt-bars { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; align-items: end; height: 44px; }
 .tt-bar { position: relative; height: 100%; }
 .tt-bar span { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 2px 2px 0 0; }
 .tt-bar-open { background: rgba(127,160,210,.25); }

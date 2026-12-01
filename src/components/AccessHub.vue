@@ -761,7 +761,7 @@ const grantByHand = ref<number | null>(null);
 const grantSaid = ref<Record<number, string>>({});
 
 // The examples against the Sandbox answer key (ewSandboxMatch match.gradeRequest).
-interface ExampleGrade { kind: string; slot: number; verdict: 'right' | 'close' | 'wrong' | null; why: string; crossing?: number | null; misplaced?: number | null }
+interface ExampleGrade { kind: string; slot: number; verdict: 'right' | 'close' | 'wrong' | null; why: string; crossing?: number | null; misplaced?: number | null; left?: number | null }
 interface RequestGrade { score: number | null; graded: number; total: number; right: number; close: number; wrong: number; examples: ExampleGrade[] }
 const grades = ref<Record<number, RequestGrade | string>>({});
 const gradeOf = (id: number) => (typeof grades.value[id] === 'object' ? grades.value[id] as RequestGrade : null);
@@ -1070,11 +1070,11 @@ const opName = (e: RecentEdit) => {
                edit against the Sandbox answer key (functions/example-grade.js). -->
           <div class="ah-gradeall">
             <template v-if="openGrade">
-              <div class="ah-panel-meta"><b>Answer key grade: {{ openGrade.score ?? 'none' }}<template v-if="openGrade.score != null"> / 100</template></b>
+              <div class="ah-panel-meta"><b>Answer key grade: {{ openGrade.graded * 2 < openGrade.total ? 'too few to score' : openGrade.score ?? 'none' }}<template v-if="openGrade.score != null && openGrade.graded * 2 >= openGrade.total"> / 100</template></b>
                 · {{ openGrade.right }} right, {{ openGrade.close }} close, {{ openGrade.wrong }} wrong<template v-if="openGrade.graded < openGrade.total">, {{ openGrade.total - openGrade.graded }} not graded</template></div>
               <ul class="ah-grades">
                 <li v-for="g in openGrade.examples" :key="g.kind + g.slot" :class="'ah-g-' + (g.verdict || 'none')">
-                  <b>{{ g.kind === 'cut' ? 'Cut' : 'Merge' }} {{ g.slot }}</b> {{ g.verdict ? cap(g.verdict) : 'Not graded' }}: {{ g.why }}<template v-if="g.verdict && g.kind === 'cut' && g.misplaced != null && g.verdict !== 'right'"> ({{ g.misplaced }}% of the volume on the wrong side)</template><template v-else-if="g.verdict && g.kind === 'cut' && g.misplaced == null && g.crossing != null && g.verdict !== 'right'"> ({{ g.crossing }}% of the cut between two cells)</template>
+                  <b>{{ g.kind === 'cut' ? 'Cut' : 'Merge' }} {{ g.slot }}</b> {{ g.verdict ? cap(g.verdict) : 'Not graded' }}: {{ g.why }}<template v-if="g.verdict && g.kind === 'cut' && g.misplaced != null && g.misplaced > 5"> ({{ g.misplaced }}% of the piece cut off belongs to the cell)</template><template v-else-if="g.verdict === 'close' && g.kind === 'cut' && g.left != null && g.left > 50"> ({{ g.left }}% of the other cell was still on it after this cut)</template><template v-else-if="g.verdict && g.kind === 'cut' && g.misplaced == null && g.crossing != null && g.verdict !== 'right'"> ({{ g.crossing }}% of the cut between two cells)</template>
                 </li>
               </ul>
               <div class="ah-panel-meta">From the Sandbox's true cells. They can hold their own errors, so look at any Wrong before deciding.</div>
