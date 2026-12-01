@@ -268,7 +268,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     check('the Retina panel has Grant', (await page.$$('.ah-panel .ah-grant button:has-text("Grant Retina access")')).length === 1);
     await page.click('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")');
     const summary = await page.textContent('.ah-sum');
-    check('the head counts what waits on us, and Later', /3 Beta requests, 1 dataset request and 2 Retina requests waiting on us, 1 for later/.test(summary), summary);
+    check('the head counts what waits on us, and Later', /3 Beta requests, 1 dataset request and 2 Retina requests waiting on us, 1 on the Waitlist/.test(summary), summary);
     await page.click('.ah-later-fold');
     const later = await page.$$eval('.ah-later .ah-card', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     check('Later folds away below', later.length === 1 && /Rae Lin/.test(later[0]), later);
@@ -323,7 +323,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
       && /On the list email sent .*, as #3/.test(waitAfter), waitAfter);
     // On the list is the list (Ames 2026-11-30): he leaves Asked for Later,
     // and Back to Asked brings him back.
-    check('told they are on the list, they move from Asked to Later', !col(await board(), 'Asked').cards.some(c => c.name === 'Ken Mierow'), col(await board(), 'Asked'));
+    check('told they are on the list, they move from Asked to the Waitlist', !col(await board(), 'Asked').cards.some(c => c.name === 'Ken Mierow'), col(await board(), 'Asked'));
     await page.click('.ah-panel button:has-text("Back to Asked")');
     await page.waitForTimeout(300);
     check('Back to Asked outranks the On the list email', /On the list #3, sent/.test(col(await board(), 'Asked').cards.find(c => c.name === 'Ken Mierow')?.text || ''), col(await board(), 'Asked'));
@@ -386,7 +386,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     check('Change opens the field again with the name in it', await page.$eval('.ah-ewset-input', e => e.value).catch(() => '') === 'kmierow');
     await page.click('.ah-ewset button:has-text("Cancel")');
     // Later takes them off the Asked list.
-    await page.click('.ah-panel button:has-text("Later")');
+    await page.click('.ah-panel button:has-text("Waitlist")');
     await page.waitForTimeout(400);
     const laterCall = [...calls].reverse().find(c => c.action === 'access.betaMark');
     b = await board();
@@ -451,11 +451,11 @@ Amy Sterling and the Pyr Team at Princeton` }));
     const marksBefore = calls.filter(c => c.action === 'access.betaMark').length;
     let asked1 = '';
     page.once('dialog', d => { asked1 = d.message(); d.accept(); });
-    await page.click('.ah-bulk button:has-text("Later")');
+    await page.click('.ah-bulk button:has-text("Waitlist")');
     await page.waitForSelector('.ah-bulk-said', { timeout: 5000 }).catch(() => {});
     const said1 = await page.textContent('.ah-bulk-said').catch(() => '');
     const laterCalls = calls.filter(c => c.action === 'access.betaMark').slice(marksBefore);
-    check('one action does them all, after asking first', new RegExp(`Move ${askedNow.length} people to Later`).test(asked1) && laterCalls.length === askedNow.length && laterCalls.every(c => c.args.mark === 'listed') && new RegExp(`Later: ${askedNow.length} done`).test(said1), { asked1, said1, n: laterCalls.length });
+    check('one action does them all, after asking first', new RegExp(`Move ${askedNow.length} people to the Waitlist\?`).test(asked1) && laterCalls.length === askedNow.length && laterCalls.every(c => c.args.mark === 'listed') && new RegExp(`Waitlist: ${askedNow.length} done`).test(said1), { asked1, said1, n: laterCalls.length });
     b = await board();
     check('and they move to Later', !col(b, 'Asked').cards.length, col(b, 'Asked'));
 

@@ -143,12 +143,6 @@ test('the On the list email numbers them among everyone who asked, let in or not
   assert.strictEqual(t.sent[0].from, 'Amy at Pyr <welcome@connectome.quest>');
   assert.strictEqual(t.sent[0].reply_to, 'support@eyewire.org');
   assert.deepStrictEqual(t.sent[0].to, ['olivia@x.org']);
-  // Told they are on the list, they are marked Later.
-  { const m = new Map([['rem@x.org', { mark: 'removed', at: '2026-01-01' }]]);
-    const marks = { all: async () => Object.fromEntries(m), set: async (e, v) => { if (v) m.set(e, v); else m.delete(e); } };
-    await handle('access.waitlistEmail', { email: 'olivia@x.org', name: 'Olivia', again: true }, { ...t.io, marks });
-    assert.strictEqual(m.get('olivia@x.org')?.mark, 'listed');
-    t.sent.pop(); }
   const again = await handle('access.waitlistEmail', { email: 'olivia@x.org', name: 'Olivia' }, t.io);
   assert.deepStrictEqual([again.sent, again.reason, t.sent.length], [false, 'already sent', 1]);
   await assert.rejects(handle('access.waitlistEmail', { email: 'never@x.org', name: 'N' }, t.io), /not on the list/);

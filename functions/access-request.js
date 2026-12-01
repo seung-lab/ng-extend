@@ -923,16 +923,18 @@ async function readHandledBetaBells(a, io) {
   }
   const unread = bells.filter(b => !read.has(`${b.id}:${b.target_id}`));
   if (!unread.length) return {marked: 0, ids: []};
-  const [pilots, marks, asked, links] = await Promise.all([
+  const [pilots, marks, asked, onList, links] = await Promise.all([
     io.sb('pilot_members?enabled=eq.true&select=email&limit=20000').catch(() => []),
     io.marks ? io.marks.all().catch(() => ({})) : {},
     io.askSent ? io.askSent.all().catch(() => ({})) : {},
+    io.waitlistSent ? io.waitlistSent.all().catch(() => ({})) : {},
     io.sb('access_email_links?select=email,linked_to&limit=5000').catch(() => []),
   ]);
   const done = new Set();
   for (const p of pilots || []) done.add(String(p.email || '').toLowerCase());
   for (const [e, m] of Object.entries(marks || {})) if (m && (m.mark === 'removed' || m.mark === 'listed')) done.add(e.toLowerCase());
   for (const e of Object.keys(asked || {})) done.add(e.toLowerCase());
+  for (const e of Object.keys(onList || {})) done.add(e.toLowerCase());
   // One person, two emails: dealt with under either.
   for (const l of links || []) {
     const x = String(l.email || '').toLowerCase(), y = String(l.linked_to || '').toLowerCase();
@@ -1015,14 +1017,6 @@ async function waitlistEmail(a, io) {
   const at = new Date().toISOString();
   const q = r.queued ? {queued: true} : {};
   if (io.waitlistSent) await io.waitlistSent.set(email, {at, by: (io.who && io.who.email) || '', id: r.id || '', n: place.n, ...q});
-  // Told they are on the list, so they are on it (Ames 2026-11-30: "they
-  // should move to the list, no?"): off Asked, into Later.
-  if (io.marks) {
-    try {
-      const mark = (await io.marks.all())[email];
-      if (!mark || mark.mark !== 'removed') await io.marks.set(email, {mark: 'listed', at, by: (io.who && io.who.email) || ''});
-    } catch (e) { /* the email went; the column follows on the page */ }
-  }
   return {sent: true, at, n: place.n, ...q};
 }
 async function waitlistSentAll(a, io) {
@@ -1053,7 +1047,7 @@ async function betaMark(a, io) {
   const email = betaEmail(a.email);
   if (!BETA_MARKS.includes(a.mark)) fail(400, 'Unknown mark.');
   // Back to Asked is kept as a mark of its own, so it outranks an earlier
-  // On the list email (which otherwise puts them in Later).
+  // On the list email (which otherwise puts them on the Waitlist).
   await io.marks.set(email, {mark: a.mark, at: new Date().toISOString(), by: (io.who && io.who.email) || ''});
   return io.marks.all();
 }

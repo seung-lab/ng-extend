@@ -189,13 +189,17 @@ const cards = computed<Card[]>(() => {
       const mk = marks.value[p.email];
       const fresh = mk && String(mk.at) >= String(p.asked_at);
       if (fresh && mk.mark === 'removed') { stage = 'removed'; since = mk.at; }
-      // Later: off the Asked list, kept for when we take people new to
+      // Waitlist (was Later, renamed by Ames 2026-12-01): off the Asked list, kept for when we take people new to
       // EyeWire (Ames 2026-11-10: "add to queue for later").
       else if (fresh && mk.mark === 'listed') { stage = 'later'; since = mk.at; listed = true; }
       // Told they are on the list (Ames 2026-11-30: "they should move to the
-      // list, no?"): in Later, unless put Back to Asked since.
+      // list, no?"): on the Waitlist, unless something
+      // newer says otherwise: put Back to Asked, emailed for their EyeWire
+      // name, or the name they replied with typed in.
       else if (waitSent.value[p.email] && String(waitSent.value[p.email].at) >= String(p.asked_at)
-        && !(fresh && mk.mark === 'waiting' && String(mk.at) >= String(waitSent.value[p.email].at))) { stage = 'later'; since = waitSent.value[p.email].at; listed = true; }
+        && !(fresh && mk.mark === 'waiting' && String(mk.at) >= String(waitSent.value[p.email].at))
+        && !(asked.value[p.email] && String(asked.value[p.email].at) > String(waitSent.value[p.email].at))
+        && !(p.ew_name_set_at && String(p.ew_name_set_at) > String(waitSent.value[p.email].at))) { stage = 'later'; since = waitSent.value[p.email].at; listed = true; }
       // Emailed: we asked them by email after they asked, and wait on
       // their reply (Ames 2026-11-12: "put emailed into a separate column").
       // Back to Asked once we have typed in the EyeWire name they replied with.
@@ -576,7 +580,7 @@ const BULK: { act: BulkAct; label: string; ask: (n: number) => string }[] = [
   { act: 'letin', label: 'Let them in', ask: n => `Let ${n} ${n === 1 ? 'person' : 'people'} in? Each gets the welcome notification and email.` },
   { act: 'onlist', label: 'Tell them they are on the list', ask: n => `Send the On the list email to ${n} ${n === 1 ? 'person' : 'people'}? Anyone who already had it is skipped.` },
   { act: 'ask', label: 'Ask for their EyeWire name', ask: n => `Email ${n} ${n === 1 ? 'person' : 'people'} asking for their EyeWire username? Anyone already asked is skipped.` },
-  { act: 'listed', label: 'Later', ask: n => `Move ${n} ${n === 1 ? 'person' : 'people'} to Later?` },
+  { act: 'listed', label: 'Waitlist', ask: n => `Move ${n} ${n === 1 ? 'person' : 'people'} to the Waitlist?` },
   { act: 'removed', label: 'Remove request', ask: n => `Remove ${n} ${n === 1 ? 'request' : 'requests'}?` },
 ];
 async function bulk(act: BulkAct) {
@@ -869,7 +873,7 @@ const opName = (e: RecentEdit) => {
     <header class="ah-head">
       <h1>Access</h1>
       <span class="ah-sum" v-if="people.length">
-        {{ inStage('asked').length }} Beta request{{ inStage('asked').length === 1 ? '' : 's' }}{{ inStage('retina').length ? ',' : ' and' }} {{ inStage('dataset').length }} dataset request{{ inStage('dataset').length === 1 ? '' : 's' }}<template v-if="inStage('retina').length"> and {{ inStage('retina').length }} Retina request{{ inStage('retina').length === 1 ? '' : 's' }}</template> waiting on us<template v-if="inStage('emailed').length">, {{ inStage('emailed').length }} emailed</template><template v-if="inStage('later').length">, {{ inStage('later').length }} for later</template>
+        {{ inStage('asked').length }} Beta request{{ inStage('asked').length === 1 ? '' : 's' }}{{ inStage('retina').length ? ',' : ' and' }} {{ inStage('dataset').length }} dataset request{{ inStage('dataset').length === 1 ? '' : 's' }}<template v-if="inStage('retina').length"> and {{ inStage('retina').length }} Retina request{{ inStage('retina').length === 1 ? '' : 's' }}</template> waiting on us<template v-if="inStage('emailed').length">, {{ inStage('emailed').length }} emailed</template><template v-if="inStage('later').length">, {{ inStage('later').length }} on the Waitlist</template>
       </span>
       <input v-model="search" class="ah-search" type="search" autocomplete="off" placeholder="Search a name, email or username" aria-label="Search people" />
       <button class="ah-btn" type="button" :disabled="loading" @click="load">{{ loading ? 'Reading…' : 'Refresh' }}</button>
@@ -1016,11 +1020,11 @@ const opName = (e: RecentEdit) => {
 
         <div v-if="open.stage === 'asked' || open.stage === 'emailed' || open.stage === 'later' || open.stage === 'removed' && open.p?.request_id && !open.p?.pilot_enabled" class="ah-actions">
           <button class="ah-btn ah-btn--yes" type="button" :disabled="!!busy" @click="letIn(open)">{{ busy === 'letin' ? 'Letting in…' : 'Let them in' }}</button>
-          <button v-if="open.stage === 'asked' || open.stage === 'emailed'" class="ah-btn" type="button" :disabled="!!busy" title="Off the Asked list, kept for when we take people new to EyeWire" @click="markBeta(open, 'listed')">Later</button>
+          <button v-if="open.stage === 'asked' || open.stage === 'emailed'" class="ah-btn" type="button" :disabled="!!busy" title="Off the Asked list, kept for when we take people new to EyeWire" @click="markBeta(open, 'listed')">Waitlist</button>
           <button v-if="open.stage !== 'removed'" class="ah-btn" type="button" :disabled="!!busy" @click="markBeta(open, 'removed')">Remove request</button>
           <button v-if="open.stage !== 'asked' && open.stage !== 'emailed'" class="ah-btn" type="button" :disabled="!!busy" @click="markBeta(open, 'waiting')">Back to Asked</button>
         </div>
-        <div v-if="open.stage === 'later'" class="ah-panel-meta">Later since {{ day(open.since) }}</div>
+        <div v-if="open.stage === 'later'" class="ah-panel-meta">On the Waitlist since {{ day(open.since) }}</div>
         <div v-if="(open.stage === 'asked' || open.stage === 'emailed' || open.stage === 'later') && open.p?.email" class="ah-ask">
           <div v-if="asked[open.p.email]" class="ah-panel-meta">Asked for their EyeWire name by email {{ day(asked[open.p.email].at) }}</div>
           <button v-if="!askOpen" class="ah-btn" type="button" :disabled="!!busy" @click="openAsk(open)">{{ busy === 'askdraft' ? 'Opening…' : asked[open.p.email] ? 'Ask again by email' : open.p.ew_name ? 'Email them to check their EyeWire name' : 'Ask for their EyeWire name' }}</button>
@@ -1185,7 +1189,7 @@ const opName = (e: RecentEdit) => {
       </button>
     </div>
     <button v-if="laterCards.length || showLater" type="button" class="ah-fold ah-fold--wide ah-later-fold" @click="showLater = !showLater">
-      {{ showLater ? 'Hide' : 'Show' }} {{ inStage('later').length }} for later
+      {{ showLater ? 'Hide' : 'Show' }} {{ inStage('later').length }} on the Waitlist
     </button>
     <div v-if="showLater" class="ah-removed ah-later">
       <button v-for="c in laterCards" :key="'l' + c.key" type="button" class="ah-card" @click="pick(c)">
