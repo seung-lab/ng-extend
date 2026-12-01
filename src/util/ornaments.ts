@@ -1,8 +1,9 @@
 /**
  * Ornaments on the lit neuron (Ames 2026-12-01: "go, start on the baubles").
  * Round baubles with a gold zigzag and drop ornaments with a snowflake, after
- * her two pictures, hang from the undersides of the branches. Each is a small
- * faceted model made here (no file to fetch) and drawn in the 3D scene
+ * her two pictures, and her icicles hang from the undersides of the branches.
+ * The baubles and drops are small faceted models made here; the icicle is her
+ * model (static/holidays/icicle.glb, under 200 KB). They are drawn in the 3D scene
  * (perspective_view/nge_props.ts), so branches hide what is behind them.
  *
  * They pop on one by one from the bottom up once the string of lights has
@@ -17,6 +18,7 @@
 import {setNgeProps, type NgeProp, type NgePropMesh} from 'neuroglancer/perspective_view/nge_props';
 import {mat4} from 'neuroglancer/util/geom';
 import {cameraAxes} from './starship';
+import {loadGlbModel} from './glb';
 
 type V3 = [number, number, number];
 const GROUP = 'ornaments';
@@ -224,7 +226,7 @@ let shown = false;
 let popAt = 0;
 let raf = 0;
 
-const KINDS = ['emerald', 'ruby', 'snow', 'violet', 'ruby', 'emerald', 'snow'];
+const KINDS = ['emerald', 'ruby', 'icicle', 'violet', 'snow', 'ruby', 'icicle', 'emerald', 'snow'];
 // C major pentatonic, two octaves: any two rung together sound well.
 const NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 1567.98];
 
@@ -237,9 +239,21 @@ function build() {
   list = order.map((hook, i) => ({
     hook, yaw: Math.sin(i * 12.9898) * 0.7, size: 0.92 + 0.16 * ((i * 0.618) % 1),
     swungAt: -1e9, push: 0, dir: 0, note: NOTES[(i * 4) % NOTES.length],
-    prop: {mesh: meshes[KINDS[i % KINDS.length]], modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
+    prop: {mesh: meshes[KINDS[i % KINDS.length]] ?? meshes.snow, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
       glow: [0.02, 0.02, 0.02], rim: [0.1, 0.1, 0.12], shade: 1.05, gloss: 0.9} as NgeProp,
   }));
+  // The icicles: a drop stands in for one until the model comes (it is asked
+  // for as the string starts to light, so it is nearly always here first).
+  loadGlbModel('holidays/icicle.glb').then(mesh => {
+    // Hung by its ring: the top at the hook.
+    for (let k = 1; k < mesh.positions.length; k += 3) mesh.positions[k] -= 0.5;
+    list.forEach((o, i) => {
+      if (KINDS[i % KINDS.length] !== 'icicle') return;
+      o.prop.mesh = mesh;
+      o.prop.rim = [0.18, 0.3, 0.42];
+    });
+    try { viewer?.display?.scheduleRedraw(); } catch { /* fine */ }
+  }, e => console.warn('[ornaments] the icicle could not be loaded:', e?.message));
 }
 
 /** Set one ornament where it is at this moment: popped on so far, swung so far. */
