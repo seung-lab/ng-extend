@@ -1006,8 +1006,7 @@ function removeIds(style: HighlightStyle, ids: string[]) {
 /** How many points placed by hand this session Undo could take. */
 export function handPointsToUndo(): number {
   let n = 0;
-  for (const { src, style } of highlightLayers()) {
-    if (!style.lab) continue;
+  for (const { src } of highlightLayers()) {
     for (const ann of src) if (handPointAt.has(String(ann.id))) n++;
   }
   return n;
@@ -1021,7 +1020,6 @@ export function undoHighlight(): boolean {
   const markAt = last ? parseInt(last.mark.slice(ID_PREFIX.length), 36) || 0 : 0;
   let hand: { id: string; style: HighlightStyle; at: number } | null = null;
   for (const { src, style } of highlightLayers()) {
-    if (!style.lab) continue;
     for (const ann of src) {
       const at = handPointAt.get(String(ann.id));
       if (at && at >= markAt && (!hand || at >= hand.at)) hand = { id: String(ann.id), style, at };
@@ -1193,6 +1191,53 @@ export function clearHighlights() {
 // whenever the highlight layers change, panel open or not, so marks restored
 // from a saved view tint the cell too.
 
+// ── What each color remembers (annkri 2026-12-01: "make each layer of
+// highlight remember what kind of point it has") ──────────────────────────
+// How its clicks work, how far its color reaches, and how far one click
+// colors each way. A color never changed uses the settings from before this,
+// which were one for all. In this browser.
+export type HighlightClickMode = 'two' | 'chain' | 'one' | 'point';
+interface ColorSettings { mode?: HighlightClickMode; reachNm?: number; spotUm?: number }
+const BY_COLOR_KEY = 'nge_highlight_by_color';
+let byColor: Record<string, ColorSettings> | null = null;
+function colorSettings(): Record<string, ColorSettings> {
+  if (byColor) return byColor;
+  try { const v = JSON.parse(localStorage.getItem(BY_COLOR_KEY) || '{}'); byColor = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { byColor = {}; }
+  return byColor!;
+}
+function saveColorSetting(key: string, patch: ColorSettings) {
+  const all = colorSettings();
+  all[key] = { ...all[key], ...patch };
+  try { localStorage.setItem(BY_COLOR_KEY, JSON.stringify(all)); } catch { /* private mode */ }
+}
+export function clickModeOf(key: string): HighlightClickMode {
+  const m = colorSettings()[key]?.mode;
+  if (m === 'two' || m === 'chain' || m === 'one' || m === 'point') return m;
+  return oneClickHighlight() ? 'one' : chainHighlight() ? 'chain' : 'two';
+}
+export function setClickModeOf(key: string, mode: HighlightClickMode) { saveColorSetting(key, { mode }); }
+/** How far from the path this color's tint reaches, in nanometres. */
+export function reachNmOf(key: string): number {
+  const v = Number(colorSettings()[key]?.reachNm);
+  return v >= 500 && v <= 10000 ? v : tintRadiusNm();
+}
+export function setReachNmOf(key: string, nm: number) { saveColorSetting(key, { reachNm: Math.round(nm) }); scheduleTint(); }
+/** How far one click colors each way, in micrometres. */
+export function spotUmOf(key: string): number {
+  const v = Number(colorSettings()[key]?.spotUm);
+  return v > 0 ? v : spotReachNm() / 1000;
+}
+export function setSpotUmOf(key: string, um: number) { saveColorSetting(key, { spotUm: um }); }
+
+/** A plain point, no glow, in the color's own layer (annkri 2026-12-01). It
+ *  shows in 2D and in 3D, and Undo takes it like any point placed by hand. */
+export async function addPlainPoint(pick: Pick, style: HighlightStyle): Promise<void> {
+  const src = await strokeSource(style);
+  const id = `pt_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`;
+  handPointAt.set(id, Date.now());
+  src.add({ id, type: POINT, point: Float32Array.from(pick.global), properties: [], description: style.label }, true).dispose();
+}
+
 const TINT_KEY = 'nge_highlight_tint_nm';
 const DIM_KEY = 'nge_highlight_dim_checked';
 /** Dim checked (Ames 2026-11-02: "hide what's done could be cool!"): the
@@ -1202,11 +1247,21 @@ const DIM_KEY = 'nge_highlight_dim_checked';
 // Dim lasts for this visit only (Ames 2026-11-24: Highlight kept opening on
 // Dim, a choice remembered from long before). A new visit opens on Color.
 try { localStorage.removeItem(DIM_KEY); } catch { /* */ }
-export function dimChecked(): boolean {
-  try { return sessionStorage.getItem(DIM_KEY) === '1'; } catch { return false; }
+/** The colors dimmed this visit, by key. Saved as '1' before it was one color's
+ *  choice, when it was Checked only. */
+function dimKeys(): string[] {
+  try {
+    const raw = sessionStorage.getItem(DIM_KEY);
+    if (raw === '1') return ['checked'];
+    const v = JSON.parse(raw || '[]');
+    return Array.isArray(v) ? v.filter(k => typeof k === 'string') : [];
+  } catch { return []; }
 }
-export function setDimChecked(on: boolean) {
-  try { sessionStorage.setItem(DIM_KEY, on ? '1' : '0'); } catch { /* */ }
+export function isDimmed(key: string): boolean { return dimKeys().includes(key); }
+export function setDimmedOf(key: string, on: boolean) {
+  const next = dimKeys().filter(k => k !== key);
+  if (on) next.push(key);
+  try { sessionStorage.setItem(DIM_KEY, JSON.stringify(next)); } catch { /* */ }
   scheduleTint();
 }
 /** How far from the path the tint reaches, in nanometres. */
@@ -1269,10 +1324,16 @@ function buildTint(): NgeMeshTint | null {
   const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).slice(0, 3).map(x => x / 1e-9);
   if (scalesNm.length < 3) return null;
   // Every stroke segment, in nanometres.
-  const segs: { a: number[]; b: number[]; rgb: number[]; latest?: boolean; ball?: boolean }[] = [];
+  const segs: { a: number[]; b: number[]; rgb: number[]; latest?: boolean; ball?: boolean; reach?: number }[] = [];
+  // Dimmed colors are all painted in one of their colors, the one the mesh
+  // shader then turns gray.
+  const dimmedHere = dimKeys();
+  const dimHex = highlightStyles().find(s => dimmedHere.includes(s.key))?.color;
+  const dimRgb = dimHex && HEX.test(dimHex) ? hexRgb(dimHex) : null;
   for (const { managed, src, style } of highlightLayers()) {
     if (managed.visible === false) continue;
-    const rgb = hexRgb(style.color);
+    const reach = style.lab ? undefined : reachNmOf(style.key);
+    const rgb = dimRgb && dimmedHere.includes(style.key) ? dimRgb : hexRgb(style.color);
     // The newest mark, lifted toward white so it reads apart from older ones.
     const rgbLatest = rgb.map(c => Math.round(c + (255 - c) * LATEST_LIFT));
     const latestPrefix = latestMark ? `${latestMark}_` : null;
@@ -1289,32 +1350,34 @@ function buildTint(): NgeMeshTint | null {
       // A highlight spot (where the server can't trace, MEC): a glow there.
       if (ann.type === POINT && ann.point) {
         const p = [0, 1, 2].map(i => ann.point[i] * scalesNm[i]);
-        segs.push({ a: p, b: p, rgb: isLatest ? rgbLatest : rgb, latest: isLatest, ball: true });
+        segs.push({ a: p, b: p, rgb: isLatest ? rgbLatest : rgb, latest: isLatest, ball: true, reach });
         continue;
       }
       if (ann.type === POLYLINE && ann.points) {
         const rgbHere = isLatest ? rgbLatest : rgb;
         const ps = (ann.points as ArrayLike<number>[]).map(q => [0, 1, 2].map(i => q[i] * scalesNm[i]));
-        for (let k = 0; k + 1 < ps.length; k++) segs.push({ a: ps[k], b: ps[k + 1], rgb: rgbHere, latest: isLatest });
+        for (let k = 0; k + 1 < ps.length; k++) segs.push({ a: ps[k], b: ps[k + 1], rgb: rgbHere, latest: isLatest, reach });
         continue;
       }
       if (ann.type !== LINE) continue;
       segs.push({
         a: [0, 1, 2].map(i => ann.pointA[i] * scalesNm[i]),
-        b: [0, 1, 2].map(i => ann.pointB[i] * scalesNm[i]), rgb: isLatest ? rgbLatest : rgb, latest: isLatest,
+        b: [0, 1, 2].map(i => ann.pointB[i] * scalesNm[i]), rgb: isLatest ? rgbLatest : rgb, latest: isLatest, reach,
       });
     }
   }
   // The cut preview's two sides, over any highlight on the same stretch.
   for (const l of extraTintLines) segs.push({ a: l.a, b: l.b, rgb: l.rgb });
   if (!segs.length && !extraTintBoxes.length) return null;
-  const r = tintRadiusNm();
+  const base = tintRadiusNm();
+  const reachOf = (s: { ball?: boolean; reach?: number }) => (s.reach ?? base) * (s.ball ? BALL_SCALE : 1);
+  // The finest reach sets the grid, so a narrow color keeps a clean edge.
+  const r = Math.min(...new Set(segs.map(s => s.reach ?? base)), segs.length ? Infinity : base);
   // A mark at a branch end glows a little wider than a stroke, so the end
-  // reads as marked from a distance.
-  const rBall = r * BALL_SCALE;
+  // reads as marked from a distance (reachOf).
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const s of segs) for (const p of [s.a, s.b]) for (let i = 0; i < 3; i++) {
-    const rr = s.ball ? rBall : r;
+    const rr = reachOf(s);
     lo[i] = Math.min(lo[i], p[i] - rr); hi[i] = Math.max(hi[i], p[i] + rr);
   }
   for (const b of extraTintBoxes) for (let i = 0; i < 3; i++) {
@@ -1327,8 +1390,6 @@ function buildTint(): NgeMeshTint | null {
   while (Math.max(...dims) > 1024) { cell *= 1.25; dims = ext.map(e => Math.max(2, Math.ceil(e / cell))); }
   const [nx, ny, nz] = dims;
   const data = new Uint8Array(nx * ny * nz * 4);
-  const soft = Math.max(cell, r * 0.3);   // feathered edge
-  const rLine = r;
   // Blocks first, at full strength; a highlight stroke painted after still
   // shows on top where it is the stronger mark.
   for (const b of extraTintBoxes) {
@@ -1346,7 +1407,8 @@ function buildTint(): NgeMeshTint | null {
   segs.sort((x, y) => Number(!!x.latest) - Number(!!y.latest));
   for (const s of segs) {
     const { a, b, rgb } = s;
-    const r = s.ball ? rBall : rLine;
+    const r = reachOf(s);
+    const soft = Math.max(cell, (s.reach ?? base) * 0.3);   // feathered edge
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1;
     const i0 = [0, 1, 2].map(i => Math.max(0, Math.floor((Math.min(a[i], b[i]) - r - lo[i]) / cell)));
@@ -1385,8 +1447,7 @@ function buildTint(): NgeMeshTint | null {
   (window as any).__ngeHighlightTint = { segments: segs.length, boxes: extraTintBoxes.length, dims: [nx, ny, nz], cellNm: cell, radiusNm: r };
   const glowSeg = segs.find(s => s.latest);
   const glow = glowSeg ? glowSeg.rgb.map(c => c / 255) as [number, number, number] : undefined;
-  const checked = dimChecked() ? highlightStyles().find(s => s.key === 'checked')?.color : undefined;
-  const dim = checked && HEX.test(checked) ? hexRgb(checked).map(c => c / 255) as [number, number, number] : undefined;
+  const dim = dimRgb ? dimRgb.map(c => c / 255) as [number, number, number] : undefined;
   return { data, dims: [nx, ny, nz], gridFromGlobal: m, glow, dim };
 }
 
@@ -1409,11 +1470,12 @@ function tintSignature(): string {
   const num = (v: number) => { h = Math.imul(h ^ (Math.round(v * 64) | 0), 16777619); n++; };
   const str = (s: string) => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); n++; };
   try { for (const s of viewer.coordinateSpace.value.scales as Float64Array) num(s / 1e-9); } catch { /* none */ }
-  str(String(latestMark)); num(tintRadiusNm()); str(String(dimChecked()));
-  str(String(highlightStyles().find(s => s.key === 'checked')?.color));
+  str(String(latestMark)); num(tintRadiusNm()); str(dimKeys().join());
+  str(highlightStyles().map(s => s.color).join());
   for (const { managed, src, style } of highlightLayers()) {
     if (managed.visible === false) continue;
     str(`${style.key}|${style.color}|${style.lab ? 1 : 0}`);
+    if (!style.lab) num(reachNmOf(style.key));
     // A mark added, moved or removed counts up the layer's change counter:
     // that says as much as reading every mark (Nseraf has 14,000).
     const count = (src as any)?.changed?.count;
