@@ -7,7 +7,8 @@
  *
  * The bulbs are glowing points in the 3D scene (perspective_view/nge_props.ts,
  * as the Starship's trail), so the cell hides any bulb behind it and turning
- * the cell shows the string wrapped around it. They take no clicks.
+ * the cell shows the string wrapped around it. They take no clicks. From
+ * 7 December ornaments hang there too (util/ornaments.ts).
  *
  * The same switch as the top bar's lights turns them off (userPrefs.hideLights:
  * the bulb button by the chat box, or Settings > Holiday lights).
@@ -19,7 +20,8 @@ import {setNgeGlow, type NgeGlow} from 'neuroglancer/perspective_view/nge_props'
 import {latestDescendants} from '../widgets/pcg_service';
 import {useUserPreferencesStore} from '../store';
 import {setStatedColor} from '../widgets/widget_utils';
-import {holidaySeason} from './season';
+import {baublesUp, holidaySeason} from './season';
+import {aimOrnaments, hideOrnaments, showOrnaments} from './ornaments';
 import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
@@ -202,6 +204,7 @@ function buildGlows(per: [number, number, number]) {
 
 /** Keep the bulbs' size on screen right as the view turns. */
 function aim() {
+  aimOrnaments();
   if (!bulbsGlow || !haloGlow) return;
   const per = nmPerUnit();
   const cam = per && cameraAxes(per);
@@ -253,7 +256,9 @@ function check() {
     const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (calm) stringAt -= STRING_IN_MS * 2;
     if (!raf) raf = requestAnimationFrame(stringFrame);
+    if (baublesUp()) showOrnaments(viewer, per, STRING_IN_MS + 200);
   } else {
+    hideOrnaments();
     setNgeGlow(null, GROUP);
     setNgeGlow(null, GLOW_GROUP);
   }
@@ -283,7 +288,7 @@ export async function visitLitNeuron(): Promise<boolean> {
         g.visibleSegments.clear();
         // The string lights up again once the cell has drawn.
         showing = false; seenAt = 0;
-        setNgeGlow(null, GROUP); setNgeGlow(null, GLOW_GROUP);
+        setNgeGlow(null, GROUP); setNgeGlow(null, GLOW_GROUP); hideOrnaments();
         for (const id of current.length ? current : CELL_IDS) g.visibleSegments.add(Uint64.parseString(id));
         viewer.layout.restoreState('3d');
         viewer.projectionOrientation.restoreState([0, 0, 0, 1]);

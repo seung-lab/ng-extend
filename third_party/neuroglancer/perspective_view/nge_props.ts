@@ -58,6 +58,9 @@ export interface NgeProp {
    *  own way, like the Starship flying its route, passes it so its head light
    *  and rim follow the camera, not the model. */
   eye?: [number, number, number];
+  /** 0 = matte (as left out). Up to 1: a shine where the light catches a face
+   *  and a pale sheen at its edges, for glass ornaments (src/util/ornaments.ts). */
+  gloss?: number;
 }
 
 /** Glowing points (the Starship's engine trail): soft round sprites added
@@ -155,6 +158,7 @@ uniform vec3 uRim;
 uniform float uShade;
 uniform vec3 uEye;       // toward the eye, model axes
 uniform vec3 uLight;     // the head light, model axes
+uniform float uGloss;    // 0 matte, 1 glass
 layout(location = 0) out vec4 out_color;
 
 float hash(vec3 p) {
@@ -184,6 +188,14 @@ void main() {
   vec3 color = texture(uTexture, vUv).rgb * lit * uShade + uGlow;
   float rim = pow(1.0 - clamp(abs(dot(normal, uEye)), 0.0, 1.0), 2.2);
   color += uRim * rim * 0.9;
+  if (uGloss > 0.0) {
+    // two lamps' reflections, and the room's light gathered at the edges
+    vec3 r = reflect(-uEye, normal);
+    float s1 = pow(max(dot(r, uLight), 0.0), 26.0);
+    float s2 = pow(max(dot(r, normalize(vec3(-0.65, 0.55, 0.5))), 0.0), 60.0);
+    float edge = pow(1.0 - clamp(dot(normal, uEye), 0.0, 1.0), 3.0);
+    color += uGloss * (vec3(0.75, 0.74, 0.70) * s1 + vec3(0.45, 0.5, 0.6) * s2 + vec3(0.16, 0.18, 0.22) * edge);
+  }
   // the edge of what is left burns in the rim colour
   float burn = dissolve > 0.0 ? 1.0 - smoothstep(0.0, 0.07, edge) : 0.0;
   color = mix(color, uRim * 1.15, burn);
@@ -254,7 +266,7 @@ function build(gl: GL): GpuState {
     return state;
   }
   state.program = program;
-  for (const name of ['uModelViewProjection', 'uTexture', 'uLook', 'uGlow', 'uRim', 'uShade', 'uShatter', 'uEye', 'uLight']) {
+  for (const name of ['uModelViewProjection', 'uTexture', 'uLook', 'uGlow', 'uRim', 'uShade', 'uShatter', 'uEye', 'uLight', 'uGloss']) {
     state.uniforms[name] = gl.getUniformLocation(program, name);
   }
   return state;
@@ -472,6 +484,7 @@ export function drawNgeProps(gl: GL, viewProjectionMat: mat4) {
     gl.uniform3f(u.uGlow, prop.glow[0], prop.glow[1], prop.glow[2]);
     gl.uniform3f(u.uRim, prop.rim[0], prop.rim[1], prop.rim[2]);
     gl.uniform1f(u.uShade, prop.shade);
+    gl.uniform1f(u.uGloss, prop.gloss ?? 0);
     setEyeAndLight(gl, u, prop.eye);
     // 1. depth only: where the prop's nearest surface is
     gl.colorMask(false, false, false, false);

@@ -59,6 +59,14 @@ export function holidaySeason(now = seasonToday()): boolean {
   return m === 11 || (m === 0 && now.getDate() === 1);
 }
 
+/** The lit neuron wears its ornaments from 7 December (Ames 2026-12-01: "maybe
+ *  one new thing each week") to the end of the holidays. */
+export function baublesUp(now = seasonToday()): boolean {
+  // TEST SERVER ONLY (claude/christmas-lights): as holidaySeason.
+  if (location.hostname.startsWith('claude-christmas-lights-dot-')) return true;
+  return holidaySeason(now) && (now.getMonth() === 0 || now.getDate() >= 7);
+}
+
 /** Easter Sunday (Western), worked out for any year (the Gregorian computus). */
 export function easter(year: number): Date {
   const a = year % 19, b = Math.floor(year / 100), c = year % 100;
