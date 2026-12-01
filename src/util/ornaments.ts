@@ -169,20 +169,36 @@ function dropMesh(p: Palette): NgePropMesh {
     b.shade(c, d, e, BODY, outward(c, d, e));
   }
   for (let i = 0; i < S; i++) b.shade(v(3, i), v(3, i + 1), [0, -1, 0], BODY, outward(v(3, i), v(3, i + 1)));
-  // a snowflake on the front and on the back
-  for (const side of [1, -1]) {
-    const z = side * 0.262;
+  // a snowflake on each of its four sides, following the surface
+  const radius = (y: number) => {
+    for (let k = 0; k + 1 < rings.length; k++) {
+      const [r0, y0] = rings[k], [r1, y1] = rings[k + 1];
+      if (y <= y0 && y >= y1) return r0 + (r1 - r0) * (y - y0) / (y1 - y0);
+    }
+    return rings[0][0];
+  };
+  for (let side = 0; side < 4; side++) {
+    const cs = Math.cos(side * TURN / 4), sn = Math.sin(side * TURN / 4);
+    const q = (x: number, dy: number): V3 => {
+      const y = dy - 0.56, r = radius(y) + 0.008, z = Math.sqrt(Math.max(0, r * r - x * x));
+      return [x * cs + z * sn, y, z * cs - x * sn];
+    };
     const bar = (x0: number, y0: number, x1: number, y1: number, w: number) => {
       const l = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / l * w, ny = (x1 - x0) / l * w;
-      const q = (x: number, y: number): V3 => [x, y - 0.555, z];
-      b.quad(q(x0 + nx, y0 + ny), q(x1 + nx, y1 + ny), q(x1 - nx, y1 - ny), q(x0 - nx, y0 - ny), TRIM, [0, 0, side]);
+      // in short pieces, so it bends with the surface
+      const n = Math.max(1, Math.ceil(l / 0.025));
+      for (let i = 0; i < n; i++) {
+        const t = i / n, u = (i + 1) / n;
+        const ax = x0 + (x1 - x0) * t, ay = y0 + (y1 - y0) * t, bx = x0 + (x1 - x0) * u, by = y0 + (y1 - y0) * u;
+        b.quad(q(ax + nx, ay + ny), q(bx + nx, by + ny), q(bx - nx, by - ny), q(ax - nx, ay - ny), TRIM, [sn, 0, cs]);
+      }
     };
     for (let i = 0; i < 6; i++) {
-      const a = i * Math.PI / 3 + Math.PI / 6, L = 0.135, ux = Math.cos(a), uy = Math.sin(a);
+      const a = i * Math.PI / 3 + Math.PI / 6, L = 0.115, ux = Math.cos(a), uy = Math.sin(a);
       bar(0, 0, ux * L, uy * L, 0.0115);
-      for (const s of [0.5, 0.78]) for (const d of [0.95, -0.95]) {
-        const len = s < 0.6 ? 0.05 : 0.034;
-        bar(ux * L * s, uy * L * s, ux * L * s + Math.cos(a + d) * len, uy * L * s + Math.sin(a + d) * len, 0.009);
+      for (const f of [0.5, 0.78]) for (const d of [0.95, -0.95]) {
+        const len = f < 0.6 ? 0.045 : 0.03;
+        bar(ux * L * f, uy * L * f, ux * L * f + Math.cos(a + d) * len, uy * L * f + Math.sin(a + d) * len, 0.009);
       }
     }
   }
