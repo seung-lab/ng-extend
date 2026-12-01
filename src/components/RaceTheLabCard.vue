@@ -14,6 +14,7 @@ import { datasetHere } from '../util/play';
 import { getCellStatus, activeCaveServer } from '../widgets/lightbulb_service';
 import { ON_TEST_SITE } from '../hunt';
 import { RACE_NAME, RACE_DATASET, RACE_ENDS, RACE_FROM, RACE_CELLS, raceClaimToOpen, type RaceCell } from '../data/race-the-lab';
+import { getRootFromSupervoxel, isLatestRoots, latestDescendants } from '../widgets/pcg_service';
 import { nicknameOf, nicknameKeyOf, setNickname, ensureNicknames, NICKNAME_MAX } from '../util/nicknames';
 import nurroArt from '../../static/nurro/nurro-super-v2.png';
 
@@ -23,13 +24,38 @@ const open = ref(false);
 const AFTER_SWITCH = 'nge-race-after-switch';
 
 interface Row extends RaceCell { n: number; taskId: number | null; state: 'open' | 'held' | 'done'; who: string; mine: boolean; type: string; nick: string; segId: string; root: string; }
-interface TaskRow { id: number; segment_id: string; final_segment_id: string | null; status: string; assigned_to: string | null; }
+interface TaskRow { id: number; segment_id: string; final_segment_id: string | null; status: string; assigned_to: string | null; supervoxel_id?: string | null; }
 const tasks = ref<Map<string, TaskRow>>(new Map());
 /** The cell type a player gave it in CAVE (Ames: "if player can ID the cell the ID type will show up"), by root. */
 const types = ref<Map<string, string>>(new Map());
 /** The completer's nickname for their cell, by task (race_the_lab_names). */
 const nicks = ref<Map<number, string>>(new Map());
 const names = ref<Map<string, string>>(new Map());
+/** Each cell's ID now, by the ID Ames listed. Every edit gives a cell a new ID,
+ *  so the Nov 30 ones are old for any cell somebody has worked on. */
+const current = ref<Map<string, string>>(new Map());
+let finding: Promise<void> | null = null;
+function findCurrent(): Promise<void> {
+  return finding ??= lookUp().catch(() => { /* the last IDs Pyr has */ }).finally(() => { finding = null; });
+}
+async function lookUp() {
+  if (!onRetina()) return;
+  const base = (c: RaceCell) => { const t = tasks.value.get(c.listed) || tasks.value.get(c.now); return { t, id: t?.final_segment_id || t?.segment_id || c.now }; };
+  const latest = await isLatestRoots(RACE_CELLS.map(c => base(c).id));
+  const out = new Map<string, string>();
+  await Promise.all(RACE_CELLS.map(async c => {
+    const { t, id } = base(c);
+    if (latest?.get(id)) { out.set(c.listed, id); return; }
+    const ends = await latestDescendants(id);
+    if (ends?.length === 1) { out.set(c.listed, ends[0]); return; }
+    // Cut into pieces: the one its claim is anchored in.
+    const here = ends?.length && t?.supervoxel_id ? await getRootFromSupervoxel(t.supervoxel_id) : null;
+    if (here && ends!.includes(here)) out.set(c.listed, here);
+  }));
+  current.value = out;
+}
+/** Never hold a click up for long. */
+const soon = () => Promise.race([findCurrent(), new Promise<void>(res => setTimeout(res, 2500))]);
 const loaded = ref(false);
 /** No tasks yet (before supabase-race-the-lab.sql): a test site shows how it
  *  will look, with made-up progress. */
@@ -46,7 +72,7 @@ const rows = computed<Row[]>(() => RACE_CELLS.map((c, i) => {
   const t = tasks.value.get(c.listed) || tasks.value.get(c.now);
   const state = !t ? 'open' : t.status === 'completed' ? 'done' : (t.status === 'assigned' || t.status === 'in_progress') ? 'held' : 'open';
   const who = t?.assigned_to ? names.value.get(t.assigned_to) || 'a player' : '';
-  const root = t?.final_segment_id || c.now;
+  const root = current.value.get(c.listed) || t?.final_segment_id || c.now;
   const mine = !!t?.assigned_to && t.assigned_to === backend.userId;
   // Your own nickname shows at once, from this browser; everyone else's once the server has it.
   const own = mine ? ownName(t!.segment_id, root, c) : '';
@@ -96,7 +122,7 @@ const countdown = computed(() => {
 async function load() {
   try {
     const ids = RACE_CELLS.flatMap(c => [c.listed, c.now]);
-    const { data, error } = await supabase.from('proofreading_tasks').select('id,segment_id,final_segment_id,status,assigned_to')
+    const { data, error } = await supabase.from('proofreading_tasks').select('id,segment_id,final_segment_id,status,assigned_to,supervoxel_id')
       .eq('dataset', RACE_DATASET).eq('quest_category', RACE_NAME).in('segment_id', [...new Set(ids)]);
     const m = new Map<string, TaskRow>();
     if (!error) for (const t of (data || []) as any[]) m.set(String(t.segment_id), t);
@@ -109,7 +135,7 @@ async function load() {
   } catch { tasks.value = new Map(); }
   loaded.value = true;
   void loadNames();
-  void loadTypes();
+  void findCurrent().then(loadTypes);
 }
 async function loadNames() {
   try {
@@ -120,7 +146,7 @@ async function loadNames() {
 /** Cell types from CAVE: only on Retina, where the viewer reads its tables. */
 async function loadTypes() {
   if (!onRetina()) return;
-  const roots = rows.value.map(r => { const t = r.taskId != null ? [...tasks.value.values()].find(x => x.id === r.taskId) : null; return t?.final_segment_id || r.now; });
+  const roots = rows.value.map(r => r.root);
   const out = new Map(types.value);
   await Promise.all(roots.map(async root => {
     try { const st = await getCellStatus(activeCaveServer(), root); if (st?.cellType) out.set(root, st.cellType); } catch { /* */ }
@@ -146,7 +172,8 @@ async function jumpTo(r: Row) {
   note.value = '';
   if (await toRetina('j' + r.n)) return;
   open.value = false;
-  history.jumpToCell(r.now, r.point);
+  if (!current.value.has(r.listed)) await soon();
+  history.jumpToCell(rows.value[r.n - 1].root, r.point);
 }
 async function mapIt(r: Row) {
   note.value = '';
@@ -172,7 +199,7 @@ async function mapIt(r: Row) {
       raceClaimToOpen.taskId = r.taskId;
       document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } }));
       document.dispatchEvent(new Event('nge:race-claim'));
-    } else history.jumpToCell(r.now, r.point);
+    } else history.jumpToCell(r.root, r.point);
   } finally { busy.value = 0; }
 }
 
@@ -181,8 +208,18 @@ async function mapIt(r: Row) {
  *  pasted into pyr"). */
 const copied = ref('');
 async function copyIds(which: 'fair' | 'rest') {
-  const ids = rows.value.filter(r => (r.state === 'done') === (which === 'fair')).map(r => r.now);
-  try { await navigator.clipboard.writeText(ids.join(', ')); copied.value = which; setTimeout(() => { copied.value = ''; }, 1800); } catch { /* */ }
+  await copy(which, rows.value.filter(r => (r.state === 'done') === (which === 'fair')));
+}
+async function copy(mark: string, which: Row[]) {
+  note.value = '';
+  if (which.some(r => !current.value.has(r.listed))) await soon();
+  const list = which.map(r => rows.value[r.n - 1]);
+  try { await navigator.clipboard.writeText(list.map(r => r.root).join(', ')); } catch { return; }
+  copied.value = mark; setTimeout(() => { if (copied.value === mark) copied.value = ''; }, 1800);
+  const old = preview.value ? [] : list.filter(r => !current.value.has(r.listed));
+  if (old.length) note.value = onRetina()
+    ? `Copied, but Pyr could not check for a newer ID for ${old.map(r => 'Mystery ' + r.n).join(', ')}.`
+    : 'Copied the last IDs Pyr has. Open Retina first to copy the newest ones.';
 }
 
 /** Nurro's flight (Ames 2026-12-01: he flies to where the bar stops): held at
@@ -203,7 +240,7 @@ onMounted(() => {
   try { after = sessionStorage.getItem(AFTER_SWITCH) || ''; sessionStorage.removeItem(AFTER_SWITCH); } catch { /* */ }
   const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
   if (n) setTimeout(async () => {
-    if (jump) { const r = RACE_CELLS[n - 1]; if (r && onRetina()) history.jumpToCell(r.now, r.point); return; }
+    if (jump) { if (!RACE_CELLS[n - 1] || !onRetina()) return; await load(); await jumpTo(rows.value[n - 1]); return; }
     await show(); const r = rows.value[n - 1]; if (r && onRetina()) void mapIt(r);
   }, 2500);
 });
@@ -288,14 +325,15 @@ const clock = computed(() => {
               <path d="M29.6 21.0 L30.7 21.5 L31.9 22.0 L32.9 22.7 L34.1 23.3 L35.1 24.1 L36.3 24.6 M34.7 21.5 L35.7 21.0 L36.2 20.1 L37.1 19.5 L37.7 18.6 L38.2 17.7 L38.8 16.8 M24.5 21.8 L27.1 21.9 L29.6 21.0 L32.2 20.9 L34.7 21.5 L37.3 21.0 L39.9 21.4 M29.1 26.6 L30.4 26.4 L31.7 26.2 L33.0 26.2 L34.3 26.0 L35.6 26.2 L36.9 25.9 M24.1 23.3 L26.4 25.2 L29.1 26.6 L31.8 27.7 L34.7 28.7 L37.5 29.6 L40.2 30.8 M23.3 30.0 L22.6 30.8 L22.2 31.9 L21.5 32.7 L21.4 33.8 L20.9 34.8 L20.3 35.8 M24.0 35.4 L23.1 36.2 L22.2 37.0 L21.7 38.0 L20.9 38.9 L20.6 40.0 L19.9 40.9 M22.4 24.5 L23.0 27.2 L23.3 30.0 L23.2 32.7 L24.0 35.4 L24.2 38.2 L23.7 40.9 M17.1 28.3 L15.9 28.6 L14.9 29.1 L13.8 29.6 L12.6 29.8 L11.4 30.2 L10.2 30.2 M14.3 32.9 L13.1 32.7 L11.8 33.0 L10.5 33.1 L9.2 33.3 L8.0 33.1 L6.7 32.8 M20.5 24.0 L19.0 26.3 L17.1 28.3 L15.4 30.4 L14.3 32.9 L13.2 35.4 L12.1 37.9 M14.9 25.3 L14.2 26.3 L13.7 27.3 L13.4 28.4 L12.5 29.2 L11.6 30.0 L10.9 30.9 M19.8 23.1 L17.3 24.3 L14.9 25.3 L12.3 26.1 L9.9 27.4 L7.2 27.8 L4.7 28.6 M14.3 19.3 L13.3 19.7 L12.3 20.0 L11.3 20.4 L10.4 21.0 L9.4 21.4 L8.4 21.8 M19.7 21.1 L17.0 20.3 L14.3 19.3 L11.6 18.5 L8.8 18.4 L6.2 17.1 L3.4 16.8 M14.1 11.2 L13.0 10.5 L11.8 10.0 L10.7 9.4 L9.5 8.9 L8.2 8.7 L7.3 7.8 M20.5 20.0 L18.7 17.9 L16.5 16.1 L15.8 13.4 L14.1 11.2 L12.3 9.1 L11.0 6.6 M24.8 13.7 L26.0 12.8 L27.2 11.8 L28.5 11.1 L29.8 10.4 L31.2 9.7 L32.6 9.1 M28.0 8.3 L27.1 7.2 L26.4 5.9 L25.6 4.7 L24.5 3.7 L23.5 2.8 L22.6 1.6 M22.8 19.6 L23.5 16.6 L24.8 13.7 L26.4 11.1 L28.0 8.3 L28.5 5.3 L29.9 2.5 M34.3 16.2 L35.2 15.3 L35.8 14.2 L35.8 13.0 L36.6 12.1 L37.0 10.9 L37.6 9.9 M24.2 20.8 L27.0 20.2 L29.8 19.7 L32.2 18.0 L34.3 16.2 L37.1 15.4 L39.1 13.3" />
               <ellipse cx="22" cy="22" rx="3" ry="4" transform="rotate(-20 22 22)" />
             </svg>
-            <span class="nge-race-n">#{{ r.n }}</span>
-            <span class="nge-race-name">{{ r.type || `Mystery Cell ${r.n}` }}</span>
-            <input v-if="naming === r.n" v-model="nameText" class="nge-race-nameinput" :maxlength="NICKNAME_MAX" :disabled="nameBusy" :placeholder="'Name Mystery Cell ' + r.n" :aria-label="'Name Mystery Cell ' + r.n"
+            <input v-if="naming === r.n" v-model="nameText" class="nge-race-nameinput" :maxlength="NICKNAME_MAX" :disabled="nameBusy" :placeholder="'Name Mystery ' + r.n" :aria-label="'Name Mystery ' + r.n"
                    title="Enter saves it. Everyone sees it on this card once the cell is complete." @keydown.enter.prevent="saveName(r)" @keydown.esc.prevent="naming = 0" @blur="saveName(r)" />
-            <button v-else-if="r.mine" class="nge-race-nameit" :class="{ 'has-name': r.nick }" type="button" @click="startNaming(r)"
-                    title="Name your cell. Everyone sees the name on this card once the cell is complete."><span class="nge-race-nametext">{{ r.nick ? `“${r.nick}”` : 'Name it' }}</span> <span aria-hidden="true">✎</span></button>
-            <span v-else-if="r.nick" class="nge-race-nick" :title="r.nick">“{{ r.nick }}”</span>
-            <span class="nge-race-id">{{ r.now }}</span>
+            <button v-else-if="r.mine && r.nick" class="nge-race-nameit nge-race-name" type="button" @click="startNaming(r)"
+                    title="Rename your cell. Everyone sees the name on this card once the cell is complete."><span class="nge-race-nametext">{{ r.nick }}</span> <span class="nge-race-pen" aria-hidden="true">✎</span></button>
+            <span v-else class="nge-race-name" :title="r.nick">{{ r.nick || `Mystery Cell ${r.n}` }}</span>
+            <span v-if="r.nick" class="nge-race-formerly">cell formerly known as <b>Mystery {{ r.n }}</b></span>
+            <span v-if="r.type" class="nge-race-type" :title="'Cell type: ' + r.type">{{ r.type }}</span>
+            <button v-if="r.mine && !r.nick && naming !== r.n" class="nge-race-nameit" type="button" @click="startNaming(r)"
+                    title="Name your cell. Everyone sees the name on this card once the cell is complete."><span class="nge-race-nametext">Name it</span> <span aria-hidden="true">✎</span></button>
             <span v-if="r.state === 'done'" class="nge-race-state"><span class="nge-race-star">★</span> Completed by {{ r.who }}</span>
             <span v-else-if="r.state === 'held'" class="nge-race-state nge-race-state--held">{{ r.mine ? 'Yours, in progress' : r.who + ' is on it' }}</span>
             <span class="nge-race-btns">
@@ -303,7 +341,11 @@ const clock = computed(() => {
                       :title="r.mine ? 'Go to your cell' : 'Claims this cell as yours'">
                 {{ r.mine ? 'Go to it' : 'Map it' }} <span aria-hidden="true">➜</span>
               </button>
-              <button v-if="!r.mine" class="nge-race-jump" type="button" @click="jumpTo(r)" title="Fly to this cell to look at it, without claiming it">Jump</button>
+              <button v-if="!r.mine" class="nge-race-jump" type="button" @click="jumpTo(r)" title="Jump to this cell to look at it, without claiming it" :aria-label="`Jump to Mystery ${r.n}`">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" /></svg></button>
+              <button class="nge-race-jump" :class="{ 'is-copied': copied === 'c' + r.n }" type="button" @click="copy('c' + r.n, [r])" :title="copied === 'c' + r.n ? 'Copied' : 'Copy the ID of this cell'" :aria-label="`Copy the ID of Mystery ${r.n}`">
+                <svg v-if="copied === 'c' + r.n" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 5" /></svg>
+                <svg v-else viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6" /><path d="M10.5 5.5V4.1A1.6 1.6 0 0 0 8.9 2.5H4.1A1.6 1.6 0 0 0 2.5 4.1V8.9A1.6 1.6 0 0 0 4.1 10.5H5.5" /></svg></button>
             </span>
           </li>
         </ol>
@@ -412,6 +454,8 @@ const clock = computed(() => {
 .nge-race-verdict.is-ahead { color: #9ff0c4; }
 .nge-race-verdict span { font-weight: 500; color: rgba(200, 215, 235, 0.75); }
 
+.nge-race-jump svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.nge-race .nge-race-jump.is-copied { color: #7dffb0; border-color: rgba(125, 255, 176, 0.7); }
 .nge-race-preview, .nge-race-note { margin: 0 0 12px; padding: 7px 10px; border-radius: 8px; font-size: 12px; background: rgba(255, 211, 110, 0.1); border: 1px dashed rgba(255, 211, 110, 0.4); color: rgb(255, 225, 160); }
 .nge-race-note { background: rgba(127, 224, 255, 0.08); border-color: rgba(127, 224, 255, 0.35); color: #cdeeff; }
 
@@ -447,14 +491,16 @@ const clock = computed(() => {
 @keyframes nge-race-edge { 0% { --race-a: 0deg; opacity: 0; } 12% { opacity: 1; } 82% { opacity: 1; } 100% { --race-a: 400deg; opacity: 0; } }
 .nge-race-cell--done .nge-race-glyph path { stroke: #ffd36e; } .nge-race-cell--done .nge-race-glyph ellipse { stroke: #ffd36e; fill: rgba(255, 211, 110, 0.7); }
 .nge-race-cell--done .nge-race-glyph { filter: drop-shadow(0 0 6px rgba(255, 211, 110, 0.8)); }
-.nge-race-n { position: absolute; top: 9px; right: 10px; font: 600 10px/1 ui-monospace, monospace; color: rgba(200, 215, 235, 0.45); }
-.nge-race-name { font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 22px; }
+.nge-race-name { font-size: 13.5px; font-weight: 800; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .nge-race-cell--done .nge-race-name { color: #ffd36e; }
-.nge-race-id { font: 500 10px/1.2 ui-monospace, 'Cascadia Code', monospace; color: rgba(200, 215, 235, 0.6); user-select: all; }
-.nge-race-nick { font-size: 12px; font-style: italic; color: #ffe3a3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nge-race-formerly { font-size: 11px; line-height: 1.3; color: rgba(210, 224, 242, 0.75); }
+.nge-race-formerly b { font-weight: 600; white-space: nowrap; }
+.nge-race-type { align-self: flex-start; box-sizing: border-box; max-width: 100%; margin: 2px 0 1px; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; line-height: 1.45; color: #9fe6ff; background: rgba(127, 224, 255, 0.1); border: 1px solid rgba(127, 224, 255, 0.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nge-race .nge-race-nameit { display: inline-flex; align-self: flex-start; align-items: baseline; gap: 5px; max-width: 100%; height: auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer;
   font: 600 12px/1.35 Roboto, Inter, sans-serif; text-transform: none; letter-spacing: 0; color: #9fe6ff; }
-.nge-race .nge-race-nameit.has-name { color: #ffe3a3; }
+.nge-race .nge-race-nameit.nge-race-name { display: inline-flex; text-align: left; font-size: 13.5px; font-weight: 800; color: inherit; } .nge-race .nge-race-cell--done .nge-race-nameit.nge-race-name { color: #ffd36e; }
+.nge-race-nameit.nge-race-name .nge-race-nametext { white-space: normal; overflow-wrap: anywhere; }
+.nge-race-pen { font-size: 12px; opacity: 0.8; }
 .nge-race .nge-race-nameit:hover .nge-race-nametext, .nge-race .nge-race-nameit:focus-visible .nge-race-nametext { text-decoration: underline; }
 .nge-race-nametext { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nge-race .nge-race-nameinput { box-sizing: border-box; width: 100%; height: 24px; margin: 0; padding: 2px 7px; border-radius: 6px; font: 500 12px/1.2 Roboto, Inter, sans-serif; color: #fff; background: rgba(5, 10, 26, 0.8); border: 1px solid rgba(255, 211, 110, 0.7); outline: none; }
@@ -467,7 +513,7 @@ const clock = computed(() => {
 .nge-race .nge-race-go span { transition: transform 0.15s; }
 .nge-race-btns { display: flex; align-items: stretch; gap: 6px; margin-top: auto; padding-top: 6px; }
 .nge-race-btns .nge-race-go, .nge-race-btns .nge-race-jump { margin: 0; height: 26px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
-.nge-race .nge-race-jump { box-sizing: border-box; height: auto; min-width: 0; margin: 0; padding: 4px 10px; border-radius: 99px; cursor: pointer; font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none;
+.nge-race .nge-race-jump { box-sizing: border-box; width: 26px; min-width: 26px; padding: 0; border-radius: 50%; cursor: pointer; font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none;
   color: rgba(220, 235, 255, 0.85); background: transparent; border: 1px solid rgba(200, 215, 235, 0.3); box-shadow: none; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .nge-race .nge-race-jump:hover, .nge-race .nge-race-jump:focus-visible { color: #fff; border-color: rgba(200, 215, 235, 0.7); background: rgba(255, 255, 255, 0.08); outline: none; }
 .nge-race-how { margin: 0 0 12px; font-size: 13px; color: rgba(220, 235, 255, 0.9); }
