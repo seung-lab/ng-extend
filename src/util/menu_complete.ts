@@ -23,7 +23,7 @@ import { ancestorAmong, getRootFromSupervoxel } from '../widgets/pcg_service';
 import { mintShortStateLink } from './state_link';
 import { syncCellToSheet, completeStatusesFor, marksProofread, AXON_COMPLETE } from '../sheet_sync';
 import { RACE_CELLS, RACE_NAME, RACE_DATASET, raceOpen } from '../data/race-the-lab';
-import { announceRaceDone } from './race_cheer';
+import { announceRaceDone, announceRaceEnded } from './race_cheer';
 
 export interface MenuCompletionPlan {
   /** Set when the completion must not go ahead; shown to the player. */
@@ -339,6 +339,7 @@ export async function finishMenuCompletion(plan: MenuCompletionPlan, opts: Finis
     await backend.loadTasks(plan.dataset);
     const n = RACE_CELLS.findIndex(c => c.now === row.segId || c.listed === row.segId) + 1;
     if (n && marksProofread(opts.status) && wasOpen) void announceRaceDone(backend.chatHandle, n);
+    else if (n && wasOpen) void announceRaceEnded();
     return 'Race the Lab: your cell is complete.';
   }
   await syncCellToSheet('complete', row.segId, undefined, plan.dataset, link || undefined, opts.notes, opts.status);

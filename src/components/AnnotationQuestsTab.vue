@@ -255,7 +255,7 @@ async function playSkip(which?: QuestRow) {
 }
 /** The "Teleport complete" flash over the view (CellLibraryPanel shows it). */
 function landed(title: string, r: QuestRow) {
-  document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title, cell: label(r) } }));
+  document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title, cell: `${label(r)}, ${cellTypeForPlayers(r.cellType || r.cellClass) || r.index}` } }));
   // Saved as you arrive, so the bar never says "Not saved yet" (Ames 2026-11-12).
   setTimeout(() => {
     if (!questWork.savedAt[wid(r)] && questOnScreen(wid(r))) void saveQuestWork(wid(r));
@@ -267,10 +267,11 @@ onUnmounted(() => document.removeEventListener('nge:play-skip-quest', onPlaySkip
 
 /** The cell's nickname, the same for every player (Ames 2026-12-01). */
 function label(r: QuestRow) { return questNickname(r.index || r.segmentId); }
-/** "F9011, H23": the sheet's index and the cell's type, small beside the nickname. */
+/** "H23 (F9011)": the cell's type, and its index in the sheet. Always shown
+ *  under the nickname, never hidden by it (Ames 2026-12-01). */
 function sheetName(r: QuestRow) {
-  const kind = cellTypeForPlayers(r.cellType || r.cellClass);
-  return kind ? `${r.index || r.segmentId}, ${kind}` : (r.index || r.segmentId);
+  const kind = cellTypeForPlayers(r.cellType || r.cellClass), index = r.index || r.segmentId;
+  return kind ? `Cell type: ${kind} (${index})` : index;
 }
 /** The quest's steps as the code has them (Celia, 2026-10-13). An admin can
  *  change them in the game (EditableText, key quest.retina_cilia.steps). The
@@ -645,7 +646,7 @@ async function send(r: QuestRow, e?: Event) {
     message.value = `${label(r)} is submitted. Thank you.`;
     await load();
     // The celebration: a toast with the counts, and confetti (AchievementToast.vue).
-    document.dispatchEvent(new CustomEvent('nge:quest-complete', { detail: { index: label(r), title: title.value, done: mineDone.value, total: await allQuests(), origin } }));
+    document.dispatchEvent(new CustomEvent('nge:quest-complete', { detail: { index: label(r), kind: sheetName(r), title: title.value, done: mineDone.value, total: await allQuests(), origin } }));
     // On to your next claimed cell (toknow, report 326), the one after this in
     // your list. With none left, the view stays where it is.
     const next = afterThis.find(x => mine.value.some(m => m.segmentId === x.segmentId));
@@ -723,7 +724,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-row-left">
                 <span class="nge-aq-pip nge-aq-pip--update"></span>
                 <div class="nge-aq-row-info">
-                  <div class="nge-aq-row-name">{{ label(r) }} <span class="nge-aq-sheetname" title="The cell in the lab's sheet, and its type">{{ sheetName(r) }}</span></div>
+                  <div class="nge-aq-row-name">{{ label(r) }}</div>
+              <div class="nge-aq-row-meta nge-aq-sheetname" :title="`${sheetName(r)}, in the lab's sheet`">{{ sheetName(r) }}</div>
                   <div class="nge-aq-row-held">{{ reviewNote(r) ? 'A reviewer asked for an update.' : 'A review is on its way to your notifications.' }}</div>
                 </div>
               </div>
@@ -764,7 +766,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-row-left">
                 <span v-if="!slim" class="nge-aq-pip nge-aq-pip--claimed"></span>
                 <div class="nge-aq-row-info">
-                  <div class="nge-aq-row-name" :title="slim ? `${sheetName(r)} in the lab's sheet. Cell ID ${r.segmentId}` : undefined">{{ label(r) }}<span v-if="!slim" class="nge-aq-sheetname" title="The cell in the lab's sheet, and its type"> {{ sheetName(r) }}</span><span v-if="isActive(r) && !slim" class="nge-aq-active-pill" title="The quest you are working on">Active</span></div>
+                  <div class="nge-aq-row-name" :title="slim ? `${sheetName(r)} in the lab's sheet. Cell ID ${r.segmentId}` : undefined">{{ label(r) }}<span v-if="isActive(r) && !slim" class="nge-aq-active-pill" title="The quest you are working on">Active</span></div>
+                  <div class="nge-aq-row-meta nge-aq-sheetname" :title="`${sheetName(r)}, in the lab's sheet`">{{ sheetName(r) }}</div>
                   <!-- Slim view: the essentials on one line (toknow, report 387).
                        The cell ID is the name's tooltip; the save line sits with the buttons. -->
                   <div v-if="!slim" class="nge-aq-row-meta nge-aq-cellid" title="This quest's cell, as the segment list shows it">Cell {{ r.segmentId }}</div>
@@ -849,7 +852,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
           <div class="nge-aq-row-left">
             <span class="nge-aq-pip nge-aq-pip--available"></span>
             <div class="nge-aq-row-info">
-              <div class="nge-aq-row-name">{{ label(r) }} <span class="nge-aq-sheetname" title="The cell in the lab's sheet, and its type">{{ sheetName(r) }}</span></div>
+              <div class="nge-aq-row-name">{{ label(r) }}</div>
+              <div class="nge-aq-row-meta nge-aq-sheetname" :title="`${sheetName(r)}, in the lab's sheet`">{{ sheetName(r) }}</div>
               <div class="nge-aq-row-meta">{{ r.soma ? 'Soma at ' + r.soma : 'Open' }}</div>
             </div>
           </div>
@@ -874,7 +878,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-row-left">
                 <span class="nge-aq-pip nge-aq-pip--done"></span>
                 <div class="nge-aq-row-info">
-                  <div class="nge-aq-row-name">{{ label(r) }} <span class="nge-aq-sheetname" title="The cell in the lab's sheet, and its type">{{ sheetName(r) }}</span></div>
+                  <div class="nge-aq-row-name">{{ label(r) }}</div>
+              <div class="nge-aq-row-meta nge-aq-sheetname" :title="`${sheetName(r)}, in the lab's sheet`">{{ sheetName(r) }}</div>
                   <div class="nge-aq-row-meta">{{ r.status }}{{ r.annotator ? ', ' + (isMine(r) ? 'you' : r.annotator) : '' }}{{ r.date ? ', ' + r.date : '' }}</div>
                   <div v-if="r.held && isMine(r)" class="nge-aq-row-held">A review is waiting for your update. Open it from your notifications.</div>
                 </div>
@@ -1008,7 +1013,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq--slim .nge-aq-row--active { box-shadow: none; background: transparent; }
 /* No light on the slim bar when you point at it (Ames 2026-12-01). */
 .nge-aq--slim .nge-aq-row--mine, .nge-aq--slim .nge-aq-row--mine:hover { background: transparent; box-shadow: none; }
-.nge-aq-sheetname { margin-left: 4px; font-size: 12px; font-weight: 400; color: #93a0b6; }
+.nge-aq-sheetname { color: #b4c8de; }
+.nge-aq--slim .nge-aq-sheetname { margin-top: 0; font-size: 12px; }
 .nge-aq--slim .nge-aq-form { margin: 6px 0 4px -40px; }
 .nge-aq-row--clickable { cursor: pointer; }
 .nge-aq-active-pill { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; font: 700 11px/18px 'Inter', 'Roboto', sans-serif; letter-spacing: 0.04em; color: #08140e; background: #7CFFB2; vertical-align: 2px; }

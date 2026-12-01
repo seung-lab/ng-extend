@@ -1665,6 +1665,7 @@ async function completeCell(cell: CellRow, done: { finalSegId: string; coords: s
   // Celebration! Axon complete counts as a completed cell, so it gets its
   // own (Ames 2026-11-14). Can't Complete stays quiet.
   if (proofread) triggerCellCelebration(done.finalSegId);
+  if (!proofread && cell.questCategory === RACE_NAME) void announceRaceEnded();
   // Race the Lab: confetti for everyone in the game (Ames 2026-11-30).
   if (proofread && cell.questCategory === 'Race the Lab' && raceNumber(cell.segId)) {
     void announceRaceDone(backend.chatHandle, Number(raceNumber(cell.segId)));
@@ -3883,7 +3884,7 @@ onBeforeUnmount(() => {
   document.dispatchEvent(new CustomEvent('nge:cm-library-gone'));
 });
 import { raceOpen, RACE_CELLS, RACE_NAME, raceClaimToOpen } from '../data/race-the-lab';
-import { announceRaceDone } from '../util/race_cheer';
+import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
 </script>
 
 <template>
@@ -5130,7 +5131,7 @@ import { announceRaceDone } from '../util/race_cheer';
               <div v-if="completing.typeNote" class="nge-cl-complete-msg nge-cl-complete-msg--bad">{{ completing.typeNote }}</div>
             </template>
             <!-- Your own name for the cell, not a cell type (Nseraf, report 602). -->
-            <NicknameField look="cl" :seg-key="cell.segId" :ids="[cell.liveSegId, completing.check?.root]"
+            <NicknameField look="cl" :race="cell.questCategory === RACE_NAME" :seg-key="cell.segId" :ids="[cell.liveSegId, completing.check?.root]"
                            :anchor="cell.svId ? String(cell.svId) : completing.check?.supervoxel || null" :dataset="cell.dataset" />
             <label class="nge-cl-complete-label">Link to your finished cell</label>
             <div class="nge-cl-complete-linkrow">
