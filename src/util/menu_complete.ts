@@ -176,6 +176,15 @@ async function planRaceCell(plan: MenuCompletionPlan): Promise<boolean> {
   if (!tasks.length) return false;
   let task = tasks.find(t => t.segment_id === plan.segId || t.final_segment_id === plan.segId || backend.isTaskCell(t, plan.segId));
   if (!task) {
+    // Your own claims by their fixed point: the cell there now, however it was
+    // edited. Does not need the edit history, which fails at times.
+    for (const t of tasks) {
+      if (t.assigned_to !== backend.userId || !t.supervoxel_id) continue;
+      const root = await getRootFromSupervoxel(String(t.supervoxel_id)).catch(() => null);
+      if (root && root === plan.segId) { task = t; break; }
+    }
+  }
+  if (!task) {
     // Edited since it was listed. One more try: the lookup can fail for a moment.
     let hit = await ancestorAmong(plan.segId, tasks.map(t => t.segment_id));
     if (hit === undefined) {

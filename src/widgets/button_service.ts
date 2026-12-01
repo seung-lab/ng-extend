@@ -730,7 +730,7 @@ export class ButtonService {
         return;
       }
       if (plan && needsCompletionDetails(plan)) {
-        const asked = await askCompletionDetails(plan.dataset, plan.row?.index || '', preset);
+        const asked = await askCompletionDetails(plan.dataset, plan.row?.index || '', preset, !!plan.noSheet);
         if (!asked) {
           toggleBtn.textContent = 'Mark as Proofread';
           toggleBtn.disabled = false;

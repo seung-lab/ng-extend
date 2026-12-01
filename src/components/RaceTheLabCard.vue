@@ -155,7 +155,15 @@ async function copyIds(which: 'fair' | 'rest') {
   try { await navigator.clipboard.writeText(ids.join(', ')); copied.value = which; setTimeout(() => { copied.value = ''; }, 1800); } catch { /* */ }
 }
 
-function show() { open.value = true; now.value = Date.now(); void load(); }
+/** Nurro's flight (Ames 2026-12-01: he flies to where the bar stops): held at
+ *  the start line until the progress is in, then flown once per opening. */
+const flown = ref(false);
+async function show() {
+  flown.value = false;
+  open.value = true; now.value = Date.now();
+  await load();
+  setTimeout(() => { flown.value = true; }, 250);
+}
 onMounted(() => {
   document.addEventListener('nge:open-race-the-lab', show);
   tick = setInterval(() => { now.value = Date.now(); }, 30000);
@@ -165,7 +173,7 @@ onMounted(() => {
   const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
   if (n) setTimeout(async () => {
     if (jump) { const r = RACE_CELLS[n - 1]; if (r && onRetina()) history.jumpToCell(r.now, r.point); return; }
-    show(); await load(); const r = rows.value[n - 1]; if (r && onRetina()) void mapIt(r);
+    await show(); const r = rows.value[n - 1]; if (r && onRetina()) void mapIt(r);
   }, 2500);
 });
 onUnmounted(() => { document.removeEventListener('nge:open-race-the-lab', show); if (tick) clearInterval(tick); });
@@ -216,8 +224,8 @@ const clock = computed(() => {
         <div class="nge-race-track" :aria-label="`${done} of 18 completed`">
           <div class="nge-race-lane">
             <span class="nge-race-lane-label">Pyr</span>
-            <div class="nge-race-road"><i class="nge-race-fill nge-race-fill--pyr" :style="{ width: pyrPct + '%' }"></i>
-              <img class="nge-race-racer" :src="nurroArt" alt="" :style="{ left: pyrPct + '%' }" /></div>
+            <div class="nge-race-road"><i class="nge-race-fill nge-race-fill--pyr" :class="{ 'is-flying': flown }" :style="{ width: (flown ? pyrPct : 0) + '%' }"></i>
+              <img class="nge-race-racer" :class="{ 'is-flying': flown }" :src="nurroArt" alt="" :style="{ left: (flown ? pyrPct : 0) + '%' }" /></div>
             <span class="nge-race-lane-num"><b>{{ done }}</b>/18</span>
           </div>
           <div class="nge-race-lane">
@@ -298,7 +306,7 @@ const clock = computed(() => {
 @keyframes nge-race-blink { 50% { opacity: 0.25; } }
 .nge-race-title { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; font-size: 34px; line-height: 1; font-weight: 900; letter-spacing: 0.01em; font-style: italic;
   background: linear-gradient(90deg, #7fe0ff, #c9a6ff 40%, #ffd36e 60%, #7fe0ff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: nge-race-shine 5s linear 2; filter: drop-shadow(0 0 14px rgba(127, 224, 255, 0.35)); }
+  animation: nge-race-shine 5s linear 1; filter: drop-shadow(0 0 14px rgba(127, 224, 255, 0.35)); }
 @keyframes nge-race-shine { to { background-position: -200% 0; } }
 .nge-race-flag { flex: none; width: 26px; height: 20px; border-radius: 3px; transform: skewX(-12deg);
   background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 10px 10px; box-shadow: 0 0 10px rgba(255, 255, 255, 0.35); }
@@ -324,7 +332,21 @@ const clock = computed(() => {
 .nge-race-fill--pyr { background: linear-gradient(90deg, rgba(127, 224, 255, 0.5), #7fe0ff 70%, #ffd36e); box-shadow: 0 0 12px rgba(127, 224, 255, 0.6); }
 .nge-race-fill--lab { background: linear-gradient(90deg, rgba(255, 107, 139, 0.35), rgba(255, 140, 160, 0.8)); }
 .nge-race-racer { position: absolute; top: 50%; width: 38px; height: 38px; object-fit: contain; transform: translate(-60%, -58%) rotate(-12deg);
-  filter: drop-shadow(0 0 8px rgba(127, 224, 255, 0.7)); transition: left 0.8s cubic-bezier(.2, .8, .2, 1); animation: nge-race-bob 1.6s ease-in-out 2; }
+  filter: drop-shadow(0 0 8px rgba(127, 224, 255, 0.7)); transition: left 0.8s cubic-bezier(.2, .8, .2, 1); }
+.nge-race-racer.is-flying { animation: nge-race-fly-x 1.9s cubic-bezier(.45, .05, .25, 1) backwards, nge-race-fly-y 1.9s ease-in-out backwards, nge-race-bob 1.6s ease-in-out 1.9s 2; }
+.nge-race-fill--pyr.is-flying { animation: nge-race-fly-fill 1.9s cubic-bezier(.45, .05, .25, 1) backwards; }
+/* From the start line to where the bar stops: he and the bar's end move together. */
+@keyframes nge-race-fly-x { from { left: 0; } }
+@keyframes nge-race-fly-fill { from { width: 0; } }
+/* Up off the line, swooping, then a small overshoot as he lands. */
+@keyframes nge-race-fly-y {
+  0% { transform: translate(-60%, -58%) rotate(-12deg) scale(0.8); }
+  18% { transform: translate(-60%, -118%) rotate(-32deg) scale(1.25); }
+  45% { transform: translate(-60%, -84%) rotate(-4deg) scale(1.3); }
+  68% { transform: translate(-60%, -112%) rotate(-20deg) scale(1.25); }
+  88% { transform: translate(-60%, -46%) rotate(4deg) scale(0.96); }
+  100% { transform: translate(-60%, -58%) rotate(-12deg) scale(1); }
+}
 @keyframes nge-race-bob { 50% { transform: translate(-60%, -70%) rotate(-8deg); } }
 .nge-race-labdot { position: absolute; top: 50%; transform: translate(-50%, -52%); font-size: 15px; filter: drop-shadow(0 0 6px rgba(255, 107, 139, 0.8)); }
 .nge-race-verdict { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #ffb3c3; }
@@ -334,7 +356,7 @@ const clock = computed(() => {
 .nge-race-preview, .nge-race-note { margin: 0 0 12px; padding: 7px 10px; border-radius: 8px; font-size: 12px; background: rgba(255, 211, 110, 0.1); border: 1px dashed rgba(255, 211, 110, 0.4); color: rgb(255, 225, 160); }
 .nge-race-note { background: rgba(127, 224, 255, 0.08); border-color: rgba(127, 224, 255, 0.35); color: #cdeeff; }
 
-.nge-race-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.nge-race-grid { position: relative; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .nge-race-cell { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 3px; padding: 10px 10px 11px 52px; min-height: 84px; min-width: 0; border-radius: 12px;
   background: linear-gradient(160deg, rgba(127, 224, 255, 0.07), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(127, 224, 255, 0.2);
   animation: nge-race-in 0.45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 25ms); transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; }
@@ -348,9 +370,10 @@ const clock = computed(() => {
 .nge-race-cell--held .nge-race-glyph path { stroke: #c9a6ff; } .nge-race-cell--held .nge-race-glyph ellipse { stroke: #c9a6ff; fill: rgba(201, 166, 255, 0.35); animation: nge-race-pulse 1.4s ease-in-out 2; }
 @keyframes nge-race-pulse { 50% { fill: rgba(201, 166, 255, 0.8); } }
 .nge-race-cell--done { border-color: rgba(255, 211, 110, 0.65); background: linear-gradient(160deg, rgba(255, 211, 110, 0.18), rgba(255, 160, 80, 0.05)); box-shadow: 0 0 18px rgba(255, 211, 110, 0.15); }
-.nge-race-cell--done::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(110deg, transparent 35%, rgba(255, 240, 200, 0.25) 50%, transparent 65%); background-size: 250% 100%; animation: nge-race-gleam 3.5s ease-in-out 2; }
-@keyframes nge-race-gleam { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+/* One light across all the cards, once (Ames 2026-12-01); each done card had its own, twice. */
+.nge-race-grid::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: 12px; opacity: 0;
+  background: linear-gradient(110deg, transparent 42%, rgba(255, 240, 200, 0.2) 50%, transparent 58%) no-repeat; background-size: 250% 100%; animation: nge-race-gleam 2s ease-in-out 2.2s 1; }
+@keyframes nge-race-gleam { 0% { opacity: 1; background-position: 150% 0; } 100% { opacity: 1; background-position: -50% 0; } }
 .nge-race-cell--done .nge-race-glyph path { stroke: #ffd36e; } .nge-race-cell--done .nge-race-glyph ellipse { stroke: #ffd36e; fill: rgba(255, 211, 110, 0.7); }
 .nge-race-cell--done .nge-race-glyph { filter: drop-shadow(0 0 6px rgba(255, 211, 110, 0.8)); }
 .nge-race-n { position: absolute; top: 9px; right: 10px; font: 600 10px/1 ui-monospace, monospace; color: rgba(200, 215, 235, 0.45); }
