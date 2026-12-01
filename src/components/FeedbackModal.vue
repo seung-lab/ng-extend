@@ -687,7 +687,7 @@ onBeforeUnmount(() => {
   <modal-overlay id="nge-feedback-modal" class="nge-feedback-modal" :class="{ 'nge-fb-hidden': settingUp || recState === 'countdown' || recState === 'recording' }" @hide="outsideClick">
     <div class="nge-fb-shell">
       <canvas ref="fxCanvas" class="nge-fb-fx" aria-hidden="true"></canvas>
-      <button class="nge-fb-exit" @click="emit('hide')">×</button>
+      <button class="nge-fb-exit" type="button" aria-label="Close" @click="emit('hide')">×</button>
 
       <!-- The same capture + annotate + upload dialog the help request form
            uses. Teleported to <body>: .nge-overlay-content has a
@@ -892,8 +892,14 @@ onBeforeUnmount(() => {
 }
 .nge-fb-exit {
   position: absolute;
-  top: 8px;
-  right: 10px;
+  top: 0;
+  right: 0;
+  /* Over the sent message and its moving parts, and big enough to hit: it
+     was 12px wide (synapse123, report 661). */
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   background: none;
   border: none;
   color: #889;
