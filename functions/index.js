@@ -3070,10 +3070,10 @@ exports.ewSheetSync = onRequest(
      const meta=await sheetsApi(admin.applicationDefault(),quest.id+'?fields=sheets.properties');
      const tab=meta.sheets.find(s=>s.properties.sheetId===quest.gid);
      if(!tab) throw Error('Quest sheet tab missing: '+key);
-     const range="'"+tab.properties.title.replace(/'/g,"''")+"'!A1:Z10";
+     const range="'"+tab.properties.title.replace(/'/g,"''")+"'!A1:"+(quest.columns?'AZ':'Z')+"10";
      const grid=(await sheetsApi(admin.applicationDefault(),quest.id+'/values/'+encodeURIComponent(range))).values||[];
-     const {headerRow,cols}=questHeader(grid);
-     const missing=['startLink','status','splitMerged','link','name','date','notes'].filter(k=>cols[k]<0);
+     const {headerRow,cols}=questHeader(grid,quest);
+     const missing=['startLink','status','splitMerged','link','name','date','notes',...(quest.predictions?['index','soma','c1','c2','ok1','ok2','is1','is2','basal','daughter']:[])].filter(k=>cols[k]<0);
      if(missing.length) throw Error('Quest sheet columns missing: '+key+' '+missing.join(','));
      const probe='__eyewire_sync_noop_785ea491a19d4f7bab5b__';
      await sheetsApi(admin.applicationDefault(),quest.id+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{findReplace:{find:probe,replacement:probe,range:{sheetId:quest.gid,startRowIndex:headerRow+1,endRowIndex:headerRow+2,startColumnIndex:cols.name,endColumnIndex:cols.name+1},matchCase:true}}]})});
