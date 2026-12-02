@@ -732,7 +732,10 @@ function startTicker() {
     const key = JSON.stringify([p, v]);
     if (key === lastSent) return;
     lastSent = key;
-    send('pos', { p, v });
+    // Alone in the room, where you are goes to nobody, so it is not sent
+    // (Krzysztof Kruk, report 671). Someone arriving resets lastSent, so they
+    // get it at once.
+    if (team.members.length > 1) send('pos', { p, v });
     drawTeammates();
   }, 1500);
 }
