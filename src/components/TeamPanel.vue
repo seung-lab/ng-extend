@@ -7,7 +7,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useProofreadingBackendStore } from '../store';
-import { team, startTeamInbox, startTeam, invite, acceptInvite, declineInvite, leaveTeam, jumpTo, follow, sendTeamChat, TEAM_CHAT_MAX } from '../util/team_session';
+import { team, startTeamInbox, startTeam, invite, acceptInvite, declineInvite, cancelInvite, leaveTeam, jumpTo, follow, sendTeamChat, TEAM_CHAT_MAX } from '../util/team_session';
 import { findDatasetByCanonical } from '../datasets';
 import { teamsState, startTeams, teamSeen, type SavedTeam } from '../util/teams';
 import { takeTurn } from '../util/popup_queue';
@@ -17,7 +17,7 @@ const backend = useProofreadingBackendStore();
 watch(() => backend.userId, id => { if (id) { startTeamInbox(); startTeams(); } }, { immediate: true });
 
 const myId = computed(() => String(backend.userId || ''));
-const title = computed(() => team.mode === 'mentor' ? 'Mentor session' : 'Team');
+const title = computed(() => team.mode === 'mentor' ? 'Mentor session' : team.race ? `Race team, ${team.race.label}` : 'Team');
 const datasetName = (canon: string) => { const d = findDatasetByCanonical(canon); return d ? (d.shortLabel || d.label) : ''; };
 
 // ── Invite a player by name ─────────────────────────────────────────────
@@ -87,6 +87,13 @@ watch(() => team.chat.length, () => {
 });
 watch(chatOpen, open => { if (open) { team.unread = 0; void nextTick(() => { const el = chatList.value; if (el) el.scrollTop = el.scrollHeight; }); } });
 
+/** Opens Highlight mode on one of the team's two marks. */
+function highlightAs(key: string) {
+  (window as any).__ngeHighlightPick = key;
+  document.dispatchEvent(new CustomEvent('nge:open-highlight'));
+  document.dispatchEvent(new CustomEvent('nge:highlight-style', { detail: { key } }));
+}
+
 // "Team up" elsewhere in the game opens a session with the invite box ready.
 document.addEventListener('nge:team-start', (async () => {
   if (await startTeam()) inviting.value = true;
@@ -141,12 +148,14 @@ document.addEventListener('nge:team-start', (async () => {
       <ul class="nge-team-members">
         <li v-for="m in team.members" :key="m.id" class="nge-team-member">
           <span class="nge-team-dot" :style="{ background: m.color }" aria-hidden="true"></span>
-          <span class="nge-team-name" :title="m.name">{{ m.name }}</span>
+          <span class="nge-team-name" :title="m.name" :style="team.race ? { color: m.color } : undefined">{{ m.name }}</span>
+          <span v-if="team.race && m.id === team.race.captain" class="nge-team-tag" :style="{ color: m.color }">captain</span>
           <span v-if="m.id === myId" class="nge-team-tag">you</span>
           <span v-else-if="m.id === team.leader && team.mode === 'mentor'" class="nge-team-tag">leading</span>
           <template v-if="m.id !== myId">
             <button type="button" class="nge-team-mini" :disabled="!m.pos" title="Move your view to where they are" @click="jumpTo(m.id)">Jump</button>
-            <button type="button" class="nge-team-mini" :class="{ 'nge-team-mini--on': team.following === m.id }"
+            <!-- No Follow on a race team (Ames 2026-12-02: "no follow button"). -->
+            <button v-if="!team.race" type="button" class="nge-team-mini" :class="{ 'nge-team-mini--on': team.following === m.id }"
                     :aria-pressed="team.following === m.id ? 'true' : 'false'"
                     :title="team.following === m.id ? 'Stop following. Your view is yours again.' : 'Your view follows theirs as they move'"
                     @click="follow(m.id)">{{ team.following === m.id ? 'Following' : 'Follow' }}</button>
@@ -156,8 +165,15 @@ document.addEventListener('nge:team-start', (async () => {
           <span class="nge-team-dot nge-team-dot--waiting" aria-hidden="true"></span>
           <span class="nge-team-name">{{ w.name }}</span>
           <span class="nge-team-tag">invited</span>
+          <button type="button" class="nge-team-mini" :title="`Take back the invitation to ${w.name}`" :aria-label="`Remove ${w.name}`" @click="cancelInvite(w.id)">×</button>
         </li>
       </ul>
+      <!-- The team's Highlight box (Ames 2026-12-02: "can you add highlight to the team box?"). -->
+      <div v-if="team.race" class="nge-team-hl" role="group" aria-label="Team highlight">
+        <span class="nge-team-hl-label">Highlight</span>
+        <button type="button" class="nge-team-hl-btn" style="--hl: #3dff9a" title="Highlight what you have checked, in green. Your whole team sees it." @click="highlightAs('checked')"><i></i>Checked</button>
+        <button type="button" class="nge-team-hl-btn" style="--hl: #ff4d5e" title="Mark where you need help, in red. Your whole team sees it." @click="highlightAs('help')"><i></i>Help</button>
+      </div>
       <div v-if="team.members.length < 2 && !team.waiting.length" class="nge-team-empty">Nobody else is here yet. Invite a player to begin.</div>
       <div class="nge-team-invitebox">
         <button v-if="!inviting" type="button" class="nge-team-btn" @click="inviting = true">+ Invite a player</button>
@@ -278,4 +294,10 @@ document.addEventListener('nge:team-start', (async () => {
 .nge-team-empty { font-size: 11.5px; color: #8fa3bf; margin-top: 5px; }
 .nge-team-foot { margin-top: 7px; font-size: 10.5px; color: #7f92ad; line-height: 1.35; }
 @media (max-width: 700px) { .nge-team-strip { left: 8px; top: 96px; width: 208px; } }
+.nge-team-hl { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; }
+.nge-team-hl-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; margin-right: 2px; }
+.nge-team-hl-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; cursor: pointer; font: 600 12px/1.2 inherit; color: #eaf2ff;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid color-mix(in srgb, var(--hl) 60%, transparent); }
+.nge-team-hl-btn:hover, .nge-team-hl-btn:focus-visible { background: color-mix(in srgb, var(--hl) 22%, transparent); outline: none; }
+.nge-team-hl-btn i { width: 10px; height: 10px; border-radius: 50%; background: var(--hl); box-shadow: 0 0 6px var(--hl); }
 </style>

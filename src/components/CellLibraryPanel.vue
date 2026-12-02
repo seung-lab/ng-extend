@@ -56,7 +56,7 @@ import { orphanName } from '../data/orphan-segments';
 import { fragmentsToDo } from '../util/fragment_milestones';
 import { secureWrite as fragmentsWrite } from '../secure_write';
 import { CAST, CAST_DATASET, setCastClaimHooks } from '../retina_cast';
-import { QUEST_DATASET, questState, questOpenCount, listQuests, questWork, questOnScreen } from '../annotation_quests';
+import { QUEST_DATASET, QUEST_V2, questState, questOpenCount, listQuests, questWork, questOnScreen, activeWorkId, questPicked, pickQuest, type QuestKey } from '../annotation_quests';
 import { pendingCompleteRequest } from '../util/complete_claim';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { ensureMecLayers, SUPER_QUEST_LAYERS, SUPER_QUEST_DROP } from '../util/mec_layers';
@@ -183,7 +183,7 @@ const filter = ref<'mine' | 'all' | 'available' | 'completed' | 'claimed' | 'hun
 function questUnderWay(): boolean {
   const a = questWork.active;
   if (!a || play.on) return false;
-  try { return canonicalDataset(getCurrentDatasetName()) === QUEST_DATASET && questOnScreen(a.segmentId); } catch { return false; }
+  try { return canonicalDataset(getCurrentDatasetName()) === QUEST_DATASET && questOnScreen(activeWorkId(a)); } catch { return false; }
 }
 function orphansWereOpen(): boolean {
   if (play.on === 'fragments') return true;
@@ -790,8 +790,8 @@ if (!workingSet) setTimeout(() => { if (!workingSet && !otherTabCount()) working
 let lastLeftId: number | null = null;
 const leftClaimId = () => workingTaskId ?? lastLeftId;
 function setWorkingTask(id: number | null) {
-  if (id === null && workingTaskId !== null) lastLeftId = workingTaskId;
-  if (id !== null) lastLeftId = null;
+  if (id === null && workingTaskId !== null) { lastLeftId = workingTaskId; rememberLeftMarks(workingTaskId); }
+  if (id !== null) { lastLeftId = null; forgetLeftMarks(); }
   workingTaskId = id;
   workingSet = true;
   setTimerWorkingClaim(id);
@@ -803,6 +803,45 @@ function setWorkingTask(id: number | null) {
   }
   try { sessionStorage.setItem(WORKING_KEY, id ? String(id) : ''); } catch {}
   try { id ? localStorage.setItem(WORKING_KEY, String(id)) : localStorage.removeItem(WORKING_KEY); } catch {}
+}
+/** The marks on screen when a claim ends, by dataset, kept past a reload:
+ *  lastLeftId is forgotten on one, and the next claim then kept the last
+ *  cell's marks (annkri, report 665). Only these marks are taken away, never
+ *  one placed since. */
+const LEFT_MARKS_KEY = 'nge_cl_left_marks_v1';
+type LeftMarks = Record<string, { task: number; ids: string[] }>;
+function readLeftMarks(): LeftMarks { try { return JSON.parse(localStorage.getItem(LEFT_MARKS_KEY) || '{}') || {}; } catch { return {}; } }
+function writeLeftMarks(m: LeftMarks) { try { localStorage.setItem(LEFT_MARKS_KEY, JSON.stringify(m)); } catch { /* private window or full */ } }
+function localMarkSources(): any[] {
+  return ((window as any).viewer?.layerManager?.managedLayers ?? [])
+    .filter((ml: any) => !ml.archived && ml.layer?.localAnnotations).map((ml: any) => ml.layer.localAnnotations);
+}
+function rememberLeftMarks(task: number) {
+  try {
+    const t = taskById.value.get(task);
+    const here = canonicalDataset(currentDatasetTag());
+    // Left while on another dataset: what is on screen is not that claim's.
+    if (!here || (t?.dataset && canonicalDataset(t.dataset) !== here)) return;
+    const ids: string[] = [];
+    for (const src of localMarkSources()) for (const a of src) ids.push(String(a.id));
+    writeLeftMarks({ ...readLeftMarks(), [here]: { task, ids: ids.slice(0, 5000) } });
+  } catch { /* no viewer */ }
+}
+function forgetLeftMarks() {
+  const m = readLeftMarks();
+  const here = canonicalDataset(currentDatasetTag());
+  if (m[here]) { delete m[here]; writeLeftMarks(m); }
+}
+/** Take the last claim's marks off the screen (not when this is that claim again). */
+function clearRememberedMarks(nextTask: number | null | undefined) {
+  const left = readLeftMarks()[canonicalDataset(currentDatasetTag())];
+  if (!left || left.task === nextTask) return;
+  const gone = new Set(left.ids);
+  for (const src of localMarkSources()) {
+    try {
+      for (const a of [...src]) if (gone.has(String(a.id))) { const ref = src.getReference(a.id); try { src.delete(ref); } finally { ref.dispose(); } }
+    } catch (e) { console.warn('[cell library] could not clear the marks left from the last claim:', e); }
+  }
 }
 // The cast shows its cells over the player's view: the claim being worked on
 // is saved first and stops being the open one, so a cast cell is never saved
@@ -936,13 +975,18 @@ onMounted(() => watch(() => {
 }, (id) => {
   if (firstSaveTimer) { clearTimeout(firstSaveTimer); firstSaveTimer = null; }
   if (id == null) return;
-  firstSaveTimer = setTimeout(() => {
+  let tries = 0;
+  const firstSave = () => {
     firstSaveTimer = null;
     const c = datasetScopedCells.value.find(x => x.taskId === id && x.segId === jumpedSegId.value);
     if (!c || c.status === 'completed') return;
     if (taskById.value.get(id as number)?.working_link) return;
+    // Only a view that shows the cell: the last cell's view, marks and all,
+    // was saved as the new claim's (report 665).
+    if (!claimInView(c)) { if (++tries < 6) firstSaveTimer = setTimeout(firstSave, 5000); return; }
     void saveClaimView(c);
-  }, 5000);
+  };
+  firstSaveTimer = setTimeout(firstSave, 5000);
 }));
 onBeforeUnmount(() => { if (firstSaveTimer) clearTimeout(firstSaveTimer); });
 
@@ -989,6 +1033,7 @@ async function switchToClaim(cell: CellRow) {
   else if (openedClaim && isRetinaCell(cell) && !cell.quest && !retinaAnnotationLayersByDefault()) startRetinaClaimLight(cell.segId, true);
   if (!openedClaim) {
     if (leftId && leftId !== cell.taskId) freshLayersForClaim();
+    else if (!leftId) clearRememberedMarks(cell.taskId);
     jumpToCell(cell.segId, cell.nucCoords || cell.somaCoords, cell.nucleusId, false, cell.liveSegId);
   }
   else { void backend.anchorClaimAt(cell.taskId).catch(() => null); void freshenClaimView(cell.taskId, backend); }
@@ -1164,11 +1209,14 @@ async function claimCellNow(cell: typeof cells.value[0]) {
     // A quest, or a Hunt candidate, has no start view: go to the cell (a candidate's soma, the cell meant:
     // Ames 2026-10-28, report 279).
     // A cell with no start view (MEC) is opened too when you were on another
-    // claim, so the new claim is on screen and not the last one (report 373).
+    // claim, so the new claim is on screen and not the last one (report 373),
+    // and after a reload, which forgets that claim (report 665). Already
+    // looking at the cell: stay there.
     const leftOther = !!leftId && leftId !== claimed?.id;
     const opened = openStartLink(cell.startLink);
     if (opened) { openLight(claimed?.id, cell); jumpedSegId.value = cell.segId; if (claimed) void freshenClaimView(claimed.id, backend); }
-    if (!opened && (cell.quest || ((isHuntCandidate(cell) || leftOther) && (cell.nucCoords || cell.somaCoords)))) {
+    if (!opened && !leftId) clearRememberedMarks(claimed?.id);
+    if (!opened && (cell.quest || ((isHuntCandidate(cell) || leftOther || !claimInView(cell)) && (cell.nucCoords || cell.somaCoords)))) {
       if (leftOther) freshLayersForClaim();
       jumpToCell(cell.segId, cell.nucCoords || cell.somaCoords, cell.nucleusId, false, cell.liveSegId);
     }
@@ -1665,6 +1713,7 @@ async function completeCell(cell: CellRow, done: { finalSegId: string; coords: s
   // Celebration! Axon complete counts as a completed cell, so it gets its
   // own (Ames 2026-11-14). Can't Complete stays quiet.
   if (proofread) triggerCellCelebration(done.finalSegId);
+  if (!proofread && cell.questCategory === RACE_NAME) void announceRaceEnded();
   // Race the Lab: confetti for everyone in the game (Ames 2026-11-30).
   if (proofread && cell.questCategory === 'Race the Lab' && raceNumber(cell.segId)) {
     void announceRaceDone(backend.chatHandle, Number(raceNumber(cell.segId)));
@@ -2546,6 +2595,9 @@ watch(() => cells.value.length, () => takeRaceClaim());
 onMounted(() => { document.addEventListener('nge:race-claim', takeRaceClaim); setTimeout(takeRaceClaim, 600); });
 onBeforeUnmount(() => document.removeEventListener('nge:race-claim', takeRaceClaim));
 function raceNumber(segId: string): string { const i = RACE_CELLS.findIndex(c => c.listed === segId || c.now === segId); return i < 0 ? '' : String(i + 1); }
+/** The Quests tab's two buttons (Cilia Quest 2, Ames 2026-12-01). Picking one
+ *  by hand is not Play: nothing is claimed by it. */
+function showQuest(q: QuestKey) { questPlay.value = 0; pickQuest(q); }
 const castHere = computed(() => canonicalDataset(activeDataset.value || getCurrentDatasetName()) === CAST_DATASET);
 /** Orphan segments mockup: Retina, and never on the live site until Ames says so. */
 // Lost Fragments: test sites, and admins on live (Ames 2026-11-19: "Admins only").
@@ -3880,7 +3932,7 @@ onBeforeUnmount(() => {
   document.dispatchEvent(new CustomEvent('nge:cm-library-gone'));
 });
 import { raceOpen, RACE_CELLS, RACE_NAME, raceClaimToOpen } from '../data/race-the-lab';
-import { announceRaceDone } from '../util/race_cheer';
+import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
 </script>
 
 <template>
@@ -4499,7 +4551,11 @@ import { announceRaceDone } from '../util/race_cheer';
 
         <!-- ═══ QUESTS TAB (annotate a cell, apart from completing it) ═══ -->
         <div v-else-if="filter === 'quests'" class="nge-cl-list">
-          <annotation-quests-tab v-if="questsHere" :slim="slimQuest" :play-enter="questPlay" />
+          <div v-if="questsHere && !slimQuest" class="nge-cl-questpick">
+            <button :class="{ on: questPicked.key !== QUEST_V2 }" @click="showQuest('retina_cilia')">Cilia Quest</button>
+            <button :class="{ on: questPicked.key === QUEST_V2 }" @click="showQuest(QUEST_V2)">Cilia Quest 2 <span class="nge-cl-questpick-new">New</span></button>
+          </div>
+          <annotation-quests-tab v-if="questsHere" :key="questPicked.key" :quest="questPicked.key" :slim="slimQuest" :play-enter="questPlay" />
           <div v-else class="nge-cl-empty nge-cl-quests-elsewhere">
             <div class="nge-cl-quests-elsewhere-text">Quests are on <b>{{ questDatasetName }}</b> for now. You are on <b>{{ datasetDisplayName(activeDataset || getCurrentDatasetName()) || 'another dataset' }}</b>.</div>
             <div v-if="questsLocked" class="nge-cl-quests-elsewhere-text">Unlock Level 1 ({{ questDatasetName }}) to take them.</div>
@@ -5123,7 +5179,7 @@ import { announceRaceDone } from '../util/race_cheer';
               <div v-if="completing.typeNote" class="nge-cl-complete-msg nge-cl-complete-msg--bad">{{ completing.typeNote }}</div>
             </template>
             <!-- Your own name for the cell, not a cell type (Nseraf, report 602). -->
-            <NicknameField look="cl" :seg-key="cell.segId" :ids="[cell.liveSegId, completing.check?.root]"
+            <NicknameField look="cl" :race="cell.questCategory === RACE_NAME" :seg-key="cell.segId" :ids="[cell.liveSegId, completing.check?.root]"
                            :anchor="cell.svId ? String(cell.svId) : completing.check?.supervoxel || null" :dataset="cell.dataset" />
             <label class="nge-cl-complete-label">Link to your finished cell</label>
             <div class="nge-cl-complete-linkrow">
@@ -5691,9 +5747,13 @@ import { announceRaceDone } from '../util/race_cheer';
    layers, Release, Complete) squeezed the name to nothing and its chips ran
    under the buttons (Ames 2026-11-07). The name keeps 170px; the buttons move
    to their own line, on the right, when they do not fit beside it. */
-.nge-cl-panel:not(.nge-cl-panel--slim) .nge-cl-row { flex-wrap: wrap; row-gap: 6px; }
-.nge-cl-panel:not(.nge-cl-panel--slim) .nge-cl-row-left { flex: 1 1 170px; }
-.nge-cl-panel:not(.nge-cl-panel--slim) .nge-cl-row-actions { margin-left: auto; }
+.nge-cl-panel .nge-cl-row { flex-wrap: wrap; row-gap: 6px; }
+.nge-cl-panel .nge-cl-row-left { flex: 1 1 170px; }
+.nge-cl-panel .nge-cl-row-actions { margin-left: auto; }
+/* The collapsed library too, when the window's edge leaves it little room
+   (Krzysztof, report 664): the cell on one line, its buttons on the next. */
+.nge-cl-panel--slim .nge-cl-row-left { flex-basis: 220px; }
+.nge-cl-panel--slim .nge-cl-row-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .nge-cl-row--current { cursor: pointer; }
 /* The cell being completed is the list's header while the form is open. */
 .nge-cl-panel:not(.nge-cl-panel--slim) .nge-cl-row--completing {
@@ -7406,6 +7466,9 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel > .nge-cl-slim-close { position: absolute; right: 14px; top: 18px; z-index: 3; }
 .nge-cl-panel--playx { --slim-r: 50px; }
 .nge-cl-panel--playx.nge-cl-panel--slimorph { --slim-r: 24px; } /* its row keeps 28px of its own */
+/* A message at the top keeps its own × and its words clear of the X, the caret and the neuron. */
+.nge-cl-panel--slim .nge-cl-list > :is(.nge-cl-error-banner, .nge-cl-limit) { padding-left: 80px; }
+.nge-cl-panel--playx .nge-cl-list > :is(.nge-cl-error-banner, .nge-cl-limit) { padding-right: 54px; }
 /* The quest and fragment rows reach the panel's edge: not under the X. */
 .nge-cl-panel--slim.nge-cl-panel--slimquest.nge-cl-panel--playx .nge-cl-list > :not(.nge-cl-slim-expand) { margin-right: 0 !important; }
 /* The slim bar, easier to read (Ames 2026-11-10: "TINY text"): bigger name
@@ -7422,7 +7485,7 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel--slimquest .nge-cl-list { padding-left: 46px; }
 /* !important: the slim bar's pull-left rule (many :not()s) outranks a plain selector. */
 .nge-cl-panel--slim.nge-cl-panel--slimquest .nge-cl-list > :not(.nge-cl-slim-expand) { margin-left: 0 !important; }
-.nge-cl-panel--slimquest .nge-cl-list:not(:has(.nge-aq-form)) > .nge-cl-slim-expand { top: 50%; transform: translateY(-50%); }
+.nge-cl-panel--slimquest .nge-cl-list:not(:has(.nge-aq-form)):not(:has(.nge-cc)) > .nge-cl-slim-expand { top: 50%; transform: translateY(-50%); }
 /* Lost Fragments slim: the caret stays at the top, beside the row, when Complete opens the checklist. */
 .nge-cl-panel--slimquest .nge-cl-list:has(.nge-orph--slim) > .nge-cl-slim-expand { top: 16px; transform: none; }
 /* Bigger, and no status dot beside it: the slim bar is always your cell (Ames 2026-10-20) */
@@ -7492,4 +7555,9 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-race-flag { width: 14px; height: 11px; border-radius: 2px; transform: skewX(-12deg); background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 5.5px 5.5px; }
 .ng-extend .nge-cl-race-badge { display: inline-flex; align-items: center; gap: 5px; color: #1a1430; background: linear-gradient(90deg, #ffd36e, #ffb36e); border-color: #ffd36e; font-weight: 700; }
 .nge-cl-race-badge .nge-cl-race-flag { width: 11px; height: 8px; background: conic-gradient(#1a1430 25%, #fff 0 50%, #1a1430 0 75%, #fff 0) 0 0 / 4px 4px; }
+/* Stays at the top as the list scrolls to the cell in hand (Ames 2026-12-01: "I don't see it"). */
+.nge-cl-questpick { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; padding: 8px 12px 6px; background: rgba(9, 13, 28, 0.97); }
+.nge-cl-questpick button { flex: 1; padding: 7px 10px; border-radius: 7px; cursor: pointer; border: 1px solid rgba(120, 140, 255, 0.18); background: transparent; color: #a9b8cc; font: 600 13px 'Inter', sans-serif; }
+.nge-cl-questpick button.on { border-color: rgba(74, 158, 255, 0.7); background: rgba(74, 158, 255, 0.12); color: #e6f0ff; }
+.nge-cl-questpick-new { margin-left: 4px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #9fc4ff; }
 </style>

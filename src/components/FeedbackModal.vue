@@ -193,7 +193,22 @@ async function attachQuickShot(canvas: HTMLCanvasElement) {
     shotUploading.value--;
   }
 }
-watch(() => props.quickShot, c => { if (c) void attachQuickShot(c); }, { immediate: true });
+// The screenshot key's tip shows the first two times the form opens, and never
+// once the key has been used (Ames 2026-12-01). After that the keys are in the
+// Screenshot button's tooltip.
+const KEYTIP_KEY = 'nge-fb-keytip';
+const KEYTIP_TIMES = 2;
+const showKeyTip = ref(true);
+try {
+  const seen = Number(localStorage.getItem(KEYTIP_KEY)) || 0;
+  showKeyTip.value = seen < KEYTIP_TIMES;
+  if (showKeyTip.value) localStorage.setItem(KEYTIP_KEY, String(seen + 1));
+} catch { /* storage blocked: the tip stays */ }
+function keyTipLearned() {
+  showKeyTip.value = false;
+  try { localStorage.setItem(KEYTIP_KEY, String(KEYTIP_TIMES)); } catch { /* storage blocked */ }
+}
+watch(() => props.quickShot, c => { if (c) { keyTipLearned(); void attachQuickShot(c); } }, { immediate: true });
 
 // ── A short video of the bug (report 644; Ames 2026-11-30: "make it load and
 // process quickly and delete or compress them after 7 days"). The form steps
@@ -775,16 +790,17 @@ onBeforeUnmount(() => {
           <button v-if="!detailsLong && message.length >= DETAILS_SHORT - 50" type="button" class="nge-fb-more nge-fb-more--inline" @click="detailsLong = true">I need to add more</button>
         </div>
 
-        <label class="nge-fb-attach">
+        <label class="nge-fb-attach" title="The team opens it and sees exactly what you see">
           <input type="checkbox" v-model="attachView" />
-          <span>Attach my current view, a share link so the team sees exactly what I see</span>
+          <span>Attach a link to my view</span>
         </label>
         <!-- With nothing to attach the box is greyed out and empty (Ames
              2026-10-19: it showed ticked, as if something would be sent). -->
-        <label class="nge-fb-attach" :class="{ 'nge-fb-attach--off': !consoleCount }">
+        <label class="nge-fb-attach" :class="{ 'nge-fb-attach--off': !consoleCount }"
+               title="Recent warnings and errors from this page, with passwords and tokens removed">
           <input type="checkbox" :checked="attachConsole && !!consoleCount" :disabled="!consoleCount"
                  @change="onConsoleToggle" />
-          <span>Attach recent console messages<template v-if="consoleCount"> ({{ consoleCount }} recent warnings and errors, passwords and tokens removed)</template><template v-else> (none so far)</template></span>
+          <span>Attach console errors ({{ consoleCount || 'none so far' }})</span>
         </label>
 
         <div class="nge-fb-shot-row">
@@ -800,7 +816,7 @@ onBeforeUnmount(() => {
             v-if="screenshotUrls.length < MAX_SHOTS"
             class="nge-fb-chip nge-fb-shot-btn"
             :disabled="sending"
-            title="Capture the current view and mark it up with the pen"
+            :title="`Capture the current view and mark it up with the pen. Any time in Pyr: ${SHOT_KEY_LABEL} or ${SHOT_KEY_ALT_LABEL}`"
             @click="showScreenshotDialog = true"
           >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
@@ -815,13 +831,14 @@ onBeforeUnmount(() => {
                   @click="startSetup">or set up the screen first</button>
         </div>
         <!-- The screenshot key (report 644): for bugs that vanish when the mouse moves. -->
-        <div class="nge-fb-keyhint">Tip: press <kbd>{{ SHOT_KEY_LABEL }}</kbd> or <kbd>{{ SHOT_KEY_ALT_LABEL }}</kbd> any time in Pyr. It takes the screenshot right away, without moving the mouse, and opens this form.</div>
+        <Transition name="nge-fb-tip">
+          <div v-if="showKeyTip" class="nge-fb-keyhint">Tip: press <kbd>{{ SHOT_KEY_LABEL }}</kbd> or <kbd>{{ SHOT_KEY_ALT_LABEL }}</kbd> any time in Pyr. It takes the screenshot right away, without moving the mouse, and opens this form.</div>
+        </Transition>
 
         <!-- A short video of the bug (report 644). -->
         <div v-if="recordable || recState === 'ready'" class="nge-fb-video">
           <button v-if="recState === 'idle'" class="nge-fb-chip nge-fb-shot-btn" type="button" :disabled="sending"
                   :title="`Record up to ${REC_MAX_S} seconds of Pyr to show what the bug does`" @click="startVideo">
-            <span class="nge-fb-rec-dot nge-fb-rec-dot--still" aria-hidden="true"></span>
             <span>Record a video</span>
           </button>
           <span v-if="recState === 'idle'" class="nge-fb-video-note">Up to {{ REC_MAX_S }} seconds. Your browser asks which tab to share: pick this one. Kept for 7 days.</span>
@@ -1052,6 +1069,8 @@ onBeforeUnmount(() => {
 }
 .nge-fb-setup-link:hover:not(:disabled) { color: #c8d4ff; }
 /* The screenshot key, and the video (report 644). */
+.nge-fb-tip-leave-active { transition: opacity 0.4s; }
+.nge-fb-tip-leave-to { opacity: 0; }
 .nge-fb-keyhint { margin-top: 10px; font-size: 15px; line-height: 1.5; color: #b0bedd; }
 .nge-fb-keyhint kbd {
   display: inline-block; padding: 0 5px; border-radius: 4px; font: 13.5px/1.5 'Inter', sans-serif; color: #dfe6ff;
@@ -1072,7 +1091,6 @@ onBeforeUnmount(() => {
   display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #ff4d5e; flex: none;
   box-shadow: 0 0 8px rgba(255, 77, 94, 0.8); animation: nge-fb-rec-blink 1s steps(2, start) infinite;
 }
-.nge-fb-rec-dot--still { animation: none; box-shadow: none; }
 @keyframes nge-fb-rec-blink { to { opacity: 0.25; } }
 .nge-fb-rec-bar { max-width: calc(100vw - 32px); flex-wrap: wrap; justify-content: center; }
 .nge-fb-rec-count { color: #fff; font-size: 1.15em; }

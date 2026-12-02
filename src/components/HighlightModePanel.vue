@@ -16,7 +16,7 @@ import type { BranchWay } from '../util/branch_tree';
 import { runPanelTrace, runParticleBurst, runPanelLap } from '../util/holo_trace';
 import { pointParticlesOn } from '../util/point_particles';
 import HighlightHelp from './HighlightHelp.vue';
-import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, clickPointsOf, setClickPointsOf, addClickPoints, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, type Pick, type HighlightStyle } from '../util/highlight';
+import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, clickPointsOf, setClickPointsOf, addClickPoints, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, teamHighlightOn, type Pick, type HighlightStyle } from '../util/highlight';
 import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer } from '../util/mec_marks';
 
 const emit = defineEmits({ hide: null });
@@ -37,6 +37,15 @@ takePick((window as any).__ngeHighlightPick);
 const onStylePick = (e: Event) => takePick((e as CustomEvent).detail?.key);
 document.addEventListener('nge:highlight-style', onStylePick);
 onBeforeUnmount(() => document.removeEventListener('nge:highlight-style', onStylePick));
+// Joining or leaving a Race Team swaps the colors (util/highlight.ts, setTeamHighlight).
+const onTeam = ref(teamHighlightOn());
+const onStylesChanged = () => {
+  onTeam.value = teamHighlightOn();
+  styles.value = highlightStyles();
+  if (!styles.value.some(s => s.key === styleKey.value)) styleKey.value = styles.value[0].key;
+};
+document.addEventListener('nge:highlight-styles-changed', onStylesChanged);
+onBeforeUnmount(() => document.removeEventListener('nge:highlight-styles-changed', onStylesChanged));
 const adding = ref(false);
 const newName = ref('');
 const newColor = ref('#b388ff');
@@ -324,7 +333,7 @@ function onSpotInput(e: Event) {
   const v = Number((e.target as HTMLInputElement).value);
   if (v > 0) { spotUm.value = v; setSpotUmOf(styleKey.value, v); }
 }
-/** Each color brings back its own Click, Color reach, Each way and Dim
+/** Each color brings back its own Click, Color reach, Spread and Dim
  *  (annkri 2026-12-01). */
 function useColorSettings() {
   const k = styleKey.value;
@@ -977,21 +986,23 @@ onBeforeUnmount(() => {
                   :title="labCounts['mec:ais'] ? 'Color everything beyond the AIS, away from the soma: the axon.' : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
         </div>
       </div>
+      <div v-if="onTeam" class="nge-hl-team" title="Your race team shares these two. Everyone on the team sees what anyone marks, live.">Team highlight, shared with your team</div>
       <div class="nge-hl-styles nge-hl-styles--mine" role="radiogroup" aria-label="Mark as">
         <span
           v-for="s in styles" :key="s.key" role="radio" tabindex="0" :aria-checked="styleKey === s.key ? 'true' : 'false'"
           class="nge-hl-style" :class="{ 'nge-hl-style--on': styleKey === s.key }" :style="{ '--hl': s.color }"
           @click="styleKey = s.key" @keydown.enter.prevent="styleKey = s.key" @keydown.space.prevent="styleKey = s.key"
         >
-          <label class="nge-hl-swatch" :title="`Change the color of ${s.label}`" @click.stop>
+          <label v-if="!onTeam" class="nge-hl-swatch" :title="`Change the color of ${s.label}`" @click.stop>
             <input type="color" :value="s.color" :aria-label="`Color of ${s.label}`" @input="setColor(s, $event)" />
           </label>
+          <span v-else class="nge-hl-swatch" style="cursor: default" aria-hidden="true"></span>
           {{ s.label }}
           <button v-if="isCustom(s) && styleKey === s.key" class="nge-hl-style-x" type="button"
                   :title="`Remove ${s.label} from your colors (marks already made stay)`" :aria-label="`Remove ${s.label}`"
                   @click.stop="removeStyle(s)">×</button>
         </span>
-        <button v-if="!adding && styles.length < MAX_HIGHLIGHT_STYLES" class="nge-hl-style nge-hl-style--add" type="button"
+        <button v-if="!onTeam && !adding && styles.length < MAX_HIGHLIGHT_STYLES" class="nge-hl-style nge-hl-style--add" type="button"
                 title="Add a color of your own" @click="startAdding">+ Add</button>
       </div>
       <div v-if="adding" class="nge-hl-add">
@@ -1038,7 +1049,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <label v-if="oneClick && !labOn" class="nge-hl-width" title="How far along the branch one click colors, each way from the click.">
-        <span>Each way</span>
+        <span>Spread</span>
         <input type="range" min="1" max="15" step="1" :value="spotUm" @input="onSpotInput" />
         <span class="nge-hl-width-val">{{ spotUm }} <span class="nge-hl-unit">µm</span></span>
       </label>
@@ -1327,6 +1338,12 @@ onBeforeUnmount(() => {
 .nge-hl-switch--3::after { display: none; }
 .nge-hl-switch--3 .nge-hl-switch-opt { min-width: 0; padding: 3px 7px 4px; letter-spacing: 0.14em; transition: color 0.15s ease, background 0.2s ease, box-shadow 0.2s ease; }
 .nge-hl-switch--3 .nge-hl-switch-opt[aria-checked="true"] { background: rgb(var(--sw) / 0.08); box-shadow: inset 0 -1px 0 rgb(var(--sw) / 0.55); }
+/* Each way to click is its own boxed button, easy to read, the chosen one
+   filled green (toknow, report 667; Ames 2026-12-02 picked "A"). */
+.nge-hl-switch--3 { border: 0; gap: 4px; overflow: visible; }
+.nge-hl-switch--3 .nge-hl-switch-opt { border: 1px solid rgba(160, 195, 230, 0.35); border-radius: 3px; padding: 4px 7px 5px; font-size: 9.5px; letter-spacing: 0.1em; color: rgba(200, 222, 245, 0.72); }
+.nge-hl-switch--3 .nge-hl-switch-opt:hover, .nge-hl-switch--3 .nge-hl-switch-opt:focus-visible { color: rgba(226, 240, 252, 0.95); border-color: rgba(180, 212, 240, 0.6); }
+.nge-hl-switch--3 .nge-hl-switch-opt[aria-checked="true"] { border-color: rgb(124 255 178 / 0.85); background: rgb(124 255 178 / 0.16); color: #eafff3; box-shadow: none; }
 .nge-hl-show3d--wrap { flex-wrap: wrap; }
 /* Four ways to click: a row of their own, big enough to read. */
 .nge-hl-switch--4 { grid-template-columns: repeat(4, auto); flex: 1 1 100%; }
@@ -1344,6 +1361,7 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) { .nge-hl-switch, .nge-hl-switch::after, .nge-hl-switch-opt { transition: none; } }
 .nge-hl-status { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; min-height: 18px; font-size: 11px; color: rgba(200, 212, 228, 0.62); }
 .nge-hl-dim { color: rgba(200, 212, 228, 0.42); }
+.nge-hl-team { margin: 2px 0 4px; font: 600 10px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #8fc7ff; }
 .nge-hl-stat { color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }
 .nge-hl-bad { color: #ff9aa8; }
 .nge-hl-count { margin-left: auto; flex-shrink: 0; color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }

@@ -149,7 +149,7 @@ function cleanAnswer(a) {
 }
 /** Other finished cells the fragment split into (Nseraf, report 614): each
  *  its own root, point and cell type. They count as the one fragment. */
-const PIECE_MAX = 20;
+const PIECE_MAX = 50;
 const okPt = p => Array.isArray(p) && p.length === 3 && p.every(n => Number.isFinite(n) && Math.abs(n) < 1e7);
 function cleanPieces(list, not = []) {
   if (list == null) return [];

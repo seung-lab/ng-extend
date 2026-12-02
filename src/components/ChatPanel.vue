@@ -1370,6 +1370,21 @@ function nurroNoteId(msg: ChatMessage): number | null {
   const title = text.replace(NOTE_TAIL, '');
   return backendStore.notifications.find(n => n.title === title)?.id ?? null;
 }
+/** Nurro's lines that open a part of the game (Ames 2026-12-02, after the Race
+ *  the Lab Awards: "special chat lines: 1 jumps to the Race the Lab page / the
+ *  second jumps to science fair"). The line ends with its button's words, so
+ *  a game that has not reloaded still reads it. */
+const NURRO_GO: { tail: string; label: string; event: string }[] = [
+  { tail: '➜ Race the Lab', label: 'Race the Lab →', event: 'nge:open-race-the-lab' },
+  { tail: '➜ Visit the Science Fair', label: 'Visit the Science Fair →', event: 'nge:open-science-fair' },
+];
+function nurroGo(msg: ChatMessage): { text: string; label: string; event: string } | null {
+  if (msg.type !== 'message' || msg.rank !== 'bot' || msg.name !== 'Nurro' || msg.notificationId) return null;
+  const text = msg.parts.filter(p => p.type !== 'sender').map(p => p.text).join('').trim();
+  for (const g of NURRO_GO) if (text.endsWith(g.tail)) return { text: text.slice(0, -g.tail.length).trim(), label: g.label, event: g.event };
+  return null;
+}
+function goNurro(event: string) { document.dispatchEvent(new Event(event)); }
 /** The words of Nurro's line: the notification's title. */
 function nurroNoteText(msg: ChatMessage): string {
   return rawAnnounceText(msg).trim().replace(NOTE_TAIL, '');
@@ -1939,6 +1954,10 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                             @click.stop="openAnnouncement(Number(nurroNoteId(msg)))">Open →</button>
                     <button type="button" class="nge-chat-announce-hide nge-chat-note-hide" title="Hide this from your chat (it stays in your notifications)" aria-label="Hide this from chat"
                             @click.stop="hideAnnouncement(nurroNoteId(msg))">×</button>
+                  </template>
+                  <template v-else-if="nurroGo(msg)">
+                    <span class="nge-chat-msg-text">{{ nurroGo(msg)?.text }}</span>
+                    <button type="button" class="nge-chat-view-chip nge-chat-note-open" @click.stop="goNurro(nurroGo(msg)?.event || '')">{{ nurroGo(msg)?.label }}</button>
                   </template>
                   <template v-else><template v-for="(part, pi) in msg.parts" :key="pi">
                     <template v-if="part.type === 'sender'"></template>
