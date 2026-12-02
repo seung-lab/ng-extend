@@ -177,7 +177,8 @@ export function undockStarship() { dock = null; }
  *  (the MICrONS warp); the Science Fair asks for less, since it shares the
  *  view with 18 labels (Ames 2026-12-02: "I need the ship a bit smaller"). */
 let cameoFrac = 0.05;
-export function setCameoSize(frac = 0.05) { cameoFrac = frac; }
+let cameoSteady = false;
+export function setCameoSize(frac = 0.05, steady = false) { cameoFrac = frac; cameoSteady = steady; }
 /** The camera is gliding for ms: a parked ship fires its engines meanwhile,
  *  since on screen it is the one travelling (Ames: "not showing thrusters"). */
 let cruise = {start: 0, ms: 0};
@@ -790,6 +791,9 @@ export async function flyStarship(onLanded?: () => void, skip = false, cameo = 0
           const Hn = v.projectionScale.value * Math.min(nm[0], nm[1], nm[2]);
           const onScreen = Math.max(cameo ? 0.02 : 0.5, Math.min(8, (cameo ? cameoFrac : 0.035) * Hn / (f.shipLength * (cameo || 1))));
           if (dock?.hold) target = dock.hold.k;
+          // a cameo that keeps its size on screen in flight too (the Science
+          // Fair: a view that zoomed in under it made the ship fill the screen)
+          else if (cameo && cameoSteady && !dock) target = onScreen;
           // (the cameo comes out of its portal at its parked size, not huge
           // and shrinking, so ship and ring match)
           // (its size on screen eases from what it was to its parked size, so

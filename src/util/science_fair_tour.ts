@@ -20,6 +20,7 @@ import {quat} from 'neuroglancer/util/geom';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {setStatedColor} from '../widgets/widget_utils';
 import {capturePage, CAPTURE_SKIP} from './page_capture';
+import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 import {clearStarship, setCameoSize, dockStarship, flyStarship, starshipAt, starshipEta, starshipHop, starshipMoving, cameraAxes} from './starship';
 
 type V3 = [number, number, number];
@@ -309,7 +310,7 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   hud.className = 'ng-extend nge-fair-hud';
   hud.setAttribute('role', 'region');
   hud.setAttribute('aria-label', 'Science Fair');
-  hud.innerHTML = `<span class="nge-fair-title"><span class="nge-fair-star">★</span>Science Fair</span><span class="nge-fair-sum"></span>
+  hud.innerHTML = `<span class="nge-fair-title"><img class="nge-fair-pyr" src="${pyrIcon}" alt="" />Science Fair</span><span class="nge-fair-sum"></span>
     <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-shot" title="Save a picture of the Science Fair, labels and all"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h2.2l1.1-1.6h4.4l1.1 1.6h2.2v6.8h-11z" /><circle cx="8" cy="8.7" r="2.2" /></svg>Screenshot</button><button type="button" class="nge-fair-btn nge-fair-all">All cells</button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
   document.body.appendChild(hud);
   (hud.querySelector('.nge-fair-all') as HTMLElement).onclick = () => { if (wide) void glide(wide.pos, wide.scaleNm, VIEW); };
@@ -366,7 +367,11 @@ async function screenshot(btn: HTMLButtonElement) {
     const done = tags.filter(t => t.cell.state === 'done').length;
     g.font = `700 ${Math.round(15 * k)}px Orbitron, Inter, sans-serif`;
     g.fillStyle = '#bff1ff'; g.shadowColor = 'rgba(126, 224, 255, 0.8)'; g.shadowBlur = 8 * k;
-    g.fillText('★ PYR SCIENCE FAIR', 18 * k, out.height - 34 * k);
+    // the Pyr icon (Ames 2026-12-02: "Pyr icon instead of star")
+    const icon = await new Promise<HTMLImageElement | null>(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = pyrIcon; });
+    const isz = 20 * k;
+    if (icon) g.drawImage(icon, 18 * k, out.height - 34 * k - isz * 0.8, isz, isz);
+    g.fillText('PYR SCIENCE FAIR', (icon ? 24 : 0) * k + 18 * k, out.height - 34 * k);
     g.font = `500 ${Math.round(12 * k)}px Inter, Roboto, sans-serif`;
     g.fillStyle = '#d8e8f8'; g.shadowBlur = 0;
     g.fillText(`Race the Lab · Retina · ${done} of ${tags.length} cells completed by Pyr players`, 18 * k, out.height - 15 * k);
@@ -393,7 +398,7 @@ async function flyOver(somas: V3[]) {
   // the labels all drop anyway, should anything hold the ship up
   const fallback = setTimeout(() => { if (active) tags.forEach((t, k) => setTimeout(() => { if (active) drop(t); }, k * 90)); }, 30_000);
   try {
-    setCameoSize(CAMEO_FRAC);
+    setCameoSize(CAMEO_FRAC, true);
     void flyStarship(undefined, true, CAMEO).catch(() => { /* the labels drop on their own */ });
     // parked beside the cells (portal and glide in: about five seconds)
     for (let k = 0; k < 80 && active && (!starshipAt() || starshipMoving()); k++) await new Promise(r => setTimeout(r, 100));
@@ -500,7 +505,7 @@ function ensureStyle() {
 @keyframes nge-fair-sweep { 0% { transform: translateX(-100%); } 60%, 100% { transform: translateX(380%); } }
 @keyframes nge-fair-hud-in { from { opacity: 0; transform: translate(-50%, 12px); } }
 .nge-fair-title { display: inline-flex; align-items: center; gap: 7px; font: 700 12px/1 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #bff1ff; text-shadow: 0 0 8px rgba(126, 224, 255, 0.8); white-space: nowrap; }
-.nge-fair-star { color: #ffd36e; text-shadow: 0 0 8px rgba(255, 211, 110, 0.9); font-size: 13px; }
+.nge-fair-pyr { width: 18px; height: 18px; object-fit: contain; filter: drop-shadow(0 0 5px rgba(126, 224, 255, 0.8)); }
 .nge-fair-sum { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; color: rgba(210, 232, 250, 0.85); font: 500 12px/1 Roboto, Inter, sans-serif; }
 .nge-fair-sum b { color: #fff; font: 700 13px/1 ui-monospace, 'Cascadia Code', monospace; }
 .nge-fair-sum i.d { width: 3px; height: 3px; border-radius: 50%; background: rgba(126, 224, 255, 0.6); }

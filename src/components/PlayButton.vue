@@ -220,6 +220,11 @@ import { ON_TEST_SITE as RACE_TEST } from '../hunt';
 const raceOn = raceOpen() || RACE_TEST;
 const raceLeft = (() => { const ms = Math.max(0, RACE_ENDS - Date.now()); const h = Math.floor(ms / 3600000); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : `${h}h left`; })();
 function openRace() { play.choosing = false; document.dispatchEvent(new Event('nge:open-race-the-lab')); }
+/** After the race, two weeks of results (Ames 2026-12-02: "race results,
+ *  citizen science wins!"), which open the same card. A test site shows them
+ *  with ?raceresults. */
+const RESULTS_UNTIL = Date.parse('2026-12-16T15:00:00Z');
+const raceResults = (Date.now() >= RACE_ENDS && Date.now() < RESULTS_UNTIL) || (RACE_TEST && /[?&]raceresults\b/.test(location.search));
 </script>
 
 <template>
@@ -251,7 +256,16 @@ function openRace() { play.choosing = false; document.dispatchEvent(new Event('n
         <div class="nge-intro-title">What would you like to do?</div>
 
         <!-- Race the Lab (Ames 2026-11-30), until the cells go to the class on Wednesday. -->
-        <div v-if="raceOn" role="button" tabindex="0" class="nge-play-race" @click="openRace" @keydown.enter.self="openRace" @keydown.space.self.prevent="openRace">
+        <div v-if="raceResults" role="button" tabindex="0" class="nge-play-race" @click="openRace" @keydown.enter.self="openRace" @keydown.space.self.prevent="openRace">
+          <span class="nge-play-race-flag" aria-hidden="true"></span>
+          <span class="nge-play-race-body">
+            <span class="nge-play-race-kicker">★ Race results</span>
+            <span class="nge-play-race-name">Citizen science wins!</span>
+            <span class="nge-play-race-text">Pyr players beat the lab to the Mystery Cells. Come see who did which in the Science Fair.</span>
+          </span>
+          <span class="nge-play-race-go"><b>Visit ➜</b></span>
+        </div>
+        <div v-else-if="raceOn" role="button" tabindex="0" class="nge-play-race" @click="openRace" @keydown.enter.self="openRace" @keydown.space.self.prevent="openRace">
           <span class="nge-play-race-flag" aria-hidden="true"></span>
           <span class="nge-play-race-body">
             <span class="nge-play-race-kicker"><span class="nge-play-race-live"></span>Special event · until Wednesday</span>

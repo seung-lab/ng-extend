@@ -17,6 +17,7 @@ import { RACE_NAME, RACE_DATASET, RACE_ENDS, RACE_FROM, RACE_CELLS, raceClaimToO
 import { getRootFromSupervoxel, isLatestRoots, latestDescendants } from '../widgets/pcg_service';
 import { nicknameOf, nicknameKeyOf, setNickname, ensureNicknames, NICKNAME_MAX } from '../util/nicknames';
 import nurroArt from '../../static/nurro/nurro-super-v2.png';
+import ConfettiCelebration from './ConfettiCelebration.vue';
 import { FLIGHT_SVG } from '../data/toolbar-icons';
 import { showScienceFair, endScienceFair, scienceFairOpen } from '../util/science_fair_tour';
 
@@ -24,6 +25,18 @@ const backend = useProofreadingBackendStore();
 const history = useCellHistoryStore();
 const open = ref(false);
 const AFTER_SWITCH = 'nge-race-after-switch';
+/** Until the camera and the side panel have held still for 2.5 s (at most 15 s). */
+async function viewSettled() {
+  let last = '', since = Date.now();
+  const t0 = Date.now();
+  while (Date.now() - t0 < 15000) {
+    const v = (window as any).viewer;
+    let k = '';
+    try { k = JSON.stringify([Array.from(v.navigationState.position.value as Float32Array).map(x => Math.round(x)), Math.round(v.projectionScale.value), !!v.selectedLayer?.visible, v.layout?.toJSON?.()]); } catch { /* not yet */ }
+    if (k !== last) { last = k; since = Date.now(); } else if (k && onRetina() && Date.now() - since > 2500) return;
+    await new Promise(r => setTimeout(r, 300));
+  }
+}
 
 interface Row extends RaceCell { n: number; taskId: number | null; state: 'open' | 'held' | 'done'; who: string; mine: boolean; type: string; nick: string; segId: string; root: string; }
 interface TaskRow { id: number; segment_id: string; final_segment_id: string | null; status: string; assigned_to: string | null; supervoxel_id?: string | null; }
@@ -111,6 +124,11 @@ async function saveName(r: Row) {
 }
 /** Fits the card (Ames 2026-12-01): "Starburst Amacrine Cell" says "Starburst Amacrine". */
 const shortType = (t: string) => t.replace(/ cell\b/i, '');
+/** The race is over: the card shows the results (a test site can ask for them
+ *  early with ?raceresults). */
+const askedResults = ON_TEST_SITE && /[?&]raceresults\b/.test(location.search);
+const ended = computed(() => askedResults || now.value >= RACE_ENDS);
+const confetti = ref<InstanceType<typeof ConfettiCelebration> | null>(null);
 const done = computed(() => rows.value.filter(r => r.state === 'done').length);
 const left = computed(() => rows.value.filter(r => r.state === 'open').length);
 
@@ -262,6 +280,8 @@ async function show() {
   ensureNicknames();
   await load();
   setTimeout(() => { flown.value = true; }, 250);
+  // congrats!: gold confetti as the results open
+  if (ended.value) setTimeout(() => confetti.value?.trigger('gold', 1), 500);
 }
 onMounted(() => {
   document.addEventListener('nge:open-race-the-lab', show);
@@ -270,7 +290,11 @@ onMounted(() => {
   // Came from "Map it" on another dataset: open the card on that cell.
   let after = '';
   try { after = sessionStorage.getItem(AFTER_SWITCH) || ''; sessionStorage.removeItem(AFTER_SWITCH); } catch { /* */ }
-  if (after === 'all') setTimeout(async () => { if (onRetina()) { await load(); await showAll(); } }, 2500);
+  // After the switch Pyr lands the player on their own cell (camera in close,
+  // the Seg panel open), and that came after the Science Fair had set the view
+  // (Ames 2026-12-02, "maybe a bug?": the ship filled the screen). So wait for
+  // the view to hold still first.
+  if (after === 'all') setTimeout(async () => { await viewSettled(); if (onRetina()) { await load(); await showAll(); } }, 1500);
   const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
   if (n) setTimeout(async () => {
     if (jump) { if (!RACE_CELLS[n - 1] || !onRetina()) return; await load(); await jumpTo(rows.value[n - 1]); return; }
@@ -300,7 +324,24 @@ const clock = computed(() => {
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         </button>
 
-        <header class="nge-race-head">
+        <!-- After the race (Ames 2026-12-02: "race results, citizen science wins! with a bigger link to the science fair at the top", "like !congrats!!"). -->
+        <header v-if="ended" class="nge-race-head nge-race-head--won">
+          <div class="nge-race-headtext">
+            <div class="nge-race-kicker"><span class="nge-race-star">★</span>Race results · Retina · 18 cells</div>
+            <h2 class="nge-race-title nge-race-title--won">Citizen science wins!</h2>
+            <p class="nge-race-blurb">Congrats! Pyr players completed <b>{{ done }} of the 18</b> Mystery Cells before the Princeton Tracers got to them. Each one is now a Science Fair cell, done in Pyr, with the name its player gave it.</p>
+          </div>
+          <div class="nge-race-side">
+            <div class="nge-race-score" :aria-label="`${done} of 18 cells completed in Pyr`"><b>{{ done }}</b><span>/18</span><small>completed in Pyr</small></div>
+            <!-- the slim button, as during the race (Ames 2026-12-02: "I like the slim button better") -->
+            <button class="nge-race-fair" type="button" :disabled="fairBusy" @click="showAll"
+                    title="See all 18 cells together on Retina, each labeled with its name, who did it, its type and its status">
+              <span class="nge-race-fair-ic" aria-hidden="true" v-html="FLIGHT_SVG"></span>
+              <span>{{ fairBusy ? 'Getting the cells ready' : 'Visit the Science Fair' }}</span>
+            </button>
+          </div>
+        </header>
+        <header v-else class="nge-race-head">
           <div class="nge-race-headtext">
             <div class="nge-race-kicker"><span class="nge-race-live"></span>Retina · Ganglion cell layer · 18 cells</div>
             <h2 class="nge-race-title"><span class="nge-race-flag" aria-hidden="true"></span>Race the Lab</h2>
@@ -319,7 +360,7 @@ const clock = computed(() => {
           </div>
         </header>
         <!-- How to (Ames 2026-11-30), folded until asked for. -->
-        <details class="nge-race-how">
+        <details v-if="!ended" class="nge-race-how">
           <summary>How to race</summary>
           <ol>
             <li>Proofread the cell. If it's a glia, just remove the mergers.</li>
@@ -377,7 +418,7 @@ const clock = computed(() => {
             <span v-if="r.state === 'done'" class="nge-race-state"><span class="nge-race-star">★</span> Completed by {{ r.who }}</span>
             <span v-else-if="r.state === 'held'" class="nge-race-state nge-race-state--held">{{ r.mine ? 'Yours, in progress' : r.who + ' is on it' }}</span>
             <span class="nge-race-btns">
-              <button v-if="r.state === 'open' || r.mine" class="nge-race-go" type="button" :disabled="busy === r.n" @click="mapIt(r)"
+              <button v-if="(r.state === 'open' && !ended) || r.mine" class="nge-race-go" type="button" :disabled="busy === r.n" @click="mapIt(r)"
                       :title="r.mine ? 'Go to your cell' : 'Claims this cell as yours'">
                 {{ r.mine ? 'Go to it' : 'Map it' }} <span aria-hidden="true">➜</span>
               </button>
@@ -400,6 +441,7 @@ const clock = computed(() => {
       </section>
     </div>
     </Transition>
+    <ConfettiCelebration ref="confetti" />
   </Teleport>
 </template>
 
@@ -444,6 +486,13 @@ const clock = computed(() => {
 .nge-race-digit b { font: 700 22px/1 ui-monospace, 'Cascadia Code', monospace; color: #7fe0ff; text-shadow: 0 0 10px rgba(127, 224, 255, 0.7); }
 .nge-race-digit small { margin-top: 3px; font: 600 8.5px/1 ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(200, 215, 235, 0.6); }
 
+.nge-race-head--won .nge-race-headtext { flex-basis: 380px; }
+.nge-race-title--won { font-style: normal; font-size: 32px; background: linear-gradient(90deg, #ffd36e, #ffb3d9 35%, #c9a6ff 60%, #7fe0ff 85%, #ffd36e); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; animation: nge-race-shine 4s linear 2; }
+.nge-race-score { display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; column-gap: 2px; padding: 8px 14px 9px; border-radius: 12px;
+  background: rgba(5, 10, 26, 0.7); border: 1px solid rgba(255, 211, 110, 0.55); box-shadow: 0 0 22px rgba(255, 211, 110, 0.18), 0 0 14px rgba(255, 211, 110, 0.12) inset; }
+.nge-race-score b { font: 800 44px/1 ui-monospace, 'Cascadia Code', monospace; color: #ffd36e; text-shadow: 0 0 16px rgba(255, 211, 110, 0.75); }
+.nge-race-score span { font: 700 18px/1 ui-monospace, monospace; color: rgba(255, 227, 163, 0.75); }
+.nge-race-score small { grid-column: 1 / -1; justify-self: end; margin-top: 4px; font: 600 9px/1 ui-monospace, monospace; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255, 227, 163, 0.75); }
 .nge-race-side { display: grid; gap: 8px; justify-items: stretch; }
 .nge-race .nge-race-fair { position: relative; overflow: hidden; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: auto; min-width: 0; margin: 0; padding: 7px 10px; border-radius: 10px; cursor: pointer;
   font: 700 11.5px/1.25 Roboto, Inter, sans-serif; letter-spacing: 0.02em; text-transform: none; text-align: left; color: #bff1ff; text-shadow: 0 0 8px rgba(127, 224, 255, 0.7);
