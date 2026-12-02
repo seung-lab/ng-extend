@@ -13,6 +13,7 @@
  *
  *  - See the big tree: off to the decked MEC cell (util/holiday_trees.ts).
  *  - The Sandbox neuron: off to the lit cell there.
+ *  - Share the tree: copies a link (?tree) that opens anyone straight on it.
  *  - Top bar lights: a switch for the string along the top bar alone.
  *  - Rainbow lights: the neuron's string in rainbow colors, or warm white.
  *  - Snow: in the last week of December, a switch for the snow at the neuron.
@@ -26,6 +27,13 @@ import { ref, onMounted, onBeforeUnmount } from 'vue';
 const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null; white: boolean }>();
 const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, rainbow: null, snow: null, close: null });
 const goEl = ref<HTMLButtonElement | null>(null);
+/** A link that opens anyone straight on the big tree (Ames 2026-12-01). */
+const copied = ref(false);
+function copyLink() {
+  const url = `${location.origin}/?tree`;
+  const done = () => { copied.value = true; setTimeout(() => { copied.value = false; }, 2000); };
+  try { navigator.clipboard.writeText(url).then(done, () => { window.prompt('Copy this link', url); }); } catch { window.prompt('Copy this link', url); }
+}
 /** A ring of light from where the button is pressed. */
 const popping = ref(false);
 const popAt = ref<Record<string, string>>({});
@@ -71,7 +79,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
         </div>
 
         <div class="nge-glow-row nge-glow-opts" style="--i: 4">
-          <button class="nge-glow-out" style="flex-basis: 100%" @click="emit('visit')">Visit the Sandbox neuron</button>
+          <button class="nge-glow-out" @click="emit('visit')">Visit the Sandbox neuron</button>
+          <button class="nge-glow-out" @click="copyLink">{{ copied ? 'Link copied!' : 'Share the tree' }}</button>
           <button class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.barOff"
                   :disabled="props.lightsOff" @click="emit('bar')"
                   :title="props.lightsOff ? 'Turn the lights on first' : (props.barOff ? 'Hang the lights along the top bar' : 'Take down the top bar lights')">

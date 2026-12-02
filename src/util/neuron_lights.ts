@@ -204,6 +204,8 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
     // the bulb hangs from the wire: its middle a little below it
     const c = [x / per[0], (y + BULB_NM * 0.45) / per[1], z / per[2]];
     bp.set(c, i * 3);
+    bs[i] = BULB_NM * 1.7;
+    hp.set(c, i * 6); hp.set(c, i * 6 + 3);
     if (!white) {
       const c = RAINBOW[turn % RAINBOW.length];
       // a colored bulb: its core a little paler, its glow the full color
@@ -212,8 +214,6 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
       hc.set([0, 1, 2].map(k => c[k] * b * BLOOM * 1.2).concat(1), i * 8 + 4);
     } else {
     bc.set([WARM[0] * b * CORE, WARM[1] * b * CORE, WARM[2] * b * CORE, 1], i * 4);
-    bs[i] = BULB_NM * 1.7;
-    hp.set(c, i * 6); hp.set(c, i * 6 + 3);
     hc.set([WARM[0] * b * HALO, WARM[1] * b * HALO * 0.92, WARM[2] * b * HALO * 0.75, 1], i * 8);
     hc.set([WARM[0] * b * BLOOM, WARM[1] * b * BLOOM * 0.85, WARM[2] * b * BLOOM * 0.6, 1], i * 8 + 4);
     }
@@ -369,6 +369,14 @@ export function startNeuronLights(v: any) {
     const tree = TREES.find(t => t.key === trip?.key);
     if (tree && Date.now() - trip.at < 60_000 && holidaySeason()) setTimeout(() => { void visitLitNeuron(tree); }, 1500);
   } catch { /* fine */ }
+  // The share link (Ames 2026-12-01: "we need a public share link"): ?tree
+  // opens straight on the big tree, signed in or not, past the login box.
+  try {
+    if (holidaySeason() && new URLSearchParams(location.search).has('tree')) {
+      document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
+      setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitBigTree(); }, 1500);
+    }
+  } catch { /* the card still goes there */ }
   check();
   setInterval(check, 2000);
   document.addEventListener('visibilitychange', check);
