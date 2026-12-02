@@ -390,6 +390,10 @@ function onRadioAsk() { toggle(); }
 window.addEventListener('nge-radio-toggle', onRadioAsk);
 onUnmounted(() => window.removeEventListener('nge-radio-toggle', onRadioAsk));
 watch(on, v => window.dispatchEvent(new CustomEvent('nge-radio-state', { detail: v })), { immediate: true });
+// Off, or at zero, is the game muted: its other sounds keep quiet too (src/util/quest_flight.ts).
+function tellQuiet(q: boolean) { (window as any).__ngeGameQuiet = q; window.dispatchEvent(new CustomEvent('nge-game-quiet', { detail: q })); }
+watch([on, volume], () => tellQuiet(!on.value || volume.value === 0), { immediate: true });
+onUnmounted(() => tellQuiet(false));
 // The account's copy arrives a moment after sign in. Until the listener
 // touches the control, it decides: the saved volume, and the station back on
 // if that is how it was left.

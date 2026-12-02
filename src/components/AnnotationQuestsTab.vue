@@ -670,6 +670,15 @@ const showCheck = (r: QuestRow) => isV2.value && (isActive(r) || open.value === 
 function onChecked(r: QuestRow) {
   if ((isActive(r) && questOnScreen(wid(r))) || doneOnScreen.value === r.segmentId) { placeConfirmed(r); points.value = annotationCountInView(); }
 }
+/** "No cilium" in the check box: the Submit form opens with that status, or
+ *  with none where the answers do not settle which (Ames 2026-12-02). */
+function onCilium(r: QuestRow, status: string | null) {
+  if (status === null) { if (open.value === r.segmentId && form.value.status.startsWith('No cilium')) form.value.status = ''; return; }
+  if (open.value !== r.segmentId) startSubmit(r);
+  // A traced cilium does not undo a status the player chose themselves.
+  if (status === 'Cilium annotated') { if (!form.value.status || form.value.status.startsWith('No cilium')) form.value.status = status; }
+  else if (status || form.value.status.startsWith('Cilium annotated')) form.value.status = status;
+}
 /** Every quest of this player's, as the leaderboard counts them, or 0 when it
  *  does not answer soon. */
 async function allQuests(): Promise<number> {
@@ -814,11 +823,11 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <button class="nge-aq-btn nge-aq-btn--submit" :class="{ 'nge-aq-btn--submit-open': open === r.segmentId }" @click="open === r.segmentId ? (open = '') : startSubmit(r)" title="Submit this quest: your answer and a share link of this view go to the sheet">Submit</button>
               </div>
             </div>
-            <CentrioleCheck v-if="showCheck(r)" :row="r" :slim="slim" :live="isActive(r) && questOnScreen(wid(r))" @changed="onChecked(r)" />
+            <CentrioleCheck v-if="showCheck(r)" :row="r" :slim="slim" :live="isActive(r) && questOnScreen(wid(r))" @changed="onChecked(r)" @cilium="onCilium(r, $event)" />
             <div v-if="open === r.segmentId" class="nge-aq-form">
               <div class="nge-aq-form-title">Submit {{ label(r) }}</div>
               <div class="nge-aq-form-label">Cilium status</div>
-              <select v-model="form.status" class="nge-aq-select" @keydown.stop @keyup.stop @keypress.stop>
+              <select v-model="form.status" class="nge-aq-select" :title="statusHint || 'Cilium status'" aria-label="Cilium status" @keydown.stop @keyup.stop @keypress.stop>
                 <option value="" disabled>Choose one</option>
                 <option v-for="s in QUEST_STATUSES" :key="s" :value="s">{{ s }}</option>
               </select>
@@ -899,7 +908,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
             <div v-if="open === r.segmentId" class="nge-aq-form">
               <div class="nge-aq-form-title">Submit {{ label(r) }} again</div>
               <div class="nge-aq-form-label">Cilium status</div>
-              <select v-model="form.status" class="nge-aq-select" @keydown.stop @keyup.stop @keypress.stop>
+              <select v-model="form.status" class="nge-aq-select" :title="statusHint || 'Cilium status'" aria-label="Cilium status" @keydown.stop @keyup.stop @keypress.stop>
                 <option value="" disabled>Choose one</option>
                 <option v-for="s in QUEST_STATUSES" :key="s" :value="s">{{ s }}</option>
               </select>
@@ -1021,6 +1030,18 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-sheetname { color: #b4c8de; }
 .nge-aq--slim .nge-aq-sheetname { margin-top: 0; font-size: 12px; }
 .nge-aq--slim .nge-aq-form { margin: 6px 0 4px -40px; }
+/* On the slim bar the form is two short rows, not a window (Ames 2026-12-02:
+   "it's taking up my ENTIRE window"): status and split or merged, then notes
+   and Submit. The lines that only say all is well stay away; a problem shows. */
+.nge-aq--slim .nge-aq-form { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; }
+.nge-aq--slim .nge-aq-form-title, .nge-aq--slim .nge-aq-form-label, .nge-aq--slim .nge-aq-status-hint,
+.nge-aq--slim .nge-aq-form-msg:not(.nge-aq-form-msg--bad):not(.nge-aq-form-todo) { display: none; }
+.nge-aq--slim .nge-aq-form .nge-aq-select { flex: 1 1 240px; width: auto; min-width: 0; }
+.nge-aq--slim .nge-aq-form .nge-aq-pills { flex: 0 0 auto; align-items: center; }
+.nge-aq--slim .nge-aq-form .nge-aq-pills::before { content: 'Cilium:'; color: #9ab; font-size: 12.5px; }
+.nge-aq--slim .nge-aq-form .nge-aq-notes { flex: 1 1 260px; width: auto; min-width: 0; }
+.nge-aq--slim .nge-aq-form .nge-aq-form-msg { flex: 1 1 100%; order: 2; font-size: 13px; }
+.nge-aq--slim .nge-aq-form .nge-aq-form-actions { flex: 0 0 auto; margin: 0 0 0 auto; }
 .nge-aq-row--clickable { cursor: pointer; }
 .nge-aq-active-pill { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; font: 700 11px/18px 'Inter', 'Roboto', sans-serif; letter-spacing: 0.04em; color: #08140e; background: #7CFFB2; vertical-align: 2px; }
 .nge-aq-cellid { font-family: 'JetBrains Mono', 'Consolas', monospace; color: #b4c8de; user-select: text; }
