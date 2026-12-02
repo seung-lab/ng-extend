@@ -10,7 +10,7 @@
  * split or merged, a note, and a share link of the view as it is.
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { play, startPlay } from '../util/play';
+import { play, startPlay, choosePlay } from '../util/play';
 import { useProofreadingBackendStore } from '../store';
 import { onTextEditAsked } from '../text_edit_links';
 import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, type QuestKey, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
@@ -756,7 +756,12 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
           </template>
         </template>
         <!-- Yours: taken, not yet submitted -->
-        <div v-if="slim && !mineShown.length" class="nge-aq-empty nge-aq-empty--tight">{{ skippingQuest ? 'Finding your next cell…' : 'No quest cell of yours yet. Open the full view to claim one.' }}</div>
+        <div v-if="slim && !mineShown.length" class="nge-aq-empty nge-aq-empty--tight nge-aq-empty--slim">
+          <template v-if="skippingQuest">Finding your next cell…</template>
+          <!-- None left to give (Ames 2026-12-02: Skip "did not give me a new" one, and no way on). -->
+          <template v-else-if="!available.length && !loading">Every {{ title }} cell is taken or done. More are on the way. <button class="nge-aq-else" @click="choosePlay()">Play something else</button></template>
+          <template v-else>No quest cell of yours yet. Open the full view to claim one.</template>
+        </div>
         <template v-if="mineShown.length">
           <div v-if="!slim" class="nge-aq-section">Yours</div>
           <template v-for="r in mineShown" :key="r.segmentId">
@@ -1136,6 +1141,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-form-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
 .nge-aq-empty { padding: 24px 16px; text-align: center; color: #93a0b6; font-size: 14px; }
 .nge-aq-empty--tight { padding: 8px 16px 10px; }
+.nge-aq-else { margin-left: 8px; padding: 3px 12px; border-radius: 999px; border: 1px solid rgba(126, 202, 255, 0.45); background: rgba(126, 202, 255, 0.1); color: #cfe8ff; font: 600 13px 'Inter', sans-serif; cursor: pointer; }
+.nge-aq-else:hover { background: rgba(126, 202, 255, 0.24); color: #fff; }
 .nge-aq-error { margin: 8px 12px 0; padding: 8px 10px; border-radius: 6px; font-size: 14px; line-height: 1.4; color: #ffb0b0; background: rgba(255, 80, 80, 0.08); border: 1px solid rgba(255, 90, 90, 0.25); }
 .nge-aq-msg { margin: 8px 12px; padding: 8px 10px; border-radius: 6px; font-size: 14px; line-height: 1.4; color: #a6ffd6; background: rgba(0, 220, 120, 0.08); border: 1px solid rgba(0, 220, 120, 0.25); }
 
