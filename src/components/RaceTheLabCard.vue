@@ -300,7 +300,9 @@ onMounted(() => {
     try { const u = new URL(location.href); u.searchParams.delete('sciencefair'); history.replaceState(history.state, '', u.toString()); } catch { /* */ }
     after = 'all';
   }
-  if (after === 'all') setTimeout(async () => { await viewSettled(); if (onRetina()) { await load(); await showAll(); } }, 1500);
+  // off Retina (a shared link opened in Sandbox, say), showAll goes there first
+  // and comes back here with 'all' once the page is on Retina
+  if (after === 'all') setTimeout(async () => { if (onRetina()) { await viewSettled(); await load(); } ensureNicknames(); await showAll(); }, 1500);
   const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
   if (n) setTimeout(async () => {
     if (jump) { if (!RACE_CELLS[n - 1] || !onRetina()) return; await load(); await jumpTo(rows.value[n - 1]); return; }
