@@ -195,7 +195,7 @@ document.addEventListener('nge:team-start', (async () => {
         </button>
         <template v-if="chatOpen">
           <div ref="chatList" class="nge-team-chat-list" role="log" aria-live="polite">
-            <div v-if="!team.chat.length" class="nge-team-empty">Only the people in this session see what is said here. Nothing is saved.</div>
+            <div v-if="!team.chat.length" class="nge-team-empty">Only the people in this session see what is said here.</div>
             <div v-for="(c, i) in team.chat" :key="i" class="nge-team-chat-line">
               <b :style="{ color: c.color }">{{ c.by === myId ? 'You' : c.name }}</b> <span>{{ c.text }}</span>
             </div>
