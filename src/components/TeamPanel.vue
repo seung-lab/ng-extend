@@ -233,6 +233,8 @@ document.addEventListener('nge:team-start', (async () => {
   /* Top left of the viewer, clear of the chat and the coordinates at the bottom. */
   position: fixed; left: 12px; top: 112px; z-index: 900;
   width: 232px; padding: 9px 10px 8px;
+  /* Resizable from its bottom right corner (Ames 2026-12-02: "make this box resizable"). */
+  resize: both; overflow: auto; min-width: 200px; min-height: 120px; max-width: calc(100vw - 24px); max-height: calc(100vh - 124px); box-sizing: border-box;
 }
 .nge-team-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
 .nge-team-party { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 14, 0.62); }
@@ -260,7 +262,7 @@ document.addEventListener('nge:team-start', (async () => {
 .nge-team-chat-head:focus-visible { outline: 2px solid #6cf; outline-offset: 2px; }
 .nge-team-chat-caret { margin-left: auto; opacity: 0.7; }
 .nge-team-chat-unread { background: #ff7aa8; color: #1a0a12; border-radius: 9px; padding: 0 6px; font-size: 10.5px; }
-.nge-team-chat-list { max-height: 150px; overflow-y: auto; margin-bottom: 5px; font-size: 12.5px; line-height: 1.35; }
+.nge-team-chat-list { max-height: max(150px, 40vh); overflow-y: auto; margin-bottom: 5px; font-size: 12.5px; line-height: 1.35; }
 .nge-team-chat-line { padding: 1px 0; overflow-wrap: anywhere; }
 .nge-team-chat-line span { color: #dbe7f7; }
 .nge-team-live { width: 7px; height: 7px; border-radius: 50%; background: #5dffa0; box-shadow: 0 0 6px #5dffa0; flex-shrink: 0; }
@@ -294,9 +296,10 @@ document.addEventListener('nge:team-start', (async () => {
 .nge-team-empty { font-size: 11.5px; color: #8fa3bf; margin-top: 5px; }
 .nge-team-foot { margin-top: 7px; font-size: 10.5px; color: #7f92ad; line-height: 1.35; }
 @media (max-width: 700px) { .nge-team-strip { left: 8px; top: 96px; width: 208px; } }
-.nge-team-hl { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; }
-.nge-team-hl-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; margin-right: 2px; }
-.nge-team-hl-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; cursor: pointer; font: 600 12px/1.2 inherit; color: #eaf2ff;
+.nge-team-hl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 2px; }
+/* The label on its own line, so the two buttons fit a narrow box or a small screen (toknow, 2026-12-02). */
+.nge-team-hl-label { flex: 0 0 100%; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; }
+.nge-team-hl-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; cursor: pointer; font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; color: #eaf2ff;
   background: rgba(255, 255, 255, 0.06); border: 1px solid color-mix(in srgb, var(--hl) 60%, transparent); }
 .nge-team-hl-btn:hover, .nge-team-hl-btn:focus-visible { background: color-mix(in srgb, var(--hl) 22%, transparent); outline: none; }
 .nge-team-hl-btn i { width: 10px; height: 10px; border-radius: 50%; background: var(--hl); box-shadow: 0 0 6px var(--hl); }
