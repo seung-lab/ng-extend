@@ -304,19 +304,20 @@ const clock = computed(() => {
           <div class="nge-race-headtext">
             <div class="nge-race-kicker"><span class="nge-race-live"></span>Retina · Ganglion cell layer · 18 cells</div>
             <h2 class="nge-race-title"><span class="nge-race-flag" aria-hidden="true"></span>Race the Lab</h2>
+            <p class="nge-race-blurb">These cells need proofreading, but the proofreading manager is on vacation! Map as many as you can before Wednesday!</p>
           </div>
-          <div class="nge-race-clock" :aria-label="countdown">
-            <div v-for="c in clock" :key="c.u" class="nge-race-digit"><b>{{ c.v }}</b><small>{{ c.u }}</small></div>
+          <div class="nge-race-side">
+            <div class="nge-race-clock" :aria-label="countdown">
+              <div v-for="c in clock" :key="c.u" class="nge-race-digit"><b>{{ c.v }}</b><small>{{ c.u }}</small></div>
+            </div>
+            <!-- Under the clock, in hologram blue (Ames 2026-12-01): the card still fits without a scroll. -->
+            <button class="nge-race-fair" type="button" :disabled="fairBusy" @click="showAll"
+                    title="See all 18 cells together on Retina, each labeled with its name, who did it, its type and its status">
+              <span class="nge-race-fair-ic" aria-hidden="true" v-html="FLIGHT_SVG"></span>
+              <span>{{ fairBusy ? 'Getting the cells ready' : 'Show all the Science Fair cells' }}</span>
+            </button>
           </div>
         </header>
-
-        <button class="nge-race-fair" type="button" :disabled="fairBusy" @click="showAll"
-                title="See all 18 cells together on Retina, each labeled with its name, who did it, its type and its status">
-          <span class="nge-race-fair-ic" aria-hidden="true" v-html="FLIGHT_SVG"></span>
-          <span>{{ fairBusy ? 'Getting the cells ready' : 'Show all the Science Fair cells' }}</span>
-          <span class="nge-race-fair-sub">{{ done }} complete, labeled by the Starship</span>
-        </button>
-        <p class="nge-race-blurb">These cells need proofreading, but the proofreading manager is on vacation! Map as many as you can before Wednesday!</p>
         <!-- How to (Ames 2026-11-30), folded until asked for. -->
         <details class="nge-race-how">
           <summary>How to race</summary>
@@ -427,7 +428,7 @@ const clock = computed(() => {
 .nge-race-x { position: absolute; top: 14px; right: 16px; z-index: 2; background: none; border: 0; color: rgba(230, 240, 255, 0.7); cursor: pointer; padding: 6px; border-radius: 6px; }
 .nge-race-x:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 
-.nge-race-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-right: 26px; }
+.nge-race-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-right: 26px; }
 .nge-race-kicker { display: flex; align-items: center; gap: 7px; font: 600 10px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.16em; text-transform: uppercase; color: rgb(255, 205, 110); }
 .nge-race-live { width: 7px; height: 7px; border-radius: 50%; background: #ff6b8b; box-shadow: 0 0 8px #ff6b8b; animation: nge-race-blink 1.2s ease-in-out 2; }
 @keyframes nge-race-blink { 50% { opacity: 0.25; } }
@@ -443,15 +444,19 @@ const clock = computed(() => {
 .nge-race-digit b { font: 700 22px/1 ui-monospace, 'Cascadia Code', monospace; color: #7fe0ff; text-shadow: 0 0 10px rgba(127, 224, 255, 0.7); }
 .nge-race-digit small { margin-top: 3px; font: 600 8.5px/1 ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(200, 215, 235, 0.6); }
 
-.nge-race .nge-race-fair { box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; width: 100%; height: auto; min-width: 0; margin: 14px 0 0; padding: 9px 14px; border-radius: 12px; cursor: pointer;
-  font: 800 14px/1.3 Roboto, Inter, sans-serif; letter-spacing: 0.01em; text-transform: none; text-align: left; color: #fff5dc;
-  border: 1px solid rgba(255, 211, 110, 0.7); background: linear-gradient(90deg, rgba(255, 211, 110, 0.22), rgba(201, 166, 255, 0.16) 60%, rgba(127, 224, 255, 0.16)); box-shadow: 0 0 16px rgba(255, 211, 110, 0.12); transition: background 0.15s, box-shadow 0.15s; }
-.nge-race .nge-race-fair:hover:not(:disabled), .nge-race .nge-race-fair:focus-visible { border-color: #ffd36e; background: linear-gradient(90deg, rgba(255, 211, 110, 0.36), rgba(201, 166, 255, 0.26) 60%, rgba(127, 224, 255, 0.26)); box-shadow: 0 0 20px rgba(255, 211, 110, 0.35); outline: none; }
+.nge-race-side { display: grid; gap: 8px; justify-items: stretch; }
+.nge-race .nge-race-fair { position: relative; overflow: hidden; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: auto; min-width: 0; margin: 0; padding: 7px 10px; border-radius: 10px; cursor: pointer;
+  font: 700 11.5px/1.25 Roboto, Inter, sans-serif; letter-spacing: 0.02em; text-transform: none; text-align: left; color: #bff1ff; text-shadow: 0 0 8px rgba(127, 224, 255, 0.7);
+  border: 1px solid rgba(127, 224, 255, 0.6);
+  background: repeating-linear-gradient(0deg, rgba(127, 224, 255, 0.07) 0 1px, transparent 1px 3px), linear-gradient(160deg, rgba(40, 120, 210, 0.35), rgba(10, 40, 100, 0.45));
+  box-shadow: 0 0 14px rgba(127, 224, 255, 0.22), 0 0 10px rgba(127, 224, 255, 0.12) inset; transition: background 0.15s, box-shadow 0.15s, color 0.15s; }
+.nge-race .nge-race-fair:hover:not(:disabled), .nge-race .nge-race-fair:focus-visible { color: #fff; border-color: #7fe0ff; box-shadow: 0 0 20px rgba(127, 224, 255, 0.45), 0 0 14px rgba(127, 224, 255, 0.2) inset; outline: none;
+  background: repeating-linear-gradient(0deg, rgba(127, 224, 255, 0.1) 0 1px, transparent 1px 3px), linear-gradient(160deg, rgba(60, 150, 235, 0.5), rgba(20, 60, 130, 0.55)); }
 .nge-race .nge-race-fair:disabled { opacity: 0.7; cursor: wait; }
-.nge-race-fair-ic { display: inline-flex; width: 20px; height: 20px; }
-.nge-race-fair-ic svg { width: 20px !important; height: 20px !important; color: #ffd36e !important; }
-.nge-race-fair-sub { margin-left: auto; font: 600 11px/1.3 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.04em; color: rgba(255, 227, 163, 0.85); }
-.nge-race-blurb { margin: 14px 0 12px; font-size: 14.5px; line-height: 1.5; color: rgba(233, 242, 255, 0.95); }
+.nge-race-fair-ic { flex: none; display: inline-flex; width: 18px; height: 18px; }
+.nge-race-fair-ic svg { width: 18px !important; height: 18px !important; color: #7fe0ff !important; filter: drop-shadow(0 0 4px rgba(127, 224, 255, 0.8)); }
+.nge-race-headtext { flex: 1 1 300px; min-width: 0; }
+.nge-race-blurb { margin: 12px 0 0; font-size: 14.5px; line-height: 1.5; color: rgba(233, 242, 255, 0.95); }
 
 .nge-race-track { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: rgba(5, 10, 26, 0.55); border: 1px solid rgba(127, 224, 255, 0.2); }
 .nge-race-lane { display: grid; grid-template-columns: 34px 1fr 44px; align-items: center; gap: 10px; }
@@ -563,7 +568,7 @@ const clock = computed(() => {
 .nge-race .nge-race-jump { box-sizing: border-box; width: 26px; min-width: 26px; padding: 0; border-radius: 50%; cursor: pointer; font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none;
   color: rgba(220, 235, 255, 0.85); background: transparent; border: 1px solid rgba(200, 215, 235, 0.3); box-shadow: none; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .nge-race .nge-race-jump:hover, .nge-race .nge-race-jump:focus-visible { color: #fff; border-color: rgba(200, 215, 235, 0.7); background: rgba(255, 255, 255, 0.08); outline: none; }
-.nge-race-how { margin: 0 0 12px; font-size: 13px; color: rgba(220, 235, 255, 0.9); }
+.nge-race-how { margin: 12px 0; font-size: 13px; color: rgba(220, 235, 255, 0.9); }
 .nge-race-how summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 12px; border-radius: 99px; list-style: none;
   font: 700 12px/1.3 Roboto, Inter, sans-serif; color: #ffe3a3; border: 1px solid rgba(255, 211, 110, 0.5); background: rgba(255, 211, 110, 0.08); }
 .nge-race-how summary::-webkit-details-marker { display: none; }
