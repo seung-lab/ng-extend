@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-02T15:09:00Z",
+      "title": "A smoother Science Fair flight",
+      "items": [
+        "In the Science Fair the Starship comes out of its portal and flies straight down to the cells, with no stop and turn first.",
+        "The words on the Visit the Science Fair buttons sit in the middle."
+      ]
+    },
+    {
       "at": "2026-12-02T15:01:00Z",
       "title": "Nicknames for quest cells",
       "items": [
