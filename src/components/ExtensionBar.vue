@@ -85,6 +85,7 @@ import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 import {loginSession, useLoginStore, useVolumesStore, useUserStatsStore, useSegmentAnnotationStore, useHelpRequestStore, useProofreadingQueueStore, useProofreadingBackendStore, useUserPreferencesStore, useDropdownListStore, useChatStore, useLayersStore} from '../store';
 import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIcon, findDatasetBySegName, findDatasetByCanonical, canonicalDataset} from '../datasets';
 import { transitionDone } from '../util/dataset_transition';
+import {TREE_VIEW} from '../util/neuron_lights';
 import {useTutorialStore} from '../store-pyr';
 import {storeToRefs as storeToRefsAnnot} from 'pinia';
 import {storeToRefs} from 'pinia';
@@ -1737,6 +1738,10 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
              The Merge / Split / Find path video links were dropped: those
              tools live in the top bar, and the Cut & Merge tutorial covers
              them (the Find Path video stays in the Ask dock / Ctrl+K). -->
+        <!-- The big tree's share link (util/neuron_lights.ts): only what works
+             there, signed out, on the tree (Ames 2026-12-02: "do any of the
+             hamburger menu options work?"). -->
+        <template v-if="!TREE_VIEW">
         <li class="nge-menu-heading" @click.stop>Guided tour</li>
         <li>
           <div class="logoutButton button nge-menu-item" @click="tutorialStore.activeTutorial = 4; tutorialStore.setTutorialStep(0); closeHamburger()">
@@ -1833,6 +1838,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
             <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>Cilia Quest Training</span><span v-if="tutorialsDone.has(14)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
+        </template>
         <li class="nge-menu-heading" @click.stop>Just for fun</li>
         <li v-if="ARCADE_ENABLED">
           <div class="logoutButton button nge-menu-item" @click="showArcade = true; closeHamburger()">

@@ -76,12 +76,32 @@ let viewer: any = null;
 /** The share link, ?tree (Ames 2026-12-01: "we need a public share link"; then
  *  "you gotta hide this tho", "and hide chat"): the tree alone, no chat, no
  *  test panel, no segment list. Set as the page loads, before any of them opens. */
-const TREE_VIEW = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
+export const TREE_VIEW = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
 if (TREE_VIEW) {
   try {
     document.body?.classList.add('nge-tree-view');
     const st = document.createElement('style');
-    st.textContent = 'body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab { display: none !important; }';
+    // Also no AI button, no position box, no layout button (Ames 2026-12-02:
+    // "remove these buttons"); the spin button a warm pill, "stylize this".
+    st.textContent = `
+body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab,
+body.nge-tree-view .nge-ask-btn, body.nge-tree-view .neuroglancer-position-widget,
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > :not(.nge-spin-btn) { display: none !important; }
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn {
+  display: inline-flex; align-items: center; gap: 7px; width: auto; height: auto; padding: 7px 15px 7px 12px;
+  border: 0; border-radius: 999px; color: #ffe6b3; font: 600 13px 'Inter', 'Segoe UI', sans-serif; letter-spacing: 0.02em;
+  background: radial-gradient(120% 140% at 50% 120%, rgba(255, 190, 80, 0.3), rgba(20, 26, 50, 0.85) 75%);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55), 0 0 18px rgba(255, 185, 70, 0.22);
+  transition: box-shadow 0.25s, transform 0.2s, color 0.25s;
+}
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn::after { content: 'Spin the tree'; }
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on::after { content: 'Stop spinning'; }
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn:hover {
+  color: #fff8e8; transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px rgba(255, 225, 160, 0.8), 0 0 28px rgba(255, 190, 80, 0.4);
+}
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { width: 14px; height: 14px; }
+`;
     document.head.appendChild(st);
   } catch { /* shown as usual */ }
 }
