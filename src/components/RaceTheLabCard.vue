@@ -306,7 +306,6 @@ onMounted(() => {
   // page to settle first, or Pyr's own start up put Sandbox back
   // The wish to see the Science Fair is kept in this tab until it opens, as
   // Pyr's start up can reload the page on the way (two tries, never a loop).
-  console.info('[science fair] start', location.href, after, (() => { try { return sessionStorage.getItem(FAIR_TRIES); } catch { return '?'; } })(), onRetina());
   if (after === 'all') {
     let tries = 0;
     try { tries = Number(sessionStorage.getItem(FAIR_TRIES) || 0) + 1; sessionStorage.setItem(FAIR_TRIES, String(tries)); sessionStorage.setItem(AFTER_SWITCH, 'all'); } catch { /* */ }
@@ -316,7 +315,6 @@ onMounted(() => {
       // reload into the kept view, so wait until the page is well settled
       if (!onRetina()) { await viewSettled(true); while (performance.now() < 12000) await new Promise(r => setTimeout(r, 500)); await viewSettled(true); }
       if (onRetina()) { await viewSettled(); if (!onRetina()) return; done(); await load(); ensureNicknames(); await showAll(); return; }
-      console.info('[science fair] off Retina after settling, try', tries, Math.round(performance.now()));
       if (tries > 2) { done(); return; }
       ensureNicknames(); await showAll();    // off Retina: switches there, and the kept wish opens it after
     }, 1500);
