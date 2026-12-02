@@ -263,7 +263,7 @@ const typeTitle = (t: string) => explainCellType(t).join(String.fromCharCode(10)
  *  Ames 2026-11-22 "614 ok", "They need option to type those additional
  *  segs"): each one gets its own point and its own cell type, and they all
  *  count as this one fragment. */
-const PIECE_MAX = 20;
+const PIECE_MAX = 50;
 const pieces = reactive({ open: false, info: false, checking: false, msg: '', err: false, list: [] as FragmentPiece[] });
 function resetPieces(list: FragmentPiece[] = []) {
   Object.assign(pieces, { open: list.length > 0, info: false, checking: false, msg: '', err: false, list: list.map(p => ({ ...p })) });
