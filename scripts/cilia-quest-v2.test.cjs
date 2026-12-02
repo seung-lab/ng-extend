@@ -177,7 +177,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.click('.nge-cc-fold');
     await one(2).locator('.nge-cc-jump').click();
     check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23948.5,20973.5,866.5]');
-    check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Not sure', 'Not a centriole']));
+    check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
     await say(1, 'Basal body');
     let m = await marks();
     check('Basal body: the point is in that layer', JSON.stringify(m['Basal body']) === JSON.stringify([{ id: 'pyr-centriole-1', p: at(C1) }]), m);

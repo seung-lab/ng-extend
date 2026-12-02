@@ -279,7 +279,7 @@ function sheetName(r: QuestRow) {
 const V2_STEPS: string[] = [
   '<b>Claim</b> a cell. Its view opens with <b>Predicted centrioles</b>, where a computer model thinks the cell\'s two centrioles are, and three empty layers: <b>Basal body, Daughter centriole, and Cilium centerline.</b>',
   `New to Cilia Quests? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first, and use <a href="${QUEST_GUIDE_URL}" target="_blank" rel="noopener">this guide</a> to learn how to find and annotate cilia.`,
-  'For each prediction, press <b>Jump</b> and look. Then choose <b>Basal body</b>, <b>Daughter</b>, <b>Not sure</b> or <b>Not a centriole</b>.',
+  'For each prediction, press the jump arrow <b>↗</b> and look. Then choose <b>Basal body</b>, <b>Daughter</b>, <b>Unsure</b> or <b>Not a centriole</b>.',
   'The <b>basal body</b> is attached to the cilium, so it is usually closer to the surface. The <b>daughter centriole</b> is the other one, deeper in the cell. Pyr puts the point in that layer for you.',
   'If No, or if the model found fewer than two, mark the right ones yourself in the Basal body and Daughter centriole layers.',
   'Trace the cilium in the <b>Cilium centerline</b> layer: hold <b>Ctrl</b> and click along it, then press <b>Enter</b>.',
