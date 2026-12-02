@@ -225,10 +225,10 @@ function drop(t: typeof tags[number]) {
 function updateHud() {
   if (!hud) return;
   const shown = tags.filter(t => t.dropped).length;
-  const count = (s: FairCell['state']) => tags.filter(t => t.cell.state === s).length;
+  // no complete / in progress / open counts (Ames 2026-12-02: "remove this from
+  // science fair"); only the label drop progress while the labels land
   (hud.querySelector('.nge-fair-sum') as HTMLElement).innerHTML =
-    `<b>${count('done')}</b> complete <i class="d"></i> <b>${count('held')}</b> in progress <i class="d"></i> <b>${count('open')}</b> open`
-    + (shown < tags.length ? `<span class="nge-fair-drop">Dropping labels ${shown}/${tags.length}</span>` : '');
+    shown < tags.length ? `<span class="nge-fair-drop">Dropping labels ${shown}/${tags.length}</span>` : '';
 }
 
 /** Show the cells and fly the ship over them. `back` reopens the card. */
@@ -531,8 +531,8 @@ function ensureStyle() {
 .nge-fair-pyr { width: 18px; height: 18px; object-fit: contain; filter: drop-shadow(0 0 5px rgba(126, 224, 255, 0.8)); }
 .nge-fair-sum { display: inline-flex; align-items: center; gap: 7px; flex-wrap: nowrap; color: rgba(210, 232, 250, 0.85); font: 500 12px/1 Roboto, Inter, sans-serif; }
 .nge-fair-sum b { color: #fff; font: 700 13px/1 ui-monospace, 'Cascadia Code', monospace; }
-.nge-fair-sum i.d { width: 3px; height: 3px; border-radius: 50%; background: rgba(126, 224, 255, 0.6); }
-.nge-fair-drop { margin-left: 6px; color: #9fe6ff; font: 600 11px/1 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.06em; }
+.nge-fair-sum:empty { display: none; }
+.nge-fair-drop { color: #9fe6ff; font: 600 11px/1 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.06em; }
 .nge-fair-btns { display: inline-flex; align-items: center; gap: 6px; }
 /* cut-corner keys, text in the middle (Ames 2026-12-02: "the button text is not vertically aligned") */
 .ng-extend.nge-fair-hud .nge-fair-btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 0; margin: 0; padding: 0 14px; border-radius: 0; cursor: pointer;
