@@ -591,6 +591,8 @@ const clock = computed(() => {
   background: repeating-linear-gradient(0deg, rgba(127, 224, 255, 0.1) 0 1px, transparent 1px 3px), linear-gradient(160deg, rgba(60, 150, 235, 0.5), rgba(20, 60, 130, 0.55)); }
 .nge-race .nge-race-fair:disabled { opacity: 0.7; cursor: wait; }
 .nge-race-fair-ic { flex: none; display: inline-flex; width: 18px; height: 18px; }
+/* the words have nothing below the line, so they sat high: down a pixel (Ames 2026-12-02: "This is not vertically centered") */
+.nge-race .nge-race-fair > span:last-child { position: relative; top: 1px; }
 .nge-race-fair-ic svg { width: 18px !important; height: 18px !important; color: #7fe0ff !important; filter: drop-shadow(0 0 4px rgba(127, 224, 255, 0.8)); }
 .nge-race-headtext { flex: 1 1 300px; min-width: 0; }
 .nge-race-blurb { margin: 12px 0 0; font-size: 14.5px; line-height: 1.5; color: rgba(233, 242, 255, 0.95); }
