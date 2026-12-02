@@ -2,6 +2,13 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-02T16:01:00Z",
+      "title": "Science Fair labels open on hover again",
+      "items": [
+        "Pointing at a Science Fair label opens it again, without the extra tooltip on top."
+      ]
+    },
+    {
       "at": "2026-12-02T15:53:00Z",
       "title": "Cilia Quest 2: one click per centriole",
       "items": [
