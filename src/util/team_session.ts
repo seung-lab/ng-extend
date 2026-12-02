@@ -613,6 +613,8 @@ function myView(): Record<string, unknown> {
   for (const k of VIEW_KEYS) { try { const j = children?.get(k)?.toJSON(); if (j !== undefined) v[k] = j; } catch { /* not in this layout */ } }
   return v;
 }
+// where you are, every 1.5 s when it changed (Ames 2026-12-02: "we don't need quarter
+// second, every 1-2 second is fine"; it was every 0.25 s)
 function startTicker() {
   stopTicker();
   ticker = setInterval(() => {
@@ -625,7 +627,7 @@ function startTicker() {
     if (key === lastSent) return;
     lastSent = key;
     send('pos', { p, v });
-  }, 250);
+  }, 1500);
 }
 function stopTicker() { if (ticker) clearInterval(ticker); ticker = null; lastSent = ''; lastPath = ''; }
 
