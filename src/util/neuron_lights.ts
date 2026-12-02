@@ -86,6 +86,8 @@ if (TREE_VIEW) {
     st.textContent = `
 body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab,
 body.nge-tree-view .nge-ask-btn, body.nge-tree-view .neuroglancer-position-widget,
+body.nge-tree-view .neuroglancer-layer-panel, body.nge-tree-view #insertNGTopBar .neuroglancer-icon[title*="Share"],
+body.nge-tree-view [title="Show layer side panel"],
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > :not(.nge-spin-btn) { display: none !important; }
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn {
   display: inline-flex; align-items: center; gap: 7px; width: auto; height: auto; padding: 7px 15px 7px 12px;
