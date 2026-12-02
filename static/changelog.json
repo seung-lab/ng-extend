@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-02T14:50:00Z",
+      "title": "Teams: no more flashing, and invites you can take back",
+      "items": [
+        "The team's cell no longer flashes black when a teammate's changes arrive.",
+        "An invitation nobody answers can be taken back with the x beside it, and it goes away by itself after 3 minutes."
+      ]
+    },
+    {
       "at": "2026-12-02T14:42:00Z",
       "title": "Race Team: colors for each player",
       "items": [
