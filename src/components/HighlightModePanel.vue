@@ -16,7 +16,7 @@ import type { BranchWay } from '../util/branch_tree';
 import { runPanelTrace, runParticleBurst, runPanelLap } from '../util/holo_trace';
 import { pointParticlesOn } from '../util/point_particles';
 import HighlightHelp from './HighlightHelp.vue';
-import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, tintRadiusNm, setTintRadiusNm, dimChecked, setDimChecked, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, spotReachNm, setSpotReachUm, oneClickHighlight, setOneClickHighlight, chainHighlight, setChainHighlight, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, type Pick, type HighlightStyle } from '../util/highlight';
+import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, tintRadiusNm, setTintRadiusNm, dimChecked, setDimChecked, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, spotReachNm, setSpotReachUm, oneClickHighlight, setOneClickHighlight, chainHighlight, setChainHighlight, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, teamHighlightOn, type Pick, type HighlightStyle } from '../util/highlight';
 import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer } from '../util/mec_marks';
 
 const emit = defineEmits({ hide: null });
@@ -37,6 +37,15 @@ takePick((window as any).__ngeHighlightPick);
 const onStylePick = (e: Event) => takePick((e as CustomEvent).detail?.key);
 document.addEventListener('nge:highlight-style', onStylePick);
 onBeforeUnmount(() => document.removeEventListener('nge:highlight-style', onStylePick));
+// Joining or leaving a Race Team swaps the colors (util/highlight.ts, setTeamHighlight).
+const onTeam = ref(teamHighlightOn());
+const onStylesChanged = () => {
+  onTeam.value = teamHighlightOn();
+  styles.value = highlightStyles();
+  if (!styles.value.some(s => s.key === styleKey.value)) styleKey.value = styles.value[0].key;
+};
+document.addEventListener('nge:highlight-styles-changed', onStylesChanged);
+onBeforeUnmount(() => document.removeEventListener('nge:highlight-styles-changed', onStylesChanged));
 const adding = ref(false);
 const newName = ref('');
 const newColor = ref('#b388ff');
@@ -931,21 +940,23 @@ onBeforeUnmount(() => {
                   :title="labCounts['mec:ais'] ? 'Color everything beyond the AIS, away from the soma: the axon.' : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
         </div>
       </div>
+      <div v-if="onTeam" class="nge-hl-team" title="Your race team shares these two. Everyone on the team sees what anyone marks, live.">Team highlight, shared with your team</div>
       <div class="nge-hl-styles nge-hl-styles--mine" role="radiogroup" aria-label="Mark as">
         <span
           v-for="s in styles" :key="s.key" role="radio" tabindex="0" :aria-checked="styleKey === s.key ? 'true' : 'false'"
           class="nge-hl-style" :class="{ 'nge-hl-style--on': styleKey === s.key }" :style="{ '--hl': s.color }"
           @click="styleKey = s.key" @keydown.enter.prevent="styleKey = s.key" @keydown.space.prevent="styleKey = s.key"
         >
-          <label class="nge-hl-swatch" :title="`Change the color of ${s.label}`" @click.stop>
+          <label v-if="!onTeam" class="nge-hl-swatch" :title="`Change the color of ${s.label}`" @click.stop>
             <input type="color" :value="s.color" :aria-label="`Color of ${s.label}`" @input="setColor(s, $event)" />
           </label>
+          <span v-else class="nge-hl-swatch" style="cursor: default" aria-hidden="true"></span>
           {{ s.label }}
           <button v-if="isCustom(s) && styleKey === s.key" class="nge-hl-style-x" type="button"
                   :title="`Remove ${s.label} from your colors (marks already made stay)`" :aria-label="`Remove ${s.label}`"
                   @click.stop="removeStyle(s)">×</button>
         </span>
-        <button v-if="!adding && styles.length < MAX_HIGHLIGHT_STYLES" class="nge-hl-style nge-hl-style--add" type="button"
+        <button v-if="!onTeam && !adding && styles.length < MAX_HIGHLIGHT_STYLES" class="nge-hl-style nge-hl-style--add" type="button"
                 title="Add a color of your own" @click="startAdding">+ Add</button>
       </div>
       <div v-if="adding" class="nge-hl-add">
@@ -1281,6 +1292,7 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) { .nge-hl-switch, .nge-hl-switch::after, .nge-hl-switch-opt { transition: none; } }
 .nge-hl-status { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; min-height: 18px; font-size: 11px; color: rgba(200, 212, 228, 0.62); }
 .nge-hl-dim { color: rgba(200, 212, 228, 0.42); }
+.nge-hl-team { margin: 2px 0 4px; font: 600 10px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #8fc7ff; }
 .nge-hl-stat { color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }
 .nge-hl-bad { color: #ff9aa8; }
 .nge-hl-count { margin-left: auto; flex-shrink: 0; color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }

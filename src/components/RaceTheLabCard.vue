@@ -20,6 +20,7 @@ import nurroArt from '../../static/nurro/nurro-super-v2.png';
 import ConfettiCelebration from './ConfettiCelebration.vue';
 import { FLIGHT_SVG } from '../data/toolbar-icons';
 import { showScienceFair, endScienceFair, scienceFairOpen } from '../util/science_fair_tour';
+import { team, startRaceTeam, joinRaceTeam, raceRoomOf } from '../util/team_session';
 
 const backend = useProofreadingBackendStore();
 const history = useCellHistoryStore();
@@ -39,7 +40,7 @@ async function viewSettled(anyDataset = false) {
   }
 }
 
-interface Row extends RaceCell { n: number; taskId: number | null; state: 'open' | 'held' | 'done'; who: string; mine: boolean; type: string; nick: string; segId: string; root: string; }
+interface Row extends RaceCell { n: number; taskId: number | null; state: 'open' | 'held' | 'done'; who: string; holder: string; mine: boolean; type: string; nick: string; segId: string; root: string; mates: string[]; }
 interface TaskRow { id: number; segment_id: string; final_segment_id: string | null; status: string; assigned_to: string | null; supervoxel_id?: string | null; }
 const tasks = ref<Map<string, TaskRow>>(new Map());
 /** The cell type a player gave it in CAVE (Ames: "if player can ID the cell the ID type will show up"), by root. */
@@ -83,7 +84,7 @@ const rows = computed<Row[]>(() => RACE_CELLS.map((c, i) => {
   const n = i + 1;
   if (preview.value) {
     const p = PREVIEW[n];
-    return { ...c, n, taskId: null, state: p ? p[0] : 'open', who: p ? p[1] : '', mine: false, type: p ? p[2] : '', nick: p ? p[3] : '', segId: c.now, root: c.now };
+    return { ...c, n, taskId: null, state: p ? p[0] : 'open', who: p ? p[1] : '', holder: '', mine: false, type: p ? p[2] : '', nick: p ? p[3] : '', segId: c.now, root: c.now, mates: n === 13 ? ['Nseraf', 'kfay'] : [] };
   }
   const t = tasks.value.get(c.listed) || tasks.value.get(c.now);
   const state = !t ? 'open' : t.status === 'completed' ? 'done' : (t.status === 'assigned' || t.status === 'in_progress') ? 'held' : 'open';
@@ -92,7 +93,8 @@ const rows = computed<Row[]>(() => RACE_CELLS.map((c, i) => {
   const mine = !!t?.assigned_to && t.assigned_to === backend.userId;
   // Your own nickname shows at once, from this browser; everyone else's once the server has it.
   const own = mine ? ownName(t!.segment_id, root, c) : '';
-  return { ...c, n, taskId: t?.id ?? null, state, who, mine, type: types.value.get(root) || '', nick: own || (t && nicks.value.get(t.id)) || '', segId: t?.segment_id || c.now, root };
+  const mates = (teams.value.get(raceRoomOf(c.listed)) || []).filter(x => x !== who);
+  return { ...c, n, taskId: t?.id ?? null, state, who, holder: t?.assigned_to || '', mine, type: types.value.get(root) || '', nick: own || (t && nicks.value.get(t.id)) || '', segId: t?.segment_id || c.now, root, mates };
 }));
 function ownName(segId: string, root: string, c: RaceCell): string {
   for (const id of [segId, root, c.now, c.listed]) { const n = nicknameOf(id); if (n) return n; }
@@ -158,6 +160,7 @@ async function load() {
   } catch { tasks.value = new Map(); }
   loaded.value = true;
   void loadNames();
+  void loadTeams();
   void findCurrent().then(loadTypes);
 }
 async function loadNames() {
@@ -166,6 +169,29 @@ async function loadNames() {
     if (!error) nicks.value = new Map(((data || []) as any[]).filter(r => r.nickname).map(r => [Number(r.task_id), String(r.nickname)]));
   } catch { /* before supabase-race-the-lab-names.sql */ }
 }
+/** Who raced each cell as a team (Race Team, Ames 2026-12-02), by race room:
+ *  each teammate's credit for the completed cell is kept with the room's name. */
+const teams = ref<Map<string, string[]>>(new Map());
+async function loadTeams() {
+  try {
+    const { data, error } = await supabase.from('edit_log').select('user_id,metadata')
+      .eq('operation', 'mark_complete').like('metadata->>team_room', 'race-%').limit(500);
+    if (error || !data?.length) return;
+    const ids = [...new Set((data as any[]).map(d => d.user_id).filter(Boolean))];
+    const { data: us } = await supabase.from('users').select('id,display_name,username').in('id', ids);
+    const name = new Map(((us || []) as any[]).map(u => [u.id, u.display_name || u.username || 'a player']));
+    const out = new Map<string, string[]>();
+    for (const d of data as any[]) {
+      const room = String(d.metadata?.team_room || ''), who = name.get(d.user_id);
+      if (!room || !who) continue;
+      const list = out.get(room) || [];
+      if (!list.includes(who)) list.push(who);
+      out.set(room, list);
+    }
+    teams.value = out;
+  } catch { /* named without their teams */ }
+}
+
 /** Cell types from CAVE: only on Retina, where the viewer reads its tables. */
 async function loadTypes() {
   if (!onRetina()) return;
@@ -225,6 +251,28 @@ async function mapIt(r: Row) {
     } else history.jumpToCell(r.root, r.point);
   } finally { busy.value = 0; }
 }
+
+/** Race as a team (Ames 2026-12-02): take the cell as Map it does, and open a
+ *  team on it that others join from this card. */
+async function raceAsTeam(r: Row) {
+  note.value = '';
+  if (await toRetina('t' + r.n)) return;
+  await mapIt(r);
+  const now = rows.value[r.n - 1];
+  if (now?.mine || preview.value) await startRaceTeam({ n: r.n, label: r.nick || `Mystery Cell ${r.n}`, listed: r.listed });
+}
+/** Join the team (Ames 2026-12-02, "a join the team button here that would let
+ *  them jump in to work together"): the player holding the cell is asked in
+ *  their game, and once they say yes this player's view goes to the cell. */
+async function joinTeam(r: Row) {
+  note.value = '';
+  if (!backend.userId) { note.value = 'Sign in to join a race team.'; return; }
+  if (!r.holder) { note.value = 'Preview: on the live site this asks the player on this cell to let you join.'; return; }
+  if (await toRetina('k' + r.n)) return;
+  open.value = false;
+  await joinRaceTeam({ n: r.n, label: r.nick || `Mystery Cell ${r.n}`, listed: r.listed }, { id: r.holder, name: r.who });
+}
+const onMyTeam = (r: Row) => team.room === raceRoomOf(r.listed);
 
 /** All 18 at once (Ames 2026-12-01: "an 'open all the science fair cells' type
  *  button at the top that uses the rocket ship intro ability to drop labels to
@@ -319,8 +367,16 @@ onMounted(() => {
       ensureNicknames(); await showAll();    // off Retina: switches there, and the kept wish opens it after
     }, 1500);
   }
-  const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
+  const kind = /^[jtk]/.test(after) ? after[0] : '', n = Number(kind ? after.slice(1) : after) || 0;
+  const jump = kind === 'j';
   if (n) setTimeout(async () => {
+    if (kind === 't' || kind === 'k') {
+      if (!RACE_CELLS[n - 1] || !onRetina()) return;
+      await load();
+      const r = rows.value[n - 1];
+      if (kind === 'k') await joinTeam(r); else { await show(); await raceAsTeam(r); }
+      return;
+    }
     if (jump) { if (!RACE_CELLS[n - 1] || !onRetina()) return; await load(); await jumpTo(rows.value[n - 1]); return; }
     await show(); const r = rows.value[n - 1]; if (r && onRetina()) void mapIt(r);
   }, 2500);
@@ -439,13 +495,18 @@ const clock = computed(() => {
             <span v-if="r.type" class="nge-race-type" :title="'Cell type: ' + r.type">{{ shortType(r.type) }}</span>
             <button v-if="r.mine && !r.nick && naming !== r.n" class="nge-race-nameit" type="button" @click="startNaming(r)"
                     title="Name your cell. Everyone sees the name on this card once the cell is complete."><span class="nge-race-nametext">Name it</span> <span aria-hidden="true">✎</span></button>
-            <span v-if="r.state === 'done'" class="nge-race-state"><span class="nge-race-star">★</span> Completed by {{ r.who }}</span>
+            <span v-if="r.state === 'done'" class="nge-race-state"><span class="nge-race-star">★</span> Completed by {{ r.who }}<template v-if="r.mates.length"> with {{ r.mates.join(', ') }}</template></span>
             <span v-else-if="r.state === 'held'" class="nge-race-state nge-race-state--held">{{ r.mine ? 'Yours, in progress' : r.who + ' is on it' }}</span>
+            <span v-if="onMyTeam(r)" class="nge-race-state nge-race-state--team">Your race team is on it</span>
             <span class="nge-race-btns">
               <button v-if="(r.state === 'open' && !ended) || r.mine" class="nge-race-go" type="button" :disabled="busy === r.n" @click="mapIt(r)"
                       :title="r.mine ? 'Go to your cell' : 'Claims this cell as yours'">
                 {{ r.mine ? 'Go to it' : 'Map it' }} <span aria-hidden="true">➜</span>
               </button>
+              <button v-if="r.state === 'open' && !ended && !onMyTeam(r)" class="nge-race-go nge-race-team" type="button" :disabled="busy === r.n" @click="raceAsTeam(r)"
+                      title="Claims this cell as yours and opens a race team on it: other players join you from this card, share one highlight and work on the cell together">Race as a team</button>
+              <button v-if="r.state === 'held' && !r.mine && !onMyTeam(r)" class="nge-race-go nge-race-team" type="button" @click="joinTeam(r)"
+                      :title="`Asks ${r.who} to let you join. Once they say yes, you go to the cell together and share one highlight.`">Join the team</button>
               <button v-if="!r.mine" class="nge-race-jump" type="button" @click="jumpTo(r)" title="Jump to this cell to look at it, without claiming it" :aria-label="`Jump to Mystery ${r.n}`">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" /></svg></button>
               <button class="nge-race-jump" :class="{ 'is-copied': copied === 'c' + r.n }" type="button" @click="copy('c' + r.n, [r])" :title="copied === 'c' + r.n ? 'Copied' : 'Copy the ID of this cell'" :aria-label="`Copy the ID of Mystery ${r.n}`">
@@ -636,6 +697,9 @@ const clock = computed(() => {
   border-radius: 99px; cursor: pointer; font: 800 12px/1.3 Roboto, Inter, sans-serif; letter-spacing: 0.02em; text-transform: none; color: #eaf8ff;
   border: 1px solid rgba(127, 224, 255, 0.75); background: linear-gradient(90deg, rgba(127, 224, 255, 0.22), rgba(201, 166, 255, 0.22)); box-shadow: none; transition: background 0.15s, box-shadow 0.15s; }
 .nge-race .nge-race-go span { transition: transform 0.15s; }
+.nge-race .nge-race-team { color: #d9c6ff; border-color: rgba(201, 166, 255, 0.65); background: linear-gradient(90deg, rgba(201, 166, 255, 0.22), rgba(127, 160, 255, 0.18)); }
+.nge-race-state--team { color: #9fc8ff; }
+.nge-race-btns { flex-wrap: wrap; }
 .nge-race-btns { display: flex; align-items: stretch; gap: 6px; margin-top: auto; padding-top: 6px; }
 .nge-race-btns .nge-race-go, .nge-race-btns .nge-race-jump { margin: 0; height: 26px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
 .nge-race .nge-race-jump { box-sizing: border-box; width: 26px; min-width: 26px; padding: 0; border-radius: 50%; cursor: pointer; font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none;

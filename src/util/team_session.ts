@@ -34,11 +34,17 @@ import { editsAny } from './dataset_access';
 import { Uint64 } from 'neuroglancer/util/uint64';
 import { makeLayer } from 'neuroglancer/layer';
 import { StatusMessage } from 'neuroglancer/status';
+import { setTeamHighlight } from './highlight';
 
 export type TeamMode = 'mentor' | 'team';
 export interface TeamMember { id: string; name: string; color: string; pos?: number[]; }
 export interface TeamChatLine { by: string; name: string; color: string; text: string; at: number; }
-export interface TeamInvite { from: { id: string; name: string }; room: string; mode: TeamMode; leader: string; dataset: string; note?: string; at: number; }
+export interface TeamInvite { from: { id: string; name: string }; room: string; mode: TeamMode; leader: string; dataset: string; note?: string; at: number; race?: RaceTeam; }
+/** A Race the Lab cell a team races on together (Ames 2026-12-02: "build race
+ *  team mode where they can go together use a shared highlight and work on the
+ *  same cell"). The captain holds the cell's claim; the others join them. */
+export interface RaceCellRef { n: number; label: string; listed: string; }
+export interface RaceTeam extends RaceCellRef { captain: string; captainName: string; }
 
 export const team = reactive({
   room: '',
@@ -57,6 +63,8 @@ export const team = reactive({
    *  (Ames 2026-10-07: "a separate private message group for the team"). */
   /** The saved team this session belongs to (util/teams.ts), or ''. */
   saved: '',
+  /** The Race the Lab cell this session races on, or null for any other session. */
+  race: null as RaceTeam | null,
   chat: [] as TeamChatLine[],
   /** Lines that arrived while the chat was folded away. */
   unread: 0,
@@ -142,13 +150,19 @@ function onInbox(p: any) {
   const from = p.from && p.from.id ? { id: String(p.from.id), name: String(p.from.name || 'A player').slice(0, 40) } : null;
   if (!from || from.id === me().id) return;
   if (p.t === 'invite' && p.room) {
+    // Someone asking to join the race team this player is already racing in: in they come.
+    if (team.room && team.room === String(p.room)) { void sendTo(from.id, { t: 'accept', from: me(), room: team.room }); return; }
     if (team.invites.some(i => i.room === p.room && i.from.id === from.id)) return;
     team.invites.push({ from, room: String(p.room), mode: p.mode === 'mentor' ? 'mentor' : 'team', leader: String(p.leader || from.id),
-      dataset: String(p.dataset || ''), note: p.note ? String(p.note).slice(0, 140) : undefined, at: Date.now() });
+      dataset: String(p.dataset || ''), note: p.note ? String(p.note).slice(0, 140) : undefined, at: Date.now(), race: raceOf(p.race) });
   } else if (p.t === 'accept' || p.t === 'decline') {
     const at = team.waiting.findIndex(w => w.id === from.id);
     if (at >= 0) team.waiting.splice(at, 1);
-    if (p.t === 'decline' && p.room === team.room) say(`${from.name} declined.`);
+    if (p.t === 'decline' && p.room === team.room) {
+      // A race team's captain said no: there is no team to wait in.
+      if (team.race && !adopted) { say(`${from.name} would rather race on their own this time.`, 8000); void leaveTeam(); }
+      else say(`${from.name} declined.`);
+    }
   } else if (p.t === 'cancel') {
     const at = team.invites.findIndex(i => i.room === p.room && i.from.id === from.id);
     if (at >= 0) team.invites.splice(at, 1);
@@ -183,6 +197,8 @@ export async function acceptInvite(inv: TeamInvite) {
   if (!mayTeam()) return;
   team.invites.splice(team.invites.indexOf(inv), 1);
   if (team.room && team.room !== inv.room) await leaveTeam();
+  if (team.room === inv.room) return;
+  team.race = inv.race || null;
   void sendTo(inv.from.id, { t: 'accept', from: me(), room: inv.room });
   if (inv.dataset && inv.dataset !== here()) {
     // Switching datasets reloads the page: leave a note and join on the other side.
@@ -205,7 +221,7 @@ export function declineInvite(inv: TeamInvite) {
 
 const newRoom = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 function remember(room: string, mode: TeamMode, leader: string, dataset: string) {
-  try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ room, mode, leader, dataset, at: Date.now() })); } catch { /* private window */ }
+  try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ room, mode, leader, dataset, race: team.race, at: Date.now() })); } catch { /* private window */ }
 }
 function forget() { try { sessionStorage.removeItem(ROOM_KEY); } catch { /* */ } }
 function resume() {
@@ -219,6 +235,7 @@ function resume() {
     if (++tries > 80) { clearInterval(wait); forget(); return; }
     if (currentSegLayer()?.layer && (!saved.dataset || saved.dataset === here())) {
       clearInterval(wait);
+      team.race = raceOf(saved.race) || null;
       void joinRoom(saved.room, saved.mode === 'mentor' ? 'mentor' : 'team', String(saved.leader || ''));
     }
   }, 500);
@@ -238,7 +255,7 @@ function send(event: string, payload: Record<string, unknown>) {
   try { void room.send({ type: 'broadcast', event, payload: { ...payload, by: me().id } }); } catch { /* dropped */ }
 }
 
-async function joinRoom(id: string, mode: TeamMode, leader: string) {
+async function joinRoom(id: string, mode: TeamMode, leader: string, opts: { waitForLeader?: boolean } = {}) {
   const self = me();
   if (!self.id || !id) return;
   team.room = id; team.mode = mode; team.leader = leader || self.id;
@@ -276,9 +293,18 @@ async function joinRoom(id: string, mode: TeamMode, leader: string) {
   } else {
     // Take on the team's view when it arrives. Alone in the room (the others
     // left): carry on with what is here.
-    setTimeout(() => { if (team.room === id && !synced) { synced = true; } }, 5000);
+    // A race team's newcomer waits for the captain, however long they take to
+    // say yes (up to two minutes), and sends nothing of their own meanwhile.
+    if (opts.waitForLeader) {
+      setTimeout(() => {
+        if (team.room !== id || adopted) return;
+        say(`${team.race?.captainName || 'The captain'} did not answer this time. Try again in a bit.`, 9000);
+        void leaveTeam();
+      }, 120_000);
+    } else setTimeout(() => { if (team.room === id && !synced) { synced = true; } }, 5000);
   }
   startTicker();
+  if (team.race) raceLook(true);
 }
 
 function pushChat(line: TeamChatLine) {
@@ -342,6 +368,7 @@ export async function leaveTeam() {
   team.chat = []; team.unread = 0;
   saved = null; team.saved = '';
   synced = false;
+  if (team.race) { team.race = null; raceLook(false); }
   forget();
   removePosLayer();
 }
@@ -431,6 +458,7 @@ function applySegs(list: string[]) {
   if (readSegs().join(',') === knownSegs) return;
   set.clear();
   for (const s of want) { try { set.add(Uint64.parseString(s)); } catch { /* not an id */ } }
+  if (team.race) paintCell();
 }
 let segTimer: any = null;
 function onSegsChanged() {
@@ -440,6 +468,7 @@ function onSegsChanged() {
     if (!team.room || !synced) return;
     const segs = readSegs();
     const key = segs.join(',');
+    if (team.race) paintCell();
     if (key === knownSegs) return;   // the team's own change, just applied here
     knownSegs = key;
     send('cell', { segs });
@@ -657,12 +686,19 @@ function drawTeammates() {
   const viewer = viewerOf();
   if (!viewer || !team.room) return;
   const self = me().id;
-  const points = team.members.filter(m => m.id !== self && m.pos).map(m => ({ type: 'point', id: 'tm_' + m.id, point: m.pos, description: m.name }));
+  const points = team.members.filter(m => m.id !== self && m.pos).map(m => ({ type: 'point', id: 'tm_' + m.id, point: m.pos, description: m.name, props: [m.color] }));
   if (!points.length) { removePosLayer(); return; }
   let managed = viewer.layerManager.managedLayers.find((l: any) => l.name === POS_LAYER && !l.archived);
   if (!managed) {
     if (!points.length) return;
-    managed = makeLayer(viewer.layerSpecification, POS_LAYER, { type: 'annotation', source: 'local://annotations', annotations: [], annotationColor: '#ffffff' });
+    // Each teammate a little glowing orb of light in their own color (Ames
+    // 2026-12-02: "not a point, like a little glowing orb of light").
+    managed = makeLayer(viewer.layerSpecification, POS_LAYER, {
+      type: 'annotation', source: 'local://annotations', annotations: [], annotationColor: '#ffffff',
+      annotationProperties: [{ id: 'color', type: 'rgb', default: '#ffffff' }],
+      shader: 'void main() { setColor(prop_color()); setPointMarkerSize(8.0); setPointMarkerBorderWidth(0.0); }',
+      pointMarker: 'orb', onTop: true,
+    });
     viewer.layerSpecification.add(managed);
   }
   const src = managed.layer?.localAnnotations;
@@ -729,6 +765,9 @@ function installWatchers() {
       if (name !== 'logEdit') return;
       const e = args?.[0] || {};
       if (!team.room || (e.operation !== 'mark_complete' && e.operation !== 'complete_task') || e.metadata?.team_room) return;
+      // The Race the Lab card names the whole team: each teammate's credit row
+      // carries the room, and the captain's own row says who was racing.
+      if (team.race) { try { e.metadata = { ...(e.metadata || {}), race_team: team.room, race_with: team.members.map(m => m.name) }; } catch { /* named without the team */ } }
       after(() => {
         const root = String(e.segment_after ?? e.metadata?.final_segment_id ?? e.metadata?.root_id ?? '');
         if (/^\d+$/.test(root)) {
@@ -743,5 +782,76 @@ function installWatchers() {
   window.addEventListener('beforeunload', () => { try { room?.untrack(); } catch { /* */ } });
 }
 
+// ── Race Team ───────────────────────────────────────────────────────────
+// One room per Race the Lab cell, so everyone racing on a cell lands in the
+// same one. The captain (who holds the cell's claim) leads: newcomers take on
+// the captain's view. A newcomer whose captain is not in the room yet asks
+// them in, as a Team invitation, which games loaded before Race Team was
+// built show too: the captain never needs to reload, only to say yes.
+export const raceRoomOf = (listed: string) => 'race-' + String(listed).replace(/\D/g, '');
+function raceOf(x: any): RaceTeam | undefined {
+  if (!x || typeof x !== 'object' || !/^\d+$/.test(String(x.listed || '')) || !x.captain) return undefined;
+  return { n: Number(x.n) || 0, label: String(x.label || 'the cell').slice(0, 60), listed: String(x.listed), captain: String(x.captain), captainName: String(x.captainName || 'The captain').slice(0, 40) };
+}
+/** The captain: race the cell this player holds, as a team. */
+export async function startRaceTeam(cell: RaceCellRef): Promise<boolean> {
+  const self = me();
+  if (!self.id) { say('Sign in to race as a team.'); return false; }
+  if (!mayTeam()) return false;
+  const id = raceRoomOf(cell.listed);
+  if (team.room === id) return true;
+  if (team.room) await leaveTeam();
+  team.race = { ...cell, captain: self.id, captainName: self.name };
+  await joinRoom(id, 'team', self.id);
+  return true;
+}
+/** Join the team racing on a cell another player holds. */
+export async function joinRaceTeam(cell: RaceCellRef, holder: { id: string; name: string }): Promise<boolean> {
+  const self = me();
+  if (!self.id) { say('Sign in to join a race team.'); return false; }
+  if (!mayTeam()) return false;
+  if (!holder.id || holder.id === self.id) return startRaceTeam(cell);
+  const id = raceRoomOf(cell.listed);
+  if (team.room === id) return true;
+  if (team.room) await leaveTeam();
+  team.race = { ...cell, captain: holder.id, captainName: holder.name };
+  await joinRoom(id, 'team', holder.id, { waitForLeader: true });
+  // Who is here shows a moment after joining.
+  for (let i = 0; i < 8 && !team.members.some(m => m.id === holder.id); i++) await new Promise(r => setTimeout(r, 250));
+  if (team.room !== id || team.members.some(m => m.id === holder.id)) return true;
+  if (!team.waiting.some(w => w.id === holder.id)) team.waiting.push({ id: holder.id, name: holder.name });
+  const online = await sendTo(holder.id, { t: 'invite', from: self, room: id, mode: 'team', leader: holder.id, dataset: here(),
+    note: `${self.name} would like to race with you on ${cell.label}.`, race: team.race });
+  say(online ? `Asked ${holder.name} to let you join. You go to the cell as soon as they say yes.`
+    : `${holder.name} does not seem to be in the game right now. They will see your request only if they have Pyr open.`, 9000);
+  return true;
+}
+
+// The race team's look: the team's two highlight colors, and the cell in blue
+// (Ames 2026-12-02: "default the cell to blue"). Only this player's own view
+// changes: none of it is shared, so nobody can recolor or dim the cell for
+// anyone else.
+const RACE_BLUE = '#4a8dff';
+let colorBefore: string | undefined | null = null;
+function segDisplay(): any { return currentSegLayer()?.layer?.displayState; }
+function paintCell() {
+  const ds = segDisplay();
+  if (!ds) return;
+  try {
+    if (colorBefore === null) colorBefore = ds.segmentDefaultColor?.toJSON?.();
+    ds.segmentDefaultColor?.restoreState(RACE_BLUE);
+    const stated = ds.segmentStatedColors?.value;
+    if (stated?.delete) for (const id of segSet() ?? []) stated.delete(id);
+  } catch (e) { console.warn('[team] cell color:', e); }
+}
+function raceLook(on: boolean) {
+  try { setTeamHighlight(on); } catch { /* the Highlight box keeps its colors */ }
+  if (on) { paintCell(); return; }
+  const ds = segDisplay();
+  try { if (colorBefore !== null) ds?.segmentDefaultColor?.restoreState(colorBefore); } catch { /* */ }
+  colorBefore = null;
+}
+
 // For player scripts and for testing two players side by side.
-try { (window as any).ngeTeam = { team, teamAccess, sendTeamChat, startTeam, invite, acceptInvite, declineInvite, leaveTeam, jumpTo, follow }; } catch { /* no window */ }
+try { (window as any).ngeTeam = { team, teamAccess, sendTeamChat, startTeam, invite, acceptInvite, declineInvite, leaveTeam, jumpTo, follow, startRaceTeam, joinRaceTeam }; } catch { /* no window */ }
+

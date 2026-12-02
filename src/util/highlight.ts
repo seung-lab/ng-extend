@@ -38,11 +38,31 @@ export const DEFAULT_HIGHLIGHT_STYLES: HighlightStyle[] = [
 export const MAX_HIGHLIGHT_STYLES = 8;
 const HEX = /^#[0-9a-f]{6}$/i;
 
+/** Race Team (Ames 2026-12-02: "we want a shared highlight box with
+ *  "checked" (green) and "help" (red)"): while a player is on a race team, the
+ *  Highlight box offers just these two, in these colors, for everyone on the
+ *  team. Each is one annotation layer, and the team session shares every
+ *  annotation layer live, so the whole team paints into the same two. */
+export const RACE_TEAM_STYLES: HighlightStyle[] = [
+  { key: 'checked', label: 'Checked', layer: 'Checked ✓', color: '#3dff9a' },
+  { key: 'help', label: 'Help', layer: 'Help', color: '#ff4d5e' },
+];
+let teamStyles: HighlightStyle[] | null = null;
+export const teamHighlightOn = () => !!teamStyles;
+/** On or off: the Highlight box switches to the team's two colors, and any of
+ *  those layers already here take the team's color. */
+export function setTeamHighlight(on: boolean) {
+  teamStyles = on ? RACE_TEAM_STYLES : null;
+  for (const st of highlightStyles()) applyStyleColor(st);
+  try { document.dispatchEvent(new CustomEvent('nge:highlight-styles-changed')); } catch { /* no page */ }
+}
+
 /** The player's colours (Ames 2026-10-02): the three built in ones, in any
  *  colour they chose, plus the ones they added. Saved in their preferences,
  *  so they follow the account. A built in colour keeps its layer name; an
  *  added one's layer is named after it. */
 export function highlightStyles(): HighlightStyle[] {
+  if (teamStyles) return teamStyles.map(t => ({ ...t }));
   let saved: { key: string; label: string; color: string }[] = [];
   try { saved = useUserPreferencesStore().prefs.highlightStyles ?? []; } catch { /* store not ready */ }
   if (!Array.isArray(saved)) saved = [];
@@ -65,6 +85,8 @@ export function highlightStyles(): HighlightStyle[] {
   return out;
 }
 export function saveHighlightStyles(styles: HighlightStyle[]) {
+  // The team's box is the team's, never saved as the player's own colors.
+  if (teamStyles) return;
   // The tutorial's Checked color is never saved: keep the player's own.
   const shown = (window as any).__ngeCheckedColor;
   let mineChecked: string | undefined;

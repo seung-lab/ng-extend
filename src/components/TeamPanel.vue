@@ -17,7 +17,7 @@ const backend = useProofreadingBackendStore();
 watch(() => backend.userId, id => { if (id) { startTeamInbox(); startTeams(); } }, { immediate: true });
 
 const myId = computed(() => String(backend.userId || ''));
-const title = computed(() => team.mode === 'mentor' ? 'Mentor session' : 'Team');
+const title = computed(() => team.mode === 'mentor' ? 'Mentor session' : team.race ? `Race team, ${team.race.label}` : 'Team');
 const datasetName = (canon: string) => { const d = findDatasetByCanonical(canon); return d ? (d.shortLabel || d.label) : ''; };
 
 // ── Invite a player by name ─────────────────────────────────────────────
