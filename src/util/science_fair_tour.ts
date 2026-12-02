@@ -540,6 +540,15 @@ function ensureStyle() {
 @media (prefers-reduced-motion: reduce) { .ng-extend.nge-fair-hud, .ng-extend.nge-fair-hud::after { animation: none; } }
 @media (max-width: 1100px) { .ng-extend.nge-fair-hud { flex-wrap: wrap; white-space: normal; } }
 @media (max-width: 700px) { .ng-extend.nge-fair-tag { max-width: 140px; } .ng-extend.nge-fair-tag .was, .ng-extend.nge-fair-tag .who { display: none; } .ng-extend.nge-fair-hud { bottom: 84px; gap: 8px; } }
+/* phones (Ames 2026-12-02: "make sure it will work on a small screen"): the whole
+   width, title and counts on top, the five keys in a grid below, none cut off */
+@media (max-width: 600px) {
+  .ng-extend.nge-fair-hud { left: 8px; right: 8px; width: auto; max-width: none; transform: none; bottom: 96px; display: grid; grid-template-columns: 1fr; gap: 8px; padding: 10px 10px 10px 14px; animation-name: nge-fair-hud-in-phone; }
+  .ng-extend.nge-fair-hud .nge-fair-sum { grid-column: 1 / -1; flex-wrap: wrap; justify-content: flex-start; gap: 4px 7px; font-size: 11.5px; white-space: nowrap; }
+  .ng-extend.nge-fair-hud .nge-fair-btns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .ng-extend.nge-fair-hud .nge-fair-btn { padding: 0 6px; font-size: 10px; letter-spacing: 0.06em; }
+}
+@keyframes nge-fair-hud-in-phone { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .ng-extend.nge-fair-tag--in { animation: none; } }
 `;
   document.head.appendChild(st);
