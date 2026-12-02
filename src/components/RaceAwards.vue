@@ -6,7 +6,9 @@
  *
  *   1 Nurro flies in and welcomes everyone
  *   2 the score counts up: Citizen science wins! (Pyr beat the lab! at 18)
- *   3 the podium, one tier at a time: most cells first, ties share a tier
+ *   3 every racer and their cells, one at a time (Ames: "We don't have a top
+ *     racer badge so how about just list each participant and how many cells
+ *     they did?")
  *   4 the Race the Lab Achievement, and Visit the Science Fair
  *
  * It plays for every open Pyr at 10 am Eastern, when the race ends, and once
@@ -61,14 +63,8 @@ async function results(): Promise<boolean> {
   if (!n.size) return false;
   const { data: us } = await supabase.from('users').select('id,username,display_name').in('id', [...n.keys()]);
   const name = new Map(((us || []) as any[]).map(u => [u.id, String(u.username || u.display_name || 'A player')] as [string, string]));
-  const by = new Map<number, string[]>();
-  for (const [id, c] of n) by.set(c, [...(by.get(c) || []), name.get(id) || 'A player']);
-  const counts = [...by.keys()].sort((a, b) => b - a);
-  const TITLES = ['Top Racer', 'Speed Racers', 'Racers'], MEDALS = ['🥇', '🥈', '🥉'];
-  tiers.value = counts.map((c, i) => ({
-    cells: c, names: by.get(c)!.sort((a, b) => a.localeCompare(b)),
-    title: (i === 0 && by.get(c)!.length > 1 ? 'Top Racers' : TITLES[Math.min(i, 2)]), medal: MEDALS[Math.min(i, 2)],
-  }));
+  tiers.value = [...n].map(([id, c]) => ({ cells: c, names: [name.get(id) || 'A player'], title: '', medal: '' }))
+    .sort((a, b) => b.cells - a.cells || a.names[0].toLowerCase().localeCompare(b.names[0].toLowerCase()));
   return true;
 }
 
@@ -95,19 +91,18 @@ function go(b: number) {
     later(() => fireworks(), 1500);
     later(() => go(2), 6500);
   } else if (b === 2) {
-    // a tier at a time, the top one last (a drum roll for the winner)
+    // a racer at a time, then confetti
     tiersIn.value = 0;
     const n = tiers.value.length;
-    for (let k = 0; k < n; k++) later(() => { tiersIn.value = k + 1; if (k === n - 1) fx.value?.trigger('gold', 1); }, 1400 + k * 1700);
-    later(() => go(3), 1400 + n * 1700 + 3200);
+    for (let k = 0; k < n; k++) later(() => { tiersIn.value = k + 1; if (k === n - 1) fx.value?.trigger('gold', 1); }, 900 + k * 550);
+    later(() => go(3), 900 + n * 550 + 3500);
   } else if (b === 3) {
     fx.value?.trigger('champions', 1);
   } else if (b === 0) {
     later(() => go(1), 6000);
   }
 }
-/** Tiers are revealed from the bottom up, so the Top Racer comes last. */
-const tierShown = (i: number) => tiers.value.length - 1 - i < tiersIn.value;
+const tierShown = (i: number) => i < tiersIn.value;
 
 function fireworks() {
   if (isCalm()) return;
@@ -172,14 +167,11 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey); close(); });
             <div class="nge-aw-sub">Mystery Cells completed in Pyr by {{ racers }} {{ racers === 1 ? 'racer' : 'racers' }} before the lab got back</div>
           </div>
 
-          <!-- 3: the podium -->
-          <ol v-if="beat === 2" class="nge-aw-podium">
-            <li v-for="(t, i) in tiers" :key="t.cells" class="nge-aw-tier" :class="['nge-aw-tier--' + Math.min(i, 2), { 'is-in': tierShown(i) }]">
-              <span class="nge-aw-medal" aria-hidden="true">{{ t.medal }}</span>
-              <span class="nge-aw-tiertext">
-                <span class="nge-aw-tiertitle">{{ t.title }} <small>{{ t.cells }} {{ t.cells === 1 ? 'cell' : 'cells' }}</small></span>
-                <span class="nge-aw-names"><span v-for="n in t.names" :key="n" class="nge-aw-name">{{ n }}</span></span>
-              </span>
+          <!-- 3: every racer and their cells -->
+          <ol v-if="beat === 2" class="nge-aw-racers">
+            <li v-for="(t, i) in tiers" :key="t.names[0]" class="nge-aw-racer" :class="{ 'is-in': tierShown(i) }">
+              <span class="nge-aw-name">{{ t.names[0] }}</span>
+              <span class="nge-aw-cells"><b>{{ t.cells }}</b> {{ t.cells === 1 ? 'cell' : 'cells' }}</span>
             </li>
           </ol>
 
@@ -234,6 +226,14 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey); close(); });
 @keyframes nge-aw-shine { to { background-position: -200% 0; } }
 .nge-aw-sub { margin-top: 8px; font-size: 14px; color: rgba(220, 232, 248, 0.85); }
 @keyframes nge-aw-up { from { opacity: 0; transform: translateY(12px); } }
+.nge-aw-racers { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 4px; padding: 0; text-align: left; }
+.nge-aw-racer { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 12px; opacity: 0; transform: translateY(12px) scale(0.96);
+  transition: opacity 0.45s, transform 0.45s cubic-bezier(.2, 1.4, .4, 1); background: linear-gradient(100deg, rgba(255, 211, 110, 0.16), rgba(201, 166, 255, 0.08)); border: 1px solid rgba(255, 211, 110, 0.5); }
+.nge-aw-racer.is-in { opacity: 1; transform: none; }
+.nge-aw-racer .nge-aw-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 800; color: #fff; }
+.nge-aw-cells { flex: none; font-size: 13px; color: rgba(255, 227, 163, 0.85); }
+.nge-aw-cells b { font: 800 18px/1 ui-monospace, 'Cascadia Code', monospace; color: #ffd36e; }
+@media (max-width: 600px) { .nge-aw-racers { grid-template-columns: 1fr; } }
 .nge-aw-podium { list-style: none; display: grid; gap: 10px; margin: 12px 0 4px; padding: 0; text-align: left; }
 .nge-aw-tier { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 14px; opacity: 0; transform: translateY(14px) scale(0.97); transition: opacity 0.5s, transform 0.5s cubic-bezier(.2, 1.4, .4, 1);
   background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(200, 215, 235, 0.25); }
