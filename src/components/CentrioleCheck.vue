@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Cilia Quest 2 (Ames 2026-12-01): the model's centrioles on this cell, each
- * with Jump and one choice of four: Basal body, Daughter, Not sure, or Not a
+ * with Jump and one choice of four: Basal body, Daughter, Unsure, or Not a
  * centriole (one step, not two: a researcher's idea, report 668). The
  * answers go to the sheet with Submit; a confirmed point goes into its layer
  * at once (src/annotation_quests.ts placeConfirmed).
@@ -29,7 +29,7 @@ const note = computed(() => {
 const CHOICES = [
   { v: 'bb', t: 'Basal body', c: 'gold' },
   { v: 'dc', t: 'Daughter', c: 'red' },
-  { v: 'unsure', t: 'Not sure', c: '' },
+  { v: 'unsure', t: 'Unsure', c: '' },
   { v: 'no', t: 'Not a centriole', c: '' },
 ];
 function chosen(i: number): string {
@@ -80,7 +80,7 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
     <div v-for="i in made" :key="i" class="nge-cc-one" :data-centriole="i + 1">
       <div class="nge-cc-line">
         <span class="nge-cc-name">Centriole {{ i + 1 }}</span>
-        <button class="nge-cc-jump" @click="goToPrediction(row, i)" :title="`Go to centriole ${i + 1}`"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 0v3M6 9v3M0 6h3M9 6h3" stroke="currentColor" stroke-width="1.6"/></svg>Jump</button>
+        <button class="nge-cc-jump" @click="goToPrediction(row, i)" :title="`Jump to centriole ${i + 1}`" :aria-label="`Jump to centriole ${i + 1}`">↗</button>
         <span class="nge-cc-pills" role="group" :aria-label="`Centriole ${i + 1}: which is it?`">
           <button v-for="o in CHOICES" :key="o.v" class="nge-cc-pill" :class="{ on: chosen(i) === o.v }" :aria-pressed="chosen(i) === o.v" @click="choose(i, o.v)"><span v-if="o.c" class="nge-cc-dot" :class="'nge-cc-dot--' + o.c"></span>{{ o.t }}</button>
         </span>
@@ -110,9 +110,10 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 .nge-cc-one { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px solid rgba(126, 202, 255, 0.12); }
 .nge-cc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .nge-cc-name { font-size: 14px; font-weight: 600; color: #e4eefb; }
-/* Jump is an action, square and filled; the four choices are round outlined pills (Ames 2026-12-02). */
-.nge-cc-jump { display: inline-flex; align-items: center; gap: 5px; margin-right: 6px; padding: 3px 10px; border-radius: 4px; border: none; background: #2f7fd0; color: #fff; font: 600 12.5px 'Inter', sans-serif; cursor: pointer; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
-.nge-cc-jump:hover { background: #4a97e6; }
+/* Jump is the game's own jump icon, as in the segment list; the four choices are round pills (Ames 2026-12-02). */
+.nge-cc-jump { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 6px; padding: 0; border: none; border-radius: 4px; background: transparent; color: #9fd8ff; font: 600 15px/1 'Inter', sans-serif; cursor: pointer; transition: color 0.15s, background 0.15s, transform 0.15s; }
+.nge-cc-jump:hover { color: #fff; background: rgba(74, 158, 255, 0.18); transform: scale(1.15); }
+.nge-cc-jump:active { transform: scale(0.92); }
 .nge-cc-ask { font-size: 13px; color: #a9b8cc; }
 .nge-cc-pills { display: inline-flex; flex-wrap: wrap; gap: 5px; }
 .nge-cc-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px; border-radius: 999px; cursor: pointer; font: 500 13px 'Inter', sans-serif; color: #b9c8e0; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14); }
