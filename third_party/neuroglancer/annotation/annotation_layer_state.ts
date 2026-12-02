@@ -107,8 +107,9 @@ export class AnnotationDisplayState extends RefCounted {
       new WatchableValue(getFallbackBuilderState(parseShaderUiControls(DEFAULT_FRAGMENT_MAIN)));
   shaderError = makeWatchableShaderError();
   /** EyeWire II: how this layer draws its points (layer JSON "pointMarker"):
-   *  'dot' the regular dot, 'pyr' a Pyr gem in the 3D view. */
-  ngeMarker = new WatchableValue<'dot'|'pyr'>('dot');
+   *  'dot' the regular dot, 'pyr' a Pyr gem in the 3D view, 'orb' a glowing
+   *  orb of light (Race Team teammates, Ames 2026-12-02). */
+  ngeMarker = new WatchableValue<'dot'|'pyr'|'orb'>('dot');
   /** This layer's point size as a multiple of the regular dot (layer JSON
    *  "pointSize"); the slider and number box in the Annotations tab. */
   ngeSize = new WatchableValue<number>(1);

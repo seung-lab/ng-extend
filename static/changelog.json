@@ -2,6 +2,127 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-02T15:01:00Z",
+      "title": "Nicknames for quest cells",
+      "items": [
+        "Every cell in both Cilia Quests has a nickname, such as Fantastic Willow. Everyone sees the same one, and no two cells share a nickname.",
+        "The cell type now shows under the nickname, on the quest bar, in the Quests list, and on the Quest complete card.",
+        "The quest bar no longer turns green when you point at it."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:50:00Z",
+      "title": "Teams: no more flashing, and invites you can take back",
+      "items": [
+        "The team's cell no longer flashes black when a teammate's changes arrive.",
+        "An invitation nobody answers can be taken back with the x beside it, and it goes away by itself after 3 minutes."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:42:00Z",
+      "title": "Race Team: colors for each player",
+      "items": [
+        "On a race team you now see your own orb in blue, the captain's orb is gold, and each teammate has their own color.",
+        "Names in the team box match the color of each player's orb."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:26:00Z",
+      "title": "Team chat keeps its history",
+      "items": [
+        "When you join a team, you now see what your teammates said before you came, and reloading the page keeps the team chat."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:18:00Z",
+      "title": "Race Team: highlight in the team box",
+      "items": [
+        "The race team box has Checked and Help buttons that open Highlight on that mark, and the Follow button is gone."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:11:00Z",
+      "title": "Race Team: race a cell together",
+      "items": [
+        "On the Race the Lab card, Join the team on a cell someone is working on asks them to let you in. Once they accept, you work on the cell together.",
+        "Race as a team on an open cell takes it as yours and opens a team that others can join.",
+        "A race team shares one Highlight box with Checked in green and Help in red, and everyone sees what anyone marks.",
+        "Teammates show as little glowing orbs of light, and the whole team gets credit when the cell is completed."
+      ]
+    },
+    {
+      "at": "2026-12-02T13:55:00Z",
+      "title": "Lost Fragments: Next skips the taken ones",
+      "items": [
+        "In Lost Fragments, Next jumps to the next fragment nobody has completed or claimed yet, skipping your own too. Previous still steps through every one."
+      ]
+    },
+    {
+      "at": "2026-12-02T13:48:00Z",
+      "title": "The Science Fair on phones",
+      "items": [
+        "On a phone the Science Fair bar fits in one row: Share, a camera for the screenshot, and Done.",
+        "The All cells button is gone, and labels stay put when the pointer passes over them.",
+        "Race the Lab picked as your favorite Achievement now shows Visit the Science Fair too.",
+        "A Science Fair link no longer opens it again on every reload.",
+        "In a Team or Mentor session, where teammates are updates every second or two."
+      ]
+    },
+    {
+      "at": "2026-12-02T05:33:00Z",
+      "title": "Share the Science Fair",
+      "items": [
+        "Share in the Science Fair bar copies a link that opens the Science Fair, labels and all."
+      ]
+    },
+    {
+      "at": "2026-12-02T05:30:00Z",
+      "title": "The Race the Lab Awards",
+      "items": [
+        "When Race the Lab ends at 10 am Eastern, Nurro hosts the Race the Lab Awards for everyone in the game: the final score, every racer on the podium, and the Race the Lab Achievement.",
+        "Missed it? The awards play once the next time you open Pyr, for three days.",
+        "Nurro posts two lines in chat with buttons that open the Race the Lab results and the Science Fair.",
+        "The bar along the bottom of the Science Fair now fits on one line."
+      ]
+    },
+    {
+      "at": "2026-12-02T05:16:00Z",
+      "title": "Visit the Science Fair",
+      "items": [
+        "Visit the Science Fair, the new button on the Race the Lab card, shows all 18 race cells together on Retina, each in its own color.",
+        "The Starship flies over the cells and drops a label on each one with its name, its cell type, its status and who did it. Zoomed out the labels show just the names; hover over one to see the rest, or click it to fly in to that cell.",
+        "Screenshot in the bar along the bottom saves a picture of the Science Fair, labels and all.",
+        "Players with the Race the Lab Achievement can visit the Science Fair any time from that Achievement in their profile.",
+        "Once the race ends, the Race the Lab card and the banner in Play show the results: Citizen science wins!"
+      ]
+    },
+    {
+      "at": "2026-12-02T04:17:00Z",
+      "title": "Race the Lab cards and split fragments",
+      "items": [
+        "On the Race the Lab cards, the cell type is now plain blue text and short enough to fit, like Starburst Amacrine.",
+        "A Lost Fragment that split can now list up to 50 other cells, up from 20."
+      ]
+    },
+    {
+      "at": "2026-12-01T21:49:00Z",
+      "title": "A shorter report form",
+      "digest": "minor",
+      "items": [
+        "The two checkboxes say Attach a link to my view and Attach console errors. Point at one for the details.",
+        "The tip about the screenshot key goes away after you have seen it twice or used the key. Point at Screenshot to see the keys.",
+        "A message on the collapsed Cell Library can be closed again while you play."
+      ]
+    },
+    {
+      "at": "2026-12-01T21:47:00Z",
+      "title": "Cell Library fixes",
+      "items": [
+        "A newly claimed cell no longer shows the marks from the cell you finished before it, and claiming takes you to the cell.",
+        "In the collapsed Cell Library, the cell and its buttons no longer overlap: the buttons move to their own line when there is little room."
+      ]
+    },
+    {
       "at": "2026-12-01T20:48:00Z",
       "title": "Race the Lab: nicknames up top",
       "items": [
