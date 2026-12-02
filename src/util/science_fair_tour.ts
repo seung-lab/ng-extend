@@ -21,7 +21,7 @@ import {Uint64} from 'neuroglancer/util/uint64';
 import {setStatedColor} from '../widgets/widget_utils';
 import {capturePage, CAPTURE_SKIP} from './page_capture';
 import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
-import {clearStarship, setCameoSize, dockStarship, flyStarship, starshipAt, starshipEta, starshipHop, starshipMoving, cameraAxes} from './starship';
+import {clearStarship, setCameoSize, dockStarship, flyStarship, starshipAt, starshipEta, starshipHop, cameraAxes} from './starship';
 
 type V3 = [number, number, number];
 export interface FairCell {
@@ -410,8 +410,11 @@ async function flyOver(somas: V3[]) {
   try {
     setCameoSize(CAMEO_FRAC, true);
     void flyStarship(undefined, true, CAMEO).catch(() => { /* the labels drop on their own */ });
-    // parked beside the cells (portal and glide in: about five seconds)
-    for (let k = 0; k < 80 && active && (!starshipAt() || starshipMoving()); k++) await new Promise(r => setTimeout(r, 100));
+    // out of its portal and straight on to the cells, one smooth curve: it no
+    // longer glides down to park first and then swings round (Ames 2026-12-02:
+    // "it goes up then down then swoops through the cells, can you smooth it")
+    const t0 = performance.now();
+    for (let k = 0; k < 80 && active && (!starshipAt() || performance.now() - t0 < 2600); k++) await new Promise(r => setTimeout(r, 100));
     if (!active) return;
     const ship = starshipAt(), cam = cameraAxes(nm);
     if (!ship || !cam) { tags.forEach(drop); return; }
@@ -427,7 +430,7 @@ async function flyOver(somas: V3[]) {
     const route = order.map(i => somas[i].map((x, k) => x + lift[k]));
     let len = 0;
     for (let k = 1; k < route.length; k++) len += Math.hypot(route[k][0] - route[k - 1][0], route[k][1] - route[k - 1][1], route[k][2] - route[k - 1][2]);
-    starshipHop(route, Math.max(12, Math.min(22, len / 160_000)));
+    starshipHop(route, Math.max(12, Math.min(22, len / 160_000)), undefined, {noTurn: true});
     for (let k = 0; k < 300 && active && starshipEta() > 0; k++) await new Promise(r => setTimeout(r, 100));
     if (!active) return;
     tags.forEach(drop);
