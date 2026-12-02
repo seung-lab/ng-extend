@@ -72,6 +72,7 @@ export const team = reactive({
 export const TEAM_CHAT_MAX = 240;
 
 const POS_LAYER = 'Teammates';
+const SELF_ORB = '#3d8bff';
 const SKIP_LAYERS = new Set([POS_LAYER, 'Highlight start']);
 const ROOM_KEY = 'nge_team_room';
 const COLORS = ['#4ad6ff', '#ffb347', '#b58cff', '#5dffa0', '#ff7aa8', '#ffe45c', '#7ab8ff', '#ff8a5c'];
@@ -683,6 +684,7 @@ function startTicker() {
     if (key === lastSent) return;
     lastSent = key;
     send('pos', { p, v });
+    drawTeammates();
   }, 1500);
 }
 function stopTicker() { if (ticker) clearInterval(ticker); ticker = null; lastSent = ''; lastPath = ''; }
@@ -713,7 +715,10 @@ function drawTeammates() {
   const viewer = viewerOf();
   if (!viewer || !team.room) return;
   const self = me().id;
-  const points = team.members.filter(m => m.id !== self && m.pos).map(m => ({ type: 'point', id: 'tm_' + m.id, point: m.pos, description: m.name, props: [m.color] }));
+  const points: any[] = team.members.filter(m => m.id !== self && m.pos).map(m => ({ type: 'point', id: 'tm_' + m.id, point: m.pos, description: m.name, props: [m.color] }));
+  // Your own orb too, in blue (Ames 2026-12-02: "show my own orb in blue").
+  const mine = myPos();
+  if (mine) points.push({ type: 'point', id: 'tm_self', point: mine, description: 'You', props: [SELF_ORB] });
   if (!points.length) { removePosLayer(); return; }
   let managed = viewer.layerManager.managedLayers.find((l: any) => l.name === POS_LAYER && !l.archived);
   if (!managed) {
