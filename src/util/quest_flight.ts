@@ -11,7 +11,11 @@ import { reactive } from 'vue';
 const SOUND = 'nge-quest-sound', AUTO = 'nge-quest-autopilot';
 const pref = (k: string) => { try { return localStorage.getItem(k) !== '0'; } catch { return true; } };
 /** The player's two switches. */
-export const flight = reactive({ sound: pref(SOUND), auto: pref(AUTO) });
+export const flight = reactive({ sound: pref(SOUND), auto: pref(AUTO), quiet: !!(window as any).__ngeGameQuiet });
+// The game's own sound control (the radio, bottom right) rules: with it off
+// or at zero, the quest is silent too (Ames 2026-12-02: "no sound if I have
+// the game muted").
+window.addEventListener('nge-game-quiet', e => { flight.quiet = !!(e as CustomEvent).detail; });
 export function setFlight(k: 'sound' | 'auto', on: boolean) {
   flight[k] = on;
   try { localStorage.setItem(k === 'sound' ? SOUND : AUTO, on ? '1' : '0'); } catch { /* a private window */ }
@@ -24,7 +28,7 @@ const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)')
 // ── Sound: a few soft notes, made here, no files ────────────────────────────
 let ctx: AudioContext | null = null;
 function tone(freq: number, after = 0, dur = 0.4, vol = 0.1, type: OscillatorType = 'sine') {
-  if (!flight.sound) return;
+  if (!flight.sound || flight.quiet) return;
   try {
     const Ctx = window.AudioContext || (window as any).webkitAudioContext;
     if (!Ctx) return;

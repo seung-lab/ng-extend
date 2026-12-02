@@ -196,10 +196,22 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('the model\'s own layer is untouched', m['Predicted centrioles'].length === 2);
     // The cilium, measured as it is there: 100 voxels along x at 16 nm is 1.6 µm.
     check('both answered: the cilium is next', await page.locator('.nge-cc-cil--now').count() === 1 && /Hold Ctrl and click along it/.test(await page.textContent('.nge-cc-cil')));
+    // No cilium (Ames 2026-12-02): the Submit form opens with the lab's status; off again clears it.
+    await page.click('.nge-cc-none');
+    await page.waitForSelector('.nge-aq-form select', { timeout: 5000 }).catch(() => {});
+    check('No cilium opens Submit with its status', await page.locator('.nge-aq-form select').inputValue().catch(() => '?') === 'No cilium (BB & DC clear)' && /Choose its status below/.test(await page.textContent('.nge-cc-cil')), await page.locator('.nge-aq-form select').inputValue().catch(() => '?'));
+    await page.click('.nge-cc-none');
+    check('No cilium off again clears the status', await page.locator('.nge-aq-form select').inputValue().catch(() => '?') === '');
+    check('Autopilot says what it is', /Autopilot on/.test(await page.textContent('.nge-cc-auto')) && /flies you to each centriole/.test(await page.getAttribute('.nge-cc-auto', 'title')));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('nge-game-quiet', { detail: true })));
+    check('the game muted: the quest sound shows off', await page.locator('.nge-cc-switch[aria-label="Sound"]').getAttribute('aria-pressed') === 'false' && /game is muted/.test(await page.locator('.nge-cc-switch[aria-label="Sound"]').getAttribute('title')));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('nge-game-quiet', { detail: false })));
     await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => /centerline/i.test(x.name)).layer.localAnnotations; s.add({ type: 4, id: 'test-cilium', points: [Float32Array.from([23867, 20922, 856]), Float32Array.from([23917, 20922, 856]), Float32Array.from([23967, 20922, 856])], relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
     await page.waitForSelector('.nge-cc-len', { timeout: 5000 }).catch(() => {});
-    check('the cilium row gives its length', /1\.6 µm/.test(await page.textContent('.nge-cc-cil')) && /Traced/.test(await page.textContent('.nge-cc-cil')), await page.textContent('.nge-cc-cil'));
+    check('the cilium row gives its length', /1\.6 µm/.test(await page.textContent('.nge-cc-cil')) && /Traced\. Submit/.test(await page.textContent('.nge-cc-cil')), await page.textContent('.nge-cc-cil'));
+    check('traced: Submit opens with Cilium annotated', await page.locator('.nge-aq-form select').first().inputValue().catch(() => '?') === 'Cilium annotated');
     await shot('3c-cilium');
+    await page.locator('.nge-aq-form-actions .nge-aq-btn').first().click();
     await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => /centerline/i.test(x.name)).layer.localAnnotations; const r = s.getReference('test-cilium'); try { s.delete(r); } finally { r.dispose(); } });
     await page.waitForTimeout(1500);
     check('no Swap here: the answers say which is which', !await page.locator('.nge-aq-btn--swap').count());
@@ -218,6 +230,9 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
       const drag = async () => { const bb = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox(); await page.mouse.move(bb.x + 190, bb.y + bb.height / 2 + 12); await page.mouse.down(); await page.mouse.move(bb.x + 240, bb.y + 60, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(400); };
       await page.locator('.nge-aq--slim .nge-aq-btn--submit').first().click(); await page.waitForTimeout(400);
       check('nothing red before the player is done', !await page.locator('.nge-aq-form-todo').count());
+      const fb = await page.locator('.nge-aq-form').first().boundingBox();
+      check('slim: the Submit form is short', !!fb && fb.height < 150, fb);
+      await shot('4b-slim-form');
       await page.locator('.nge-aq-form select').first().selectOption('Need help');
       await drag();
       const moved = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox();

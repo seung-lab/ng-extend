@@ -14,7 +14,7 @@ import { flight, setFlight, answerNote, stepNote, finishNotes, flyTo, flipbook, 
 /** live: this is the cell on screen, so Pyr flies, listens for 1 to 4 and
  *  measures the cilium (src/util/quest_flight.ts). */
 const props = defineProps<{ row: QuestRow; slim?: boolean; live?: boolean }>();
-const emit = defineEmits<{ (e: 'changed'): void }>();
+const emit = defineEmits<{ (e: 'changed'): void; (e: 'cilium', status: string | null): void }>();
 
 const checks = computed(() => checksFor(props.row));
 const made = computed(() => [0, 1].filter(i => !!pointOf(props.row.predictions?.[i])));
@@ -109,13 +109,24 @@ function lookAtCilium() {
   const now = ciliumNow();
   if (cilSeen) {
     if (now.drawing && now.points > (cil.drawing ? cil.points : 0)) stepNote(now.points);
-    if (!now.drawing && now.lines > cil.lines) { finishNotes(); pulse(); }
+    if (!now.drawing && now.lines > cil.lines) { finishNotes(); pulse(); noCil.value = false; emit('cilium', 'Cilium annotated'); }   // on to Submit (Ames 2026-12-02: "it's not clear that I need to hit submit to proceed")
   }
   cilSeen = true;
   Object.assign(cil, now);
 }
 const cilLength = computed(() => (cil.um >= 10 ? cil.um.toFixed(0) : cil.um.toFixed(1)) + ' µm');
-const cilHint = computed(() => cil.drawing ? (cil.points > 1 ? 'Enter to finish.' : 'Keep clicking along it.') : cil.lines ? 'Traced.' : 'Hold Ctrl and click along it, then Enter.');
+const noCil = ref(false);
+/** This cell has none (Ames 2026-12-02: "no cilium on this cell"): the Submit
+ *  form opens, with the lab's status for it where the answers settle which. */
+function noCilium() {
+  noCil.value = !noCil.value;
+  answerNote(noCil.value ? 'unsure' : '');
+  if (!noCil.value) { emit('cilium', null); return; }
+  stopFlight();
+  const roles = made.value.map(chosen);
+  emit('cilium', roles.includes('bb') && roles.includes('dc') ? 'No cilium (BB & DC clear)' : roles.length === 2 && roles.every(r => r === 'unsure') ? 'No cilium (BB & DC unclear; internal centriole pair)' : '');
+}
+const cilHint = computed(() => noCil.value && !cil.drawing && !cil.lines ? 'Choose its status below, then Submit.' : cil.drawing ? (cil.points > 1 ? 'Enter to finish.' : 'Keep clicking along it.') : cil.lines ? 'Traced. Submit when it looks right.' : 'Hold Ctrl and click along it, then Enter.');
 /** Once for each cell in a visit: to its first open point when the layers are in. */
 const flown = ((window as any).__ngeQuestFlown ??= new Set<string>()) as Set<string>;
 function firstFlight(tries = 0) {
@@ -163,11 +174,12 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
       </button>
       <span class="nge-cc-switches">
         <template v-if="live">
-          <button class="nge-cc-switch" :class="{ on: flight.auto }" :aria-pressed="flight.auto" :title="flight.auto ? 'Autopilot is on: Pyr flies you to each point' : 'Autopilot is off'" aria-label="Autopilot" @click="setFlight('auto', !flight.auto)">
+          <button class="nge-cc-switch nge-cc-auto" :class="{ on: flight.auto }" :aria-pressed="flight.auto" :title="flight.auto ? 'Autopilot is on: Pyr flies you to each centriole, then to the cilium. Click to fly yourself.' : 'Autopilot is off: you fly. Click and Pyr flies you to each centriole.'" @click="setFlight('auto', !flight.auto)">
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M14.5 1.5 1.5 6.6l5 1.9 1.9 5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.5 1.5 6.5 8.5" stroke="currentColor" stroke-width="1.5"/></svg>
+            <span>Autopilot {{ flight.auto ? 'on' : 'off' }}</span>
           </button>
-          <button class="nge-cc-switch" :class="{ on: flight.sound }" :aria-pressed="flight.sound" :title="flight.sound ? 'Sound is on' : 'Sound is off'" aria-label="Sound" @click="setFlight('sound', !flight.sound)">
-            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path v-if="flight.sound" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.6a6 6 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path v-else d="m10.5 6 4 4m0-4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <button class="nge-cc-switch" :class="{ on: flight.sound && !flight.quiet }" :aria-pressed="flight.sound && !flight.quiet" :title="flight.quiet ? 'The game is muted (the sound control, bottom right)' : flight.sound ? 'Quest sounds are on' : 'Quest sounds are off'" aria-label="Sound" @click="setFlight('sound', !flight.sound)">
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path v-if="flight.sound && !flight.quiet" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.6a6 6 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path v-else d="m10.5 6 4 4m0-4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
           </button>
         </template>
         <button class="nge-cc-diff" @click="showDiff = true">What's the difference?</button>
@@ -190,6 +202,7 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
       <button class="nge-cc-jump" @click="trace" title="Go to the basal body with the line tool ready" aria-label="Go to the basal body with the line tool ready">↗</button>
       <span v-if="cil.points > 1" class="nge-cc-len" :key="cil.points">{{ cilLength }}</span>
       <span class="nge-cc-ask">{{ cilHint }}</span>
+      <button v-if="!cil.drawing && !cil.lines" class="nge-cc-pill nge-cc-none" :class="{ on: noCil }" :aria-pressed="noCil" title="This cell has no cilium" @click="noCilium">No cilium</button>
     </div>
     <div v-if="clash" class="nge-cc-note nge-cc-note--bad">Only one can be the {{ checks[0].is === ROLE_BASAL ? 'basal body' : 'daughter centriole' }}.</div>
     <div v-if="note" class="nge-cc-note">{{ note }}</div>
@@ -212,6 +225,8 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 .nge-cc-switch { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; background: transparent; color: #6f8299; cursor: pointer; }
 .nge-cc-switch:hover { background: rgba(126, 202, 255, 0.14); color: #cfe8ff; }
 .nge-cc-switch.on { color: #9fd8ff; }
+.nge-cc-auto { width: auto; gap: 5px; padding: 0 9px 0 7px; border-radius: 999px; font: 500 12.5px 'Inter', sans-serif; white-space: nowrap; }
+.nge-cc-none { margin-left: auto; }
 .nge-cc-diff { padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(126, 202, 255, 0.45); background: rgba(126, 202, 255, 0.08); color: #cfe8ff; font: 600 12.5px 'Inter', sans-serif; cursor: pointer; white-space: nowrap; }
 .nge-cc-diff:hover { background: rgba(126, 202, 255, 0.22); color: #fff; }
 .nge-cc-one { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px solid rgba(126, 202, 255, 0.12); }
