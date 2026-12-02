@@ -314,7 +314,7 @@ const clock = computed(() => {
             <button class="nge-race-fair" type="button" :disabled="fairBusy" @click="showAll"
                     title="See all 18 cells together on Retina, each labeled with its name, who did it, its type and its status">
               <span class="nge-race-fair-ic" aria-hidden="true" v-html="FLIGHT_SVG"></span>
-              <span>{{ fairBusy ? 'Getting the cells ready' : 'Show all the Science Fair cells' }}</span>
+              <span>{{ fairBusy ? 'Getting the cells ready' : 'Visit the Science Fair' }}</span>
             </button>
           </div>
         </header>

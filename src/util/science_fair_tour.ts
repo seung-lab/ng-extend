@@ -305,8 +305,8 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   hud = document.createElement('div');
   hud.className = 'ng-extend nge-fair-hud';
   hud.setAttribute('role', 'region');
-  hud.setAttribute('aria-label', 'Science Fair cells');
-  hud.innerHTML = `<span class="nge-fair-title"><span class="nge-fair-star">★</span>Science Fair cells</span><span class="nge-fair-sum"></span>
+  hud.setAttribute('aria-label', 'Science Fair');
+  hud.innerHTML = `<span class="nge-fair-title"><span class="nge-fair-star">★</span>Science Fair</span><span class="nge-fair-sum"></span>
     <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-all">All cells</button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
   document.body.appendChild(hud);
   (hud.querySelector('.nge-fair-all') as HTMLElement).onclick = () => { if (wide) void glide(wide.pos, wide.scaleNm, VIEW); };

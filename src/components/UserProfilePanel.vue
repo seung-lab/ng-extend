@@ -2627,7 +2627,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <div class="nge-profile-viz-badge-threshold">
                 Awarded {{ relativeTime(selectedSpecialBadge.awarded_at) }}
               </div>
-              <button v-if="isRaceTheLab(selectedSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ See the Science Fair cells</button>
+              <button v-if="isRaceTheLab(selectedSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               <button class="nge-profile-viz-badge-back" @click="selectedSpecialBadge = null">
                 ← Back
               </button>
@@ -2871,7 +2871,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <div class="nge-trophy-featured-threshold">
                 Won on <strong>{{ formatDate(selectedSpecialBadge.awarded_at) }}</strong>
               </div>
-              <button v-if="isRaceTheLab(selectedSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ See the Science Fair cells</button>
+              <button v-if="isRaceTheLab(selectedSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               <div v-if="favoriteBadgeSlug === (selectedSpecialBadge.badge?.slug || `special-${selectedSpecialBadge.id}`)" class="nge-trophy-featured-fav-label">★ Your favorite Achievement</div>
             </div>
             <button
