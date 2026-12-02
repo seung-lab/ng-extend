@@ -223,7 +223,7 @@ const newRoom = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b =
 function remember(room: string, mode: TeamMode, leader: string, dataset: string) {
   try { sessionStorage.setItem(ROOM_KEY, JSON.stringify({ room, mode, leader, dataset, race: team.race, at: Date.now() })); } catch { /* private window */ }
 }
-function forget() { try { sessionStorage.removeItem(ROOM_KEY); } catch { /* */ } }
+function forget() { try { sessionStorage.removeItem(ROOM_KEY); sessionStorage.removeItem('nge_team_chat'); } catch { /* */ } }
 function resume() {
   let saved: any = null;
   try { saved = JSON.parse(sessionStorage.getItem(ROOM_KEY) || 'null'); } catch { saved = null; }
@@ -264,6 +264,7 @@ async function joinRoom(id: string, mode: TeamMode, leader: string, opts: { wait
   synced = false;
   adopted = false;
   credited.clear();
+  if (!team.saved) team.chat = keptChat(id);
   remember(id, mode, team.leader, here());
   snapshotKnown();
 
@@ -310,6 +311,30 @@ async function joinRoom(id: string, mode: TeamMode, leader: string, opts: { wait
 function pushChat(line: TeamChatLine) {
   team.chat.push(line);
   if (team.chat.length > 200) team.chat.splice(0, team.chat.length - 200);
+  keepChat();
+}
+// Team chat history (Ames 2026-12-02: "team chat history doesn't show up"):
+// a reload keeps what was said in this tab, and a newcomer gets the lines said
+// before they came with the team's state.
+const CHAT_KEY = 'nge_team_chat';
+function keepChat() {
+  try { sessionStorage.setItem(CHAT_KEY, JSON.stringify({ room: team.room, lines: team.chat.slice(-100) })); } catch { /* full or private */ }
+}
+function keptChat(roomId: string): TeamChatLine[] {
+  try { const k = JSON.parse(sessionStorage.getItem(CHAT_KEY) || 'null'); return k?.room === roomId && Array.isArray(k.lines) ? k.lines : []; } catch { return []; }
+}
+function takeChat(lines: any[]) {
+  const have = new Set(team.chat.map(l => l.by + '|' + l.text));
+  const add: TeamChatLine[] = [];
+  for (const l of Array.isArray(lines) ? lines.slice(-100) : []) {
+    const text = String(l?.text || '').slice(0, TEAM_CHAT_MAX).trim(), by = String(l?.by || '');
+    if (!text || !by || have.has(by + '|' + text)) continue;
+    have.add(by + '|' + text);
+    add.push({ by, name: String(l.name || 'Teammate').slice(0, 40), color: String(l.color || colorOf(by)), text, at: Number(l.at) || Date.now() });
+  }
+  if (!add.length) return;
+  team.chat = [...add, ...team.chat].sort((a, b) => a.at - b.at).slice(-200);
+  keepChat();
 }
 /** Say something to the team. Only the people in the session receive it. */
 export function sendTeamChat(text: string): boolean {
@@ -405,6 +430,7 @@ function onRoom(event: string, p: any) {
   const by = String(p.by || '');
   if (!by || by === me().id) return;
   if (event === 'state') {
+    if (Array.isArray(p.chat)) takeChat(p.chat);
     // A whole state is taken on once: on arriving, or when the leader arrives
     // after this player (a mentor opens the room before the player they help).
     if (adopted) return;
@@ -587,6 +613,7 @@ function sendState() {
   send('state', {
     path: readPath(),
     segs: readSegs(),
+    chat: saved ? undefined : team.chat.slice(-100),
     layers: markLayers().map(l => ({ name: l.name, spec: layerSpec(l.managed), anns: [...annMap(l.src).values()].map(t => JSON.parse(t)) })),
   });
 }
