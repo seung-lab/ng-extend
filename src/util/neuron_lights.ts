@@ -73,6 +73,18 @@ const SV_KEY = 'nge.neuronLights.sv';
 const TRIP_KEY = 'nge-lights-trip';
 
 let viewer: any = null;
+/** The share link, ?tree (Ames 2026-12-01: "we need a public share link"; then
+ *  "you gotta hide this tho", "and hide chat"): the tree alone, no chat, no
+ *  test panel, no segment list. Set as the page loads, before any of them opens. */
+const TREE_VIEW = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
+if (TREE_VIEW) {
+  try {
+    document.body?.classList.add('nge-tree-view');
+    const st = document.createElement('style');
+    st.textContent = 'body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab { display: none !important; }';
+    document.head.appendChild(st);
+  } catch { /* shown as usual */ }
+}
 // The cell is followed by its lineage alone (Ames 2026-11-30: "lost the
 // neuron"): the supervoxel read at the first hanging point could belong to
 // a neighbor, and the trip then showed that neighbor's id instead. The old
@@ -342,6 +354,8 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
         takeDown();
         for (const id of tree.edited && current.length ? current : tree.ids) g.visibleSegments.add(Uint64.parseString(id));
         viewer.layout.restoreState('3d');
+        // No axis lines across the decked cell (Ames 2026-12-01: "turn the axis lines off").
+        try { viewer.showAxisLines.value = false; } catch { /* drawn as they were */ }
         viewer.projectionOrientation.restoreState([0, 0, 0, 1]);
         viewer.navigationState.position.value = Float32Array.from([0, 1, 2].map(k => tree.center[k] / per![k]));
         viewer.projectionScale.value = tree.viewNm / Math.min(per![0], per![1], per![2]);  // the whole of it, filling the view
@@ -361,6 +375,7 @@ export const visitBigTree = () => visitLitNeuron(BIG_TREE);
 export function startNeuronLights(v: any) {
   if (viewer) return;
   viewer = v;
+  if (TREE_VIEW) try { document.body.classList.add('nge-tree-view'); } catch { /* fine */ }
   onOrnamentShaken(puffAt);
   // A trip that switched datasets, cut short by the page loading again.
   try {
@@ -372,7 +387,7 @@ export function startNeuronLights(v: any) {
   // The share link (Ames 2026-12-01: "we need a public share link"): ?tree
   // opens straight on the big tree, signed in or not, past the login box.
   try {
-    if (holidaySeason() && new URLSearchParams(location.search).has('tree')) {
+    if (holidaySeason() && TREE_VIEW) {
       document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
       setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitBigTree(); }, 1500);
     }
