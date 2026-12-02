@@ -133,7 +133,6 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
   const color = name => page.evaluate(n => { const c = window.viewer.layerManager.managedLayers.find(m => m.name === n).layer.annotationDisplayState.color.value; return Array.from(c).map(v => Math.round(v * 255)); }, name);
   const one = n => page.locator(`.nge-cc-one[data-centriole="${n}"]`).first();
   const say = async (n, t) => { await one(n).locator('.nge-cc-pill', { hasText: new RegExp('^' + t + '$') }).first().click(); await page.waitForTimeout(250); };
-  const role = async (n, t) => { await one(n).locator('.nge-cc-line--role .nge-cc-pill', { hasText: t }).click(); await page.waitForTimeout(250); };
   const row = t => page.locator('.nge-aq-row', { has: page.locator('.nge-aq-sheetname', { hasText: `(${t})` }) }).first();
   const take = async (t, n) => {
     await row(t).locator('button', { hasText: /^Claim$/ }).click();
@@ -178,18 +177,20 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.click('.nge-cc-fold');
     await one(2).locator('.nge-cc-jump').click();
     check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23948.5,20973.5,866.5]');
-    await say(1, 'Yes'); await role(1, 'Basal body');
+    check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Not sure', 'Not a centriole']));
+    await say(1, 'Basal body');
     let m = await marks();
-    check('Yes, basal body: the point is in that layer', JSON.stringify(m['Basal body']) === JSON.stringify([{ id: 'pyr-centriole-1', p: at(C1) }]), m);
-    await say(2, 'Yes'); await role(2, 'Basal body');
-    check('two basal bodies are refused', /Only one can be the basal body/.test(await page.textContent('.nge-cc')));
-    await role(2, 'Daughter'); m = await marks();
-    check('the choice moves the point', m['Basal body'].length === 1 && m['Daugther centriole'].length === 1 && m['Daugther centriole'][0].id === 'pyr-centriole-2', m);
+    check('Basal body: the point is in that layer', JSON.stringify(m['Basal body']) === JSON.stringify([{ id: 'pyr-centriole-1', p: at(C1) }]), m);
+    await say(2, 'Basal body'); m = await marks();
+    check('two basal bodies: the other one switches', m['Basal body'][0].id === 'pyr-centriole-2' && m['Daugther centriole'][0].id === 'pyr-centriole-1' && !/Only one/.test(await page.textContent('.nge-cc')), m);
+    await shot('3b-switch');
+    await say(2, 'Daughter'); m = await marks();
+    check('the choice moves the point', m['Basal body'].length === 1 && m['Basal body'][0].id === 'pyr-centriole-1' && m['Daugther centriole'].length === 1 && m['Daugther centriole'][0].id === 'pyr-centriole-2', m);
     check('the model\'s own layer is untouched', m['Predicted centrioles'].length === 2);
     await page.waitForTimeout(1500);
     check('no Swap here: the answers say which is which', !await page.locator('.nge-aq-btn--swap').count());
-    await say(2, 'No'); m = await marks();
-    check('No takes the point out again', m['Daugther centriole'].length === 0 && m['Basal body'].length === 1, m);
+    await say(2, 'Not a centriole'); m = await marks();
+    check('Not a centriole takes the point out again', m['Daugther centriole'].length === 0 && m['Basal body'].length === 1, m);
     check('and says to mark the right one', /Mark the right one in its layer/.test(await one(2).textContent()));
     await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => x.name === 'Daugther centriole').layer.localAnnotations; s.add({ type: 0, id: 'mine', point: Float32Array.from([23950.2, 20970.7, 860.5]), relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
     // The slim bar: the arrow stays by the row, clear of the box.
@@ -220,7 +221,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('work is saved under the quest\'s own key', Object.keys(views).includes('quest.retina_cilia_v2.720575940559865187') && !Object.keys(views).includes('quest.retina_cilia.720575940559865187'), Object.keys(views));
     // A reload keeps the answers and the work.
     await page.reload({ waitUntil: 'load' }); await enter(); await page.waitForTimeout(1500);
-    check('after a reload the tab opens on the quest in hand', (await page.textContent('.nge-aq-title')) === 'Cilia Quest 2' && await page.locator('.nge-cc-pill.on').count() === 3, await page.locator('.nge-cc-pill.on').count());
+    check('after a reload the tab opens on the quest in hand', (await page.textContent('.nge-aq-title')) === 'Cilia Quest 2' && await page.locator('.nge-cc-pill.on').count() === 2, await page.locator('.nge-cc-pill.on').count());
     await pick(/^Cilia Quest$/).click(); await page.waitForTimeout(1200);
     check('the first quest does not take the same cell for its own, nor drop the one in hand', !/Active/.test(await page.textContent('.nge-aq')) && /v2/.test(await page.evaluate(() => localStorage.getItem('nge-quest-active'))));
     await pick('Cilia Quest 2').click(); await page.waitForTimeout(1200);

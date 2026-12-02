@@ -582,7 +582,7 @@ export function swapCentrioles(): number {
 
 // ── Cilia Quest 2: the model's centrioles, checked (Ames 2026-12-01) ────────
 // Each prediction is answered Yes, No or Unsure; a Yes says which centriole it
-// is. A confirmed one is put into its layer for the player, under an id of its
+// is (one choice of four on screen, CentrioleCheck.vue). A confirmed one is put into its layer for the player, under an id of its
 // own, so changing the answer moves it or takes it out again. Answers are kept
 // in this browser until the quest is submitted.
 export const CHECK_YES = 'Yes', CHECK_NO = 'No', CHECK_UNSURE = 'unsure';
