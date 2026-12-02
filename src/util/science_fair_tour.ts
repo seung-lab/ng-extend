@@ -103,7 +103,6 @@ let leads: SVGSVGElement | null = null;
 let hud: HTMLElement | null = null;
 let onKey: ((e: KeyboardEvent) => void) | null = null;
 let onBack: (() => void) | null = null;
-let wide: {pos: V3; scaleNm: number} | null = null;
 
 export function scienceFairOpen(): boolean { return active; }
 
@@ -285,7 +284,6 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   // A quarter turn (Ames's first look: the labels piled up in a column): the
   // patch is longer in y than in x, so its long side runs across the screen.
   const heightNm = Math.max(hi[0] - lo[0], (hi[1] - lo[1]) / aspect) * 1.25 + 160_000;
-  wide = {pos: ctr, scaleNm: heightNm};
 
   // the labels, waiting for the ship
   leads = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -305,15 +303,14 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
     return {cell: c, el, at: somas[i], dropped: false, w: 0, h: 0, size: {}};
   });
 
-  // the bar at the bottom: the count, all of them again, back to the card, done
+  // the bar at the bottom: the count, share, a picture, back to the card, done
   hud = document.createElement('div');
   hud.className = 'ng-extend nge-fair-hud';
   hud.setAttribute('role', 'region');
   hud.setAttribute('aria-label', 'Science Fair');
   hud.innerHTML = `<span class="nge-fair-title"><img class="nge-fair-pyr" src="${pyrIcon}" alt="" />Science Fair</span><span class="nge-fair-sum"></span>
-    <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-share" title="Copy a link that opens the Science Fair, labels and all"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.6 9.4 9.4 6.6M7.4 4.6l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2M8.6 11.4l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2" /></svg>Share</button><button type="button" class="nge-fair-btn nge-fair-shot" title="Save a picture of the Science Fair, labels and all"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h2.2l1.1-1.6h4.4l1.1 1.6h2.2v6.8h-11z" /><circle cx="8" cy="8.7" r="2.2" /></svg>Screenshot</button><button type="button" class="nge-fair-btn nge-fair-all">All cells</button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
+    <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-share" title="Copy a link that opens the Science Fair, labels and all"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.6 9.4 9.4 6.6M7.4 4.6l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2M8.6 11.4l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2" /></svg>Share</button><button type="button" class="nge-fair-btn nge-fair-shot" title="Save a picture of the Science Fair, labels and all" aria-label="Screenshot"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h2.2l1.1-1.6h4.4l1.1 1.6h2.2v6.8h-11z" /><circle cx="8" cy="8.7" r="2.2" /></svg><span class="nge-fair-lbl">Screenshot</span></button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
   document.body.appendChild(hud);
-  (hud.querySelector('.nge-fair-all') as HTMLElement).onclick = () => { if (wide) void glide(wide.pos, wide.scaleNm, VIEW); };
   (hud.querySelector('.nge-fair-done') as HTMLElement).onclick = () => endScienceFair();
   (hud.querySelector('.nge-fair-share') as HTMLButtonElement).onclick = e => void shareLink(e.currentTarget as HTMLButtonElement);
   (hud.querySelector('.nge-fair-shot') as HTMLButtonElement).onclick = e => void screenshot(e.currentTarget as HTMLButtonElement);
@@ -546,7 +543,12 @@ function ensureStyle() {
 @media (max-width: 600px) {
   .ng-extend.nge-fair-hud { left: 8px; right: 8px; width: auto; max-width: none; transform: none; bottom: 96px; display: grid; grid-template-columns: 1fr; gap: 8px; padding: 10px 10px 10px 14px; animation-name: nge-fair-hud-in-phone; }
   .ng-extend.nge-fair-hud .nge-fair-sum { grid-column: 1 / -1; flex-wrap: wrap; justify-content: flex-start; gap: 4px 7px; font-size: 11.5px; white-space: nowrap; }
-  .ng-extend.nge-fair-hud .nge-fair-btns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  /* one row (Ames 2026-12-02: "fewer buttons on phone - 1 row"): Share, a camera, Done */
+  .ng-extend.nge-fair-hud .nge-fair-btns { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; }
+  .ng-extend.nge-fair-hud .nge-fair-back { display: none; }
+  .ng-extend.nge-fair-hud .nge-fair-shot { width: 44px; padding: 0; }
+  .ng-extend.nge-fair-hud .nge-fair-shot .nge-fair-lbl { display: none; }
+  .ng-extend.nge-fair-hud .nge-fair-shot svg { width: 18px; height: 18px; }
   .ng-extend.nge-fair-hud .nge-fair-btn { padding: 0 6px; font-size: 10px; letter-spacing: 0.06em; }
 }
 @keyframes nge-fair-hud-in-phone { from { opacity: 0; transform: translateY(12px); } }
