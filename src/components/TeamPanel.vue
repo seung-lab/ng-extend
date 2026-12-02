@@ -7,7 +7,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useProofreadingBackendStore } from '../store';
-import { team, startTeamInbox, startTeam, invite, acceptInvite, declineInvite, leaveTeam, jumpTo, follow, sendTeamChat, TEAM_CHAT_MAX } from '../util/team_session';
+import { team, startTeamInbox, startTeam, invite, acceptInvite, declineInvite, cancelInvite, leaveTeam, jumpTo, follow, sendTeamChat, TEAM_CHAT_MAX } from '../util/team_session';
 import { findDatasetByCanonical } from '../datasets';
 import { teamsState, startTeams, teamSeen, type SavedTeam } from '../util/teams';
 import { takeTurn } from '../util/popup_queue';
@@ -165,6 +165,7 @@ document.addEventListener('nge:team-start', (async () => {
           <span class="nge-team-dot nge-team-dot--waiting" aria-hidden="true"></span>
           <span class="nge-team-name">{{ w.name }}</span>
           <span class="nge-team-tag">invited</span>
+          <button type="button" class="nge-team-mini" :title="`Take back the invitation to ${w.name}`" :aria-label="`Remove ${w.name}`" @click="cancelInvite(w.id)">×</button>
         </li>
       </ul>
       <!-- The team's Highlight box (Ames 2026-12-02: "can you add highlight to the team box?"). -->

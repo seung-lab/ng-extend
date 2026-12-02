@@ -202,7 +202,12 @@ export async function invite(user: { id: string; name: string }, mode: TeamMode,
   if (!mayTeam()) return false;
   if (!user.id || user.id === self.id) return false;
   if (!team.room) await joinRoom(newRoom(), mode, mode === 'mentor' ? user.id : self.id);
-  if (!team.waiting.some(w => w.id === user.id) && !team.members.some(m => m.id === user.id)) team.waiting.push({ id: user.id, name: user.name });
+  if (!team.waiting.some(w => w.id === user.id) && !team.members.some(m => m.id === user.id)) {
+    team.waiting.push({ id: user.id, name: user.name });
+    // Nobody answers forever: an invitation left unanswered goes after 3 minutes.
+    const roomNow = team.room;
+    setTimeout(() => { if (team.room === roomNow && team.waiting.some(w => w.id === user.id)) cancelInvite(user.id); }, 180_000);
+  }
   const online = await sendTo(user.id, { t: 'invite', from: self, room: team.room, mode: team.mode, leader: team.leader, dataset: here(), note });
   if (!online) say(`${user.name} does not seem to be in the game right now. They will see your invitation only if they have it open.`, 9000);
   return true;
@@ -227,6 +232,15 @@ export async function acceptInvite(inv: TeamInvite) {
     return;
   }
   await joinRoom(inv.room, inv.mode, inv.leader);
+}
+
+/** Take back an invitation nobody answered (Ames 2026-12-02: "need a way to
+ *  remove an invite so the player doesn't stay there forever"). */
+export function cancelInvite(userId: string) {
+  const at = team.waiting.findIndex(w => w.id === userId);
+  if (at < 0) return;
+  team.waiting.splice(at, 1);
+  void sendTo(userId, { t: 'cancel', from: me(), room: team.room });
 }
 
 export function declineInvite(inv: TeamInvite) {
@@ -497,8 +511,14 @@ function applySegs(list: string[]) {
   const want = list.map(String).filter(s => /^\d+$/.test(s)).sort();
   knownSegs = want.join(',');
   if (readSegs().join(',') === knownSegs) return;
-  set.clear();
-  for (const s of want) { try { set.add(Uint64.parseString(s)); } catch { /* not an id */ } }
+  // Only what changed: clearing first left the view empty for a frame, and
+  // the cell flashed black (Ames 2026-12-02).
+  const keep = new Set(want);
+  const drop: any[] = [];
+  try { for (const id of set) { const c = new Uint64(id.low, id.high); if (!keep.has(c.toString())) drop.push(c); } } catch { /* */ }
+  for (const id of drop) { try { set.delete(id); } catch { /* */ } }
+  const have = new Set(readSegs());
+  for (const s of want) { if (have.has(s)) continue; try { set.add(Uint64.parseString(s)); } catch { /* not an id */ } }
   if (team.race) paintCell();
 }
 let segTimer: any = null;
