@@ -153,7 +153,8 @@ document.addEventListener('nge:team-start', (async () => {
           <span v-else-if="m.id === team.leader && team.mode === 'mentor'" class="nge-team-tag">leading</span>
           <template v-if="m.id !== myId">
             <button type="button" class="nge-team-mini" :disabled="!m.pos" title="Move your view to where they are" @click="jumpTo(m.id)">Jump</button>
-            <button type="button" class="nge-team-mini" :class="{ 'nge-team-mini--on': team.following === m.id }"
+            <!-- No Follow on a race team (Ames 2026-12-02: "no follow button"). -->
+            <button v-if="!team.race" type="button" class="nge-team-mini" :class="{ 'nge-team-mini--on': team.following === m.id }"
                     :aria-pressed="team.following === m.id ? 'true' : 'false'"
                     :title="team.following === m.id ? 'Stop following. Your view is yours again.' : 'Your view follows theirs as they move'"
                     @click="follow(m.id)">{{ team.following === m.id ? 'Following' : 'Follow' }}</button>
