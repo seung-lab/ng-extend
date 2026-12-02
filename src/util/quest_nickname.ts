@@ -4,59 +4,61 @@
  * player sees the same name for a cell, every time, and no two indices share
  * one: each gets its own number below 131,072 (256 x 512 words), then the
  * numbers are shuffled one to one. The sheet keeps its index.
- * Once live, never change a word's place: that would rename cells.
+ * Once live, never change a word's place: that would rename cells. (The
+ * words were changed once, the day after launch, to be on brand: cool, funny,
+ * mysterious; Ames 2026-12-02.)
  */
 const FIRST = (
-  'Sunny Cosmic Bubbly Dazzling Breezy Lucky Merry Nimble Starlit Velvet Golden Twirly Fizzy Glowing Happy Jolly ' +
-  'Lunar Mellow Orbiting Peppy Quantum Radiant Snappy Turbo Upbeat Vivid Whirling Zippy Astral Bouncy Crystal Dancing ' +
-  'Electric Floating Giggly Humming Jazzy Kindly Leaping Magic Neon Opal Playful Quirky Rosy Sparkly Tiny Ultra ' +
-  'Warm Zesty Azure Bright Coral Dreamy Emerald Frosty Gleaming Hopeful Iris Jade Silver Solar Swift Wandering ' +
-  'Adventurous Airy Amber Amazing Aqua Artful Beaming Blissful Blooming Blue Bold Brave Brilliant Brisk Bronze Buoyant ' +
-  'Calm Carefree Caring Celestial Charming Cheerful Cheery Chipper Clever Cobalt Colorful Comfy Copper Cozy Crafty Crimson ' +
-  'Curious Dapper Daring Dashing Delightful Dynamic Eager Earnest Easygoing Elegant Enchanted Energetic Epic Fabled Fancy Fantastic ' +
-  'Fearless Festive Fiery Flashy Fluttery Flying Fortunate Friendly Frolicking Galactic Gallant Gentle Giddy Glittery Glorious Glossy ' +
-  'Graceful Grand Grateful Green Grinning Groovy Harmonic Heroic Honest Hovering Iconic Imaginative Indigo Ingenious Inspired Intrepid ' +
-  'Inventive Iridescent Jaunty Jovial Joyful Jubilant Jumping Lavender Legendary Lilac Lively Lofty Loyal Luminous Lyrical Magenta ' +
-  'Magnetic Majestic Marvelous Mighty Minty Misty Musical Nifty Noble Oceanic Painted Pastel Peaceful Pearly Perky Photonic ' +
-  'Plucky Polar Polished Prancing Prismatic Proud Purple Quick Roaming Royal Ruby Sapphire Scarlet Serene Shimmering Shiny ' +
-  'Singing Skipping Skyward Smiling Snowy Soaring Sonic Speedy Spinning Splendid Spirited Stellar Striped Summery Surfing Swinging ' +
-  'Teal Thankful Thoughtful Topaz Tranquil Tropical Trusty Turquoise Twinkling Valiant Vibrant Waltzing Wavy Whimsical Whistling Windy ' +
-  'Winged Winning Wise Witty Wonderful Wondrous Yellow Zany Zooming Sprightly Sublime Sweeping Snug Sparkling Speckled Spotted ' +
-  'Dotted Dewy Cheering Chiming Climbing Cruising Drifting Gliding Juggling Laughing Marching Paddling Sailing Sledding Tumbling Yodeling '
+  'Cosmic Quantum Secret Sneaky Midnight Turbo Mystic Stellar Lunar Solar Astral Neon Electric Galactic Atomic Hidden ' +
+  'Whispering Stealthy Cryptic Curious Daring Dizzy Dreamy Epic Fabled Fuzzy Giddy Glitchy Groovy Hyper Infinite Jazzy ' +
+  'Jumbo Legendary Lucky Magnetic Majestic Mega Mighty Nimble Noble Orbital Prismatic Radiant Rapid Rebel Restless Roaming ' +
+  'Royal Sassy Silent Sleepy Slippery Sonic Spicy Spiral Sparkly Supreme Swift Tangled Tiny Twilight Ultra Unruly ' +
+  'Velvet Vivid Wandering Warp Wild Wily Wired Wobbly Zany Zen Zippy Ancient Arcane Bold Brave Bubbly ' +
+  'Chaotic Cheeky Clever Crafty Cranky Dapper Dazzling Elusive Enchanted Eternal Fancy Fearless Fizzy Flashy Floating Frosty ' +
+  'Funky Gentle Giant Glowing Golden Grumpy Humming Icy Invisible Jolly Keen Kinetic Lone Lost Loud Luminous ' +
+  'Mellow Merry Misty Moonlit Mythic Nifty Nocturnal Odd Orbiting Peppy Perky Plucky Polar Proud Puzzled Quiet ' +
+  'Quirky Radical Rare Rowdy Salty Savvy Scrappy Shifty Shiny Snazzy Sneezy Snoozy Soaring Starlit Stormy Stubborn ' +
+  'Sublime Sunny Synaptic Tidal Timeless Tricky Twinkling Uncanny Valiant Vast Wacky Whimsical Wise Witty Woozy Zesty ' +
+  'Zigzag Amber Azure Cobalt Crimson Emerald Indigo Jade Ruby Sapphire Silver Violet Copper Chrome Binary Digital ' +
+  'Holo Nano Micro Macro Retro Robo Cyber Gamma Delta Omega Alpha Sigma Charmed Bewitched Spellbound Runic ' +
+  'Lucid Drifting Dancing Prowling Lurking Dashing Zooming Blazing Buzzing Sizzling Crackling Flickering Shimmering Gleaming Blinking Winking ' +
+  'Giggling Grinning Scheming Plotting Napping Yawning Tumbling Twirling Swirling Bouncing Gliding Hovering Tiptoeing Questing Sleuthing Pondering ' +
+  'Daydreaming Stargazing Moonwalking Boundless Peculiar Enigmatic Unlikely Improbable Suspicious Dubious Mischievous Notorious Famous Humble Bashful Polite ' +
+  'Fierce Feisty Frisky Jaunty Spunky Gallant Heroic Stoic Serene Cozy Toasty Chilly Breezy Gusty Undercover Incognito'
 ).trim().split(' ');
 const SECOND = (
-  'Comet Nebula Otter Lantern Rocket Firefly Pebble Voyager Acorn Beacon Cricket Dolphin Explorer Fern Galaxy Hummingbird ' +
-  'Island Jellyfish Kite Lagoon Meteor Narwhal Orchid Puffin Quasar Robin Satellite Tulip Unicorn Willow Zephyr Aurora ' +
-  'Butterfly Cloud Dragonfly Echo Fountain Gadget Harbor Igloo Jukebox Koala Lemur Moonbeam Nova Octopus Panda Pulsar ' +
-  'Rainbow Seahorse Starfish Sundial Teapot Trumpet Turtle Urchin Walrus Waterfall Wizard Yo-Yo Zebra Compass Marble Albatross ' +
-  'Alpaca Anchor Anemone Angelfish Antelope Apricot Aquarium Arcade Archway Armadillo Asteroid Astronaut Atlas Atoll Avocado Axolotl ' +
-  'Badger Bagel Bagpipe Balcony Balloon Bamboo Bandicoot Banjo Barnacle Basil Basket Bassoon Bayou Bear Begonia Biscuit ' +
-  'Bison Blossom Bluebell Bluebird Boat Bobcat Bongo Bonsai Bookshop Bouquet Breeze Bridge Brook Bubble Bugle Bumblebee ' +
-  'Bungalow Bunny Cabin Cactus Camel Camellia Campfire Canary Candle Canoe Canopy Canyon Capybara Caravan Cardinal Caribou ' +
-  'Carousel Carrot Cascade Castle Catamaran Caterpillar Cedar Cello Chalet Chameleon Chandelier Chariot Cheetah Cherry Chestnut Chickadee ' +
-  'Chinchilla Chipmunk Chorus Cinnamon Clarinet Clementine Clover Cobbler Coconut Cockatoo Confetti Constellation Cookie Cottage Cosmos Coyote ' +
-  'Crane Crayon Crescent Crocus Crown Cuckoo Cupcake Cymbal Cypress Daffodil Dahlia Daisy Dandelion Dawn Daydream Deer ' +
-  'Delta Dewdrop Dingo Dinosaur Domino Doodle Dove Dragon Drum Duckling Dumpling Dune Eagle Easel Eclipse Elephant ' +
-  'Ember Equinox Estuary Falcon Feather Ferret Festival Fiddle Fiesta Finch Fjord Flamingo Flute Forest Fox Foxglove ' +
-  'Frog Galleon Gannet Garden Gardenia Garland Gazebo Gazelle Gecko Gemstone Geode Geranium Gerbil Geyser Gibbon Giraffe ' +
-  'Glacier Glider Globe Glowworm Goldfinch Goldfish Gondola Gopher Grape Grasshopper Grove Guitar Guppy Hamlet Hammock Hamster ' +
-  'Harmonica Harmony Harp Hazelnut Hedgehog Heron Hibiscus Hickory Highland Hippo Honeybee Honeycomb Honeydew Horizon Hyacinth Ibis ' +
-  'Iguana Impala Jackrabbit Jaguar Jasmine Jay Jellybean Jigsaw Journey Jubilee Juniper Kangaroo Kayak Kazoo Kestrel Kettle ' +
-  'Kingfisher Kiwi Kookaburra Ladybug Lark Laurel Lemon Lemonade Leopard Library Lighthouse Lily Lime Lion Lizard Llama ' +
-  'Locket Lotus Lullaby Lynx Macaw Magnet Magnolia Magpie Mallard Manatee Mandolin Mango Mantis Maple Maraca Marigold ' +
-  'Marimba Marmot Marshmallow Meadow Meerkat Melody Minnow Mirage Mitten Mockingbird Mongoose Monsoon Moose Mosaic Moss Mountain ' +
-  'Muffin Mushroom Mustang Nautilus Nectarine Newt Nightingale Noodle Notebook Nutmeg Oak Oasis Oboe Observatory Ocarina Ocean ' +
-  'Ocelot Okapi Olive Orange Orbit Orca Origami Oriole Osprey Ostrich Owl Pagoda Paintbrush Palette Pancake Pangolin ' +
-  'Pansy Papaya Paprika Parade Parachute Parakeet Parrot Parsley Peacock Pearl Pelican Penguin Peony Pepper Petal Petunia ' +
-  'Pheasant Photon Piano Piccolo Picnic Pinecone Pineapple Pinwheel Pistachio Planet Platypus Plover Polliwog Pony Popcorn Poppy ' +
-  'Porcupine Porpoise Postcard Prairie Pretzel Primrose Prism Pumpkin Puzzle Pyramid Quail Quartz Quetzal Quill Quilt Quokka ' +
-  'Rabbit Raccoon Radish Raft Raindrop Raspberry Reef Reindeer Ribbon River Rooster Rosebud Rosemary Saffron Sailboat Salamander ' +
-  'Sandcastle Sandpiper Saturn Saxophone Scallop Scooter Seagull Seal Seashell Sequoia Shamrock Skipper Skylark Sleigh Sloth Snapdragon ' +
-  'Snowball Snowdrop Snowflake Snowman Solstice Sonata Songbird Sparrow Spaceship Spruce Squirrel Stardust Starling Stingray Stork Strawberry ' +
-  'Stream Submarine Summit Sunbeam Sundae Sunfish Sunflower Sunrise Sunset Surfboard Swallow Swan Sycamore Symphony Tambourine Tangerine ' +
-  'Tapestry Tapir Telescope Terrace Thicket Thimble Thistle Thunderbolt Tiger Tortoise Toucan Trampoline Treasure Treehouse Trolley Trombone ' +
-  'Trout Truffle Tugboat Twilight Ukulele Umbrella Valley Vanilla Viola Violin Waffle Wagon Walnut Warbler Watermelon Whale ' +
-  'Whirligig Whisper Windmill Wisteria Wolf Wombat Woodpecker Wren Xylophone Yarrow Zeppelin Zinnia Zucchini Skyrocket Moonstone Sparkler '
+  'Nebula Comet Quasar Pulsar Nova Galaxy Meteor Asteroid Planet Moon Star Orbit Eclipse Aurora Cosmos Rocket ' +
+  'Starship Shuttle Satellite Probe Rover Lander Capsule Thruster Beacon Telescope Astronaut Cosmonaut Pilot Captain Voyager Explorer ' +
+  'Pioneer Navigator Ranger Scout Drifter Wanderer Nomad Stargazer Moonbeam Sunbeam Starlight Stardust Supernova Wormhole Singularity Horizon ' +
+  'Zenith Equinox Solstice Constellation Zodiac Photon Proton Neutron Electron Quark Boson Neutrino Atom Molecule Particle Ion ' +
+  'Isotope Plasma Prism Laser Beam Ray Spark Flare Flash Glow Glimmer Shimmer Ember Flame Blaze Neuron ' +
+  'Axon Dendrite Synapse Soma Spine Glia Cortex Ganglion Bouton Vesicle Receptor Signal Spike Impulse Circuit Network ' +
+  'Pathway Arbor Branch Twig Root Sprout Vector Matrix Tensor Pixel Voxel Cipher Code Glitch Algorithm Theorem ' +
+  'Paradox Enigma Riddle Puzzle Mystery Legend Myth Fable Rumor Whisper Echo Mirage Illusion Dream Vision Oracle ' +
+  'Prophet Sage Wizard Sorcerer Mage Alchemist Enchanter Conjurer Illusionist Magician Seer Druid Bard Knight Paladin Rogue ' +
+  'Ninja Samurai Pirate Viking Bandit Outlaw Detective Sleuth Spy Agent Inspector Professor Doctor Scientist Inventor Engineer ' +
+  'Mechanic Tinkerer Hacker Robot Android Cyborg Droid Automaton Gizmo Gadget Widget Doohickey Thingamajig Contraption Machine Engine ' +
+  'Turbine Reactor Generator Dynamo Capacitor Resistor Transistor Antenna Radar Sonar Compass Sextant Astrolabe Hourglass Pendulum Lantern ' +
+  'Candle Torch Crystal Gem Jewel Diamond Opal Pearl Amulet Talisman Relic Artifact Rune Scroll Tome Potion ' +
+  'Elixir Spell Charm Wand Staff Cauldron Orb Portal Gateway Labyrinth Maze Tower Castle Citadel Fortress Temple ' +
+  'Pyramid Sphinx Obelisk Monolith Dragon Phoenix Griffin Unicorn Pegasus Kraken Hydra Yeti Sasquatch Gremlin Goblin Gnome ' +
+  'Pixie Sprite Fairy Imp Golem Djinn Genie Mermaid Leviathan Chimera Wyvern Otter Badger Wombat Platypus Narwhal ' +
+  'Axolotl Capybara Lemur Llama Alpaca Panda Koala Sloth Penguin Puffin Pelican Owl Raven Falcon Hawk Heron ' +
+  'Flamingo Toucan Parrot Hummingbird Firefly Dragonfly Beetle Moth Butterfly Bumblebee Cricket Mantis Octopus Squid Jellyfish Seahorse ' +
+  'Starfish Manatee Dolphin Orca Walrus Seal Fox Wolf Lynx Tiger Panther Jaguar Cheetah Leopard Ocelot Raccoon ' +
+  'Possum Hedgehog Porcupine Armadillo Pangolin Chameleon Gecko Iguana Salamander Newt Tadpole Frog Toad Turtle Tortoise Gopher ' +
+  'Marmot Chipmunk Squirrel Hamster Ferret Weasel Mongoose Meerkat Aardvark Anteater Tapir Yak Bison Moose Elk Gazelle ' +
+  'Antelope Giraffe Hippo Rhino Mammoth Dinosaur Raptor Triceratops Pterodactyl Waffle Pancake Noodle Dumpling Pretzel Bagel Biscuit ' +
+  'Muffin Cupcake Donut Cookie Brownie Pickle Burrito Taco Nacho Pizza Meatball Nugget Potato Turnip Radish Pumpkin ' +
+  'Avocado Mango Papaya Coconut Pineapple Kiwi Banana Cherry Peach Plum Lemon Lime Kumquat Blueberry Marshmallow Jellybean ' +
+  'Gumdrop Lollipop Popcorn Peanut Pistachio Cashew Walnut Pecan Acorn Mushroom Truffle Omelet Crouton Sprinkle Pudding Custard ' +
+  'Sundae Milkshake Smoothie Espresso Latte Mocha Cocoa Sock Mitten Slipper Sneaker Pajama Teapot Kettle Spatula Whisk ' +
+  'Spoon Toaster Blender Banjo Ukulele Kazoo Tuba Bongo Tambourine Accordion Xylophone Trombone Bagpipe Yoyo Kite Balloon ' +
+  'Bubble Marble Pebble Boulder Snowball Snowflake Icicle Avalanche Glacier Volcano Geyser Tornado Cyclone Typhoon Monsoon Thunder ' +
+  'Lightning Raincloud Rainbow Sunrise Sunset Dawn Dusk Admiral Commander Emperor Empress King Queen Prince Princess Duke ' +
+  'Duchess Baron Jester Juggler Acrobat Daredevil Champion Hero Sidekick Mastermind Genius Prodigy Maverick Renegade Trickster Prankster ' +
+  'Rascal Scoundrel Scallywag Goofball Doodle Wiggle Giggle Hiccup Sneeze Snooze Yawn Shrug Wink Whistle Rumble Tumble ' +
+  'Ruckus Shenanigan Hullabaloo Kerfuffle Brouhaha Hubbub Mischief Whimsy Jamboree Fiesta Carnival Parade Odyssey Quest Voyage Journey'
 ).trim().split(' ');
 /** Where each kind of index starts, and how many numbers it has ("F9011" is
  *  F, "F9572a" is Fa). From 122,880 up is for any index not of these kinds. */

@@ -156,7 +156,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('a claim writes only Checked by', cell('H1745', 'Checked by') === 'Test R. Player' && !cell('H1745', 'Cilium status'));
     check('the claim named the row by index and soma', calls.some(c => c.action === 'quest_claim' && c.index === 'H1745' && c.soma === '23889, 20875, 834'));
     check('the predictions are light blue, the daughter layer red', JSON.stringify([await color('Predicted centrioles'), await color('Daugther centriole')]) === '[[126,202,255],[224,96,96]]', [await color('Predicted centrioles'), await color('Daugther centriole')]);
-    check('two predictions to check, the weak one said so', await page.locator('.nge-cc-one').count() === 2 && /not sure/.test(await one(2).textContent()));
+    check('one centriole at a time: the first, alone', await page.locator('.nge-cc-one').count() === 1 && !await page.locator('.nge-cc-cil').count());
     await shot('2-check');
     await page.click('.nge-cc-diff'); await page.waitForSelector('.nge-cd');
     for (const [w, h] of [[1920, 969], [1366, 600], [390, 780], [1400, 900]]) {
@@ -175,12 +175,13 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.click('.nge-cc-fold');
     check('the box folds from its title', !await page.locator('.nge-cc-one').count() && /0 of 2/.test(await page.textContent('.nge-cc')));
     await page.click('.nge-cc-fold');
-    await one(2).locator('.nge-cc-jump').click();
-    check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23948.5,20973.5,866.5]');
+    await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([100.5, 100.5, 100.5]); });
+    await one(1).locator('.nge-cc-jump').click();
+    check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23867.5,20922.5,856.5]');
     check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
     check('the run: autopilot and sound switches, and the keys shown on the centriole in hand', await page.locator('.nge-cc-switch').count() === 2 && await one(1).evaluate(e => e.classList.contains('nge-cc-one--now')));
     await page.keyboard.press('1'); await page.waitForTimeout(250);
-    check('key 1 answers the centriole in hand', await one(1).locator('.nge-cc-pill.on').textContent() === 'Basal body' && await one(2).evaluate(e => e.classList.contains('nge-cc-one--now')));
+    check('key 1 answers the centriole in hand', await one(1).locator('.nge-cc-pill.on').textContent() === 'Basal body' && await one(2).evaluate(e => e.classList.contains('nge-cc-one--now')) && /not sure/.test(await one(2).textContent()));
     await page.waitForTimeout(1300);
     const flew = await page.evaluate(() => Array.from(window.viewer.navigationState.position.value));
     check('then Pyr flies to the next one', flew[0] === 23948.5 && flew[1] === 20973.5 && Math.abs(flew[2] - 866.5) <= 4, flew);

@@ -62,6 +62,10 @@ function choose(i: number, v: string) {
 // The run (Ames 2026-12-02).
 /** The centriole to answer next. */
 const cur = computed(() => made.value.find(i => !chosen(i)));
+/** One at a time on the cell in hand (Ames 2026-12-02: "Centriole 1 first and
+ *  Centriole 2 second rather than trying both at the same time"): the next
+ *  one shows when the one before it is answered. */
+const shown = computed(() => props.live ? made.value.filter(i => cur.value === undefined || i <= cur.value) : made.value);
 const point = (i: number) => pointOf(props.row.predictions?.[i]);
 function flyToCentriole(i: number) { const p = point(i); if (p) flyTo(p, () => flipbook(p)); }
 function jump(i: number) {
@@ -170,7 +174,7 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
       </span>
     </div>
     <template v-if="!folded">
-    <div v-for="i in made" :key="i" class="nge-cc-one" :class="{ 'nge-cc-one--now': live && cur === i, 'nge-cc-one--done': !!chosen(i) }" :data-centriole="i + 1">
+    <div v-for="i in shown" :key="i" class="nge-cc-one" :class="{ 'nge-cc-one--now': live && cur === i, 'nge-cc-one--done': !!chosen(i) }" :data-centriole="i + 1">
       <div class="nge-cc-line">
         <span class="nge-cc-name">Centriole {{ i + 1 }}<svg v-if="chosen(i)" class="nge-cc-tick" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <button class="nge-cc-jump" @click="jump(i)" :title="`Jump to centriole ${i + 1}`" :aria-label="`Jump to centriole ${i + 1}`">↗</button>
@@ -181,7 +185,7 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
       <div v-if="checks[i].correct === CHECK_NO" class="nge-cc-note">Mark the right one in its layer.</div>
       <div v-if="i === 1 && weak && !checks[i].correct" class="nge-cc-note">The model was not sure about this one.</div>
     </div>
-    <div v-if="live && cil.there" class="nge-cc-cil" :class="{ 'nge-cc-cil--now': cur === undefined, 'nge-cc-cil--done': !cil.drawing && cil.lines > 0 }">
+    <div v-if="live && cil.there && cur === undefined" class="nge-cc-cil" :class="{ 'nge-cc-cil--now': cur === undefined, 'nge-cc-cil--done': !cil.drawing && cil.lines > 0 }">
       <span class="nge-cc-name">Cilium<svg v-if="!cil.drawing && cil.lines" class="nge-cc-tick" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <button class="nge-cc-jump" @click="trace" title="Go to the basal body with the line tool ready" aria-label="Go to the basal body with the line tool ready">↗</button>
       <span v-if="cil.points > 1" class="nge-cc-len" :key="cil.points">{{ cilLength }}</span>
