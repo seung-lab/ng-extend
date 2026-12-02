@@ -173,6 +173,11 @@ export function starshipEta(): number {
   return 0;
 }
 export function undockStarship() { dock = null; }
+/** A cameo's size parked, as a fraction of the view's height: a twentieth
+ *  (the MICrONS warp); the Science Fair asks for less, since it shares the
+ *  view with 18 labels (Ames 2026-12-02: "I need the ship a bit smaller"). */
+let cameoFrac = 0.05;
+export function setCameoSize(frac = 0.05) { cameoFrac = frac; }
 /** The camera is gliding for ms: a parked ship fires its engines meanwhile,
  *  since on screen it is the one travelling (Ames: "not showing thrusters"). */
 let cruise = {start: 0, ms: 0};
@@ -783,7 +788,7 @@ export async function flyStarship(onLanded?: () => void, skip = false, cameo = 0
           // filling the close ones)
           let target = 1;
           const Hn = v.projectionScale.value * Math.min(nm[0], nm[1], nm[2]);
-          const onScreen = Math.max(cameo ? 0.02 : 0.5, Math.min(8, (cameo ? 0.05 : 0.035) * Hn / (f.shipLength * (cameo || 1))));
+          const onScreen = Math.max(cameo ? 0.02 : 0.5, Math.min(8, (cameo ? cameoFrac : 0.035) * Hn / (f.shipLength * (cameo || 1))));
           if (dock?.hold) target = dock.hold.k;
           // (the cameo comes out of its portal at its parked size, not huge
           // and shrinking, so ship and ring match)
@@ -979,7 +984,7 @@ export async function flyStarship(onLanded?: () => void, skip = false, cameo = 0
           // times five is huge in MICrONS's close views, and while the ring art
           // was capped its glow was not (Ames: "the portal is still giant")
           const Hp = v.projectionScale.value * Math.min(nm[0], nm[1], nm[2]);
-          drawPortal(nm, cam.right, cam.up, cameoPortal, Math.min(f.shipLength * cameo, 0.05 * Hp) * 0.75, tc);
+          drawPortal(nm, cam.right, cam.up, cameoPortal, Math.min(f.shipLength * cameo, cameoFrac * Hp) * 0.75, tc);
         } else if (cameo && cameoPortal && !cameoPortalGone) {
           // once, however late the frame (a slow frame skipped it and the ring
           // stayed on screen, huge: Ames, "bugged out portal")

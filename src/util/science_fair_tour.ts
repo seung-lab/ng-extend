@@ -19,7 +19,7 @@
 import {quat} from 'neuroglancer/util/geom';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {setStatedColor} from '../widgets/widget_utils';
-import {clearStarship, dockStarship, flyStarship, starshipAt, starshipEta, starshipHop, starshipMoving, cameraAxes} from './starship';
+import {clearStarship, setCameoSize, dockStarship, flyStarship, starshipAt, starshipEta, starshipHop, starshipMoving, cameraAxes} from './starship';
 
 type V3 = [number, number, number];
 export interface FairCell {
@@ -44,8 +44,10 @@ const VIEW = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
 const CELL_HEX = ['#ff6b6b', '#4dd0e1', '#ffd166', '#b388ff', '#7bed9f', '#ff9f43', '#5f9bff', '#ff7eb6', '#c6f05a',
   '#40c4aa', '#ffb3a0', '#9fa8ff', '#f9e26b', '#ff5fd2', '#6fe3ff', '#ffa07a', '#a3e48b', '#d59bff'];
 const STATE_WORD: Record<FairCell['state'], string> = {done: 'Complete', held: 'In progress', open: 'Open'};
-/** The ship's size: a twentieth of the wide view, as it parks (5 um ship). */
-const CAMEO = 10;
+/** The ship's size: 3% of the view's height parked, and about the same in
+ *  flight (5 um ship x 6 in a view about 1 mm high). Was a twentieth; Ames
+ *  2026-12-02: "I need the ship a bit smaller". */
+const CAMEO = 6, CAMEO_FRAC = 0.03;
 /** The ship flies this far above the cell bodies, toward the camera (nm). */
 const FLY_ABOVE = 25_000;
 
@@ -339,6 +341,7 @@ async function flyOver(somas: V3[]) {
   // the labels all drop anyway, should anything hold the ship up
   const fallback = setTimeout(() => { if (active) tags.forEach((t, k) => setTimeout(() => { if (active) drop(t); }, k * 90)); }, 30_000);
   try {
+    setCameoSize(CAMEO_FRAC);
     void flyStarship(undefined, true, CAMEO).catch(() => { /* the labels drop on their own */ });
     // parked beside the cells (portal and glide in: about five seconds)
     for (let k = 0; k < 80 && active && (!starshipAt() || starshipMoving()); k++) await new Promise(r => setTimeout(r, 100));
@@ -377,6 +380,7 @@ export function endScienceFair(restore = true) {
   leads?.remove(); leads = null;
   hud?.remove(); hud = null;
   clearStarship();
+  setCameoSize();
   const s = saved, v = viewerNow();
   saved = null;
   if (!restore || !s || !v) return;
