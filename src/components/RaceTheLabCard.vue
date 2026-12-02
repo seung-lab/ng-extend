@@ -311,7 +311,9 @@ onMounted(() => {
     try { tries = Number(sessionStorage.getItem(FAIR_TRIES) || 0) + 1; sessionStorage.setItem(FAIR_TRIES, String(tries)); sessionStorage.setItem(AFTER_SWITCH, 'all'); } catch { /* */ }
     setTimeout(async () => {
       const done = () => { try { sessionStorage.removeItem(AFTER_SWITCH); sessionStorage.removeItem(FAIR_TRIES); } catch { /* */ } };
-      if (!onRetina()) await viewSettled(true);
+      // off Retina, switching while Pyr is still starting up gets undone by its own
+      // reload into the kept view, so wait until the page is well settled
+      if (!onRetina()) { await viewSettled(true); while (performance.now() < 12000) await new Promise(r => setTimeout(r, 500)); await viewSettled(true); }
       if (onRetina()) { await viewSettled(); if (!onRetina()) return; done(); await load(); ensureNicknames(); await showAll(); return; }
       if (tries > 2) { done(); return; }
       ensureNicknames(); await showAll();    // off Retina: switches there, and the kept wish opens it after
