@@ -19,6 +19,7 @@
 import {quat} from 'neuroglancer/util/geom';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {setStatedColor} from '../widgets/widget_utils';
+import {capturePage, CAPTURE_SKIP} from './page_capture';
 import {clearStarship, setCameoSize, dockStarship, flyStarship, starshipAt, starshipEta, starshipHop, starshipMoving, cameraAxes} from './starship';
 
 type V3 = [number, number, number];
@@ -309,10 +310,11 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   hud.setAttribute('role', 'region');
   hud.setAttribute('aria-label', 'Science Fair');
   hud.innerHTML = `<span class="nge-fair-title"><span class="nge-fair-star">★</span>Science Fair</span><span class="nge-fair-sum"></span>
-    <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-all">All cells</button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
+    <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-shot" title="Save a picture of the Science Fair, labels and all"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h2.2l1.1-1.6h4.4l1.1 1.6h2.2v6.8h-11z" /><circle cx="8" cy="8.7" r="2.2" /></svg>Screenshot</button><button type="button" class="nge-fair-btn nge-fair-all">All cells</button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
   document.body.appendChild(hud);
   (hud.querySelector('.nge-fair-all') as HTMLElement).onclick = () => { if (wide) void glide(wide.pos, wide.scaleNm, VIEW); };
   (hud.querySelector('.nge-fair-done') as HTMLElement).onclick = () => endScienceFair();
+  (hud.querySelector('.nge-fair-shot') as HTMLButtonElement).onclick = e => void screenshot(e.currentTarget as HTMLButtonElement);
   const backBtn = hud.querySelector('.nge-fair-back') as HTMLElement | null;
   if (backBtn) backBtn.onclick = () => { const b = onBack; endScienceFair(); b?.(); };
   updateHud();
@@ -332,6 +334,56 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   if (reducedMotion()) { tags.forEach(drop); return true; }
   void flyOver(somas);
   return true;
+}
+
+/** A picture of the view and its labels (Ames 2026-12-02: "maybe we should add
+ *  a screenshot button"), drawn by Pyr itself like the camera button's, so
+ *  there is nothing to approve: just the 3D view, without Pyr's bars, panels,
+ *  chat or this bar, with a small caption, saved as a PNG. */
+async function screenshot(btn: HTMLButtonElement) {
+  const pn = threeDPanel()?.element as HTMLElement | undefined, gl = viewerNow()?.display?.canvas as HTMLElement | undefined;
+  if (!pn || btn.disabled) return;
+  const label = btn.lastChild as Text;
+  btn.disabled = true; label.textContent = 'Saving';
+  // everything but the view and the labels stays out of the picture: each
+  // sibling along the way from the page down to the view and its canvas
+  const keep = new Set<Element>();
+  for (const start of [pn, gl]) for (let el: Element | null = start ?? null; el; el = el.parentElement) keep.add(el);
+  for (const t of tags) keep.add(t.el);
+  if (leads) keep.add(leads);
+  const marked: Element[] = [];
+  for (const el of keep) for (const sib of Array.from(el.parentElement?.children ?? [])) {
+    if (!keep.has(sib) && !sib.hasAttribute(CAPTURE_SKIP) && sib.tagName !== 'SCRIPT' && sib.tagName !== 'STYLE') { sib.setAttribute(CAPTURE_SKIP, ''); marked.push(sib); }
+  }
+  try {
+    const page = await capturePage(15000);
+    const r = pn.getBoundingClientRect(), k = page.width / window.innerWidth;
+    const out = document.createElement('canvas');
+    out.width = Math.round(r.width * k); out.height = Math.round(r.height * k);
+    const g = out.getContext('2d')!;
+    g.drawImage(page, r.left * k, r.top * k, r.width * k, r.height * k, 0, 0, out.width, out.height);
+    // the caption, bottom left
+    const done = tags.filter(t => t.cell.state === 'done').length;
+    g.font = `700 ${Math.round(15 * k)}px Orbitron, Inter, sans-serif`;
+    g.fillStyle = '#bff1ff'; g.shadowColor = 'rgba(126, 224, 255, 0.8)'; g.shadowBlur = 8 * k;
+    g.fillText('★ PYR SCIENCE FAIR', 18 * k, out.height - 34 * k);
+    g.font = `500 ${Math.round(12 * k)}px Inter, Roboto, sans-serif`;
+    g.fillStyle = '#d8e8f8'; g.shadowBlur = 0;
+    g.fillText(`Race the Lab · Retina · ${done} of ${tags.length} cells completed by Pyr players`, 18 * k, out.height - 15 * k);
+    const blob = await new Promise<Blob | null>(res => out.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('no picture');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'pyr-science-fair.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    label.textContent = 'Saved';
+  } catch (e) {
+    console.warn('[science fair] screenshot:', e);
+    label.textContent = 'Try again';
+  } finally {
+    for (const el of marked) el.removeAttribute(CAPTURE_SKIP);
+    setTimeout(() => { if (btn.isConnected) { btn.disabled = false; label.textContent = 'Screenshot'; } }, 1600);
+  }
 }
 
 /** The ship comes through its portal, parks, then flies low over each cell
@@ -460,6 +512,9 @@ function ensureStyle() {
   font: 700 10.5px/1 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; vertical-align: middle;
   color: #dff7ff; border: 0; background: linear-gradient(180deg, rgba(126, 224, 255, 0.22), rgba(40, 110, 200, 0.18)); box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.55); transition: background 0.15s, color 0.15s; }
 .ng-extend.nge-fair-hud .nge-fair-btn:hover, .ng-extend.nge-fair-hud .nge-fair-btn:focus-visible { color: #fff; background: linear-gradient(180deg, rgba(126, 224, 255, 0.42), rgba(40, 110, 200, 0.34)); box-shadow: inset 0 0 0 1px #9fefff, 0 0 10px rgba(126, 224, 255, 0.5); outline: none; }
+.ng-extend.nge-fair-hud .nge-fair-shot { gap: 6px; }
+.ng-extend.nge-fair-hud .nge-fair-shot svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.ng-extend.nge-fair-hud .nge-fair-btn:disabled { opacity: 0.7; cursor: wait; }
 .ng-extend.nge-fair-hud .nge-fair-done { color: #ffe3a3; background: linear-gradient(180deg, rgba(255, 211, 110, 0.24), rgba(200, 140, 40, 0.16)); box-shadow: inset 0 0 0 1px rgba(255, 211, 110, 0.65); }
 .ng-extend.nge-fair-hud .nge-fair-done:hover, .ng-extend.nge-fair-hud .nge-fair-done:focus-visible { color: #fff; background: linear-gradient(180deg, rgba(255, 211, 110, 0.42), rgba(200, 140, 40, 0.3)); box-shadow: inset 0 0 0 1px #ffd36e, 0 0 10px rgba(255, 211, 110, 0.5); }
 @media (prefers-reduced-motion: reduce) { .ng-extend.nge-fair-hud, .ng-extend.nge-fair-hud::after { animation: none; } }
