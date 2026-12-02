@@ -393,6 +393,11 @@ export function startNeuronLights(v: any) {
     if (holidaySeason() && TREE_VIEW) {
       document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
       setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitBigTree(); }, 1500);
+      // Once: going on to another dataset reloads the page, and must not land
+      // back on the tree. The tree view itself lasts until then.
+      const u = new URL(location.href);
+      u.searchParams.delete('tree');
+      history.replaceState(history.state, '', u.toString());
     }
   } catch { /* the card still goes there */ }
   check();
