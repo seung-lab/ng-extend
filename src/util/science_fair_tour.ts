@@ -434,21 +434,35 @@ function ensureStyle() {
 .ng-extend.nge-fair-leads { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9399; pointer-events: none; }
 .ng-extend.nge-fair-leads line { stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.8; }
 .ng-extend.nge-fair-leads circle { filter: drop-shadow(0 0 4px currentColor); }
-.ng-extend.nge-fair-hud { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 9402; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center;
-  max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px 10px 8px 16px; border-radius: 14px; color: #e9f2ff; font: 500 12.5px/1.3 Roboto, Inter, sans-serif;
-  background: linear-gradient(165deg, rgba(24, 40, 82, 0.95), rgba(12, 18, 44, 0.96) 55%, rgba(30, 20, 60, 0.95)); border: 1px solid rgba(127, 224, 255, 0.4);
-  box-shadow: 0 0 0 1px rgba(255, 211, 110, 0.15) inset, 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 30px rgba(127, 224, 255, 0.15); }
-.nge-fair-title { font: 800 13px/1.2 Roboto, Inter, sans-serif; color: #ffe3a3; white-space: nowrap; }
-.nge-fair-star { color: #ffd36e; text-shadow: 0 0 6px rgba(255, 211, 110, 0.8); margin-right: 6px; }
-.nge-fair-sum { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: rgba(220, 232, 248, 0.85); }
-.nge-fair-sum b { color: #fff; }
-.nge-fair-sum i.d { width: 3px; height: 3px; border-radius: 50%; background: rgba(200, 215, 235, 0.5); }
-.nge-fair-drop { margin-left: 6px; color: #9fe6ff; font: 600 11px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.06em; }
-.nge-fair-btns { display: inline-flex; gap: 6px; }
-.ng-extend.nge-fair-hud .nge-fair-btn { height: auto; min-width: 0; margin: 0; padding: 5px 13px; border-radius: 99px; cursor: pointer; font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none; letter-spacing: 0.01em;
-  color: #eaf8ff; border: 1px solid rgba(127, 224, 255, 0.6); background: rgba(127, 224, 255, 0.1); box-shadow: none; }
-.ng-extend.nge-fair-hud .nge-fair-btn:hover, .ng-extend.nge-fair-hud .nge-fair-btn:focus-visible { color: #fff; border-color: #7fe0ff; background: rgba(127, 224, 255, 0.24); outline: none; }
-.ng-extend.nge-fair-hud .nge-fair-done { border-color: rgba(255, 211, 110, 0.6); background: rgba(255, 211, 110, 0.12); color: #ffe3a3; }
+.ng-extend.nge-fair-hud { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 9402; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center;
+  max-width: calc(100vw - 24px); box-sizing: border-box; padding: 9px 12px 9px 18px; color: #e9f2ff; font: 500 12.5px/1 Roboto, Inter, sans-serif;
+  /* a hologram plate: cut corners, a fine cyan rim, scan lines, a slow light along the top (the intro panels' look) */
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  background: repeating-linear-gradient(0deg, rgba(126, 224, 255, 0.06) 0 1px, transparent 1px 3px), linear-gradient(160deg, rgba(30, 110, 200, 0.42), rgba(8, 30, 80, 0.62) 60%, rgba(30, 60, 150, 0.5));
+  backdrop-filter: blur(6px); animation: nge-fair-hud-in 0.5s cubic-bezier(.2, .8, .2, 1); }
+.ng-extend.nge-fair-hud::before { content: ''; position: absolute; inset: 0; padding: 1px; pointer-events: none; clip-path: inherit;
+  background: linear-gradient(135deg, rgba(126, 224, 255, 0.9), rgba(126, 224, 255, 0.25) 40%, rgba(180, 150, 255, 0.7));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.ng-extend.nge-fair-hud::after { content: ''; position: absolute; left: 0; top: 0; height: 1px; width: 30%; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #c9f6ff, transparent); animation: nge-fair-sweep 4s ease-in-out infinite; }
+@keyframes nge-fair-sweep { 0% { transform: translateX(-100%); } 60%, 100% { transform: translateX(380%); } }
+@keyframes nge-fair-hud-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+.nge-fair-title { display: inline-flex; align-items: center; gap: 7px; font: 700 12px/1 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #bff1ff; text-shadow: 0 0 8px rgba(126, 224, 255, 0.8); white-space: nowrap; }
+.nge-fair-star { color: #ffd36e; text-shadow: 0 0 8px rgba(255, 211, 110, 0.9); font-size: 13px; }
+.nge-fair-sum { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; color: rgba(210, 232, 250, 0.85); font: 500 12px/1 Roboto, Inter, sans-serif; }
+.nge-fair-sum b { color: #fff; font: 700 13px/1 ui-monospace, 'Cascadia Code', monospace; }
+.nge-fair-sum i.d { width: 3px; height: 3px; border-radius: 50%; background: rgba(126, 224, 255, 0.6); }
+.nge-fair-drop { margin-left: 6px; color: #9fe6ff; font: 600 11px/1 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.06em; }
+.nge-fair-btns { display: inline-flex; align-items: center; gap: 6px; }
+/* cut-corner keys, text in the middle (Ames 2026-12-02: "the button text is not vertically aligned") */
+.ng-extend.nge-fair-hud .nge-fair-btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 0; margin: 0; padding: 0 14px; border-radius: 0; cursor: pointer;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  font: 700 10.5px/1 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; vertical-align: middle;
+  color: #dff7ff; border: 0; background: linear-gradient(180deg, rgba(126, 224, 255, 0.22), rgba(40, 110, 200, 0.18)); box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.55); transition: background 0.15s, color 0.15s; }
+.ng-extend.nge-fair-hud .nge-fair-btn:hover, .ng-extend.nge-fair-hud .nge-fair-btn:focus-visible { color: #fff; background: linear-gradient(180deg, rgba(126, 224, 255, 0.42), rgba(40, 110, 200, 0.34)); box-shadow: inset 0 0 0 1px #9fefff, 0 0 10px rgba(126, 224, 255, 0.5); outline: none; }
+.ng-extend.nge-fair-hud .nge-fair-done { color: #ffe3a3; background: linear-gradient(180deg, rgba(255, 211, 110, 0.24), rgba(200, 140, 40, 0.16)); box-shadow: inset 0 0 0 1px rgba(255, 211, 110, 0.65); }
+.ng-extend.nge-fair-hud .nge-fair-done:hover, .ng-extend.nge-fair-hud .nge-fair-done:focus-visible { color: #fff; background: linear-gradient(180deg, rgba(255, 211, 110, 0.42), rgba(200, 140, 40, 0.3)); box-shadow: inset 0 0 0 1px #ffd36e, 0 0 10px rgba(255, 211, 110, 0.5); }
+@media (prefers-reduced-motion: reduce) { .ng-extend.nge-fair-hud, .ng-extend.nge-fair-hud::after { animation: none; } }
 @media (max-width: 700px) { .ng-extend.nge-fair-tag { max-width: 140px; } .ng-extend.nge-fair-tag .was, .ng-extend.nge-fair-tag .who { display: none; } .ng-extend.nge-fair-hud { bottom: 84px; gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { .ng-extend.nge-fair-tag--in { animation: none; } }
 `;
