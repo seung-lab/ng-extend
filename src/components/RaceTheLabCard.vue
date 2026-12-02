@@ -26,14 +26,14 @@ const history = useCellHistoryStore();
 const open = ref(false);
 const AFTER_SWITCH = 'nge-race-after-switch';
 /** Until the camera and the side panel have held still for 2.5 s (at most 15 s). */
-async function viewSettled() {
+async function viewSettled(anyDataset = false) {
   let last = '', since = Date.now();
   const t0 = Date.now();
   while (Date.now() - t0 < 15000) {
     const v = (window as any).viewer;
     let k = '';
     try { k = JSON.stringify([Array.from(v.navigationState.position.value as Float32Array).map(x => Math.round(x)), Math.round(v.projectionScale.value), !!v.selectedLayer?.visible, v.layout?.toJSON?.()]); } catch { /* not yet */ }
-    if (k !== last) { last = k; since = Date.now(); } else if (k && onRetina() && Date.now() - since > 2500) return;
+    if (k !== last) { last = k; since = Date.now(); } else if (k && (anyDataset || onRetina()) && Date.now() - since > 2500) return;
     await new Promise(r => setTimeout(r, 300));
   }
 }
@@ -297,12 +297,13 @@ onMounted(() => {
   // A shared Science Fair link (?sciencefair): straight in, once; the address
   // loses the word so a reload does not open it again.
   if (/[?&]sciencefair/.test(location.search)) {
-    try { const u = new URL(location.href); u.searchParams.delete('sciencefair'); history.replaceState(history.state, '', u.toString()); } catch { /* */ }
+    try { const u = new URL(location.href); u.searchParams.delete('sciencefair'); window.history.replaceState(window.history.state, '', u.toString()); } catch { /* */ }
     after = 'all';
   }
   // off Retina (a shared link opened in Sandbox, say), showAll goes there first
-  // and comes back here with 'all' once the page is on Retina
-  if (after === 'all') setTimeout(async () => { if (onRetina()) { await viewSettled(); await load(); } ensureNicknames(); await showAll(); }, 1500);
+  // and comes back here with 'all' once the page is on Retina; it waits for the
+  // page to settle first, or Pyr's own start up put Sandbox back
+  if (after === 'all') setTimeout(async () => { if (onRetina()) { await viewSettled(); await load(); } else await viewSettled(true); ensureNicknames(); await showAll(); }, 1500);
   const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
   if (n) setTimeout(async () => {
     if (jump) { if (!RACE_CELLS[n - 1] || !onRetina()) return; await load(); await jumpTo(rows.value[n - 1]); return; }
