@@ -279,7 +279,7 @@ function sheetName(r: QuestRow) {
 const V2_STEPS: string[] = [
   '<b>Claim</b> a cell. Its view opens with <b>Predicted centrioles</b>, where a computer model thinks the cell\'s two centrioles are, and three empty layers: <b>Basal body, Daughter centriole, and Cilium centerline.</b>',
   `New to Cilia Quests? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first, and use <a href="${QUEST_GUIDE_URL}" target="_blank" rel="noopener">this guide</a> to learn how to find and annotate cilia.`,
-  'For each prediction, press the jump arrow <b>↗</b> and look. Then choose <b>Basal body</b>, <b>Daughter</b>, <b>Unsure</b> or <b>Not a centriole</b>.',
+  'Pyr flies you to each prediction and flips through its slices. Choose <b>Basal body</b>, <b>Daughter</b>, <b>Unsure</b> or <b>Not a centriole</b>, or press <b>1</b> to <b>4</b>. The arrow <b>↗</b> takes you back to it.',
   'The <b>basal body</b> is attached to the cilium, so it is usually closer to the surface. The <b>daughter centriole</b> is the other one, deeper in the cell. Pyr puts the point in that layer for you.',
   'If No, or if the model found fewer than two, mark the right ones yourself in the Basal body and Daughter centriole layers.',
   'Trace the cilium in the <b>Cilium centerline</b> layer: hold <b>Ctrl</b> and click along it, then press <b>Enter</b>.',
@@ -809,7 +809,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <button class="nge-aq-btn nge-aq-btn--submit" :class="{ 'nge-aq-btn--submit-open': open === r.segmentId }" @click="open === r.segmentId ? (open = '') : startSubmit(r)" title="Submit this quest: your answer and a share link of this view go to the sheet">Submit</button>
               </div>
             </div>
-            <CentrioleCheck v-if="showCheck(r)" :row="r" :slim="slim" @changed="onChecked(r)" />
+            <CentrioleCheck v-if="showCheck(r)" :row="r" :slim="slim" :live="isActive(r) && questOnScreen(wid(r))" @changed="onChecked(r)" />
             <div v-if="open === r.segmentId" class="nge-aq-form">
               <div class="nge-aq-form-title">Submit {{ label(r) }}</div>
               <div class="nge-aq-form-label">Cilium status</div>

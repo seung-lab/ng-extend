@@ -178,7 +178,13 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await one(2).locator('.nge-cc-jump').click();
     check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23948.5,20973.5,866.5]');
     check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
-    await say(1, 'Basal body');
+    check('the run: autopilot and sound switches, and the keys shown on the centriole in hand', await page.locator('.nge-cc-switch').count() === 2 && await one(1).evaluate(e => e.classList.contains('nge-cc-one--now')));
+    await page.keyboard.press('1'); await page.waitForTimeout(250);
+    check('key 1 answers the centriole in hand', await one(1).locator('.nge-cc-pill.on').textContent() === 'Basal body' && await one(2).evaluate(e => e.classList.contains('nge-cc-one--now')));
+    await page.waitForTimeout(1300);
+    const flew = await page.evaluate(() => Array.from(window.viewer.navigationState.position.value));
+    check('then Pyr flies to the next one', flew[0] === 23948.5 && flew[1] === 20973.5 && Math.abs(flew[2] - 866.5) <= 4, flew);
+    await shot('3a-run');
     let m = await marks();
     check('Basal body: the point is in that layer', JSON.stringify(m['Basal body']) === JSON.stringify([{ id: 'pyr-centriole-1', p: at(C1) }]), m);
     await say(2, 'Basal body'); m = await marks();
@@ -187,6 +193,13 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await say(2, 'Daughter'); m = await marks();
     check('the choice moves the point', m['Basal body'].length === 1 && m['Basal body'][0].id === 'pyr-centriole-1' && m['Daugther centriole'].length === 1 && m['Daugther centriole'][0].id === 'pyr-centriole-2', m);
     check('the model\'s own layer is untouched', m['Predicted centrioles'].length === 2);
+    // The cilium, measured as it is there: 100 voxels along x at 16 nm is 1.6 µm.
+    check('both answered: the cilium is next', await page.locator('.nge-cc-cil--now').count() === 1 && /Hold Ctrl and click along it/.test(await page.textContent('.nge-cc-cil')));
+    await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => /centerline/i.test(x.name)).layer.localAnnotations; s.add({ type: 4, id: 'test-cilium', points: [Float32Array.from([23867, 20922, 856]), Float32Array.from([23917, 20922, 856]), Float32Array.from([23967, 20922, 856])], relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
+    await page.waitForSelector('.nge-cc-len', { timeout: 5000 }).catch(() => {});
+    check('the cilium row gives its length', /1\.6 µm/.test(await page.textContent('.nge-cc-cil')) && /Traced/.test(await page.textContent('.nge-cc-cil')), await page.textContent('.nge-cc-cil'));
+    await shot('3c-cilium');
+    await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => /centerline/i.test(x.name)).layer.localAnnotations; const r = s.getReference('test-cilium'); try { s.delete(r); } finally { r.dispose(); } });
     await page.waitForTimeout(1500);
     check('no Swap here: the answers say which is which', !await page.locator('.nge-aq-btn--swap').count());
     await say(2, 'Not a centriole'); m = await marks();
