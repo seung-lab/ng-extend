@@ -80,7 +80,7 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
     <div v-for="i in made" :key="i" class="nge-cc-one" :data-centriole="i + 1">
       <div class="nge-cc-line">
         <span class="nge-cc-name">Centriole {{ i + 1 }}</span>
-        <button class="nge-cc-jump" @click="goToPrediction(row, i)" :title="`Go to centriole ${i + 1}`">Jump</button>
+        <button class="nge-cc-jump" @click="goToPrediction(row, i)" :title="`Go to centriole ${i + 1}`"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 0v3M6 9v3M0 6h3M9 6h3" stroke="currentColor" stroke-width="1.6"/></svg>Jump</button>
         <span class="nge-cc-pills" role="group" :aria-label="`Centriole ${i + 1}: which is it?`">
           <button v-for="o in CHOICES" :key="o.v" class="nge-cc-pill" :class="{ on: chosen(i) === o.v }" :aria-pressed="chosen(i) === o.v" @click="choose(i, o.v)"><span v-if="o.c" class="nge-cc-dot" :class="'nge-cc-dot--' + o.c"></span>{{ o.t }}</button>
         </span>
@@ -110,8 +110,9 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 .nge-cc-one { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px solid rgba(126, 202, 255, 0.12); }
 .nge-cc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .nge-cc-name { font-size: 14px; font-weight: 600; color: #e4eefb; }
-.nge-cc-jump { padding: 2px 9px; border-radius: 5px; border: 1px solid rgba(126, 202, 255, 0.4); background: rgba(126, 202, 255, 0.08); color: #9fd8ff; font: 600 12.5px 'Inter', sans-serif; cursor: pointer; }
-.nge-cc-jump:hover { background: rgba(126, 202, 255, 0.2); color: #eaf6ff; }
+/* Jump is an action, square and filled; the four choices are round outlined pills (Ames 2026-12-02). */
+.nge-cc-jump { display: inline-flex; align-items: center; gap: 5px; margin-right: 6px; padding: 3px 10px; border-radius: 4px; border: none; background: #2f7fd0; color: #fff; font: 600 12.5px 'Inter', sans-serif; cursor: pointer; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+.nge-cc-jump:hover { background: #4a97e6; }
 .nge-cc-ask { font-size: 13px; color: #a9b8cc; }
 .nge-cc-pills { display: inline-flex; flex-wrap: wrap; gap: 5px; }
 .nge-cc-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px; border-radius: 999px; cursor: pointer; font: 500 13px 'Inter', sans-serif; color: #b9c8e0; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14); }
