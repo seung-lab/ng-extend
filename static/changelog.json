@@ -2,6 +2,17 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-02T05:16:00Z",
+      "title": "Visit the Science Fair",
+      "items": [
+        "Visit the Science Fair, the new button on the Race the Lab card, shows all 18 race cells together on Retina, each in its own color.",
+        "The Starship flies over the cells and drops a label on each one with its name, its cell type, its status and who did it. Zoomed out the labels show just the names; hover over one to see the rest, or click it to fly in to that cell.",
+        "Screenshot in the bar along the bottom saves a picture of the Science Fair, labels and all.",
+        "Players with the Race the Lab Achievement can visit the Science Fair any time from that Achievement in their profile.",
+        "Once the race ends, the Race the Lab card and the banner in Play show the results: Citizen science wins!"
+      ]
+    },
+    {
       "at": "2026-12-02T04:17:00Z",
       "title": "Race the Lab cards and split fragments",
       "items": [
