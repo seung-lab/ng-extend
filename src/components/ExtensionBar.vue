@@ -734,6 +734,15 @@ const showLabMeeting = ref(false);
 const showArcade = ref(false);
 const konamiBuf: string[] = [];
 const showDatasetSelector = ref(false);
+// The tree's share link (Ames 2026-12-02: "if you click switch dataset on
+// this page, it should take you to sign up for early access"): the datasets
+// need a sign in, so every way to them (button, Ctrl+D, the palette) opens
+// the sign up on connectome.quest instead, and the tree stays.
+watch(showDatasetSelector, on => {
+  if (!on || !TREE_VIEW) return;
+  showDatasetSelector.value = false;
+  window.open('https://connectome.quest/access.html#request', '_blank', 'noopener');
+});
 const showNotifications = ref(false);
 
 // ── Mobile mode: welcome sheet + bottom nav ─────────────────────────────
@@ -1853,8 +1862,35 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         <li class="nge-menu-heading" @click.stop>Learn more</li>
         <!-- The Proofreading Guide link was taken out (Ames 2026-10-16): the old
              guide no longer matches Pyr. -->
+        <!-- The tree's share link (Ames 2026-12-02): the way in to Pyr, and
+             our pictures of brains to look at next. -->
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://connectome.quest/access.html#request" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">✨</span><span>Request early access to Pyr ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://whatisabrain.com/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>What's a brain? ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://amyleesterling.github.io/retina/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">👁️</span><span>The retina ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://amyleesterling.github.io/microns/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🌌</span><span>Mouse cortex (MICrONS) ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://amyleesterling.github.io/human-brain/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>A cubic millimeter of human brain ↗</span>
+          </a>
+        </li>
         <!-- Laid out like the other rows, so it lines up on the left (Ames 2026-10-24). -->
-        <li>
+        <li v-if="!TREE_VIEW">
           <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://forum.eyewire.org" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">💬</span><span>Forum ↗</span>
           </a>
@@ -2963,7 +2999,9 @@ body.nge-calm .nge-icon-btn--fresh { animation: none; box-shadow: 0 0 0 2px rgba
   background-color: rgba(255, 255, 255, 0.04);
 }
 
-#hamburger li a {
+/* Links that are menu rows take the rows' own color (Ames 2026-12-02: Terms
+   and Privacy "the same color as keyboard shortcuts"). */
+#hamburger li a:not(.button) {
   color: unset;
   text-decoration: unset;
   font-size: inherit;
@@ -2990,6 +3028,7 @@ body.nge-calm .nge-icon-btn--fresh { animation: none; box-shadow: 0 0 0 2px rgba
   margin-top: 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
+#hamburger li a.nge-menu-item { text-decoration: none; }
 #hamburger li .nge-menu-item {
   display: inline-flex;
   align-items: center;
