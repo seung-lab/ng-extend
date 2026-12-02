@@ -361,6 +361,9 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
         viewer.projectionScale.value = tree.viewNm / Math.min(per![0], per![1], per![2]);  // the whole of it, filling the view
       } catch (e) { console.warn('[lights] could not open the lit neuron:', e); return false; }
       try { sessionStorage.removeItem(TRIP_KEY); } catch { /* fine */ }
+      // The share link: the tree alone, the layer's side panel shut, also
+      // when the page's own start opens it a moment later.
+      if (TREE_VIEW) for (const ms of [0, 1500, 4000, 8000]) setTimeout(() => { try { viewer.selectedLayer.visible = false; } catch { /* fine */ } }, ms);
       setTimeout(check, 300);
       return true;
     }
