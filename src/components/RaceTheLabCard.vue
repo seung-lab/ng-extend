@@ -25,6 +25,7 @@ const backend = useProofreadingBackendStore();
 const history = useCellHistoryStore();
 const open = ref(false);
 const AFTER_SWITCH = 'nge-race-after-switch';
+const FAIR_TRIES = 'nge-race-fair-tries';
 /** Until the camera and the side panel have held still for 2.5 s (at most 15 s). */
 async function viewSettled(anyDataset = false) {
   let last = '', since = Date.now();
@@ -303,7 +304,19 @@ onMounted(() => {
   // off Retina (a shared link opened in Sandbox, say), showAll goes there first
   // and comes back here with 'all' once the page is on Retina; it waits for the
   // page to settle first, or Pyr's own start up put Sandbox back
-  if (after === 'all') setTimeout(async () => { if (onRetina()) { await viewSettled(); await load(); } else await viewSettled(true); ensureNicknames(); await showAll(); }, 1500);
+  // The wish to see the Science Fair is kept in this tab until it opens, as
+  // Pyr's start up can reload the page on the way (two tries, never a loop).
+  if (after === 'all') {
+    let tries = 0;
+    try { tries = Number(sessionStorage.getItem(FAIR_TRIES) || 0) + 1; sessionStorage.setItem(FAIR_TRIES, String(tries)); sessionStorage.setItem(AFTER_SWITCH, 'all'); } catch { /* */ }
+    setTimeout(async () => {
+      const done = () => { try { sessionStorage.removeItem(AFTER_SWITCH); sessionStorage.removeItem(FAIR_TRIES); } catch { /* */ } };
+      if (!onRetina()) await viewSettled(true);
+      if (onRetina()) { await viewSettled(); if (!onRetina()) return; done(); await load(); ensureNicknames(); await showAll(); return; }
+      if (tries > 2) { done(); return; }
+      ensureNicknames(); await showAll();    // off Retina: switches there, and the kept wish opens it after
+    }, 1500);
+  }
   const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
   if (n) setTimeout(async () => {
     if (jump) { if (!RACE_CELLS[n - 1] || !onRetina()) return; await load(); await jumpTo(rows.value[n - 1]); return; }
