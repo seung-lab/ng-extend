@@ -19,7 +19,8 @@ import { nicknameOf, nicknameKeyOf, setNickname, ensureNicknames, NICKNAME_MAX }
 import nurroArt from '../../static/nurro/nurro-super-v2.png';
 import ConfettiCelebration from './ConfettiCelebration.vue';
 import { FLIGHT_SVG } from '../data/toolbar-icons';
-import { showScienceFair, endScienceFair, scienceFairOpen } from '../util/science_fair_tour';
+import { showScienceFair, endScienceFair, scienceFairOpen, scienceFairLink } from '../util/science_fair_tour';
+import { openInNewTab } from '../util/new_tab';
 import { team, startRaceTeam, joinRaceTeam, raceRoomOf } from '../util/team_session';
 
 const backend = useProofreadingBackendStore();
@@ -206,11 +207,18 @@ async function loadTypes() {
 const onRetina = () => datasetHere()?.id === RACE_DATASET;
 const busy = ref(0);
 const note = ref('');
-/** Off Retina: go there first, and do the rest when the page is back. */
+/** True while this tab is finishing a race step it was opened for: it then
+ *  goes to Retina itself, never opening yet another tab. */
+let landing = false;
+/** Off Retina: go there first, and do the rest when the page is back. From a
+ *  click on another dataset that is a new tab, so the work here stays put
+ *  (annkri, report 673; Ames 2026-12-02: "Yes, new tab"). */
 async function toRetina(after: string): Promise<boolean> {
   if (onRetina()) return false;
   const ds = DATASETS.find(d => d.id === RACE_DATASET);
   if (!ds) return true;
+  const url = after === 'all' ? scienceFairLink() : `${location.origin}${location.pathname}?racelab=${encodeURIComponent(after)}`;
+  if (!landing && openInNewTab(url)) { open.value = false; return true; }
   try { sessionStorage.setItem(AFTER_SWITCH, after); } catch { /* */ }
   open.value = false;
   await switchToDataset(ds);
@@ -348,7 +356,25 @@ onMounted(() => {
   // the view to hold still first.
   // A shared Science Fair link (?sciencefair): straight in, once; the address
   // loses the word so a reload does not open it again.
-  if (/[?&]sciencefair/.test(location.search)) {
+  // A race step opened in a new tab (?racelab=, from toRetina): on Retina it
+  // runs here; off it, this tab goes to Retina and runs it once there.
+  const lab = new URLSearchParams(location.search).get('racelab') || '';
+  if (lab) {
+    try { const u = new URL(location.href); u.searchParams.delete('racelab'); window.history.replaceState(window.history.state, '', u.toString()); } catch { /* */ }
+    if (/^[jtk]?d{1,2}$/.test(lab)) {
+      landing = true;
+      setTimeout(async () => {
+        await viewSettled(true);
+        while (performance.now() < 12000) await new Promise(r => setTimeout(r, 500));
+        await viewSettled(true);
+        if (onRetina()) { await runAfter(lab); return; }
+        const ds = DATASETS.find(d => d.id === RACE_DATASET);
+        try { sessionStorage.setItem(AFTER_SWITCH, lab); } catch { /* */ }
+        if (ds) await switchToDataset(ds);
+      }, 1500);
+    }
+  }
+  if (/[?&]sciencefair\b/.test(location.search)) {
     try { const u = new URL(location.href); u.searchParams.delete('sciencefair'); window.history.replaceState(window.history.state, '', u.toString()); } catch { /* */ }
     after = 'all';
   }
@@ -358,6 +384,7 @@ onMounted(() => {
   // The wish to see the Science Fair is kept in this tab until it opens, as
   // Pyr's start up can reload the page on the way (two tries, never a loop).
   if (after === 'all') {
+    landing = true;
     let tries = 0;
     try { tries = Number(sessionStorage.getItem(FAIR_TRIES) || 0) + 1; sessionStorage.setItem(FAIR_TRIES, String(tries)); sessionStorage.setItem(AFTER_SWITCH, 'all'); } catch { /* */ }
     setTimeout(async () => {
@@ -370,9 +397,15 @@ onMounted(() => {
       ensureNicknames(); await showAll();    // off Retina: switches there, and the kept wish opens it after
     }, 1500);
   }
+  if (after && after !== 'all') { landing = true; setTimeout(() => { void runAfter(after); }, 2500); }
+  setTimeout(() => { landing = false; }, 60000);
+});
+/** A race step kept across a switch to Retina: j jump, t race as a team, k
+ *  join a team, a bare number maps the cell. */
+async function runAfter(after: string) {
   const kind = /^[jtk]/.test(after) ? after[0] : '', n = Number(kind ? after.slice(1) : after) || 0;
   const jump = kind === 'j';
-  if (n) setTimeout(async () => {
+  if (n) {
     if (kind === 't' || kind === 'k') {
       if (!RACE_CELLS[n - 1] || !onRetina()) return;
       await load();
@@ -382,8 +415,8 @@ onMounted(() => {
     }
     if (jump) { if (!RACE_CELLS[n - 1] || !onRetina()) return; await load(); await jumpTo(rows.value[n - 1]); return; }
     await show(); const r = rows.value[n - 1]; if (r && onRetina()) void mapIt(r);
-  }, 2500);
-});
+  }
+}
 onUnmounted(() => { document.removeEventListener('nge:open-race-the-lab', show); document.removeEventListener('nge:open-science-fair', openFair); if (tick) clearInterval(tick); });
 /** The race: Pyr's cells done against the lab's clock running out. */
 const labPct = computed(() => Math.max(0, Math.min(100, (now.value - RACE_FROM) / (RACE_ENDS - RACE_FROM) * 100)));

@@ -14,6 +14,8 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { supabase } from '../supabase';
 import { useCellHistoryStore } from '../store';
 import { canonicalDataset, currentDatasetTag, datasetDisplayName, findDatasetByCanonical, switchToDataset } from '../datasets';
+import { cellLinkHref, spotLinkHref } from '../util/cell_link';
+import { openInNewTab } from '../util/new_tab';
 
 const props = defineProps<{ userId: string | null; isSelf: boolean }>();
 const emit = defineEmits<{ (e: 'jumped'): void }>();
@@ -136,6 +138,8 @@ function ago(iso: string) {
 
 async function jump(g: Group, r: Row) {
   if (g.dataset !== current.value) {
+    // Another dataset opens in a new tab, so the work here stays (report 673).
+    if (openInNewTab(r.pos ? spotLinkHref(r.pos, g.dataset, [r.segId]) : cellLinkHref(r.segId, g.dataset))) { emit('jumped'); return; }
     const ds = findDatasetByCanonical(g.dataset);
     if (!ds || !(await switchToDataset(ds, {forJump: true}))) { error.value = `Could not switch to ${label(g.dataset)}.`; return; }
     await new Promise(res => setTimeout(res, 800));  // let the new layers mount

@@ -100,6 +100,10 @@ let tags: {cell: FairCell; el: HTMLButtonElement; at: V3; dropped: boolean; w: n
 let compact = false;
 const COMPACT_BELOW = 170, FULL_ABOVE = 215;
 let leads: SVGSVGElement | null = null;
+/** The labels and their leaders sit on one low layer, just over the view, so
+ *  the game's own boxes (the report form, the bell, chat) cover them
+ *  (Krzysztof, report 670: the labels showed over the report form). */
+let layer: HTMLDivElement | null = null;
 let hud: HTMLElement | null = null;
 let onKey: ((e: KeyboardEvent) => void) | null = null;
 let onBack: (() => void) | null = null;
@@ -288,7 +292,10 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   // the labels, waiting for the ship
   leads = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   leads.setAttribute('class', 'ng-extend nge-fair-leads'); leads.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(leads);
+  layer = document.createElement('div');
+  layer.className = 'ng-extend nge-fair-layer';
+  document.body.appendChild(layer);
+  layer.appendChild(leads);
   tags = cells.map((c, i) => {
     const el = document.createElement('button');
     el.type = 'button';
@@ -299,7 +306,7 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
     // "I just wanted to remove the additional tooltip that showed on top of the box")
     el.setAttribute('aria-label', `${c.name}${c.type ? ', ' + c.type : ''}, ${STATE_WORD[c.state]}${c.who ? ', ' + c.who : ''}. Fly in to this cell`);
     el.onclick = () => { void glide(somas[i], 220_000, null, 1400); el.blur(); };
-    document.body.appendChild(el);
+    layer!.appendChild(el);
     if (compact) el.classList.add('nge-fair-tag--compact');
     return {cell: c, el, at: somas[i], dropped: false, w: 0, h: 0, size: {}};
   });
@@ -363,6 +370,7 @@ async function screenshot(btn: HTMLButtonElement) {
   for (const start of [pn, gl]) for (let el: Element | null = start ?? null; el; el = el.parentElement) keep.add(el);
   for (const t of tags) keep.add(t.el);
   if (leads) keep.add(leads);
+  if (layer) keep.add(layer);
   const marked: Element[] = [];
   for (const el of keep) for (const sib of Array.from(el.parentElement?.children ?? [])) {
     if (!keep.has(sib) && !sib.hasAttribute(CAPTURE_SKIP) && sib.tagName !== 'SCRIPT' && sib.tagName !== 'STYLE') { sib.setAttribute(CAPTURE_SKIP, ''); marked.push(sib); }
@@ -457,6 +465,7 @@ export function endScienceFair(restore = true) {
   for (const t of tags) t.el.remove();
   tags = [];
   leads?.remove(); leads = null;
+  layer?.remove(); layer = null;
   hud?.remove(); hud = null;
   clearStarship();
   setCameoSize();
@@ -510,6 +519,8 @@ function ensureStyle() {
 .ng-extend.nge-fair-tag--done .st { color: #ffe3a3; } .ng-extend.nge-fair-tag--held .st { color: #dcc9ff; }
 .ng-extend.nge-fair-tag .who { color: #c9dcf0; font-weight: 500; }
 .ng-extend.nge-fair-tag:hover, .ng-extend.nge-fair-tag:focus-visible { z-index: 9401; background: rgba(10, 24, 50, 0.94); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 50%, transparent); outline: none; }
+/* 3: just over the view (.neuroglancer-viewer is 2), under every box of the game */
+.ng-extend.nge-fair-layer { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
 .ng-extend.nge-fair-leads { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9399; pointer-events: none; }
 .ng-extend.nge-fair-leads line { stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.8; }
 .ng-extend.nge-fair-leads circle { filter: drop-shadow(0 0 4px currentColor); }

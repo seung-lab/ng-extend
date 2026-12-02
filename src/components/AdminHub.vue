@@ -2237,7 +2237,7 @@ function notifCategory(n: any): string {
   // Sent by Pyr itself to one player: streak milestones and the thank you
   // after three edits (Ames 2026-11-17: Announcements is only what we sent).
   if (/^🔥 \d+-Day Streak!$/u.test(t) || t === '💙 Thank you, for science!') return 'playerAuto';
-  if (/^Today in Pyr/.test(t)) return 'daily';
+  if (/^Today in Pyr\b/.test(t)) return 'daily';
   if (t === '✨ New Achievement!' || t === 'New Achievement!') return 'customBadge';         // admin-awarded special badge
   if (isAwardTitle(t)) return 'personalBadge';     // tutorial / building / exploration
   return 'announcement';

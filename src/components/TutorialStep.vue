@@ -554,7 +554,7 @@ watch(() => [props.step.title, props.step.text, props.step.html, props.step.next
     if (!computedStep.value.title && !computedStep.value.html) return; // not placed yet: updateChipPosition fills it
     let html = html0;
     if (text) html = await marked.parse(text);
-    if (html) html = html.replace(/<a\s+(?![^>]*target=)([^>]*href="https?:[^>]*)>/gi, '<a target="_blank" rel="noopener" $1>');
+    if (html) html = html.replace(/<a\s+(?![^>]*\btarget=)([^>]*href="https?:[^>]*)>/gi, '<a target="_blank" rel="noopener" $1>');
     computedStep.value = { ...computedStep.value, title, html, nextLabel, image, embed };
 });
 /**

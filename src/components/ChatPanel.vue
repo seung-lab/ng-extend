@@ -27,6 +27,7 @@ function openNurroProfile() {
 }
 import { canonicalDataset, datasetDisplayName, switchToDataset, segLayerName, DATASETS } from '../datasets';
 import { cellLinkHref } from '../util/cell_link';
+import { openInNewTab } from '../util/new_tab';
 import { LIVE_CHAT_PREFIX, HELP_CHAT_PREFIX, OLD_HELP_CHAT_PREFIX } from '../store';
 import { invite as teamInvite, teamAccess } from '../util/team_session';
 import { currentDatasetTag } from '../datasets';
@@ -1460,6 +1461,8 @@ async function confirmSegJump() {
   const active = activeDatasetName();
   const needSwitch = !!target && (!active || canonicalDataset(p.dataset) !== canonicalDataset(active));
   if (needSwitch) {
+    // Another dataset opens in a new tab, so the work here stays (report 673).
+    if (openInNewTab(cellLinkHref(p.segRef, p.dataset))) return;
     const ok = await switchToDataset(target!, {forJump: true});
     if (ok) {
       // Let the new layers mount before moving the camera to the segment.

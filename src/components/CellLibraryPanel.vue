@@ -66,6 +66,8 @@ import { retinaAnnotationLayersByDefault } from '../store';
 import MecMarkStatus from './MecMarkStatus.vue';
 import { mecKindOfLayer } from '../util/mec_marks';
 import { buildState } from '../hunt_build';
+import { openInNewTab } from '../util/new_tab';
+import { cellLinkHref as cellHref, spotLinkHref as spotHref } from '../util/cell_link';
 import { datasetLocked, findDatasetBySegName, findDatasetByCanonical, switchToDataset, canonicalDataset, segLayerName, currentSegLayerName, currentSegLayer, currentCellTypes, currentDatasetTag, cellTypeLabel, datasetDisplayName, datasetAbbrev, DATASETS, DATASET_GROUPS, SPECIES_ICONS, type DatasetEntry } from '../datasets';
 import { CONNECTOME_QUEST_RESOURCES } from '../data/connectome-quest';
 import scytheIcon from '../../static/tags/scythe-icon.png';
@@ -2489,7 +2491,16 @@ function isOnDataset(raw: string | undefined | null): boolean {
 
 /** Jump to a help request, switching dataset automatically when it lives on
  *  another one (Amy: "check dataset ID and automatically jump"). */
+/** Off this dataset: open the cell or spot in a new tab (report 673), true when it did. */
+function openElsewhere(dataset: string | null | undefined, segId: string | undefined, pos: ArrayLike<number> | null | undefined): boolean {
+  if (!dataset || isOnDataset(dataset)) return false;
+  const spot = pos && pos.length >= 3 && Array.from(pos).some(n => n) ? pos : null;
+  if (!segId && !spot) return false;
+  return openInNewTab(spot ? spotHref(spot, dataset, segId ? [segId] : []) : cellHref(segId!, dataset));
+}
+
 async function jumpToReq(req: HelpRequest) {
+  if (openElsewhere(req.dataset, req.segId, req.position)) return;
   const crossing = !isOnDataset(req.dataset);
   if (crossing) rememberAfterSwitch(req.id);
   if (!(await ensureDataset(req.dataset))) {
@@ -2708,6 +2719,7 @@ function zoomToTagLevel() {
 }
 
 async function jumpToTag(tag: IssueTag) {
+  if (openElsewhere(tag.dataset, tag.segId, tag.position)) return;
   if (!(await ensureDataset(tag.dataset))) {
     flashJumpError(`Could not switch to ${datasetHeading(tag.dataset)}.`);
     return;
@@ -3028,6 +3040,7 @@ function linkHashState(link: WorkingLink): any | null {
  *  alongside the URL (dataset, position, segments) instead of trusting a
  *  hash that no longer describes a working state. */
 async function openLinkStructured(link: WorkingLink, targetDs: any) {
+  if (link.dataset && openElsewhere(link.dataset, link.visibleSegments?.[0], link.position)) return;
   if (targetDs && link.dataset && link.dataset !== activeDataset.value) {
     const ok = await switchToDataset(targetDs, {forJump: true});
     if (ok) activeDataset.value = link.dataset;
@@ -3059,6 +3072,8 @@ function openLink(link: WorkingLink) {
   }
   const current = activeDataset.value;
   if (link.dataset && current && link.dataset !== current && targetDs) {
+    // Another dataset opens in a new tab, so the work here stays (report 673).
+    if (openInNewTab(linkUrl)) return;
     // Reuse the cross-dataset confirmation pattern (synthesize a HelpRequest-shaped object).
     jumpConfirmReq.value = {
       id: `link:${link.id}`,
