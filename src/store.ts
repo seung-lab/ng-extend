@@ -1148,6 +1148,10 @@ export interface UserPreferences {
   /** No snow at the lit neuron (src/util/snow.ts). Defaults to false: it snows
    *  there in the last week of December. */
   hideSnow?: boolean;
+  /** The neuron's string lights warm white instead of rainbow colors (the
+   *  holiday lights card, Ames 2026-12-01: "maybe we should try rainbow string
+   *  lights?"). Defaults to false: rainbow. */
+  whiteLights?: boolean;
   /** The tab the Cell Library opens on (Nik 2026-10-09). Unset: My Cells. */
   cellLibraryStartTab?: 'mine' | 'available' | 'claimed' | 'all' | 'help' | 'links';
   /** Jumping to a cell ADDS it to the view instead of replacing what is

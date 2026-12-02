@@ -43,6 +43,20 @@ const painted = new Set<string>();
 /** Warm white, as in Ames's picture: between white and gold (Ames
  *  2026-11-30: "too white", then "too warm, a little less warm"). */
 const WARM: [number, number, number] = [1, 0.87, 0.64];
+/** Rainbow string lights (Ames 2026-12-01: "maybe we should try rainbow
+ *  string lights?"): the card's own bulb colors, in turn along the string.
+ *  The lights card's switch goes back to warm white (userPrefs.whiteLights). */
+const RAINBOW: [number, number, number][] = [
+  [1, 0.22, 0.3],     // red
+  [1, 0.74, 0.25],    // gold
+  [0.25, 0.95, 0.55], // green
+  [0.3, 0.62, 1],     // blue
+  [1, 0.5, 0.18],     // orange
+  [0.74, 0.45, 1],    // purple
+];
+function whiteLights(): boolean {
+  try { return useUserPreferencesStore().prefs.whiteLights === true; } catch { return false; }
+}
 /** The string lights up from the bottom to the top, once the cell is drawn
  *  (Ames 2026-11-30: "load the neuron first, and then animate the lights in
  *  from the bottom to the top"). */
@@ -152,7 +166,9 @@ function nmPerUnit(): [number, number, number] | null {
 function buildGlows(per: [number, number, number], tree: HolidayTree) {
   const pts: number[][] = [];
   const BULB_NM = tree.bulbNm;
-  const add = (p: number[]) => pts.push([...p, 0.8 + 0.2 * ((pts.length * 0.618) % 1)]);   // a little uneven, as real bulbs are
+  // a little uneven, as real bulbs are; and its turn in the colors, along the string
+  const add = (p: number[]) => pts.push([...p, 0.8 + 0.2 * ((pts.length * 0.618) % 1), pts.length]);
+  const white = whiteLights();
   for (const {taut, p: line} of tree.strands) {
     if (taut) {
       // Round the apical dendrite: a bulb every so far along the line.
@@ -184,15 +200,23 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
   const bp = new Float32Array(n * 3), hp = new Float32Array(n * 6);
   const bc = new Float32Array(n * 4), hc = new Float32Array(n * 8);
   const bs = new Float32Array(n), hs = new Float32Array(n * 2);
-  pts.forEach(([x, y, z, b], i) => {
+  pts.forEach(([x, y, z, b, turn], i) => {
     // the bulb hangs from the wire: its middle a little below it
     const c = [x / per[0], (y + BULB_NM * 0.45) / per[1], z / per[2]];
     bp.set(c, i * 3);
+    if (!white) {
+      const c = RAINBOW[turn % RAINBOW.length];
+      // a colored bulb: its core a little paler, its glow the full color
+      bc.set([0, 1, 2].map(k => (0.75 * c[k] + 0.25) * b * CORE).concat(1), i * 4);
+      hc.set([0, 1, 2].map(k => c[k] * b * HALO * 1.1).concat(1), i * 8);
+      hc.set([0, 1, 2].map(k => c[k] * b * BLOOM * 1.2).concat(1), i * 8 + 4);
+    } else {
     bc.set([WARM[0] * b * CORE, WARM[1] * b * CORE, WARM[2] * b * CORE, 1], i * 4);
     bs[i] = BULB_NM * 1.7;
     hp.set(c, i * 6); hp.set(c, i * 6 + 3);
     hc.set([WARM[0] * b * HALO, WARM[1] * b * HALO * 0.92, WARM[2] * b * HALO * 0.75, 1], i * 8);
     hc.set([WARM[0] * b * BLOOM, WARM[1] * b * BLOOM * 0.85, WARM[2] * b * BLOOM * 0.6, 1], i * 8 + 4);
+    }
     hs[i * 2] = BULB_NM * 3.2;
     hs[i * 2 + 1] = BULB_NM * 7;
   });
@@ -253,13 +277,23 @@ function check() {
     seenAt = 0;
   }
   snowOn(viewer, want && cell ? {key: segKey(cell.seg), tree: cell.tree, per: nmPerUnit()} : null);
+  // The color switch: the string changes at once, already lit.
+  if (want && showing && cell && builtPer !== `${nmPerUnit()?.join()}|${whiteLights()}`) {
+    const per = nmPerUnit()!;
+    buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = `${per.join()}|${whiteLights()}`;
+    aim();
+    setNgeGlow(haloGlow, GLOW_GROUP);
+    setNgeGlow(bulbsGlow, GROUP);
+    try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
+  }
   if (want === showing) { if (want) aim(); return; }
   showing = want;
   if (want && cell) {
     const per = nmPerUnit();
     if (!per) { showing = false; return; }
     shownTree = cell.tree;
-    if (builtFor !== cell.tree || builtPer !== per.join()) { buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = per.join(); }
+    const key = `${per.join()}|${whiteLights()}`;
+    if (builtFor !== cell.tree || builtPer !== key) { buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = key; }
     aim();
     setNgeGlow(haloGlow, GLOW_GROUP);
     setNgeGlow(bulbsGlow, GROUP);

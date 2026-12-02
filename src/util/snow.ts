@@ -95,7 +95,7 @@ function newFlake(s: Sheet, anywhere: boolean): Flake {
   const z = Math.pow(Math.random(), 1.8);
   return {
     x: Math.random() * (s.w + 120) - 60, y: anywhere ? Math.random() * s.h : -12, z,
-    size: 2 + 7.5 * z, phase: Math.random() * 6.283, vx: 0, vy: 0, life: 1,
+    size: 1.4 + 5 * z, phase: Math.random() * 6.283, vx: 0, vy: 0, life: 1,
     kind: z > 0.62 && Math.random() < 0.55 ? 1 : 0,
   };
 }

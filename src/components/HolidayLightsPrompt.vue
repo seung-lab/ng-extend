@@ -14,6 +14,7 @@
  *  - See the big tree: off to the decked MEC cell (util/holiday_trees.ts).
  *  - The Sandbox neuron: off to the lit cell there.
  *  - Top bar lights: a switch for the string along the top bar alone.
+ *  - Rainbow lights: the neuron's string in rainbow colors, or warm white.
  *  - Snow: in the last week of December, a switch for the snow at the neuron.
  *  - Lights out / Turn the lights on: every light off, or all back on,
  *    the top bar's too.
@@ -22,8 +23,8 @@
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 
-const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null }>();
-const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, snow: null, close: null });
+const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null; white: boolean }>();
+const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, rainbow: null, snow: null, close: null });
 const goEl = ref<HTMLButtonElement | null>(null);
 /** A ring of light from where the button is pressed. */
 const popping = ref(false);
@@ -75,6 +76,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
                   :disabled="props.lightsOff" @click="emit('bar')"
                   :title="props.lightsOff ? 'Turn the lights on first' : (props.barOff ? 'Hang the lights along the top bar' : 'Take down the top bar lights')">
             <span class="nge-glow-switch-label">Top bar lights</span>
+            <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
+          </button>
+          <button class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.white"
+                  :disabled="props.lightsOff" @click="emit('rainbow')"
+                  :title="props.lightsOff ? 'Turn the lights on first' : (props.white ? 'Rainbow colors on the neuron' : 'Warm white lights on the neuron')">
+            <span class="nge-glow-switch-label">Rainbow lights</span>
             <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
           </button>
           <button v-if="props.snowOff !== null" class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.snowOff"

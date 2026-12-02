@@ -74,6 +74,8 @@ function toggleLights() { try { useUserPreferencesStore().save(lightsHidden() ? 
 function barLightsHidden(): boolean { return useUserPreferencesStore().prefs.hideBarLights === true; }
 function toggleBarLights() { try { useUserPreferencesStore().save({ hideBarLights: !barLightsHidden() }); } catch { /* not signed in */ } }
 const showSnowSwitch = snowSeason();
+function whiteLights(): boolean { return useUserPreferencesStore().prefs.whiteLights === true; }
+function toggleRainbow() { try { useUserPreferencesStore().save({ whiteLights: !whiteLights() }); } catch { /* not signed in */ } }
 function toggleSnow() { try { useUserPreferencesStore().save({ hideSnow: !snowHidden() }); } catch { /* not signed in */ } }
 // It opens the lights card (Ames 2026-11-30: "a pop-up ... that can take you
 // to a neuron that has Christmas lights on it, or can turn lights on the top").
@@ -2138,7 +2140,7 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                 <path d="M4 18 H10 M4 19.8 H10" stroke="#5d6878" stroke-width="0.7" />
               </svg>
             </button>
-            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" :bar-off="barLightsHidden()" :snow-off="showSnowSwitch ? snowHidden() : null" @snow="toggleSnow()" @visit="lightsVisit()" @tree="treeVisit()" @toggle="toggleLights()" @bar="toggleBarLights()" @close="askLights = false" />
+            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" :bar-off="barLightsHidden()" :snow-off="showSnowSwitch ? snowHidden() : null" :white="whiteLights()" @rainbow="toggleRainbow()" @snow="toggleSnow()" @visit="lightsVisit()" @tree="treeVisit()" @toggle="toggleLights()" @bar="toggleBarLights()" @close="askLights = false" />
           </div>
         </div>
         <ScreenshotDialog v-if="showShareShot" :show="showShareShot" mode="attach"
