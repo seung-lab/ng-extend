@@ -95,7 +95,7 @@ let raf = 0, camRaf = 0;
 let tags: {cell: FairCell; el: HTMLButtonElement; at: V3; dropped: boolean; w: number; h: number; size: Record<string, [number, number]>}[] = [];
 /** Like a map zoomed out (Ames 2026-12-01: "how do maps handle labels when you
  *  are zoomed out?"): while the cell bodies crowd on screen each label is just
- *  its name, and the rest opens on keyboard focus; zoomed in, the full labels come back.
+ *  its name, and the rest opens on hover; zoomed in, the full labels come back.
  *  Two thresholds, so it does not flicker between them. */
 let compact = false;
 const COMPACT_BELOW = 170, FULL_ABOVE = 215;
@@ -295,7 +295,8 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
     el.className = `ng-extend nge-fair-tag nge-fair-tag--${c.state}`;
     el.style.setProperty('--c', CELL_HEX[(c.n - 1) % CELL_HEX.length]);
     el.innerHTML = tagHtml(c);
-    el.title = `${c.name}: fly in to this cell`;
+    // no title: the browser's own tooltip sat on top of the label (Ames 2026-12-02:
+    // "I just wanted to remove the additional tooltip that showed on top of the box")
     el.setAttribute('aria-label', `${c.name}${c.type ? ', ' + c.type : ''}, ${STATE_WORD[c.state]}${c.who ? ', ' + c.who : ''}. Fly in to this cell`);
     el.onclick = () => { void glide(somas[i], 220_000, null, 1400); el.blur(); };
     document.body.appendChild(el);
@@ -499,17 +500,16 @@ function ensureStyle() {
 .ng-extend.nge-fair-tag .ty { color: #9fe6ff; }
 .ng-extend.nge-fair-tag .st { display: inline-flex; align-items: center; gap: 5px; color: #e4eefa; }
 .ng-extend.nge-fair-tag .sd { display: none; }
-/* zoomed out: just the name, with its status dot */
+/* zoomed out: just the name, with its status dot; the rest on hover */
 .ng-extend.nge-fair-tag--compact { padding: 2px 8px 3px 7px; }
 .ng-extend.nge-fair-tag--compact .nm { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; }
 .ng-extend.nge-fair-tag--compact .sd { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--s); box-shadow: 0 0 6px var(--s); }
-/* no hover state (Ames 2026-12-02: "disable tooltip hover state"): a label stays as it is under the pointer; keyboard focus still opens it */
-.ng-extend.nge-fair-tag--compact:not(:focus-visible) .was, .ng-extend.nge-fair-tag--compact:not(:focus-visible) .ty, .ng-extend.nge-fair-tag--compact:not(:focus-visible) .st { display: none; }
-.ng-extend.nge-fair-tag--compact:focus-visible .sd { display: none; }
+.ng-extend.nge-fair-tag--compact:not(:hover):not(:focus-visible) .was, .ng-extend.nge-fair-tag--compact:not(:hover):not(:focus-visible) .ty, .ng-extend.nge-fair-tag--compact:not(:hover):not(:focus-visible) .st { display: none; }
+.ng-extend.nge-fair-tag--compact:hover .sd, .ng-extend.nge-fair-tag--compact:focus-visible .sd { display: none; }
 .ng-extend.nge-fair-tag .st i { width: 6px; height: 6px; border-radius: 50%; background: var(--s); box-shadow: 0 0 6px var(--s); }
 .ng-extend.nge-fair-tag--done .st { color: #ffe3a3; } .ng-extend.nge-fair-tag--held .st { color: #dcc9ff; }
 .ng-extend.nge-fair-tag .who { color: #c9dcf0; font-weight: 500; }
-.ng-extend.nge-fair-tag:focus-visible { z-index: 9401; background: rgba(10, 24, 50, 0.94); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 50%, transparent); outline: none; }
+.ng-extend.nge-fair-tag:hover, .ng-extend.nge-fair-tag:focus-visible { z-index: 9401; background: rgba(10, 24, 50, 0.94); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 50%, transparent); outline: none; }
 .ng-extend.nge-fair-leads { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9399; pointer-events: none; }
 .ng-extend.nge-fair-leads line { stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.8; }
 .ng-extend.nge-fair-leads circle { filter: drop-shadow(0 0 4px currentColor); }
