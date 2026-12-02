@@ -148,7 +148,8 @@ document.addEventListener('nge:team-start', (async () => {
       <ul class="nge-team-members">
         <li v-for="m in team.members" :key="m.id" class="nge-team-member">
           <span class="nge-team-dot" :style="{ background: m.color }" aria-hidden="true"></span>
-          <span class="nge-team-name" :title="m.name">{{ m.name }}</span>
+          <span class="nge-team-name" :title="m.name" :style="team.race ? { color: m.color } : undefined">{{ m.name }}</span>
+          <span v-if="team.race && m.id === team.race.captain" class="nge-team-tag" :style="{ color: m.color }">captain</span>
           <span v-if="m.id === myId" class="nge-team-tag">you</span>
           <span v-else-if="m.id === team.leader && team.mode === 'mentor'" class="nge-team-tag">leading</span>
           <template v-if="m.id !== myId">

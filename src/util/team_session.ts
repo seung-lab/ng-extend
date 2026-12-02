@@ -84,6 +84,20 @@ function me(): { id: string; name: string } {
   const b: any = backend();
   return { id: String(b.userId || ''), name: String(b.chatHandle || b.username || b.userName || 'Player') };
 }
+/** On a race team, colors say who is who (Ames 2026-12-02: "color code the
+ *  orbs by players and match colors to names in the team? captain is gold"):
+ *  the captain gold, you blue, each teammate their own color, the same for
+ *  their orb, their dot and their name. */
+const CAPTAIN_GOLD = '#ffd36e';
+const MATE_COLORS = ['#b58cff', '#5dffa0', '#ff7aa8', '#ff8a5c', '#4ad6ff'];
+function memberColor(id: string): string {
+  if (!team.race) return colorOf(id);
+  if (id === team.race.captain) return CAPTAIN_GOLD;
+  if (id === me().id) return SELF_ORB;
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return MATE_COLORS[h % MATE_COLORS.length];
+}
 function colorOf(id: string): string {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
@@ -260,7 +274,7 @@ async function joinRoom(id: string, mode: TeamMode, leader: string, opts: { wait
   const self = me();
   if (!self.id || !id) return;
   team.room = id; team.mode = mode; team.leader = leader || self.id;
-  team.members = [{ id: self.id, name: self.name, color: colorOf(self.id) }];
+  team.members = [{ id: self.id, name: self.name, color: memberColor(self.id) }];
   team.following = '';
   synced = false;
   adopted = false;
@@ -344,7 +358,7 @@ export function sendTeamChat(text: string): boolean {
   const self = me();
   send('chat', { text: t, name: self.name });
   try { saved?.say(t); } catch { /* said live only */ }
-  pushChat({ by: self.id, name: self.name, color: colorOf(self.id), text: t, at: Date.now() });
+  pushChat({ by: self.id, name: self.name, color: memberColor(self.id), text: t, at: Date.now() });
   return true;
 }
 
@@ -410,9 +424,9 @@ function onPresence() {
     if (!p?.id) continue;
     const id = String(p.id);
     if (next.some(m => m.id === id)) continue;
-    next.push({ id, name: String(p.name || 'Player').slice(0, 40), color: String(p.color || colorOf(id)), pos: before.get(id)?.pos });
+    next.push({ id, name: String(p.name || 'Player').slice(0, 40), color: team.race ? memberColor(id) : String(p.color || colorOf(id)), pos: before.get(id)?.pos });
   }
-  if (!next.some(m => m.id === self.id)) next.unshift({ id: self.id, name: self.name, color: colorOf(self.id) });
+  if (!next.some(m => m.id === self.id)) next.unshift({ id: self.id, name: self.name, color: memberColor(self.id) });
   next.sort((a, b) => (a.id === self.id ? -1 : b.id === self.id ? 1 : a.name.localeCompare(b.name)));
   for (const m of next) if (!before.has(m.id) && m.id !== self.id) say(`${m.name} joined.`, 4000);
   for (const m of before.values()) if (!next.some(n => n.id === m.id)) say(`${m.name} left.`, 4000);
@@ -718,7 +732,7 @@ function drawTeammates() {
   const points: any[] = team.members.filter(m => m.id !== self && m.pos).map(m => ({ type: 'point', id: 'tm_' + m.id, point: m.pos, description: m.name, props: [m.color] }));
   // Your own orb too, in blue (Ames 2026-12-02: "show my own orb in blue").
   const mine = myPos();
-  if (mine) points.push({ type: 'point', id: 'tm_self', point: mine, description: 'You', props: [SELF_ORB] });
+  if (mine) points.push({ type: 'point', id: 'tm_self', point: mine, description: 'You', props: [memberColor(self)] });
   if (!points.length) { removePosLayer(); return; }
   let managed = viewer.layerManager.managedLayers.find((l: any) => l.name === POS_LAYER && !l.archived);
   if (!managed) {
