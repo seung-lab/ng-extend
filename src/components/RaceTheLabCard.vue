@@ -17,6 +17,8 @@ import { RACE_NAME, RACE_DATASET, RACE_ENDS, RACE_FROM, RACE_CELLS, raceClaimToO
 import { getRootFromSupervoxel, isLatestRoots, latestDescendants } from '../widgets/pcg_service';
 import { nicknameOf, nicknameKeyOf, setNickname, ensureNicknames, NICKNAME_MAX } from '../util/nicknames';
 import nurroArt from '../../static/nurro/nurro-super-v2.png';
+import { FLIGHT_SVG } from '../data/toolbar-icons';
+import { showScienceFair, endScienceFair, scienceFairOpen } from '../util/science_fair_tour';
 
 const backend = useProofreadingBackendStore();
 const history = useCellHistoryStore();
@@ -205,6 +207,29 @@ async function mapIt(r: Row) {
   } finally { busy.value = 0; }
 }
 
+/** All 18 at once (Ames 2026-12-01: "an 'open all the science fair cells' type
+ *  button at the top that uses the rocket ship intro ability to drop labels to
+ *  put who did what cell plus the cell name and type", "include status:
+ *  complete / in progress"): the Starship flies over them and drops a label on
+ *  each. See src/util/science_fair_tour.ts. */
+const fairBusy = ref(false);
+async function showAll() {
+  note.value = '';
+  if (await toRetina('all')) return;
+  fairBusy.value = true;
+  try {
+    if (!loaded.value) await load();
+    await soon();
+    if (!types.value.size) await Promise.race([loadTypes(), new Promise<void>(res => setTimeout(res, 3000))]);
+    const cells = rows.value.map(r => ({
+      n: r.n, root: r.root, point: r.point, name: r.nick || `Mystery Cell ${r.n}`, formerly: r.nick ? `Mystery ${r.n}` : '',
+      type: r.type, state: r.state, who: r.state === 'open' ? '' : (r.mine ? 'you' : r.who),
+    }));
+    open.value = false;
+    if (!(await showScienceFair(cells, () => void show()))) { open.value = true; note.value = 'Pyr could not show the cells here. Try again once Retina has loaded.'; }
+  } finally { fairBusy.value = false; }
+}
+
 /** For Ames: the class list's two parts as comma lists, which Pyr's ID box
  *  takes as they are (Ames 2026-11-30: "needs to include commas so it can be
  *  pasted into pyr"). */
@@ -228,6 +253,7 @@ async function copy(mark: string, which: Row[]) {
  *  the start line until the progress is in, then flown once per opening. */
 const flown = ref(false);
 async function show() {
+  if (scienceFairOpen()) endScienceFair();
   flown.value = false;
   open.value = true; now.value = Date.now(); naming.value = 0;
   ensureNicknames();
@@ -240,6 +266,7 @@ onMounted(() => {
   // Came from "Map it" on another dataset: open the card on that cell.
   let after = '';
   try { after = sessionStorage.getItem(AFTER_SWITCH) || ''; sessionStorage.removeItem(AFTER_SWITCH); } catch { /* */ }
+  if (after === 'all') setTimeout(async () => { if (onRetina()) { await load(); await showAll(); } }, 2500);
   const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
   if (n) setTimeout(async () => {
     if (jump) { if (!RACE_CELLS[n - 1] || !onRetina()) return; await load(); await jumpTo(rows.value[n - 1]); return; }
@@ -279,6 +306,12 @@ const clock = computed(() => {
           </div>
         </header>
 
+        <button class="nge-race-fair" type="button" :disabled="fairBusy" @click="showAll"
+                title="See all 18 cells together on Retina, each labeled with its name, who did it, its type and its status">
+          <span class="nge-race-fair-ic" aria-hidden="true" v-html="FLIGHT_SVG"></span>
+          <span>{{ fairBusy ? 'Getting the cells ready' : 'Show all the Science Fair cells' }}</span>
+          <span class="nge-race-fair-sub">{{ done }} complete, labeled by the Starship</span>
+        </button>
         <p class="nge-race-blurb">These cells need proofreading, but the proofreading manager is on vacation! Map as many as you can before Wednesday!</p>
         <!-- How to (Ames 2026-11-30), folded until asked for. -->
         <details class="nge-race-how">
@@ -406,6 +439,14 @@ const clock = computed(() => {
 .nge-race-digit b { font: 700 22px/1 ui-monospace, 'Cascadia Code', monospace; color: #7fe0ff; text-shadow: 0 0 10px rgba(127, 224, 255, 0.7); }
 .nge-race-digit small { margin-top: 3px; font: 600 8.5px/1 ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(200, 215, 235, 0.6); }
 
+.nge-race .nge-race-fair { box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; width: 100%; height: auto; min-width: 0; margin: 14px 0 0; padding: 9px 14px; border-radius: 12px; cursor: pointer;
+  font: 800 14px/1.3 Roboto, Inter, sans-serif; letter-spacing: 0.01em; text-transform: none; text-align: left; color: #fff5dc;
+  border: 1px solid rgba(255, 211, 110, 0.7); background: linear-gradient(90deg, rgba(255, 211, 110, 0.22), rgba(201, 166, 255, 0.16) 60%, rgba(127, 224, 255, 0.16)); box-shadow: 0 0 16px rgba(255, 211, 110, 0.12); transition: background 0.15s, box-shadow 0.15s; }
+.nge-race .nge-race-fair:hover:not(:disabled), .nge-race .nge-race-fair:focus-visible { border-color: #ffd36e; background: linear-gradient(90deg, rgba(255, 211, 110, 0.36), rgba(201, 166, 255, 0.26) 60%, rgba(127, 224, 255, 0.26)); box-shadow: 0 0 20px rgba(255, 211, 110, 0.35); outline: none; }
+.nge-race .nge-race-fair:disabled { opacity: 0.7; cursor: wait; }
+.nge-race-fair-ic { display: inline-flex; width: 20px; height: 20px; }
+.nge-race-fair-ic svg { width: 20px !important; height: 20px !important; color: #ffd36e !important; }
+.nge-race-fair-sub { margin-left: auto; font: 600 11px/1.3 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.04em; color: rgba(255, 227, 163, 0.85); }
 .nge-race-blurb { margin: 14px 0 12px; font-size: 14.5px; line-height: 1.5; color: rgba(233, 242, 255, 0.95); }
 
 .nge-race-track { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: rgba(5, 10, 26, 0.55); border: 1px solid rgba(127, 224, 255, 0.2); }

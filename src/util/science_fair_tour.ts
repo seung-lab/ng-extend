@@ -1,0 +1,397 @@
+/**
+ * Science Fair cells (Ames 2026-12-01): "an 'open all the science fair
+ * cells' type button at the top that uses the rocket ship intro ability to
+ * drop labels to put who did what cell plus the cell name and type", with
+ * "status: complete / in progress".
+ *
+ * From the Race the Lab card, on Retina: all 18 race cells at once, seen from
+ * above, each in its card color (gold complete, violet in progress, cyan
+ * open). The Starship comes through its portal (the cameo the MICrONS warp
+ * uses, src/util/starship.ts), then flies low over every cell body, and each
+ * cell's label drops in as the ship passes over it. The labels are the Mind
+ * Control game's cell tags, made taller: the cell's name, who did it, its
+ * type and its status, on a leader line to the cell body; crowded ones move
+ * apart. A click on a label flies in to that cell.
+ *
+ * The player's own cells, colors and view come back when it closes (Done,
+ * Esc, or the card again).
+ */
+import {quat} from 'neuroglancer/util/geom';
+import {Uint64} from 'neuroglancer/util/uint64';
+import {setStatedColor} from '../widgets/widget_utils';
+import {clearStarship, dockStarship, flyStarship, starshipAt, starshipEta, starshipHop, starshipMoving, cameraAxes} from './starship';
+
+type V3 = [number, number, number];
+export interface FairCell {
+  n: number;
+  root: string;
+  /** The cell body, in Retina voxels (16, 16, 40 nm). */
+  point: [number, number, number];
+  name: string;
+  /** "Mystery 4", when the cell has a nickname. */
+  formerly: string;
+  type: string;
+  state: 'done' | 'held' | 'open';
+  who: string;
+}
+
+const LAYER_MATCH = 'stroeh_mouse_retina';
+const STATE_HEX: Record<FairCell['state'], number> = {done: 0xffd36e, held: 0xc9a6ff, open: 0x7fe0ff};
+const STATE_WORD: Record<FairCell['state'], string> = {done: 'Complete', held: 'In progress', open: 'Open'};
+/** The ship's size: a twentieth of the wide view, as it parks (5 um ship). */
+const CAMEO = 10;
+/** The ship flies this far above the cell bodies, toward the camera (nm). */
+const FLY_ABOVE = 25_000;
+
+const viewerNow = (): any => (window as any).viewer;
+function nmPerUnit(): V3 | null {
+  const s = viewerNow()?.coordinateSpace?.value?.scales;
+  return s && s.length >= 3 ? [0, 1, 2].map(i => (Number(s[i]) || 1e-9) * 1e9) as V3 : null;
+}
+function threeDPanel(): any {
+  for (const pn of viewerNow()?.display?.panels ?? []) if (pn?.element?.classList?.contains('nge-3d-panel')) return pn;
+  return null;
+}
+function toScreen(p: V3, nm: V3): [number, number] | null {
+  const pn = threeDPanel();
+  const vp = pn?.projectionParameters?.value?.viewProjectionMat;
+  if (!vp) return null;
+  const g = [p[0] / nm[0], p[1] / nm[1], p[2] / nm[2]];
+  const w = vp[3] * g[0] + vp[7] * g[1] + vp[11] * g[2] + vp[15];
+  if (w <= 0) return null;
+  const x = (vp[0] * g[0] + vp[4] * g[1] + vp[8] * g[2] + vp[12]) / w, y = (vp[1] * g[0] + vp[5] * g[1] + vp[9] * g[2] + vp[13]) / w;
+  const r = pn.element.getBoundingClientRect();
+  return [r.left + (x + 1) / 2 * r.width, r.top + (1 - y) / 2 * r.height];
+}
+function segLayer(): any {
+  return (viewerNow()?.layerManager?.managedLayers ?? []).find((m: any) => !m?.archived &&
+    String(m?.layer?.dataSources?.[0]?.spec?.url ?? '').includes('graphene://') &&
+    String(m?.layer?.dataSources?.[0]?.spec?.url ?? '').includes(LAYER_MATCH) &&
+    m.layer?.displayState?.segmentationGroupState?.value?.visibleSegments);
+}
+const packed = (hex: number) => ((hex >> 16) & 0xff) | (hex & 0xff00) | ((hex & 0xff) << 16);
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const smooth = (t: number) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/* ── what is put back at the end ── */
+interface Saved {
+  ml: any; segments: string[]; colors: Map<string, number | undefined>;
+  pos: Float32Array; scale: number; orient: number[]; layout: any; axis: boolean | null; boxes: boolean | null;
+}
+let saved: Saved | null = null;
+let active = false;
+let raf = 0, camRaf = 0;
+let tags: {cell: FairCell; el: HTMLButtonElement; at: V3; dropped: boolean; w: number; h: number}[] = [];
+let leads: SVGSVGElement | null = null;
+let hud: HTMLElement | null = null;
+let onKey: ((e: KeyboardEvent) => void) | null = null;
+let onBack: (() => void) | null = null;
+let wide: {pos: V3; scaleNm: number} | null = null;
+
+export function scienceFairOpen(): boolean { return active; }
+
+/** Glide the camera (no sudden changes, as everywhere in Pyr's tours). */
+function glide(toNm: V3, heightNm: number, orient: number[] | null, ms = 1600): Promise<void> {
+  cancelAnimationFrame(camRaf);
+  const v = viewerNow(), nm = nmPerUnit();
+  if (!v || !nm) return Promise.resolve();
+  const unit = Math.min(nm[0], nm[1], nm[2]);
+  const p0 = Array.from(v.navigationState.position.value as Float32Array).map((x, i) => x * nm[i]) as V3;
+  const s0 = v.projectionScale.value as number, s1 = heightNm / unit;
+  const q0 = quat.clone(v.projectionOrientation.orientation), q1 = orient ? quat.fromValues(orient[0], orient[1], orient[2], orient[3]) : q0;
+  if (reducedMotion()) ms = 1;
+  const t0 = performance.now();
+  return new Promise(done => {
+    const step = (now: number) => {
+      const e = smooth((now - t0) / ms);
+      try {
+        v.navigationState.position.value = Float32Array.from(p0.map((x, i) => (x + (toNm[i] - x) * e) / nm[i]));
+        v.projectionScale.value = s0 * Math.pow(s1 / s0, e);
+        v.projectionOrientation.restoreState(Array.from(quat.slerp(quat.create(), q0, q1, e)));
+      } catch { /* the view went away */ }
+      if (e < 1 && active) camRaf = requestAnimationFrame(step); else done();
+    };
+    camRaf = requestAnimationFrame(step);
+  });
+}
+
+function tagHtml(c: FairCell): string {
+  const who = c.state === 'done' ? `<span class="who">by ${esc(c.who || 'a player')}</span>` : c.state === 'held' && c.who ? `<span class="who">${esc(c.who)} is on it</span>` : '';
+  return `<span class="nm">${esc(c.name)}</span>`
+    + (c.formerly ? `<span class="was">${esc(c.formerly)}</span>` : '')
+    + (c.type ? `<span class="ty">${esc(c.type.replace(/ cell\b/i, ''))}</span>` : '')
+    + `<span class="st"><i></i>${STATE_WORD[c.state]}${who ? ' · ' : ''}${who}</span>`;
+}
+
+/** Each frame: labels over their cell bodies, crowded ones moved apart, each
+ *  on a leader back to its body; a label drops in as the ship passes over. */
+function placeTags(nm: V3) {
+  const pn = threeDPanel(), r = pn?.element?.getBoundingClientRect();
+  if (!r) return;
+  const ship = starshipAt(), sp = ship ? toScreen(ship, nm) : null;
+  const boxes: {i: number; ax: number; ay: number; x: number; y: number; w: number; h: number}[] = [];
+  tags.forEach((t, i) => {
+    const s = toScreen(t.at, nm);
+    if (!s || s[0] < r.left - 40 || s[0] > r.right + 40 || s[1] < r.top - 40 || s[1] > r.bottom + 40) { t.el.style.display = 'none'; return; }
+    t.el.style.display = '';
+    if (!t.w) { t.w = t.el.offsetWidth; t.h = t.el.offsetHeight; }
+    if (!t.dropped && sp && Math.hypot(sp[0] - s[0], sp[1] - s[1]) < 70) drop(t);
+    boxes.push({i, ax: s[0], ay: s[1], x: s[0] - t.w / 2, y: s[1] - t.h - 22, w: t.w, h: t.h});
+  });
+  // moved apart: a few rounds of pushing each overlapping pair away from each
+  // other, mostly up and down (the same start every frame, so nothing jitters)
+  const pad = 6;
+  for (let k = 0; k < 40; k++) {
+    let moved = false;
+    for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
+      const A = boxes[a], B = boxes[b];
+      const ox = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x) + pad, oy = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y) + pad;
+      if (ox <= 0 || oy <= 0) continue;
+      moved = true;
+      if (oy < ox * 1.6) { const d = oy / 2 * (A.y + A.h / 2 <= B.y + B.h / 2 ? 1 : -1); A.y -= d; B.y += d; }
+      else { const d = ox / 2 * (A.x + A.w / 2 <= B.x + B.w / 2 ? 1 : -1); A.x -= d; B.x += d; }
+    }
+    for (const B of boxes) {
+      B.x = Math.max(r.left + 8, Math.min(r.right - B.w - 8, B.x));
+      B.y = Math.max(r.top + 56, Math.min(r.bottom - B.h - 70, B.y));
+    }
+    if (!moved) break;
+  }
+  let svg = '';
+  for (const B of boxes) {
+    const t = tags[B.i];
+    t.el.style.left = `${B.x.toFixed(1)}px`; t.el.style.top = `${B.y.toFixed(1)}px`;
+    if (!t.dropped) continue;
+    const hex = '#' + STATE_HEX[t.cell.state].toString(16).padStart(6, '0');
+    const lx = Math.max(B.x + 10, Math.min(B.x + B.w - 10, B.ax)), ly = B.ay < B.y ? B.y : B.y + B.h;
+    svg += `<line x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${B.ax.toFixed(1)}" y2="${B.ay.toFixed(1)}" stroke="${hex}"/><circle cx="${B.ax.toFixed(1)}" cy="${B.ay.toFixed(1)}" r="3" fill="${hex}"/>`;
+  }
+  if (leads && leads.innerHTML !== svg) leads.innerHTML = svg;
+}
+
+function drop(t: typeof tags[number]) {
+  if (t.dropped) return;
+  t.dropped = true;
+  t.el.classList.add('nge-fair-tag--in');
+  updateHud();
+}
+
+function updateHud() {
+  if (!hud) return;
+  const shown = tags.filter(t => t.dropped).length;
+  const count = (s: FairCell['state']) => tags.filter(t => t.cell.state === s).length;
+  (hud.querySelector('.nge-fair-sum') as HTMLElement).innerHTML =
+    `<b>${count('done')}</b> complete <i class="d"></i> <b>${count('held')}</b> in progress <i class="d"></i> <b>${count('open')}</b> open`
+    + (shown < tags.length ? `<span class="nge-fair-drop">Dropping labels ${shown}/${tags.length}</span>` : '');
+}
+
+/** Show the cells and fly the ship over them. `back` reopens the card. */
+export async function showScienceFair(cells: FairCell[], back?: () => void): Promise<boolean> {
+  endScienceFair();
+  const v = viewerNow(), nm = nmPerUnit(), ml = segLayer();
+  if (!v || !nm || !ml || !cells.length) return false;
+  ensureStyle();
+  active = true;
+  onBack = back ?? null;
+  document.dispatchEvent(new CustomEvent('nge:close-all-panels'));
+  document.dispatchEvent(new CustomEvent('nge:close-cell-library'));
+
+  // what to put back
+  const group = ml.layer.displayState.segmentationGroupState.value;
+  const colorMap = ml.layer.displayState.segmentationColorGroupState?.value?.segmentStatedColors;
+  const colors = new Map<string, number | undefined>();
+  for (const c of cells) {
+    try { const tmp = new Uint64(); colors.set(c.root, colorMap?.get(Uint64.parseString(c.root), tmp) ? tmp.low : undefined); } catch { colors.set(c.root, undefined); }
+  }
+  let layout: any = null;
+  try { layout = v.layout.toJSON(); } catch { /* keep it */ }
+  saved = {
+    ml, colors, layout,
+    segments: [...group.visibleSegments].map((s: any) => s.toString()),
+    pos: Float32Array.from(v.navigationState.position.value), scale: v.projectionScale.value,
+    orient: Array.from(v.projectionOrientation.orientation as Float32Array),
+    axis: v.showAxisLines?.value ?? null, boxes: v.showDefaultAnnotations?.value ?? null,
+  };
+
+  // the 18 cells, in their card colors
+  try {
+    group.visibleSegments.clear();
+    for (const c of cells) {
+      const seg = Uint64.parseString(c.root);
+      try { if (colorMap) setStatedColor(colorMap, seg, packed(STATE_HEX[c.state])); } catch { /* its own color */ }
+      group.visibleSegments.add(seg);
+    }
+    ml.setVisible?.(true);
+    v.layout.restoreState('3d');
+    v.showAxisLines.value = false;
+    v.showDefaultAnnotations.value = false;
+    v.selectedLayer.visible = false;
+  } catch (e) { console.warn('[science fair] could not show the cells:', e); }
+
+  // seen from above, every cell body in the frame with room for its branches
+  const somas = cells.map(c => c.point.map((x, i) => x * [16, 16, 40][i]) as V3);
+  const lo = [0, 1, 2].map(i => Math.min(...somas.map(p => p[i]))), hi = [0, 1, 2].map(i => Math.max(...somas.map(p => p[i])));
+  const ctr = [0, 1, 2].map(i => (lo[i] + hi[i]) / 2) as V3;
+  const pr = threeDPanel()?.element?.getBoundingClientRect();
+  const aspect = pr && pr.height > 50 ? pr.width / pr.height : window.innerWidth / Math.max(1, window.innerHeight);
+  const heightNm = Math.max(hi[1] - lo[1], (hi[0] - lo[0]) / aspect) * 1.18 + 160_000;
+  wide = {pos: ctr, scaleNm: heightNm};
+
+  // the labels, waiting for the ship
+  leads = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  leads.setAttribute('class', 'ng-extend nge-fair-leads'); leads.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(leads);
+  tags = cells.map((c, i) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = `ng-extend nge-fair-tag nge-fair-tag--${c.state}`;
+    el.innerHTML = tagHtml(c);
+    el.title = `${c.name}: fly in to this cell`;
+    el.setAttribute('aria-label', `${c.name}${c.type ? ', ' + c.type : ''}, ${STATE_WORD[c.state]}${c.who ? ', ' + c.who : ''}. Fly in to this cell`);
+    el.onclick = () => { void glide(somas[i], 220_000, null, 1400); el.blur(); };
+    document.body.appendChild(el);
+    return {cell: c, el, at: somas[i], dropped: false, w: 0, h: 0};
+  });
+
+  // the bar at the bottom: the count, all of them again, back to the card, done
+  hud = document.createElement('div');
+  hud.className = 'ng-extend nge-fair-hud';
+  hud.setAttribute('role', 'region');
+  hud.setAttribute('aria-label', 'Science Fair cells');
+  hud.innerHTML = `<span class="nge-fair-title"><span class="nge-fair-star">★</span>Science Fair cells</span><span class="nge-fair-sum"></span>
+    <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-all">All cells</button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
+  document.body.appendChild(hud);
+  (hud.querySelector('.nge-fair-all') as HTMLElement).onclick = () => { if (wide) void glide(wide.pos, wide.scaleNm, [0, 0, 0, 1]); };
+  (hud.querySelector('.nge-fair-done') as HTMLElement).onclick = () => endScienceFair();
+  const backBtn = hud.querySelector('.nge-fair-back') as HTMLElement | null;
+  if (backBtn) backBtn.onclick = () => { const b = onBack; endScienceFair(); b?.(); };
+  updateHud();
+  onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); endScienceFair(); } };
+  window.addEventListener('keydown', onKey, true);
+
+  const tick = () => {
+    if (!active) return;
+    if (!segLayer()) { endScienceFair(false); return; }   // left Retina
+    placeTags(nm);
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+
+  await glide(ctr, heightNm, [0, 0, 0, 1], 1800);
+  if (!active) return true;
+  if (reducedMotion()) { tags.forEach(drop); return true; }
+  void flyOver(somas);
+  return true;
+}
+
+/** The ship comes through its portal, parks, then flies low over each cell
+ *  body in turn (nearest first) and parks again at the side. */
+async function flyOver(somas: V3[]) {
+  const nm = nmPerUnit()!;
+  // the labels all drop anyway, should anything hold the ship up
+  const fallback = setTimeout(() => { if (active) tags.forEach((t, k) => setTimeout(() => { if (active) drop(t); }, k * 90)); }, 30_000);
+  try {
+    void flyStarship(undefined, true, CAMEO).catch(() => { /* the labels drop on their own */ });
+    // parked beside the cells (portal and glide in: about five seconds)
+    for (let k = 0; k < 80 && active && (!starshipAt() || starshipMoving()); k++) await new Promise(r => setTimeout(r, 100));
+    if (!active) return;
+    const ship = starshipAt(), cam = cameraAxes(nm);
+    if (!ship || !cam) { tags.forEach(drop); return; }
+    // nearest first, from where the ship is
+    const left = somas.map((_, i) => i), order: number[] = [];
+    let at: V3 = ship;
+    while (left.length) {
+      let best = 0, bd = Infinity;
+      left.forEach((i, k) => { const d = Math.hypot(somas[i][0] - at[0], somas[i][1] - at[1]); if (d < bd) { bd = d; best = k; } });
+      const i = left.splice(best, 1)[0]; order.push(i); at = somas[i];
+    }
+    const lift = cam.toEye.map(x => x * FLY_ABOVE);
+    const route = order.map(i => somas[i].map((x, k) => x + lift[k]));
+    let len = 0;
+    for (let k = 1; k < route.length; k++) len += Math.hypot(route[k][0] - route[k - 1][0], route[k][1] - route[k - 1][1], route[k][2] - route[k - 1][2]);
+    starshipHop(route, Math.max(12, Math.min(22, len / 160_000)));
+    for (let k = 0; k < 300 && active && starshipEta() > 0; k++) await new Promise(r => setTimeout(r, 100));
+    if (!active) return;
+    tags.forEach(drop);
+    dockStarship(0.62, -0.3, 2600);
+  } finally { clearTimeout(fallback); }
+}
+
+/** Take it all away and put the player's view back (restore: false when the
+ *  dataset itself has gone). */
+export function endScienceFair(restore = true) {
+  if (!active && !tags.length && !hud) return;
+  active = false;
+  cancelAnimationFrame(raf); cancelAnimationFrame(camRaf);
+  if (onKey) { window.removeEventListener('keydown', onKey, true); onKey = null; }
+  for (const t of tags) t.el.remove();
+  tags = [];
+  leads?.remove(); leads = null;
+  hud?.remove(); hud = null;
+  clearStarship();
+  const s = saved, v = viewerNow();
+  saved = null;
+  if (!restore || !s || !v) return;
+  try {
+    const group = s.ml.layer.displayState.segmentationGroupState.value;
+    const colorMap = s.ml.layer.displayState.segmentationColorGroupState?.value?.segmentStatedColors;
+    if (colorMap) for (const [root, was] of s.colors) {
+      const seg = Uint64.parseString(root);
+      try { if (was === undefined) colorMap.delete(seg); else setStatedColor(colorMap, seg, was); } catch { /* leave it */ }
+    }
+    group.visibleSegments.clear();
+    for (const id of s.segments) group.visibleSegments.add(Uint64.parseString(id));
+    if (s.layout) v.layout.restoreState(s.layout);
+    v.navigationState.position.value = s.pos;
+    v.projectionScale.value = s.scale;
+    v.projectionOrientation.restoreState(s.orient);
+    if (s.axis !== null) v.showAxisLines.value = s.axis;
+    if (s.boxes !== null) v.showDefaultAnnotations.value = s.boxes;
+  } catch (e) { console.warn('[science fair] could not put the view back:', e); }
+}
+
+let styled = false;
+function ensureStyle() {
+  if (styled) return;
+  styled = true;
+  const st = document.createElement('style');
+  st.textContent = `
+/* the Mind Control cell tags (nge-sig-tag), taller: name, type, status */
+.ng-extend.nge-fair-tag { --c: #7fe0ff; position: fixed; z-index: 9400; display: grid; justify-items: start; gap: 1px; margin: 0; padding: 4px 9px 5px 8px; max-width: 190px; height: auto; min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); border-radius: 4px; background: rgba(6, 12, 28, 0.8); color: var(--c); cursor: pointer; text-align: left; text-transform: none; box-shadow: none;
+  font: 600 10px/1.3 'Inter', Roboto, sans-serif; letter-spacing: 0; white-space: nowrap;
+  opacity: 0; pointer-events: none; transform: translateY(-26px) scale(0.85); }
+.ng-extend.nge-fair-tag--done { --c: #ffd36e; } .ng-extend.nge-fair-tag--held { --c: #c9a6ff; }
+.ng-extend.nge-fair-tag--in { opacity: 1; pointer-events: auto; transform: none; animation: nge-fair-drop 0.55s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes nge-fair-drop { 0% { opacity: 0; transform: translateY(-26px) scale(0.85); } 60% { opacity: 1; } 100% { transform: none; } }
+.ng-extend.nge-fair-tag .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 700 11px/1.3 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.06em; text-shadow: 0 0 6px color-mix(in srgb, var(--c) 60%, transparent); }
+.ng-extend.nge-fair-tag .was { color: #c9dcf0; font-weight: 500; }
+.ng-extend.nge-fair-tag .ty { color: #9fe6ff; }
+.ng-extend.nge-fair-tag .st { display: inline-flex; align-items: center; gap: 5px; color: #e4eefa; }
+.ng-extend.nge-fair-tag .st i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+.ng-extend.nge-fair-tag .who { color: #c9dcf0; font-weight: 500; }
+.ng-extend.nge-fair-tag:hover, .ng-extend.nge-fair-tag:focus-visible { z-index: 9401; background: rgba(10, 24, 50, 0.94); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 50%, transparent); outline: none; }
+.ng-extend.nge-fair-leads { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9399; pointer-events: none; }
+.ng-extend.nge-fair-leads line { stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.8; }
+.ng-extend.nge-fair-leads circle { filter: drop-shadow(0 0 4px currentColor); }
+.ng-extend.nge-fair-hud { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 9402; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center;
+  max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px 10px 8px 16px; border-radius: 14px; color: #e9f2ff; font: 500 12.5px/1.3 Roboto, Inter, sans-serif;
+  background: linear-gradient(165deg, rgba(24, 40, 82, 0.95), rgba(12, 18, 44, 0.96) 55%, rgba(30, 20, 60, 0.95)); border: 1px solid rgba(127, 224, 255, 0.4);
+  box-shadow: 0 0 0 1px rgba(255, 211, 110, 0.15) inset, 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 30px rgba(127, 224, 255, 0.15); }
+.nge-fair-title { font: 800 13px/1.2 Roboto, Inter, sans-serif; color: #ffe3a3; white-space: nowrap; }
+.nge-fair-star { color: #ffd36e; text-shadow: 0 0 6px rgba(255, 211, 110, 0.8); margin-right: 6px; }
+.nge-fair-sum { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: rgba(220, 232, 248, 0.85); }
+.nge-fair-sum b { color: #fff; }
+.nge-fair-sum i.d { width: 3px; height: 3px; border-radius: 50%; background: rgba(200, 215, 235, 0.5); }
+.nge-fair-drop { margin-left: 6px; color: #9fe6ff; font: 600 11px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.06em; }
+.nge-fair-btns { display: inline-flex; gap: 6px; }
+.ng-extend.nge-fair-hud .nge-fair-btn { height: auto; min-width: 0; margin: 0; padding: 5px 13px; border-radius: 99px; cursor: pointer; font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none; letter-spacing: 0.01em;
+  color: #eaf8ff; border: 1px solid rgba(127, 224, 255, 0.6); background: rgba(127, 224, 255, 0.1); box-shadow: none; }
+.ng-extend.nge-fair-hud .nge-fair-btn:hover, .ng-extend.nge-fair-hud .nge-fair-btn:focus-visible { color: #fff; border-color: #7fe0ff; background: rgba(127, 224, 255, 0.24); outline: none; }
+.ng-extend.nge-fair-hud .nge-fair-done { border-color: rgba(255, 211, 110, 0.6); background: rgba(255, 211, 110, 0.12); color: #ffe3a3; }
+@media (max-width: 700px) { .ng-extend.nge-fair-tag { max-width: 140px; } .ng-extend.nge-fair-tag .was, .ng-extend.nge-fair-tag .who { display: none; } .ng-extend.nge-fair-hud { bottom: 84px; gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .ng-extend.nge-fair-tag--in { animation: none; } }
+`;
+  document.head.appendChild(st);
+}
