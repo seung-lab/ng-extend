@@ -418,17 +418,22 @@ async function flyOver(somas: V3[]) {
     if (!active) return;
     const ship = starshipAt(), cam = cameraAxes(nm);
     if (!ship || !cam) { tags.forEach(drop); return; }
-    // two sweeps across the screen (Ames 2026-12-02: "come out of the portal to
-    // the left and downward and sweep from the bottom right to bottom left
-    // upward then to right"): the lower half right to left, then the upper
-    // half left to right
+    // the route as it was (nearest first), from the bottom right cell, where
+    // the ship used to park: out of the portal it curves down and left
+    // straight into it, no stop and no swing round (Ames 2026-12-02: "the
+    // original route through cells was good", "it's just the entrance")
     const sx = (q: number[]) => q[0] * cam.right[0] + q[1] * cam.right[1] + q[2] * cam.right[2];
     const sy = (q: number[]) => q[0] * cam.up[0] + q[1] * cam.up[1] + q[2] * cam.up[2];
-    const byY = somas.map((_, i) => i).sort((a, b) => sy(somas[a]) - sy(somas[b]));
-    const half = Math.ceil(byY.length / 2);
-    const low = byY.slice(0, half).sort((a, b) => sx(somas[b]) - sx(somas[a]));
-    const high = byY.slice(half).sort((a, b) => sx(somas[a]) - sx(somas[b]));
-    const order = [...low, ...high];
+    const left = somas.map((_, i) => i), order: number[] = [];
+    let first = 0;
+    left.forEach((i, k) => { if (sx(somas[i]) - sy(somas[i]) > sx(somas[left[first]]) - sy(somas[left[first]])) first = k; });
+    order.push(left.splice(first, 1)[0]);
+    let at: V3 = somas[order[0]];
+    while (left.length) {
+      let best = 0, bd = Infinity;
+      left.forEach((i, k) => { const d = Math.hypot(somas[i][0] - at[0], somas[i][1] - at[1]); if (d < bd) { bd = d; best = k; } });
+      const i = left.splice(best, 1)[0]; order.push(i); at = somas[i];
+    }
     const lift = cam.toEye.map(x => x * FLY_ABOVE);
     const route = order.map(i => somas[i].map((x, k) => x + lift[k]));
     let len = 0;
