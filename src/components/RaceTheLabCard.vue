@@ -329,7 +329,7 @@ const clock = computed(() => {
           <div class="nge-race-headtext">
             <div class="nge-race-kicker"><span class="nge-race-star">★</span>Race results · Retina · 18 cells</div>
             <h2 class="nge-race-title nge-race-title--won">Citizen science wins!</h2>
-            <p class="nge-race-blurb">Congrats! Pyr players completed <b>{{ done }} of the 18</b> Mystery Cells before the Princeton Tracers got to them. Each one is now a Science Fair cell, done in Pyr, with the name its player gave it.</p>
+            <p class="nge-race-blurb">Congrats! Pyr players completed <b>{{ done === 18 ? 'all 18' : `${done} of the 18` }}</b> Mystery Cells before the Princeton tracer manager got back from vacay. Check them out in the Science Fair!</p>
           </div>
           <div class="nge-race-side">
             <div class="nge-race-score" :aria-label="`${done} of 18 cells completed in Pyr`"><b>{{ done }}</b><span>/18</span><small>completed in Pyr</small></div>
