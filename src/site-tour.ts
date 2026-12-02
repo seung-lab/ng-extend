@@ -187,7 +187,7 @@ Drop a point on the right cell and somewhere on the merged cell to find where it
   // ── Highlight Mode ───────────────────────────────────────────
   {
     title: "Highlight Mode",
-    text: `Keep track of what you have already checked. Turn on **Highlight Mode**, then **Ctrl+Click** two points on a cell: the stretch between them is marked with a highlighter stroke.`,
+    text: `Keep track of what you have already checked. Turn on **Highlight Mode** (**H**), then **Ctrl+Click** two points on a cell: the stretch between them is marked with a highlighter stroke.`,
     position: { element: '[data-icon-id="highlight"]', side: "bottom", offset: { x: 0, y: 14 } },
     highlight: true,
   },

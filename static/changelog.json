@@ -2,6 +2,49 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-02T15:53:00Z",
+      "title": "Cilia Quest 2: one click per centriole",
+      "items": [
+        "In Cilia Quest 2, each centriole now has four choices in one step: Basal body, Daughter, Unsure, or Not a centriole.",
+        "If you name both centrioles the same, the other one switches for you.",
+        "The jump arrow next to each centriole takes you to it."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:25:00Z",
+      "title": "Each Highlight color remembers its own settings",
+      "items": [
+        "Each Highlight color keeps its own Click, Color reach, Spread and Dim.",
+        "Any color can be dimmed, not only Checked.",
+        "Click has a new choice, Point: each click drops a plain point that does not color the cell.",
+        "Marks: choose + Points for a color, and each click that marks it still highlights and also leaves a point there. Undo takes the point with its mark."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:15:00Z",
+      "title": "Race Team: highlights stay with the team",
+      "items": [
+        "When a teammate leaves or opens another cell, the highlights they made stay with the team.",
+        "A captain who reloads gets back everything the team marked while they were away."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:11:00Z",
+      "title": "Highlight: clearer Click buttons",
+      "items": [
+        "In the Highlight box, Two points, Chain and One click are now separate, easier to read buttons.",
+        "With One click, the Each way slider is now called Spread."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:09:00Z",
+      "title": "A smoother Science Fair flight",
+      "items": [
+        "In the Science Fair the Starship comes out of its portal and flies straight down to the cells, with no stop and turn first.",
+        "The words on the Visit the Science Fair buttons sit in the middle."
+      ]
+    },
+    {
       "at": "2026-12-02T15:01:00Z",
       "title": "Nicknames for quest cells",
       "items": [

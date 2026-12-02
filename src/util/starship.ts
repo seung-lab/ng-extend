@@ -194,14 +194,16 @@ function viewAspect(): number {
 }
 /** Once landed: lift off and fly this route (nanometres), easing in and out,
  *  then hover at its end with the jets idling. */
-export function starshipHop(route: number[][], seconds: number, roll?: {from: number; to: number; turns: number}) {
+export function starshipHop(route: number[][], seconds: number, roll?: {from: number; to: number; turns: number}, opts: {noTurn?: boolean} = {}) {
   if (!shipNow) return;
   // Off the pad, a lift first; routes that start at the pad have their own.
   const lift = hop || !onPad ? [] : [add(shipNow, mul(liftNormal, 4000))];
   const start = route[0] as V3;
   const fromPad = onPad && !hop && Math.hypot(...sub(start, shipNow)) < 3000;
   let turn: V3[] = [];
-  if (!onPad && noseNow) {
+  // (noTurn: straight onto the route along one smooth curve, no swing round first;
+  // the Science Fair, Ames 2026-12-02: "it goes up then down then swoops")
+  if (!onPad && noseNow && !opts.noTurn) {
     const d = sub(start, shipNow), dl = Math.hypot(...d);
     if (dl > 1 && dot(mul(d, 1 / dl), noseNow) < 0.3) {
       let side = sub(d, mul(noseNow, dot(d, noseNow)));

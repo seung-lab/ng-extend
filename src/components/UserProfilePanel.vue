@@ -5014,7 +5014,8 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
   color: #e0ecff;
   margin-bottom: 6px;
 }
-.nge-fair-link { display: inline-flex; align-items: center; gap: 6px; height: auto; min-width: 0; margin: 8px 0 0; padding: 5px 13px; border-radius: 99px; cursor: pointer;
+/* the words have nothing below the line, so they sat high: a pixel more above (Ames 2026-12-02: "Vertically center this text") */
+.nge-fair-link { display: inline-flex; align-items: center; gap: 6px; height: auto; min-width: 0; margin: 8px 0 0; padding: 6px 13px 4px; border-radius: 99px; cursor: pointer;
   font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none; letter-spacing: 0.01em; color: #ffe3a3; border: 1px solid rgba(255, 211, 110, 0.6); background: rgba(255, 211, 110, 0.12); box-shadow: none; }
 .nge-fair-link:hover, .nge-fair-link:focus-visible { color: #fff; border-color: #ffd36e; background: rgba(255, 211, 110, 0.26); outline: none; }
 .nge-trophy-featured-desc {
