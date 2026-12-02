@@ -80,31 +80,32 @@ function readScreen() {
 const showDock = computed(() => signedIn.value && !hidden.value && !tutorialOnScreen.value
   && (!play.on || (onSandbox.value && boxClosed.value)));
 
+// one line each on a laptop (Ames 2026-12-02, her shorter text)
 const MAP_LINES = [
-  "<b>You</b> fix the cell's 3D shape where the AI got it wrong.",
-  '<b>Tools</b> Merge to add missing pieces, Cut to remove wrong ones.',
-  '<b>Finish</b> with Complete when the whole cell is right.',
-  '<b>Good for</b> players who like fixing shapes and following branches.',
+  '<b>You</b> map the cell.',
+  '<b>Tools</b> Merge and Cut.',
+  '<b>Finish</b> with Complete when the cell is done.',
+  '<b>Good for</b> players who like neuron mapping.',
 ];
 const FRAG_LINES = [
-  '<b>You</b> tidy up a piece of the retina nobody has traced yet.',
-  '<b>Finish</b> by marking its main dendrite or soma, then Submit.',
+  '<b>You</b> tidy up a missing cell.',
+  '<b>Finish</b> by marking its soma, then Submit.',
 ];
 const GLIA_LINES = [
   '<b>Stage 1</b> Is it a Muller glia? Yes or no.',
   '<b>Stage 2</b> Two glia stuck together: Cut them apart.',
 ];
 const QUEST2_LINES = [
-  "<b>You</b> check where a computer model put a cell's two centrioles.",
-  '<b>Tools</b> Yes or No, then a traced line for the cilium.',
-  '<b>Finish</b> with Submit and a cilium status.',
+  "<b>You</b> check where a model put a cell's centrioles.",
+  '<b>Tools</b> Yes or No, then trace the cilium.',
+  '<b>Finish</b> with Submit and cilium status.',
   '<b>Good for</b> players who like looking closely.',
 ];
 const QUEST_LINES = [
-  "<b>You</b> find the cell's cilium, a tiny antenna, and mark it.",
-  '<b>Tools</b> Annotation points, in three layers made for the quest.',
-  '<b>Finish</b> with Submit and a cilium status.',
-  '<b>Good for</b> players who like hunting for small details.',
+  '<b>You</b> find and mark the cilium, a tiny antenna.',
+  '<b>Tools</b> Annotations and 2D sleuthing.',
+  '<b>Finish</b> with Submit and cilium status.',
+  '<b>Good for</b> players who like hunting for details.',
 ];
 
 // The circuit frame is drawn to the card's real size, and again whenever
@@ -484,7 +485,7 @@ const raceResults = (Date.now() >= RACE_ENDS && Date.now() < RESULTS_UNTIL) || (
 }
 .nge-play-card {
   position: relative; isolation: isolate; box-sizing: border-box;
-  width: min(760px, 100%);
+  width: min(940px, 100%); /* wide enough for one line per card line (Ames 2026-12-02) */
   padding: 18px 24px 20px;
   color: #e6f3ff; font: 16.5px/1.5 'Inter', 'Roboto', sans-serif;
 }
