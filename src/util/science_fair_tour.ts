@@ -88,7 +88,13 @@ interface Saved {
 let saved: Saved | null = null;
 let active = false;
 let raf = 0, camRaf = 0;
-let tags: {cell: FairCell; el: HTMLButtonElement; at: V3; dropped: boolean; w: number; h: number}[] = [];
+let tags: {cell: FairCell; el: HTMLButtonElement; at: V3; dropped: boolean; w: number; h: number; size: Record<string, [number, number]>}[] = [];
+/** Like a map zoomed out (Ames 2026-12-01: "how do maps handle labels when you
+ *  are zoomed out?"): while the cell bodies crowd on screen each label is just
+ *  its name, and the rest opens on hover; zoomed in, the full labels come back.
+ *  Two thresholds, so it does not flicker between them. */
+let compact = false;
+const COMPACT_BELOW = 170, FULL_ABOVE = 215;
 let leads: SVGSVGElement | null = null;
 let hud: HTMLElement | null = null;
 let onKey: ((e: KeyboardEvent) => void) | null = null;
@@ -124,7 +130,7 @@ function glide(toNm: V3, heightNm: number, orient: number[] | null, ms = 1600): 
 
 function tagHtml(c: FairCell): string {
   const who = c.state === 'done' ? `<span class="who">by ${esc(c.who || 'a player')}</span>` : c.state === 'held' && c.who ? `<span class="who">${esc(c.who)} is on it</span>` : '';
-  return `<span class="nm">${esc(c.name)}</span>`
+  return `<span class="nm"><i class="sd"></i>${esc(c.name)}</span>`
     + (c.formerly ? `<span class="was">${esc(c.formerly)}</span>` : '')
     + (c.type ? `<span class="ty">${esc(c.type.replace(/ cell\b/i, ''))}</span>` : '')
     + `<span class="st"><i></i>${STATE_WORD[c.state]}${who ? ' · ' : ''}${who}</span>`;
@@ -141,10 +147,24 @@ function placeTags(nm: V3) {
     const s = toScreen(t.at, nm);
     if (!s || s[0] < r.left - 40 || s[0] > r.right + 40 || s[1] < r.top - 40 || s[1] > r.bottom + 40) { t.el.style.display = 'none'; return; }
     t.el.style.display = '';
-    if (!t.w) { t.w = t.el.offsetWidth; t.h = t.el.offsetHeight; }
+    const mode = compact ? 'c' : 'f';
+    if (!t.size[mode]) t.size[mode] = [t.el.offsetWidth, t.el.offsetHeight];
+    [t.w, t.h] = t.size[mode];
     if (!t.dropped && sp && Math.hypot(sp[0] - s[0], sp[1] - s[1]) < 70) drop(t);
     boxes.push({i, ax: s[0], ay: s[1], x: 0, y: 0, w: t.w, h: t.h});
   });
+  // how crowded: the mean distance from each cell body to its nearest one
+  if (boxes.length > 1) {
+    let sum = 0;
+    for (const A of boxes) { let best = Infinity; for (const B of boxes) if (B !== A) best = Math.min(best, Math.hypot(A.ax - B.ax, A.ay - B.ay)); sum += best; }
+    const nn = sum / boxes.length;
+    const want = compact ? nn < FULL_ABOVE : nn < COMPACT_BELOW;
+    if (want !== compact) {
+      compact = want;
+      for (const t of tags) t.el.classList.toggle('nge-fair-tag--compact', compact);
+      return;   // measured again next frame, in the new size
+    }
+  }
   // each label starts out from the middle of the group, past its own cell
   // body, so the bodies stay clear and the labels use the empty space round
   // the cells (a column of labels over them, first try in the real view)
@@ -211,6 +231,7 @@ function updateHud() {
 /** Show the cells and fly the ship over them. `back` reopens the card. */
 export async function showScienceFair(cells: FairCell[], back?: () => void): Promise<boolean> {
   endScienceFair();
+  compact = false;
   const v = viewerNow(), nm = nmPerUnit(), ml = segLayer();
   if (!v || !nm || !ml || !cells.length) return false;
   ensureStyle();
@@ -276,7 +297,8 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
     el.setAttribute('aria-label', `${c.name}${c.type ? ', ' + c.type : ''}, ${STATE_WORD[c.state]}${c.who ? ', ' + c.who : ''}. Fly in to this cell`);
     el.onclick = () => { void glide(somas[i], 220_000, null, 1400); el.blur(); };
     document.body.appendChild(el);
-    return {cell: c, el, at: somas[i], dropped: false, w: 0, h: 0};
+    if (compact) el.classList.add('nge-fair-tag--compact');
+    return {cell: c, el, at: somas[i], dropped: false, w: 0, h: 0, size: {}};
   });
 
   // the bar at the bottom: the count, all of them again, back to the card, done
@@ -394,6 +416,13 @@ function ensureStyle() {
 .ng-extend.nge-fair-tag .was { color: #c9dcf0; font-weight: 500; }
 .ng-extend.nge-fair-tag .ty { color: #9fe6ff; }
 .ng-extend.nge-fair-tag .st { display: inline-flex; align-items: center; gap: 5px; color: #e4eefa; }
+.ng-extend.nge-fair-tag .sd { display: none; }
+/* zoomed out: just the name, with its status dot; the rest on hover */
+.ng-extend.nge-fair-tag--compact { padding: 2px 8px 3px 7px; }
+.ng-extend.nge-fair-tag--compact .nm { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; }
+.ng-extend.nge-fair-tag--compact .sd { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--s); box-shadow: 0 0 6px var(--s); }
+.ng-extend.nge-fair-tag--compact:not(:hover):not(:focus-visible) .was, .ng-extend.nge-fair-tag--compact:not(:hover):not(:focus-visible) .ty, .ng-extend.nge-fair-tag--compact:not(:hover):not(:focus-visible) .st { display: none; }
+.ng-extend.nge-fair-tag--compact:hover .sd, .ng-extend.nge-fair-tag--compact:focus-visible .sd { display: none; }
 .ng-extend.nge-fair-tag .st i { width: 6px; height: 6px; border-radius: 50%; background: var(--s); box-shadow: 0 0 6px var(--s); }
 .ng-extend.nge-fair-tag--done .st { color: #ffe3a3; } .ng-extend.nge-fair-tag--held .st { color: #dcc9ff; }
 .ng-extend.nge-fair-tag .who { color: #c9dcf0; font-weight: 500; }
