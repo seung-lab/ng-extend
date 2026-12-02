@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Cilia Quest 2 (Ames 2026-12-01): the model's centrioles on this cell, each
- * with Jump and "Is it a centriole?", and after a Yes, which one it is. The
+ * with Jump and one choice of four: Basal body, Daughter, Not sure, or Not a
+ * centriole (one step, not two: a researcher's idea, report 668). The
  * answers go to the sheet with Submit; a confirmed point goes into its layer
  * at once (src/annotation_quests.ts placeConfirmed).
  */
@@ -23,11 +24,34 @@ const note = computed(() => {
   if (count.value === 1) return 'The model found one. Look for the other nearby.';
   return '';
 });
-const ANSWERS = [{ v: CHECK_YES, t: 'Yes' }, { v: CHECK_NO, t: 'No' }, { v: CHECK_UNSURE, t: 'Unsure' }];
-const ROLES = [{ v: ROLE_BASAL, t: 'Basal body', c: 'gold' }, { v: ROLE_DAUGHTER, t: 'Daughter centriole', c: 'red' }, { v: CHECK_UNSURE, t: 'Unsure', c: '' }];
-
-function answer(i: number, v: string) { setCheck(props.row, i, { correct: checks.value[i].correct === v ? '' : v }); emit('changed'); }
-function role(i: number, v: string) { setCheck(props.row, i, { is: checks.value[i].is === v ? '' : v }); emit('changed'); }
+/** The four choices, each kept as the two answers the sheet has always had:
+ *  "Is it a centriole?" and, after a Yes, which one. */
+const CHOICES = [
+  { v: 'bb', t: 'Basal body', c: 'gold' },
+  { v: 'dc', t: 'Daughter', c: 'red' },
+  { v: 'unsure', t: 'Not sure', c: '' },
+  { v: 'no', t: 'Not a centriole', c: '' },
+];
+function chosen(i: number): string {
+  const k = checks.value[i];
+  if (k.correct === CHECK_NO) return 'no';
+  if (k.correct === CHECK_UNSURE) return 'unsure';
+  if (k.correct === CHECK_YES) return k.is === ROLE_BASAL ? 'bb' : k.is === ROLE_DAUGHTER ? 'dc' : k.is === CHECK_UNSURE ? 'unsure' : '';
+  return '';
+}
+function choose(i: number, v: string) {
+  if (chosen(i) === v) setCheck(props.row, i, { correct: '', is: '' });
+  else if (v === 'no') setCheck(props.row, i, { correct: CHECK_NO });
+  else if (v === 'unsure') setCheck(props.row, i, { correct: CHECK_UNSURE });
+  else {
+    const is = v === 'bb' ? ROLE_BASAL : ROLE_DAUGHTER;
+    setCheck(props.row, i, { correct: CHECK_YES, is });
+    // A cell has one of each: the other centriole, if it was this one, becomes the other one.
+    const j = 1 - i, k = checks.value[j];
+    if (made.value.includes(j) && k.correct === CHECK_YES && k.is === is) setCheck(props.row, j, { is: is === ROLE_BASAL ? ROLE_DAUGHTER : ROLE_BASAL });
+  }
+  emit('changed');
+}
 
 /** The whole box folds from its title (Ames 2026-12-01), and stays as left. */
 const FOLD = 'nge-centriole-check-folded';
@@ -57,18 +81,11 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
       <div class="nge-cc-line">
         <span class="nge-cc-name">Centriole {{ i + 1 }}</span>
         <button class="nge-cc-jump" @click="goToPrediction(row, i)" :title="`Go to centriole ${i + 1}`">Jump</button>
-        <span class="nge-cc-ask">Is it a centriole?</span>
-        <span class="nge-cc-pills">
-          <button v-for="a in ANSWERS" :key="a.v" class="nge-cc-pill" :class="{ on: checks[i].correct === a.v }" :aria-pressed="checks[i].correct === a.v" @click="answer(i, a.v)">{{ a.t }}</button>
+        <span class="nge-cc-pills" role="group" :aria-label="`Centriole ${i + 1}: which is it?`">
+          <button v-for="o in CHOICES" :key="o.v" class="nge-cc-pill" :class="{ on: chosen(i) === o.v }" :aria-pressed="chosen(i) === o.v" @click="choose(i, o.v)"><span v-if="o.c" class="nge-cc-dot" :class="'nge-cc-dot--' + o.c"></span>{{ o.t }}</button>
         </span>
       </div>
-      <div v-if="checks[i].correct === CHECK_YES" class="nge-cc-line nge-cc-line--role">
-        <span class="nge-cc-ask">It is the</span>
-        <span class="nge-cc-pills">
-          <button v-for="o in ROLES" :key="o.v" class="nge-cc-pill" :class="{ on: checks[i].is === o.v }" :aria-pressed="checks[i].is === o.v" @click="role(i, o.v)"><span v-if="o.c" class="nge-cc-dot" :class="'nge-cc-dot--' + o.c"></span>{{ o.t }}</button>
-        </span>
-      </div>
-      <div v-else-if="checks[i].correct === CHECK_NO" class="nge-cc-note">Mark the right one in its layer.</div>
+      <div v-if="checks[i].correct === CHECK_NO" class="nge-cc-note">Mark the right one in its layer.</div>
       <div v-if="i === 1 && weak && !checks[i].correct" class="nge-cc-note">The model was not sure about this one.</div>
     </div>
     <div v-if="clash" class="nge-cc-note nge-cc-note--bad">Only one can be the {{ checks[0].is === ROLE_BASAL ? 'basal body' : 'daughter centriole' }}.</div>
