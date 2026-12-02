@@ -1956,8 +1956,8 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                             @click.stop="hideAnnouncement(nurroNoteId(msg))">×</button>
                   </template>
                   <template v-else-if="nurroGo(msg)">
-                    <span class="nge-chat-msg-text">{{ nurroGo(msg)!.text }}</span>
-                    <button type="button" class="nge-chat-view-chip nge-chat-note-open" @click.stop="goNurro(nurroGo(msg)!.event)">{{ nurroGo(msg)!.label }}</button>
+                    <span class="nge-chat-msg-text">{{ nurroGo(msg)?.text }}</span>
+                    <button type="button" class="nge-chat-view-chip nge-chat-note-open" @click.stop="goNurro(nurroGo(msg)?.event || '')">{{ nurroGo(msg)?.label }}</button>
                   </template>
                   <template v-else><template v-for="(part, pi) in msg.parts" :key="pi">
                     <template v-if="part.type === 'sender'"></template>
