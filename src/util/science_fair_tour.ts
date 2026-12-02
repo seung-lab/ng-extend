@@ -311,10 +311,11 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   hud.setAttribute('role', 'region');
   hud.setAttribute('aria-label', 'Science Fair');
   hud.innerHTML = `<span class="nge-fair-title"><img class="nge-fair-pyr" src="${pyrIcon}" alt="" />Science Fair</span><span class="nge-fair-sum"></span>
-    <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-shot" title="Save a picture of the Science Fair, labels and all"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h2.2l1.1-1.6h4.4l1.1 1.6h2.2v6.8h-11z" /><circle cx="8" cy="8.7" r="2.2" /></svg>Screenshot</button><button type="button" class="nge-fair-btn nge-fair-all">All cells</button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
+    <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-share" title="Copy a link that opens the Science Fair, labels and all"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.6 9.4 9.4 6.6M7.4 4.6l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2M8.6 11.4l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2" /></svg>Share</button><button type="button" class="nge-fair-btn nge-fair-shot" title="Save a picture of the Science Fair, labels and all"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h2.2l1.1-1.6h4.4l1.1 1.6h2.2v6.8h-11z" /><circle cx="8" cy="8.7" r="2.2" /></svg>Screenshot</button><button type="button" class="nge-fair-btn nge-fair-all">All cells</button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
   document.body.appendChild(hud);
   (hud.querySelector('.nge-fair-all') as HTMLElement).onclick = () => { if (wide) void glide(wide.pos, wide.scaleNm, VIEW); };
   (hud.querySelector('.nge-fair-done') as HTMLElement).onclick = () => endScienceFair();
+  (hud.querySelector('.nge-fair-share') as HTMLButtonElement).onclick = e => void shareLink(e.currentTarget as HTMLButtonElement);
   (hud.querySelector('.nge-fair-shot') as HTMLButtonElement).onclick = e => void screenshot(e.currentTarget as HTMLButtonElement);
   const backBtn = hud.querySelector('.nge-fair-back') as HTMLElement | null;
   if (backBtn) backBtn.onclick = () => { const b = onBack; endScienceFair(); b?.(); };
@@ -335,6 +336,18 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   if (reducedMotion()) { tags.forEach(drop); return true; }
   void flyOver(somas);
   return true;
+}
+
+/** The link to the Science Fair itself (Ames 2026-12-02: "how do I share a link
+ *  to the science fair", "share button doesn't include the labels"): Pyr's own
+ *  Share keeps the view, not this. ?sciencefair opens the whole thing,
+ *  Starship and labels (RaceTheLabCard.vue). */
+export function scienceFairLink(): string { return `${location.origin}${location.pathname}?sciencefair`; }
+async function shareLink(btn: HTMLButtonElement) {
+  const label = btn.lastChild as Text;
+  try { await navigator.clipboard.writeText(scienceFairLink()); label.textContent = 'Link copied'; }
+  catch { window.prompt('Copy this link to the Science Fair:', scienceFairLink()); }
+  setTimeout(() => { if (btn.isConnected) label.textContent = 'Share'; }, 1800);
 }
 
 /** A picture of the view and its labels (Ames 2026-12-02: "maybe we should add
@@ -518,7 +531,8 @@ function ensureStyle() {
   font: 700 10.5px/1 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; vertical-align: middle;
   color: #dff7ff; border: 0; background: linear-gradient(180deg, rgba(126, 224, 255, 0.22), rgba(40, 110, 200, 0.18)); box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.55); transition: background 0.15s, color 0.15s; }
 .ng-extend.nge-fair-hud .nge-fair-btn:hover, .ng-extend.nge-fair-hud .nge-fair-btn:focus-visible { color: #fff; background: linear-gradient(180deg, rgba(126, 224, 255, 0.42), rgba(40, 110, 200, 0.34)); box-shadow: inset 0 0 0 1px #9fefff, 0 0 10px rgba(126, 224, 255, 0.5); outline: none; }
-.ng-extend.nge-fair-hud .nge-fair-shot { gap: 6px; }
+.ng-extend.nge-fair-hud .nge-fair-shot, .ng-extend.nge-fair-hud .nge-fair-share { gap: 6px; }
+.ng-extend.nge-fair-hud .nge-fair-share svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .ng-extend.nge-fair-hud .nge-fair-shot svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
 .ng-extend.nge-fair-hud .nge-fair-btn:disabled { opacity: 0.7; cursor: wait; }
 .ng-extend.nge-fair-hud .nge-fair-done { color: #ffe3a3; background: linear-gradient(180deg, rgba(255, 211, 110, 0.24), rgba(200, 140, 40, 0.16)); box-shadow: inset 0 0 0 1px rgba(255, 211, 110, 0.65); }

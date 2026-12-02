@@ -294,6 +294,12 @@ onMounted(() => {
   // the Seg panel open), and that came after the Science Fair had set the view
   // (Ames 2026-12-02, "maybe a bug?": the ship filled the screen). So wait for
   // the view to hold still first.
+  // A shared Science Fair link (?sciencefair): straight in, once; the address
+  // loses the word so a reload does not open it again.
+  if (/[?&]sciencefair/.test(location.search)) {
+    try { const u = new URL(location.href); u.searchParams.delete('sciencefair'); history.replaceState(history.state, '', u.toString()); } catch { /* */ }
+    after = 'all';
+  }
   if (after === 'all') setTimeout(async () => { await viewSettled(); if (onRetina()) { await load(); await showAll(); } }, 1500);
   const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
   if (n) setTimeout(async () => {
