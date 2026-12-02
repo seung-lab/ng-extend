@@ -1003,7 +1003,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <label v-if="oneClick && !labOn" class="nge-hl-width" title="How far along the branch one click colors, each way from the click.">
-        <span>Each way</span>
+        <span>Spread</span>
         <input type="range" min="1" max="15" step="1" :value="spotUm" @input="onSpotInput" />
         <span class="nge-hl-width-val">{{ spotUm }} <span class="nge-hl-unit">µm</span></span>
       </label>
@@ -1278,6 +1278,12 @@ onBeforeUnmount(() => {
 .nge-hl-switch--3::after { display: none; }
 .nge-hl-switch--3 .nge-hl-switch-opt { min-width: 0; padding: 3px 7px 4px; letter-spacing: 0.14em; transition: color 0.15s ease, background 0.2s ease, box-shadow 0.2s ease; }
 .nge-hl-switch--3 .nge-hl-switch-opt[aria-checked="true"] { background: rgb(var(--sw) / 0.08); box-shadow: inset 0 -1px 0 rgb(var(--sw) / 0.55); }
+/* Each way to click is its own boxed button, easy to read, the chosen one
+   filled green (toknow, report 667; Ames 2026-12-02 picked "A"). */
+.nge-hl-switch--3 { border: 0; gap: 4px; overflow: visible; }
+.nge-hl-switch--3 .nge-hl-switch-opt { border: 1px solid rgba(160, 195, 230, 0.35); border-radius: 3px; padding: 4px 7px 5px; font-size: 9.5px; letter-spacing: 0.1em; color: rgba(200, 222, 245, 0.72); }
+.nge-hl-switch--3 .nge-hl-switch-opt:hover, .nge-hl-switch--3 .nge-hl-switch-opt:focus-visible { color: rgba(226, 240, 252, 0.95); border-color: rgba(180, 212, 240, 0.6); }
+.nge-hl-switch--3 .nge-hl-switch-opt[aria-checked="true"] { border-color: rgb(124 255 178 / 0.85); background: rgb(124 255 178 / 0.16); color: #eafff3; box-shadow: none; }
 .nge-hl-show3d--wrap { flex-wrap: wrap; }
 .nge-hl-switch-opt {
   position: relative; z-index: 1; min-width: 42px; padding: 3px 9px 4px; border: 0; cursor: pointer; background: transparent;
