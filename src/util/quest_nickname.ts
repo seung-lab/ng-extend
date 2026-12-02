@@ -32,7 +32,7 @@ const SECOND = (
   'Pioneer Navigator Ranger Scout Drifter Wanderer Nomad Stargazer Moonbeam Sunbeam Starlight Stardust Supernova Wormhole Singularity Horizon ' +
   'Zenith Equinox Solstice Constellation Zodiac Photon Proton Neutron Electron Quark Boson Neutrino Atom Molecule Particle Ion ' +
   'Isotope Plasma Prism Laser Beam Ray Spark Flare Flash Glow Glimmer Shimmer Ember Flame Blaze Neuron ' +
-  'Axon Dendrite Synapse Soma Spine Glia Cortex Ganglion Bouton Vesicle Receptor Signal Spike Impulse Circuit Network ' +
+  'Axon Dendrite Synapse Soma Spine Meteorite Cortex Ganglion Bouton Vesicle Receptor Signal Spike Impulse Circuit Network ' +
   'Pathway Arbor Branch Twig Root Sprout Vector Matrix Tensor Pixel Voxel Cipher Code Glitch Algorithm Theorem ' +
   'Paradox Enigma Riddle Puzzle Mystery Legend Myth Fable Rumor Whisper Echo Mirage Illusion Dream Vision Oracle ' +
   'Prophet Sage Wizard Sorcerer Mage Alchemist Enchanter Conjurer Illusionist Magician Seer Druid Bard Knight Paladin Rogue ' +
