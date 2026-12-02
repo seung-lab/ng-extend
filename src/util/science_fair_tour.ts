@@ -36,6 +36,8 @@ export interface FairCell {
 }
 
 const LAYER_MATCH = 'stroeh_mouse_retina';
+/** From above, turned a quarter: Retina's long y side across the screen. */
+const VIEW = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
 const STATE_HEX: Record<FairCell['state'], number> = {done: 0xffd36e, held: 0xc9a6ff, open: 0x7fe0ff};
 const STATE_WORD: Record<FairCell['state'], string> = {done: 'Complete', held: 'In progress', open: 'Open'};
 /** The ship's size: a twentieth of the wide view, as it parks (5 um ship). */
@@ -137,10 +139,24 @@ function placeTags(nm: V3) {
     t.el.style.display = '';
     if (!t.w) { t.w = t.el.offsetWidth; t.h = t.el.offsetHeight; }
     if (!t.dropped && sp && Math.hypot(sp[0] - s[0], sp[1] - s[1]) < 70) drop(t);
-    boxes.push({i, ax: s[0], ay: s[1], x: s[0] - t.w / 2, y: s[1] - t.h - 22, w: t.w, h: t.h});
+    boxes.push({i, ax: s[0], ay: s[1], x: 0, y: 0, w: t.w, h: t.h});
   });
+  // each label starts out from the middle of the group, past its own cell
+  // body, so the bodies stay clear and the labels use the empty space round
+  // the cells (a column of labels over them, first try in the real view)
+  const mx = boxes.reduce((a, B) => a + B.ax, 0) / Math.max(1, boxes.length), my = boxes.reduce((a, B) => a + B.ay, 0) / Math.max(1, boxes.length);
+  for (const B of boxes) {
+    let dx = B.ax - mx, dy = B.ay - my;
+    const d = Math.hypot(dx, dy);
+    if (d < 1) { dx = 0; dy = -1; } else { dx /= d; dy /= d; }
+    B.x = B.ax + dx * (B.w / 2 + 40) - B.w / 2;
+    B.y = B.ay + dy * (B.h / 2 + 34) - B.h / 2;
+  }
+  // never under the bar at the bottom
+  const hr = hud?.getBoundingClientRect();
+  const bottom = Math.min(r.bottom - 8, hr && hr.height ? hr.top - 8 : r.bottom - 70);
   // moved apart: a few rounds of pushing each overlapping pair away from each
-  // other, mostly up and down (the same start every frame, so nothing jitters)
+  // other (the same start every frame, so nothing jitters)
   const pad = 6;
   for (let k = 0; k < 40; k++) {
     let moved = false;
@@ -154,7 +170,7 @@ function placeTags(nm: V3) {
     }
     for (const B of boxes) {
       B.x = Math.max(r.left + 8, Math.min(r.right - B.w - 8, B.x));
-      B.y = Math.max(r.top + 56, Math.min(r.bottom - B.h - 70, B.y));
+      B.y = Math.max(r.top + 56, Math.min(bottom - B.h, B.y));
     }
     if (!moved) break;
   }
@@ -164,8 +180,10 @@ function placeTags(nm: V3) {
     t.el.style.left = `${B.x.toFixed(1)}px`; t.el.style.top = `${B.y.toFixed(1)}px`;
     if (!t.dropped) continue;
     const hex = '#' + STATE_HEX[t.cell.state].toString(16).padStart(6, '0');
-    const lx = Math.max(B.x + 10, Math.min(B.x + B.w - 10, B.ax)), ly = B.ay < B.y ? B.y : B.y + B.h;
-    svg += `<line x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${B.ax.toFixed(1)}" y2="${B.ay.toFixed(1)}" stroke="${hex}"/><circle cx="${B.ax.toFixed(1)}" cy="${B.ay.toFixed(1)}" r="3" fill="${hex}"/>`;
+    // from the nearest point of the label to its cell body
+    const lx = Math.max(B.x, Math.min(B.x + B.w, B.ax)), ly = Math.max(B.y, Math.min(B.y + B.h, B.ay));
+    if (Math.hypot(lx - B.ax, ly - B.ay) > 2) svg += `<line x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${B.ax.toFixed(1)}" y2="${B.ay.toFixed(1)}" stroke="${hex}"/>`;
+    svg += `<circle cx="${B.ax.toFixed(1)}" cy="${B.ay.toFixed(1)}" r="3" fill="${hex}"/>`;
   }
   if (leads && leads.innerHTML !== svg) leads.innerHTML = svg;
 }
@@ -235,7 +253,9 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   const ctr = [0, 1, 2].map(i => (lo[i] + hi[i]) / 2) as V3;
   const pr = threeDPanel()?.element?.getBoundingClientRect();
   const aspect = pr && pr.height > 50 ? pr.width / pr.height : window.innerWidth / Math.max(1, window.innerHeight);
-  const heightNm = Math.max(hi[1] - lo[1], (hi[0] - lo[0]) / aspect) * 1.18 + 160_000;
+  // A quarter turn (Ames's first look: the labels piled up in a column): the
+  // patch is longer in y than in x, so its long side runs across the screen.
+  const heightNm = Math.max(hi[0] - lo[0], (hi[1] - lo[1]) / aspect) * 1.25 + 160_000;
   wide = {pos: ctr, scaleNm: heightNm};
 
   // the labels, waiting for the ship
@@ -262,7 +282,7 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   hud.innerHTML = `<span class="nge-fair-title"><span class="nge-fair-star">★</span>Science Fair cells</span><span class="nge-fair-sum"></span>
     <span class="nge-fair-btns"><button type="button" class="nge-fair-btn nge-fair-all">All cells</button>${back ? '<button type="button" class="nge-fair-btn nge-fair-back">Race the Lab</button>' : ''}<button type="button" class="nge-fair-btn nge-fair-done">Done</button></span>`;
   document.body.appendChild(hud);
-  (hud.querySelector('.nge-fair-all') as HTMLElement).onclick = () => { if (wide) void glide(wide.pos, wide.scaleNm, [0, 0, 0, 1]); };
+  (hud.querySelector('.nge-fair-all') as HTMLElement).onclick = () => { if (wide) void glide(wide.pos, wide.scaleNm, VIEW); };
   (hud.querySelector('.nge-fair-done') as HTMLElement).onclick = () => endScienceFair();
   const backBtn = hud.querySelector('.nge-fair-back') as HTMLElement | null;
   if (backBtn) backBtn.onclick = () => { const b = onBack; endScienceFair(); b?.(); };
@@ -278,7 +298,7 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
   };
   raf = requestAnimationFrame(tick);
 
-  await glide(ctr, heightNm, [0, 0, 0, 1], 1800);
+  await glide(ctr, heightNm, VIEW, 1800);
   if (!active) return true;
   if (reducedMotion()) { tags.forEach(drop); return true; }
   void flyOver(somas);
