@@ -270,6 +270,9 @@ async function joinTeam(r: Row) {
   if (!r.holder) { note.value = 'Preview: on the live site this asks the player on this cell to let you join.'; return; }
   if (await toRetina('k' + r.n)) return;
   open.value = false;
+  // Off to the cell at once; the team's marks and its newest ID arrive once they say yes.
+  if (!current.value.has(r.listed)) await soon();
+  history.jumpToCell(rows.value[r.n - 1].root, r.point);
   await joinRaceTeam({ n: r.n, label: r.nick || `Mystery Cell ${r.n}`, listed: r.listed }, { id: r.holder, name: r.who });
 }
 const onMyTeam = (r: Row) => team.room === raceRoomOf(r.listed);
