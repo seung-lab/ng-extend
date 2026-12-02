@@ -5,8 +5,8 @@
  * "status: complete / in progress".
  *
  * From the Race the Lab card, on Retina: all 18 race cells at once, seen from
- * above, each in its card color (gold complete, violet in progress, cyan
- * open). The Starship comes through its portal (the cameo the MICrONS warp
+ * above, each in its own color (its status dot gold complete, violet in
+ * progress, cyan open). The Starship comes through its portal (the cameo the MICrONS warp
  * uses, src/util/starship.ts), then flies low over every cell body, and each
  * cell's label drops in as the ship passes over it. The labels are the Mind
  * Control game's cell tags, made taller: the cell's name, who did it, its
@@ -38,7 +38,11 @@ export interface FairCell {
 const LAYER_MATCH = 'stroeh_mouse_retina';
 /** From above, turned a quarter: Retina's long y side across the screen. */
 const VIEW = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
-const STATE_HEX: Record<FairCell['state'], number> = {done: 0xffd36e, held: 0xc9a6ff, open: 0x7fe0ff};
+/** A color for each cell (Ames 2026-12-01: "color them all different so
+ *  they're easier to tell apart"): bright and cheerful on the dark view, the
+ *  hues taken round the wheel in big steps so neighbors in the list differ. */
+const CELL_HEX = ['#ff6b6b', '#4dd0e1', '#ffd166', '#b388ff', '#7bed9f', '#ff9f43', '#5f9bff', '#ff7eb6', '#c6f05a',
+  '#40c4aa', '#ffb3a0', '#9fa8ff', '#f9e26b', '#ff5fd2', '#6fe3ff', '#ffa07a', '#a3e48b', '#d59bff'];
 const STATE_WORD: Record<FairCell['state'], string> = {done: 'Complete', held: 'In progress', open: 'Open'};
 /** The ship's size: a twentieth of the wide view, as it parks (5 um ship). */
 const CAMEO = 10;
@@ -179,7 +183,7 @@ function placeTags(nm: V3) {
     const t = tags[B.i];
     t.el.style.left = `${B.x.toFixed(1)}px`; t.el.style.top = `${B.y.toFixed(1)}px`;
     if (!t.dropped) continue;
-    const hex = '#' + STATE_HEX[t.cell.state].toString(16).padStart(6, '0');
+    const hex = CELL_HEX[(t.cell.n - 1) % CELL_HEX.length];
     // from the nearest point of the label to its cell body
     const lx = Math.max(B.x, Math.min(B.x + B.w, B.ax)), ly = Math.max(B.y, Math.min(B.y + B.h, B.ay));
     if (Math.hypot(lx - B.ax, ly - B.ay) > 2) svg += `<line x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${B.ax.toFixed(1)}" y2="${B.ay.toFixed(1)}" stroke="${hex}"/>`;
@@ -237,7 +241,7 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
     group.visibleSegments.clear();
     for (const c of cells) {
       const seg = Uint64.parseString(c.root);
-      try { if (colorMap) setStatedColor(colorMap, seg, packed(STATE_HEX[c.state])); } catch { /* its own color */ }
+      try { if (colorMap) setStatedColor(colorMap, seg, packed(parseInt(CELL_HEX[(c.n - 1) % CELL_HEX.length].slice(1), 16))); } catch { /* its own color */ }
       group.visibleSegments.add(seg);
     }
     ml.setVisible?.(true);
@@ -266,6 +270,7 @@ export async function showScienceFair(cells: FairCell[], back?: () => void): Pro
     const el = document.createElement('button');
     el.type = 'button';
     el.className = `ng-extend nge-fair-tag nge-fair-tag--${c.state}`;
+    el.style.setProperty('--c', CELL_HEX[(c.n - 1) % CELL_HEX.length]);
     el.innerHTML = tagHtml(c);
     el.title = `${c.name}: fly in to this cell`;
     el.setAttribute('aria-label', `${c.name}${c.type ? ', ' + c.type : ''}, ${STATE_WORD[c.state]}${c.who ? ', ' + c.who : ''}. Fly in to this cell`);
@@ -382,14 +387,15 @@ function ensureStyle() {
   border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); border-radius: 4px; background: rgba(6, 12, 28, 0.8); color: var(--c); cursor: pointer; text-align: left; text-transform: none; box-shadow: none;
   font: 600 10px/1.3 'Inter', Roboto, sans-serif; letter-spacing: 0; white-space: nowrap;
   opacity: 0; pointer-events: none; transform: translateY(-26px) scale(0.85); }
-.ng-extend.nge-fair-tag--done { --c: #ffd36e; } .ng-extend.nge-fair-tag--held { --c: #c9a6ff; }
+.ng-extend.nge-fair-tag { --s: #7fe0ff; } .ng-extend.nge-fair-tag--done { --s: #ffd36e; } .ng-extend.nge-fair-tag--held { --s: #c9a6ff; }
 .ng-extend.nge-fair-tag--in { opacity: 1; pointer-events: auto; transform: none; animation: nge-fair-drop 0.55s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes nge-fair-drop { 0% { opacity: 0; transform: translateY(-26px) scale(0.85); } 60% { opacity: 1; } 100% { transform: none; } }
 .ng-extend.nge-fair-tag .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 700 11px/1.3 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.06em; text-shadow: 0 0 6px color-mix(in srgb, var(--c) 60%, transparent); }
 .ng-extend.nge-fair-tag .was { color: #c9dcf0; font-weight: 500; }
 .ng-extend.nge-fair-tag .ty { color: #9fe6ff; }
 .ng-extend.nge-fair-tag .st { display: inline-flex; align-items: center; gap: 5px; color: #e4eefa; }
-.ng-extend.nge-fair-tag .st i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+.ng-extend.nge-fair-tag .st i { width: 6px; height: 6px; border-radius: 50%; background: var(--s); box-shadow: 0 0 6px var(--s); }
+.ng-extend.nge-fair-tag--done .st { color: #ffe3a3; } .ng-extend.nge-fair-tag--held .st { color: #dcc9ff; }
 .ng-extend.nge-fair-tag .who { color: #c9dcf0; font-weight: 500; }
 .ng-extend.nge-fair-tag:hover, .ng-extend.nge-fair-tag:focus-visible { z-index: 9401; background: rgba(10, 24, 50, 0.94); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 50%, transparent); outline: none; }
 .ng-extend.nge-fair-leads { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9399; pointer-events: none; }
