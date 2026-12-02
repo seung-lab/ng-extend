@@ -662,13 +662,34 @@ watch(() => [form.fixed, form.ends, form.where, form.point, form.pointOk, form.n
   pieces.list.map(p => `${p.root}|${p.cellType}|${p.cellTypeCustom}`).join(',')], queueProgress);
 onMounted(() => window.addEventListener('pagehide', flushProgress));
 onUnmounted(() => { window.removeEventListener('pagehide', flushProgress); void flushProgress(); });
+/** Open for the taking: nobody has completed or claimed it, this player included
+ *  (report 656, Ames 2026-12-02: "we should do the assignment improvement"). */
+function openForNext(r: OrphanSeg): boolean {
+  return !saves[r.id] && !taken.has(r.id) && !held.has(r.id) && !heldFragments.list.some(f => f.id === r.id);
+}
 async function step(d: number) {
   const g = group.value;
   const rows = cur.value.rows;
   if (d > 0 && isPool(g) && place.value >= rows.length - 1 && pool.more[g]) await loadPage(g);
   if (!rows.length) return;
-  const i = place.value < 0 ? (d > 0 ? 0 : rows.length - 1) : (place.value + d + rows.length) % rows.length;
-  void open(rows[i]);
+  if (d < 0) {
+    const i = place.value < 0 ? rows.length - 1 : (place.value - 1 + rows.length) % rows.length;
+    void open(rows[i]);
+    return;
+  }
+  // Next skips the ones already completed or claimed, by anyone, loading more
+  // of the lab's list as it goes; Previous still steps through every one.
+  const from = place.value;
+  for (let k = from + 1; ; k++) {
+    if (k >= rows.length) {
+      if (isPool(g) && pool.more[g]) { await loadPage(g); if (k < rows.length) { k--; continue; } }
+      break;
+    }
+    if (openForNext(rows[k])) { void open(rows[k]); return; }
+  }
+  // Nothing open after this one: wrap around to the start of the list.
+  for (let k = 0; k < Math.max(0, from); k++) if (openForNext(rows[k])) { void open(rows[k]); return; }
+  claimMsg.value = 'Every fragment in this list is completed or claimed.';
 }
 // ── Play (util/play.ts): Submit, then the next one not yet done ─────
 /** Fragments skipped on this page: Play does not hand them back. */
