@@ -460,6 +460,14 @@ function onRoom(event: string, p: any) {
   if (!by || by === me().id) return;
   if (event === 'state') {
     if (Array.isArray(p.chat)) takeChat(p.chat);
+    // Marks stay with the team (Ames 2026-12-02): someone already in step still
+    // takes in any marks they are missing (a captain back from a reload opens
+    // their own saved view, without what the team marked since). Only added,
+    // never removed.
+    if (adopted) {
+      for (const l of Array.isArray(p.layers) ? p.layers : []) applyMarks(l.name, l.spec, l.anns || [], [], true);
+      return;
+    }
     // A whole state is taken on once: on arriving, or when the leader arrives
     // after this player (a mentor opens the room before the player they help).
     if (adopted) return;
@@ -584,6 +592,10 @@ function onMarksChanged() {
       const up: any[] = [], del: string[] = [];
       for (const [id, text] of now) if (was.get(id) !== text) up.push(JSON.parse(text));
       for (const id of was.keys()) if (!now.has(id)) del.push(id);
+      // Half a layer gone at once is this player's view changing (another
+      // cell's saved view opening), not marks they removed: the team keeps
+      // them (Ames 2026-12-02: "we want those to stay with the team").
+      if (team.race && del.length >= 5 && del.length * 2 >= was.size) del.length = 0;
       if (!up.length && !del.length) continue;
       known.set(l.name, now);
       send('marks', { layer: l.name, spec: layerSpec(l.managed), up, del });
