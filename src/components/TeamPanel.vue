@@ -78,6 +78,26 @@ async function closeCelebration() {
 const chatOpen = ref(true);
 const chatText = ref('');
 const chatList = ref<HTMLElement | null>(null);
+
+// ── Move the box by its top line (Ames 2026-12-02: "I also should be able to
+// drag and move the team box"). Where it was put is kept for next time.
+const AT_KEY = 'nge_team_box_at';
+const at = ref<{ x: number; y: number } | null>((() => { try { const v = JSON.parse(localStorage.getItem(AT_KEY) || 'null'); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null; } catch { return null; } })());
+const fit = (p: { x: number; y: number }) => ({ x: Math.max(0, Math.min(window.innerWidth - 80, p.x)), y: Math.max(0, Math.min(window.innerHeight - 40, p.y)) });
+const stripAt = computed(() => at.value ? { left: fit(at.value).x + 'px', top: fit(at.value).y + 'px' } : undefined);
+function startDrag(e: PointerEvent) {
+  if ((e.target as HTMLElement).closest('button, input, a') || e.button !== 0) return;
+  const box = (e.currentTarget as HTMLElement).closest('.nge-team-strip') as HTMLElement | null;
+  if (!box) return;
+  e.preventDefault();
+  const r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  const move = (ev: PointerEvent) => { at.value = fit({ x: ev.clientX - dx, y: ev.clientY - dy }); };
+  const up = () => {
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+    try { if (at.value) localStorage.setItem(AT_KEY, JSON.stringify(at.value)); } catch { /* not kept */ }
+  };
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+}
 function sayToTeam() {
   if (sendTeamChat(chatText.value)) chatText.value = '';
 }
@@ -139,8 +159,8 @@ document.addEventListener('nge:team-start', (async () => {
     </div>
 
     <!-- The session strip. -->
-    <div v-if="team.room" class="nge-team-strip" role="region" :aria-label="title">
-      <div class="nge-team-head">
+    <div v-if="team.room" class="nge-team-strip" role="region" :aria-label="title" :style="stripAt">
+      <div class="nge-team-head" title="Drag to move the team box" @pointerdown="startDrag">
         <span class="nge-team-live" aria-hidden="true"></span>
         <span class="nge-team-title">{{ title }}</span>
         <button type="button" class="nge-team-btn nge-team-btn--leave" title="Leave this session. Your own view stays as it is." @click="leaveTeam()">Leave</button>
@@ -231,12 +251,14 @@ document.addEventListener('nge:team-start', (async () => {
 
 .nge-team-strip {
   /* Top left of the viewer, clear of the chat and the coordinates at the bottom. */
-  position: fixed; left: 12px; top: 112px; z-index: 900;
+  /* Under Pyr's own windows (the profile and the other panels, z 99 to 100,
+     Ames 2026-12-02: the chat showed in front of the profile). */
+  position: fixed; left: 12px; top: 112px; z-index: 98;
   width: 232px; padding: 9px 10px 8px;
   /* Resizable from its bottom right corner (Ames 2026-12-02: "make this box resizable"). */
   resize: both; overflow: auto; min-width: 200px; min-height: 120px; max-width: calc(100vw - 24px); max-height: calc(100vh - 124px); box-sizing: border-box;
 }
-.nge-team-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.nge-team-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; cursor: grab; user-select: none; touch-action: none; }
 .nge-team-party { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 14, 0.62); }
 .nge-team-party-card { position: relative; width: min(420px, calc(100vw - 32px)); padding: 26px 24px 20px; text-align: center; overflow: hidden;
   background: radial-gradient(120% 90% at 50% 0%, rgba(40, 110, 90, 0.55), rgba(8, 13, 26, 0) 62%), #080d1a; border: 1px solid rgba(93, 255, 160, 0.6); border-radius: 14px;

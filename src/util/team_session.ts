@@ -73,6 +73,9 @@ export const TEAM_CHAT_MAX = 240;
 
 const POS_LAYER = 'Teammates';
 const SELF_ORB = '#3d8bff';
+/** With the 3D view less than this many nm tall (30 µm, about a branch in
+ *  close up), your own orb is not drawn. */
+const SELF_ORB_ZOOM = 30000;
 const SKIP_LAYERS = new Set([POS_LAYER, 'Highlight start']);
 const ROOM_KEY = 'nge_team_room';
 const COLORS = ['#4ad6ff', '#ffb347', '#b58cff', '#5dffa0', '#ff7aa8', '#ffe45c', '#7ab8ff', '#ff8a5c'];
@@ -764,7 +767,12 @@ function drawTeammates() {
   const points: any[] = team.members.filter(m => m.id !== self && m.pos).map(m => ({ type: 'point', id: 'tm_' + m.id, point: m.pos, description: m.name, props: [m.color] }));
   // Your own orb too, in blue (Ames 2026-12-02: "show my own orb in blue").
   const mine = myPos();
-  if (mine) points.push({ type: 'point', id: 'tm_self', point: mine, description: 'You', props: [memberColor(self)] });
+  // Zoomed in close, your own orb goes, so it does not sit on the branch you
+  // are looking at (Ames 2026-12-02: "self view should sort of go away when I zoom in").
+  let zoom = 0;
+  // The 3D view's height in nm: its zoom is in the dataset's own voxels.
+  try { zoom = (Number(viewer.projectionScale?.value) || 0) * (Number(viewer.coordinateSpace?.value?.scales?.[0]) || 0) * 1e9; } catch { /* */ }
+  if (mine && (!zoom || zoom > SELF_ORB_ZOOM)) points.push({ type: 'point', id: 'tm_self', point: mine, description: 'You', props: [memberColor(self)] });
   if (!points.length) { removePosLayer(); return; }
   let managed = viewer.layerManager.managedLayers.find((l: any) => l.name === POS_LAYER && !l.archived);
   if (!managed) {
