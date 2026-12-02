@@ -230,6 +230,9 @@ async function showAll() {
   } finally { fairBusy.value = false; }
 }
 
+/** From the Race the Lab Achievement in a profile: straight to the cells. */
+function openFair() { ensureNicknames(); void showAll(); }
+
 /** For Ames: the class list's two parts as comma lists, which Pyr's ID box
  *  takes as they are (Ames 2026-11-30: "needs to include commas so it can be
  *  pasted into pyr"). */
@@ -262,6 +265,7 @@ async function show() {
 }
 onMounted(() => {
   document.addEventListener('nge:open-race-the-lab', show);
+  document.addEventListener('nge:open-science-fair', openFair);
   tick = setInterval(() => { now.value = Date.now(); }, 30000);
   // Came from "Map it" on another dataset: open the card on that cell.
   let after = '';
@@ -273,7 +277,7 @@ onMounted(() => {
     await show(); const r = rows.value[n - 1]; if (r && onRetina()) void mapIt(r);
   }, 2500);
 });
-onUnmounted(() => { document.removeEventListener('nge:open-race-the-lab', show); if (tick) clearInterval(tick); });
+onUnmounted(() => { document.removeEventListener('nge:open-race-the-lab', show); document.removeEventListener('nge:open-science-fair', openFair); if (tick) clearInterval(tick); });
 /** The race: Pyr's cells done against the lab's clock running out. */
 const labPct = computed(() => Math.max(0, Math.min(100, (now.value - RACE_FROM) / (RACE_ENDS - RACE_FROM) * 100)));
 const pyrPct = computed(() => done.value / RACE_CELLS.length * 100);
