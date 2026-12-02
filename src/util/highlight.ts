@@ -1191,7 +1191,7 @@ export function clearHighlights() {
 // colors each way. A color never changed uses the settings from before this,
 // which were one for all. In this browser.
 export type HighlightClickMode = 'two' | 'chain' | 'one' | 'point';
-interface ColorSettings { mode?: HighlightClickMode; reachNm?: number; spotUm?: number }
+interface ColorSettings { mode?: HighlightClickMode; reachNm?: number; spotUm?: number; points?: boolean }
 const BY_COLOR_KEY = 'nge_highlight_by_color';
 let byColor: Record<string, ColorSettings> | null = null;
 /** Set while a tutorial teaches Highlight: every color starts plain, so the
@@ -1245,6 +1245,26 @@ export function spotUmOf(key: string): number {
   return v > 0 && v <= 100 ? v : lesson ? DEFAULT_SPOT_NM / 1000 : spotReachNm() / 1000;
 }
 export function setSpotUmOf(key: string, um: number) { saveColorSetting(key, { spotUm: um }); }
+/** Highlight + annotation (Ames 2026-12-02): each click that makes a mark in
+ *  this color also leaves a plain point there. Off unless chosen. */
+export function clickPointsOf(key: string): boolean { return colorSettings()[key]?.points === true; }
+export function setClickPointsOf(key: string, on: boolean) { saveColorSetting(key, { points: on }); }
+/** A click point's id: the mark's own id and _c, so Undo, Clear all and a
+ *  chain's Undo take it with its mark. It never glows. */
+const CLICK_POINT = /_c\d+$/;
+/** Leave a plain point at each click that made the newest mark, when the
+ *  color asks for them. `before` is the newest mark before the clicks were
+ *  traced: nothing is added if no new mark was made. */
+export function addClickPoints(style: HighlightStyle, before: string | null, picks: Pick[]): void {
+  if (style.lab || !picks.length || !clickPointsOf(style.key)) return;
+  const mark = latestMark;
+  if (!mark || mark === before) return;
+  const src = managedLayer(style.layer)?.layer?.localAnnotations;
+  if (!src) return;
+  picks.forEach((p, i) => {
+    src.add({ id: `${mark}_c${i}`, type: POINT, point: Float32Array.from(p.global), properties: [], description: `${style.label} click` }, true).dispose();
+  });
+}
 
 /** A plain point, no glow, in the color's own layer (annkri 2026-12-01). It
  *  shows in 2D and in 3D, and Undo takes it like any point placed by hand. */
@@ -1361,7 +1381,7 @@ function buildTint(): NgeMeshTint | null {
         segs.push({ a: p, b: p, rgb, ball: true, reach });
         continue;
       }
-      if (!String(ann.id).startsWith(ID_PREFIX)) continue;
+      if (!String(ann.id).startsWith(ID_PREFIX) || CLICK_POINT.test(String(ann.id))) continue;
       const isLatest = latestPrefix !== null && String(ann.id).startsWith(latestPrefix);
       // A highlight spot (where the server can't trace, MEC): a glow there.
       if (ann.type === POINT && ann.point) {

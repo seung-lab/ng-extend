@@ -7,7 +7,8 @@
       "items": [
         "Each Highlight color keeps its own Click, Color reach, Each way and Dim.",
         "Any color can be dimmed, not only Checked.",
-        "Click has a new choice, Point: each click drops a plain point with no glow."
+        "Click has a new choice, Point: each click drops a plain point with no glow.",
+        "Marks: choose + Points for a color, and each click that marks it also leaves a point there. Undo takes the point with its mark."
       ]
     },
     {

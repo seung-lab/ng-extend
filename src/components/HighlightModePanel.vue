@@ -16,7 +16,7 @@ import type { BranchWay } from '../util/branch_tree';
 import { runPanelTrace, runParticleBurst, runPanelLap } from '../util/holo_trace';
 import { pointParticlesOn } from '../util/point_particles';
 import HighlightHelp from './HighlightHelp.vue';
-import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, type Pick, type HighlightStyle } from '../util/highlight';
+import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, clickPointsOf, setClickPointsOf, addClickPoints, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, type Pick, type HighlightStyle } from '../util/highlight';
 import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer } from '../util/mec_marks';
 
 const emit = defineEmits({ hide: null });
@@ -276,6 +276,13 @@ function onTintInput(e: Event) {
 }
 /** This color's stretches in their color, or dimmed so what is left stands out. */
 const dimmed = ref(isDimmed(styleKey.value));
+/** Highlight only, or Highlight + annotation: a point at each click too
+ *  (Ames 2026-12-02). Each color remembers its own. */
+const withPoints = ref(clickPointsOf(styleKey.value));
+function setWithPoints(on: boolean) {
+  withPoints.value = on;
+  setClickPointsOf(styleKey.value, on);
+}
 function setDimmed(on: boolean) {
   dimmed.value = on;
   setDimmedOf(styleKey.value, on);
@@ -325,6 +332,7 @@ function useColorSettings() {
   tintUm.value = reachNmOf(k) / 1000;
   spotUm.value = spotUmOf(k);
   dimmed.value = isDimmed(k);
+  withPoints.value = clickPointsOf(k);
 }
 watch(styleKey, useColorSettings);
 // A tutorial on Highlight starting or ending (setHighlightLesson).
@@ -393,6 +401,8 @@ interface ChainSeg {
   state: 'queued' | 'running' | 'done' | 'failed' | 'dropped';
   /** The mark it became, so Undo can take it. */
   mark?: string;
+  /** The chain's first stretch. */
+  first?: boolean;
 }
 /** The points of the chain being made: each one's gem, and the stretch that
  *  joins it to the point before (none for the first). Only the newest point
@@ -432,7 +442,7 @@ function placeChain(pick: Pick) {
     say(newCell ? `A new cell, so a new chain starts here. ${clickWord.value} the next spot.` : `Chain started. ${clickWord.value} the next spot.`);
     return;
   }
-  const seg: ChainSeg = { a: prev.pick, b: pick, style, line: `hl-chain-l-${guideN}`, state: 'queued' };
+  const seg: ChainSeg = { a: prev.pick, b: pick, style, line: `hl-chain-l-${guideN}`, state: 'queued', first: !prev.seg };
   void showChainLine(seg.line, prev.pick, pick, style).catch(e => console.warn('[highlight] chain line failed:', e));
   chainPts.value = [...chainPts.value, { pick, gem, seg }];
   first.value = pick;
@@ -462,7 +472,11 @@ async function runChain() {
         await Promise.race([addHighlight(seg.a, seg.b, seg.style, () => seg.state === 'running'), limit]);
         const after = latestHighlightMark();
         const made = after && after !== before ? after : undefined;
-        if (seg.state === 'running') { seg.state = 'done'; seg.mark = made; }
+        if (seg.state === 'running') {
+          seg.state = 'done'; seg.mark = made;
+          // The chain's first stretch carries its first click too.
+          addClickPoints(seg.style, before, seg.first ? [seg.a, seg.b] : [seg.b]);
+        }
         else if (made) removeHighlightMark(made);   // undone while it was traced
       } catch (e: any) {
         if (seg.state === 'running') {
@@ -537,7 +551,8 @@ async function place(x: number, y: number) {
   lastRoot.value = pick.root;
   const style = styleOf();
   if (!style.lab && (noTrace.value || isOneClickStyle(style))) {
-    try { await addHighlightSpot(pick, style); refresh(); say(`${style.label} spot placed.`); }
+    const before = latestHighlightMark();
+    try { await addHighlightSpot(pick, style); addClickPoints(style, before, [pick]); refresh(); say(`${style.label} spot placed.`); }
     catch (e: any) { say(e?.message || 'Could not place that spot.', true); }
     return;
   }
@@ -547,7 +562,8 @@ async function place(x: number, y: number) {
     return;
   }
   if (!style.lab && oneClick.value && !first.value) {
-    await trace(wanted => addHighlightAround(pick, style, spotUm.value * 1000).then(n => (wanted() ? n : 0)), 'pieces');
+    const before = latestHighlightMark();
+    if (await trace(wanted => addHighlightAround(pick, style, spotUm.value * 1000).then(n => (wanted() ? n : 0)), 'pieces')) addClickPoints(style, before, [pick]);
     return;
   }
   if (style.lab) {
@@ -579,13 +595,16 @@ async function place(x: number, y: number) {
     branchWay.value = null;
     first.value = null;
     try { showEndMarker(pick); } catch (e) { console.warn('[highlight] end marker failed:', e); }
-    await trace(wanted => addBranchHighlight(a, way, styleOf(), pick, wanted), 'pieces');
+    const before = latestHighlightMark();
+    if (await trace(wanted => addBranchHighlight(a, way, style, pick, wanted), 'pieces')) addClickPoints(style, before, [a]);
     return;
   }
   first.value = null;
   try { showEndMarker(pick); } catch (e) { console.warn('[highlight] end marker failed:', e); }
   const kind = stretchKind();
-  const ok = await trace(wanted => addHighlight(a, pick, styleOf(), wanted), 'points');
+  const before = latestHighlightMark();
+  const ok = await trace(wanted => addHighlight(a, pick, style, wanted), 'points');
+  if (ok) addClickPoints(style, before, [a, pick]);
   // A lab stretch ends at its mark: the point goes where the stretch ends.
   if (ok && kind) {
     try { await addLabMark(pick, kind); refresh(); } catch (e) { console.warn('[highlight] lab point failed:', e); }
@@ -602,7 +621,8 @@ async function markBranch(way: BranchWay) {
   if (!a || busy.value) return;
   try {
     first.value = null;
-    await trace(wanted => addBranchHighlight(a, way, styleOf(), undefined, wanted), 'pieces', true);
+    const style = styleOf(), before = latestHighlightMark();
+    if (await trace(wanted => addBranchHighlight(a, way, style, undefined, wanted), 'pieces', true)) addClickPoints(style, before, [a]);
   } catch (e) {
     if (!(e instanceof NeedsSomaSide)) throw e;
     // Keep the point, and wait for the click that orients it.
@@ -1033,6 +1053,19 @@ onBeforeUnmount(() => {
           <button type="button" role="radio" :aria-checked="dimmed ? 'true' : 'false'" :tabindex="dimmed ? 0 : -1"
                   class="nge-hl-switch-opt nge-hl-switch-opt--hide" @click="setDimmed(true)"
                   @keydown.right.prevent.stop="setDimmed(true)" @keydown.left.prevent.stop="setDimmed(false)">Dim</button>
+        </div>
+      </div>
+      <!-- Highlight only, or + annotation: a point at each click too (Ames
+           2026-12-02). Point mode is points already, so it has no choice. -->
+      <div v-if="!picked().lab && !pointOn" class="nge-hl-show3d" :title="`With + Points, each click that marks ${picked().label} also leaves a point there, shown in 2D and 3D. Undo takes the point with its mark.`">
+        <span id="nge-hl-pts-label">Marks</span>
+        <div class="nge-hl-switch" role="radiogroup" aria-labelledby="nge-hl-pts-label" :data-on="withPoints ? 'hide' : 'show'">
+          <button type="button" role="radio" :aria-checked="withPoints ? 'false' : 'true'" :tabindex="withPoints ? -1 : 0"
+                  class="nge-hl-switch-opt" @click="setWithPoints(false)"
+                  @keydown.right.prevent.stop="setWithPoints(true)" @keydown.left.prevent.stop="setWithPoints(false)">Highlight</button>
+          <button type="button" role="radio" :aria-checked="withPoints ? 'true' : 'false'" :tabindex="withPoints ? 0 : -1"
+                  class="nge-hl-switch-opt nge-hl-switch-opt--hide" @click="setWithPoints(true)"
+                  @keydown.right.prevent.stop="setWithPoints(true)" @keydown.left.prevent.stop="setWithPoints(false)">+ Points</button>
         </div>
       </div>
       <!-- Show / Hide for every highlight at once, in 2D and 3D (Ames
