@@ -7464,6 +7464,8 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 /* The X on the collapsed library while playing: level with the caret, and the
    row leaves room for it on the right. */
 .nge-cl-panel > .nge-cl-slim-close { position: absolute; right: 14px; top: 18px; z-index: 3; }
+/* A bar with only a line of words is shorter: the X sits in its middle (Ames 2026-12-02: "this X is out of alignment"). */
+.nge-cl-panel--slim:has(.nge-aq-empty--slim) > .nge-cl-slim-close { top: 50%; transform: translateY(-50%); }
 .nge-cl-panel--playx { --slim-r: 50px; }
 .nge-cl-panel--playx.nge-cl-panel--slimorph { --slim-r: 24px; } /* its row keeps 28px of its own */
 /* A message at the top keeps its own × and its words clear of the X, the caret and the neuron. */
