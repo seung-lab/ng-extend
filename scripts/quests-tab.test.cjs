@@ -256,8 +256,11 @@ const RETINA_LAYERS = [
     { const t = await tabText();
       check('after submit, yours is listed with the others counted', /Submitted by you:\s*1/.test(t) && /Submitted\s*2(?!\d)/i.test(t) && /Yours are below\. 1 more by other players/.test(t) && /, you,/.test(t), t);
       // The next cell was claimed and opened after Submit: none is open now.
-      check('after submit, the next cell is held and none is open', /Holding\s*1\s*of 3/.test(t) && /Open\s*0(?!\d)/i.test(t) && /Every cell is taken or done/.test(t), t); }
+      check('after submit, the next cell is held and none is open', /Holding\s*1\s*of 3/.test(t) && /Open\s*0(?!\d)/i.test(t) && /None open right now/.test(t) && /cells are claimed or completed\. More coming soon!/.test(t), t); }
     await shot('quests-submitted');
+    await page.evaluate(() => { const b = document.querySelector('.nge-aq-noneleft'); const sc = b && b.closest('.nge-cl-body, .nge-cl-content, .nge-cl-panel'); let e = b; while (e && e.parentElement) { e = e.parentElement; if (e.scrollTop) e.scrollTop = 0; } });
+    await page.waitForTimeout(300);
+    await shot('quests-none-left');
     // The profile: the Quests count in the Scout report.
     await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-profile', { detail: {} })));
     await page.waitForSelector('.nge-profile-stat-row--scout', { timeout: 10000 }).catch(() => {});
