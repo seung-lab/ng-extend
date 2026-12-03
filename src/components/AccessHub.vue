@@ -11,6 +11,7 @@
  * Sorting a Beta request, notes and dataset decisions go through the server
  * (functions/access-request.js), as in Admin Hub.
  */
+import { betaStage, betaSince } from '../util/beta_stage';
 import { ref, computed, onMounted, watch } from 'vue';
 import { supabase } from '../supabase';
 import { secureWrite } from '../secure_write';
@@ -186,25 +187,9 @@ const cards = computed<Card[]>(() => {
     // Admins are their own step (Ames 2026-11-10: "show admins as Admin").
     else if (p.is_admin) { stage = 'admin'; since = p.joined_at; }
     else if (p.request_id && !p.pilot_enabled) {
-      const mk = marks.value[p.email];
-      const fresh = mk && String(mk.at) >= String(p.asked_at);
-      if (fresh && mk.mark === 'removed') { stage = 'removed'; since = mk.at; }
-      // Waitlist (was Later, renamed by Ames 2026-12-01): off the Asked list, kept for when we take people new to
-      // EyeWire (Ames 2026-11-10: "add to queue for later").
-      else if (fresh && mk.mark === 'listed') { stage = 'later'; since = mk.at; listed = true; }
-      // Told they are on the list (Ames 2026-11-30: "they should move to the
-      // list, no?"): on the Waitlist, unless something
-      // newer says otherwise: put Back to Asked, emailed for their EyeWire
-      // name, or the name they replied with typed in.
-      else if (waitSent.value[p.email] && String(waitSent.value[p.email].at) >= String(p.asked_at)
-        && !(fresh && mk.mark === 'waiting' && String(mk.at) >= String(waitSent.value[p.email].at))
-        && !(asked.value[p.email] && String(asked.value[p.email].at) > String(waitSent.value[p.email].at))
-        && !(p.ew_name_set_at && String(p.ew_name_set_at) > String(waitSent.value[p.email].at))) { stage = 'later'; since = waitSent.value[p.email].at; listed = true; }
-      // Emailed: we asked them by email after they asked, and wait on
-      // their reply (Ames 2026-11-12: "put emailed into a separate column").
-      // Back to Asked once we have typed in the EyeWire name they replied with.
-      else if (asked.value[p.email] && String(asked.value[p.email].at) >= String(p.asked_at) && !(p.ew_name_set_at && String(p.ew_name_set_at) >= String(asked.value[p.email].at))) { stage = 'emailed'; since = asked.value[p.email].at; }
-      else { stage = 'asked'; since = p.asked_at; }
+      stage = betaStage(p, marks.value, waitSent.value, asked.value);
+      since = betaSince(stage, p, marks.value, waitSent.value, asked.value);
+      listed = stage === 'later';
     }
     else if (p.pilot_enabled === false) { stage = 'removed'; since = p.let_in_at; }
     else if (!p.joined_at) { stage = 'letin'; since = p.let_in_at; }
