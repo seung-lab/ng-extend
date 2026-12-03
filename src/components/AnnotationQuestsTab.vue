@@ -147,6 +147,13 @@ async function sendUpdate(r: QuestRow) {
   finally { upSending.value = false; }
 }
 const available = computed(() => rows.value.filter(r => !r.annotator && !r.status));
+/** No cell left to give (Ames 2026-12-02: "when players select it says ~ all
+ *  have been completed. More coming soon!"). "Completed" only when every cell
+ *  is; while some are still in other players' hands it says so. */
+const noneLeft = computed(() => hasCells.value && !loading.value && !available.value.length && openCount.value === 0);
+const noneLeftLine = computed(() => takenCount.value === 0 && !mine.value.length
+  ? `All ${counts.value?.total ?? rows.value.length} ${title.value} cells have been completed. More coming soon!`
+  : `All ${title.value} cells are claimed or completed. More coming soon!`);
 /** Open cells listed: the first ones, as the server sends them (Ames 2026-11-20). */
 const OPEN_SHOWN = 50;
 const availableShown = computed(() => available.value.slice(0, OPEN_SHOWN));
@@ -725,6 +732,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       <div v-if="error" class="nge-aq-error">{{ error }}</div>
       <div v-if="loading && !hasCells" class="nge-aq-empty">Reading the quest sheet…</div>
       <template v-else-if="hasCells">
+        <div v-if="noneLeft && !slim" class="nge-aq-noneleft"><span aria-hidden="true">✦</span>{{ noneLeftLine }}</div>
         <!-- Needs your update: cells a reviewer sent back (toknow #483) -->
         <template v-if="needsUpdate.length">
           <div class="nge-aq-section nge-aq-section--update">Needs your update <span class="nge-aq-count">{{ needsUpdate.length }}</span></div>
@@ -768,7 +776,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         <div v-if="slim && !mineShown.length" class="nge-aq-empty nge-aq-empty--tight nge-aq-empty--slim">
           <template v-if="skippingQuest">Finding your next cell…</template>
           <!-- None left to give (Ames 2026-12-02: Skip "did not give me a new" one, and no way on). -->
-          <template v-else-if="!available.length && !loading">Every {{ title }} cell is taken or done. More are on the way. <button class="nge-aq-else" @click="choosePlay()">Play something else</button></template>
+          <template v-else-if="noneLeft">{{ noneLeftLine }} <button class="nge-aq-else" @click="choosePlay()">Play something else</button></template>
           <template v-else>No quest cell of yours yet. Open the full view to claim one.</template>
         </div>
         <template v-if="mineShown.length">
@@ -861,7 +869,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
           <button v-if="nextRoom > 0" class="nge-aq-btn nge-aq-btn--take nge-aq-btn--next" :disabled="!!busy" @click="takeNext"
                   :title="`Claim the next ${nextRoom === 1 ? 'open cell' : nextRoom + ' open cells'} in the list. The first one opens.`">{{ busy === 'next' ? 'Claiming…' : `Claim next ${nextRoom}` }}</button>
         </div>
-        <div v-if="!available.length" class="nge-aq-empty nge-aq-empty--tight">Every cell is taken or done.</div>
+        <div v-if="!available.length" class="nge-aq-empty nge-aq-empty--tight">None open right now.</div>
         <div v-for="r in availableShown" :key="r.segmentId" class="nge-aq-row" :class="{ 'nge-aq-row--current': current === r.segmentId }">
           <div class="nge-aq-row-left">
             <span class="nge-aq-pip nge-aq-pip--available"></span>
@@ -1162,6 +1170,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-form-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
 .nge-aq-empty { padding: 24px 16px; text-align: center; color: #93a0b6; font-size: 14px; }
 .nge-aq-empty--tight { padding: 8px 16px 10px; }
+.nge-aq-noneleft { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 6px 4px; padding: 10px 14px; border: 1px solid rgba(126, 202, 255, 0.4); border-radius: 8px; background: linear-gradient(90deg, rgba(68, 170, 255, 0.16), rgba(124, 255, 178, 0.1)); color: #eaf6ff; font: 600 14.5px 'Inter', sans-serif; text-align: center; }
+.nge-aq-noneleft > span { color: #7cffb2; }
 .nge-aq-else { margin-left: 8px; padding: 3px 12px; border-radius: 999px; border: 1px solid rgba(126, 202, 255, 0.45); background: rgba(126, 202, 255, 0.1); color: #cfe8ff; font: 600 13px 'Inter', sans-serif; cursor: pointer; }
 .nge-aq-else:hover { background: rgba(126, 202, 255, 0.24); color: #fff; }
 .nge-aq-error { margin: 8px 12px 0; padding: 8px 10px; border-radius: 6px; font-size: 14px; line-height: 1.4; color: #ffb0b0; background: rgba(255, 80, 80, 0.08); border: 1px solid rgba(255, 90, 90, 0.25); }
