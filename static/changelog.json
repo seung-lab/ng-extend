@@ -2,6 +2,18 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-03T13:22:00Z",
+      "title": "Cilia Quest 2 flies you through each cell",
+      "items": [
+        "In Cilia Quest 2, Pyr now flies you to each centriole and flips through its slices for you. Answer with the keys 1 to 4, one centriole at a time.",
+        "An Autopilot switch turns the flying on or off. Quest sounds follow the game's sound control, so a muted game stays quiet.",
+        "After the last centriole, Pyr takes you to the basal body with the line tool ready and shows the cilium's length as you draw it.",
+        "A cell with no cilium has its own No cilium answer. The Submit form now opens by itself once the cilium is traced or No cilium is picked, and it stays small on the slim bar.",
+        "Quest cells have new nicknames.",
+        "When a quest has no cells left to give, it now says so and that more are coming soon."
+      ]
+    },
+    {
       "at": "2026-12-03T02:29:00Z",
       "title": "Teams are lighter on the network",
       "items": [
