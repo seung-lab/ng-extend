@@ -85,7 +85,7 @@ import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 import {loginSession, useLoginStore, useVolumesStore, useUserStatsStore, useSegmentAnnotationStore, useHelpRequestStore, useProofreadingQueueStore, useProofreadingBackendStore, useUserPreferencesStore, useDropdownListStore, useChatStore, useLayersStore} from '../store';
 import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIcon, findDatasetBySegName, findDatasetByCanonical, canonicalDataset} from '../datasets';
 import { transitionDone } from '../util/dataset_transition';
-import {TREE_VIEW} from '../util/neuron_lights';
+import {FLY_TREE_VIEW, TREE_VIEW} from '../util/neuron_lights';
 import {useTutorialStore} from '../store-pyr';
 import {storeToRefs as storeToRefsAnnot} from 'pinia';
 import {storeToRefs} from 'pinia';
@@ -1864,6 +1864,28 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
              guide no longer matches Pyr. -->
         <!-- The tree's share link (Ames 2026-12-02): the way in to Pyr, and
              our pictures of brains to look at next. -->
+        <!-- The two trees, each a link away from the other; the fly's cell
+             itself in FlyWire (Ames 2026-12-04). -->
+        <li v-if="TREE_VIEW && !FLY_TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" href="/?tree=fly" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🪰</span><span>See the fly's tree</span>
+          </a>
+        </li>
+        <li v-if="FLY_TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" href="/?tree" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🎄</span><span>See the mouse's tree</span>
+          </a>
+        </li>
+        <li v-if="FLY_TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://codex.flywire.ai/app/cell_details?data_version=783&amp;root_id=720575940626979621" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🔗</span><span>This CT1 cell in FlyWire ↗</span>
+          </a>
+        </li>
+        <li v-if="FLY_TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://flywire.ai" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>FlyWire ↗</span>
+          </a>
+        </li>
         <li v-if="TREE_VIEW">
           <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://connectome.quest/access.html#request" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">✨</span><span>Request early access to Pyr ↗</span>

@@ -23,7 +23,7 @@ import {setStatedColor} from '../widgets/widget_utils';
 import {baublesUp, holidaySeason} from './season';
 import {aimOrnaments, hideOrnaments, onOrnamentShaken, showOrnaments} from './ornaments';
 import {puffAt, snowOn, snowTurned} from './snow';
-import {BIG_TREE, SANDBOX_TREE, segKey, TREES, type HolidayTree} from './holiday_trees';
+import {BIG_TREE, FLY_TREE, SANDBOX_TREE, segKey, TREES, type HolidayTree} from './holiday_trees';
 import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
@@ -77,6 +77,10 @@ let viewer: any = null;
  *  "you gotta hide this tho", "and hide chat"): the tree alone, no chat, no
  *  test panel, no segment list. Set as the page loads, before any of them opens. */
 export const TREE_VIEW = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
+/** ?tree=fly (or ?tree=ct1): the same page on the fly's tree, FlyWire's CT1
+ *  cell (Ames 2026-12-04: "a view of the flywire neuron as well and a link
+ *  directly to it"). */
+export const FLY_TREE_VIEW = TREE_VIEW && (() => { try { return ['fly', 'ct1'].includes((new URLSearchParams(location.search).get('tree') || '').toLowerCase()); } catch { return false; } })();
 if (TREE_VIEW) {
   try {
     document.body?.classList.add('nge-tree-view');
@@ -414,7 +418,7 @@ export function startNeuronLights(v: any) {
   try {
     if (holidaySeason() && TREE_VIEW) {
       document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
-      setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitBigTree(); }, 1500);
+      setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitLitNeuron(FLY_TREE_VIEW ? FLY_TREE : BIG_TREE); }, 1500);
       // ?tree stays in the address: a refresh opens the tree again, and
       // the datasets are not reached from here (ExtensionBar.vue sends the
       // Dataset button to the sign up).

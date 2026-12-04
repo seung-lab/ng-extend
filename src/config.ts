@@ -455,6 +455,8 @@ export const CAVE_CONFIGS_BY_DATASET: Record<string, DatasetCaveConfig> = {
   // these ids are too short for the substring match (MIN_SUBSTRING_MATCH).
   holiday_tree:     { caveServer: '', datastack: '', alignedVolume: '', cellStatusTable: '', cellTypeTable: '', cellTypeSchema: 'bound_tag', cellStatusReadOnly: true, cellTypeReadOnly: true, exploreOnly: true,
     defaultSegments: ['720575947467576925'] },
+  holiday_ct1:      { caveServer: '', datastack: '', alignedVolume: '', cellStatusTable: '', cellTypeTable: '', cellTypeSchema: 'bound_tag', cellStatusReadOnly: true, cellTypeReadOnly: true, exploreOnly: true,
+    defaultSegments: ['720575940626979621'] },
   get h01() { return this.h01_c3; },
   get manc() { return this.manc_v1_2; },
   get hemibrain() { return this.hemibrain_v1_2; },

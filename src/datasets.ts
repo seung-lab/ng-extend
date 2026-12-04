@@ -535,6 +535,28 @@ export const DATASETS: DatasetEntry[] = [
     ],
   },
   {
+    // The holidays' fly tree (Ames 2026-12-04, util/holiday_trees.ts): a still
+    // copy of FlyWire's CT1 cell. Nothing to edit, and
+    // left out of the dataset switcher: the holiday lights card goes there.
+    id: 'holiday_ct1',
+    origin: 'Princeton',
+    section: 'viewonly',
+    hidden: true,
+    exploreOnly: true,
+    label: 'Fly Holiday Tree',
+    shortLabel: 'Fly Holiday Tree',
+    abbrev: 'Fly Holiday Tree',
+    species: 'fly',
+    description: 'The CT1 cell of the fruit fly visual system (FlyWire), decked for the holidays',
+    layers: [
+      {
+        type: 'segmentation',
+        source: `precomputed://${location.origin}/holidays/ct1`,
+        name: 'holiday_ct1',
+      },
+    ],
+  },
+  {
     // Mouse hippocampus, area CA3 (Zheng et al. 2025; Ames 2026-10-07, from
     // amyleesterling.github.io/ca3). Graph zheng_ca3 on the MICrONS CAVE
     // server, auth dataset zheng-mouse-hc: not public, so players without
