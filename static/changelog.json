@@ -6,7 +6,8 @@
       "title": "Each Click button explains itself",
       "digest": "minor",
       "items": [
-        "In Highlight, each Click button (Two points, Chain, One click, Point) now has its own tooltip saying what it does."
+        "In Highlight, each Click button (Two points, Chain, One click, Point) now has its own tooltip saying what it does.",
+        "On MEC, the Highlight Click row is back with One click (a spot) and Point; the other ways need tracing along the cell, which MEC can't do yet."
       ]
     },
     {
