@@ -86,6 +86,7 @@ import {loginSession, useLoginStore, useVolumesStore, useUserStatsStore, useSegm
 import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIcon, findDatasetBySegName, findDatasetByCanonical, canonicalDataset} from '../datasets';
 import { transitionDone } from '../util/dataset_transition';
 import {FLY_TREE_VIEW, TREE_VIEW} from '../util/neuron_lights';
+import TreeDoorPrompt from './TreeDoorPrompt.vue';
 import {useTutorialStore} from '../store-pyr';
 import {storeToRefs as storeToRefsAnnot} from 'pinia';
 import {storeToRefs} from 'pinia';
@@ -737,11 +738,13 @@ const showDatasetSelector = ref(false);
 // The tree's share link (Ames 2026-12-02: "if you click switch dataset on
 // this page, it should take you to sign up for early access"): the datasets
 // need a sign in, so every way to them (button, Ctrl+D, the palette) opens
-// the sign up on connectome.quest instead, and the tree stays.
+// a card instead (Ames 2026-12-04): over to the other tree, or to the sign
+// up on connectome.quest. The tree stays.
+const showTreeDoor = ref(false);
 watch(showDatasetSelector, on => {
   if (!on || !TREE_VIEW) return;
   showDatasetSelector.value = false;
-  window.open('https://connectome.quest/access.html#request', '_blank', 'noopener');
+  showTreeDoor.value = true;
 });
 const showNotifications = ref(false);
 
@@ -1483,6 +1486,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <lab-meeting-show v-if="showLabMeeting" @hide="showLabMeeting = false" />
   <volumes-overlay v-visible="showModal" @hide="showModal = false" />
   <dataset-selector-panel v-if="showDatasetSelector" @hide="showDatasetSelector = false" />
+  <TreeDoorPrompt v-if="showTreeDoor" :fly="FLY_TREE_VIEW" @close="showTreeDoor = false" />
   <!-- Invite only for now (Ames 2026-10-24): players not on Pilot testers. -->
   <beta-gate />
   <principles-gate />
