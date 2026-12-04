@@ -12,6 +12,16 @@
       ]
     },
     {
+      "at": "2026-12-04T18:54:18Z",
+      "title": "Copy a quest cell with a click",
+      "items": [
+        "In the Cilia Quests list, click a cell's nickname or its ID to copy it.",
+        "Settings has a European Union flag.",
+        "Fixed a rare crash in the streak flame's burst.",
+        "The Race results banner has left the Play box."
+      ]
+    },
+    {
       "at": "2026-12-04T17:12:00Z",
       "title": "Highlight help with real pictures",
       "digest": "minor",

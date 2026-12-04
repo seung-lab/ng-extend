@@ -223,7 +223,8 @@ function openRace() { play.choosing = false; document.dispatchEvent(new Event('n
 /** After the race, two weeks of results (Ames 2026-12-02: "race results,
  *  citizen science wins!"), which open the same card. A test site shows them
  *  with ?raceresults. */
-const RESULTS_UNTIL = Date.parse('2026-12-16T15:00:00Z');
+// Retired early (Ames 2026-12-04: "retire this").
+const RESULTS_UNTIL = Date.parse('2026-12-04T00:00:00Z');
 const raceResults = (Date.now() >= RACE_ENDS && Date.now() < RESULTS_UNTIL) || (RACE_TEST && /[?&]raceresults\b/.test(location.search));
 </script>
 
