@@ -21,7 +21,7 @@ import {latestDescendants} from '../widgets/pcg_service';
 import {useUserPreferencesStore} from '../store';
 import {setStatedColor} from '../widgets/widget_utils';
 import {baublesUp, holidaySeason} from './season';
-import {aimOrnaments, hideOrnaments, onOrnamentShaken, showOrnaments} from './ornaments';
+import {aimOrnaments, hideOrnaments, onOrnamentShaken, showOrnaments, sway} from './ornaments';
 import {puffAt, snowOn, snowTurned} from './snow';
 import {BIG_TREE, FLY_TREE, SANDBOX_TREE, segKey, TREES, type HolidayTree} from './holiday_trees';
 import {cameraAxes} from './starship';
@@ -428,7 +428,20 @@ export function startNeuronLights(v: any) {
   setInterval(check, 2000);
   document.addEventListener('visibilitychange', check);
   // Turning the view: the bulbs keep their size.
-  try { v.projectionOrientation.changed.add(() => { if (showing) { aim(); snowTurned(); } }); } catch { /* sizes from the last look */ }
+  // Turned by hand (quicker than the slow spin's 0.17 radians a second): the
+  // ornaments swing a little.
+  let lastQ: number[] | null = null, lastAt = 0;
+  const turned = () => {
+    const q = v.projectionOrientation?.orientation; if (!q) return;
+    const now = performance.now(), dt = (now - lastAt) / 1000;
+    if (lastQ && dt > 0.005 && dt < 0.3) {
+      const dot = Math.min(1, Math.abs(q[0] * lastQ[0] + q[1] * lastQ[1] + q[2] * lastQ[2] + q[3] * lastQ[3]));
+      const rate = 2 * Math.acos(dot) / dt;
+      if (rate > 0.6) sway(Math.min(0.5, 0.18 + rate / 10));
+    }
+    lastQ = [q[0], q[1], q[2], q[3]]; lastAt = now;
+  };
+  try { v.projectionOrientation.changed.add(() => { if (showing) { aim(); snowTurned(); turned(); } }); } catch { /* sizes from the last look */ }
   // The lights switch: off or on at once, not at the next look.
   try { useUserPreferencesStore().$subscribe(() => check()); } catch { /* the next look catches it */ }
 }

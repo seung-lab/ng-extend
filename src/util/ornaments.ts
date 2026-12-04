@@ -378,6 +378,24 @@ export function jostle(strength: number) {
   run();
 }
 
+/** The view is turned by hand: the ornaments swing a little, without a sound
+ *  (Ames 2026-12-04: "make the ornaments swing a little when I rotate the
+ *  cell"). One already swinging harder is left to it. */
+let swayedAt = 0;
+export function sway(strength: number) {
+  if (!shown || calm()) return;
+  const now = performance.now();
+  if (now - swayedAt < 900) return;
+  swayedAt = now;
+  const dir = Math.random() * TURN;
+  for (const o of list) {
+    const ms = now - o.swungAt;
+    if (ms < SWING_MS && o.push * Math.exp(-ms / 1000 / FADE_S) > strength) continue;
+    o.swungAt = now - Math.random() * 150; o.push = strength * (0.7 + 0.3 * Math.random()); o.dir = dir + (Math.random() - 0.5) * 0.8;
+  }
+  run();
+}
+
 /* ── swinging and ringing ───────────────────────────────────────────────── */
 /** A chime: a few partials of one note, dying away. Each a little different. */
 let ac: AudioContext | null = null;
