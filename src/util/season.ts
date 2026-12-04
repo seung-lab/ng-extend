@@ -51,8 +51,14 @@ export function fallSeason(now = seasonToday()): boolean {
   return t >= dayStart(y, 8, 22) && t < dayStart(y, 10, thanksgiving(y).getDate() + 4);
 }
 
+/** The tree's share link (?tree in the address) keeps its lights, ornaments
+ *  and snow all year (Ames 2026-12-04: a link "that will last", for a museum
+ *  to pass around and display). */
+const treeLink = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
+
 /** The holidays, for the top bar's string of lights: 1 December to New Year's Day. */
 export function holidaySeason(now = seasonToday()): boolean {
+  if (treeLink) return true;
   // TEST SERVER ONLY (claude/christmas-lights): lights on every day so Ames can see them early.
   if (location.hostname.startsWith('claude-christmas-lights-dot-')) return true;
   const m = now.getMonth();
@@ -62,6 +68,7 @@ export function holidaySeason(now = seasonToday()): boolean {
 /** The lit neuron wears its ornaments from 7 December (Ames 2026-12-01: "maybe
  *  one new thing each week") to the end of the holidays. */
 export function baublesUp(now = seasonToday()): boolean {
+  if (treeLink) return true;
   // TEST SERVER ONLY (claude/christmas-lights): as holidaySeason.
   if (location.hostname.startsWith('claude-christmas-lights-dot-')) return true;
   return holidaySeason(now) && (now.getMonth() === 0 || now.getDate() >= 7);
@@ -70,6 +77,7 @@ export function baublesUp(now = seasonToday()): boolean {
 /** Snow at the lit neuron: the last week of December, and New Year's Day
  *  (Ames 2026-12-01). */
 export function snowSeason(now = seasonToday()): boolean {
+  if (treeLink) return true;
   // TEST SERVER ONLY (claude/christmas-lights): as holidaySeason.
   if (location.hostname.startsWith('claude-christmas-lights-dot-')) return true;
   return holidaySeason(now) && (now.getMonth() === 0 || now.getDate() >= 25);
