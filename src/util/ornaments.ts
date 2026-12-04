@@ -363,7 +363,8 @@ export function hideOrnaments() {
   (window as any).__ngeOrnaments = 0;
 }
 
-/** The view is spun hard: every ornament swings, and some ring. */
+/** The view is spun hard: every ornament swings. No sound (Ames 2026-12-04:
+ *  "I don't like the sound effects on the fly tree rotation"); one clicked still rings. */
 let jostledAt = 0;
 export function jostle(strength: number) {
   if (!shown || calm()) return;
@@ -371,9 +372,8 @@ export function jostle(strength: number) {
   if (now - jostledAt < 650) return;
   jostledAt = now;
   const dir = Math.random() * TURN;
-  list.forEach((o, i) => {
+  list.forEach(o => {
     o.swungAt = now - Math.random() * 120; o.push = Math.min(1.1, strength) * (0.6 + 0.4 * Math.random()); o.dir = dir + (Math.random() - 0.5) * 0.8;
-    if (i % 7 === 0) setTimeout(() => chime(o.note, 0.25), Math.random() * 300);
   });
   run();
 }
