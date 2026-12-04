@@ -2,12 +2,29 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
-      "at": "2026-12-04T22:02:00Z",
+      "at": "2026-12-04T22:06:00Z",
       "title": "Community celebrations in your notifications",
       "items": [
         "A community milestone now shows in your notifications as a small CONGRATS! banner. Click it to play the celebration again, confetti, fireworks and all.",
         "The 2,500 Quests celebration now plays. Its link opened a new tab with an error instead.",
         "Links inside notifications that lead somewhere in Pyr no longer open a new tab."
+      ]
+    },
+    {
+      "at": "2026-12-04T22:04:00Z",
+      "title": "To soma colors the soma",
+      "digest": "minor",
+      "items": [
+        "Highlight To soma now colors the whole soma along with the way back to it.",
+        "New pictures in the Highlight help box for Point, To soma, Beyond and Chain."
+      ]
+    },
+    {
+      "at": "2026-12-04T22:00:35Z",
+      "title": "Copy all your picked cells",
+      "items": [
+        "With several cells picked in the segment list, the copy icon on any of them copies all their IDs.",
+        "Your claimed cell keeps saving its view after a merge or cut, even with the Cell Library closed."
       ]
     },
     {
