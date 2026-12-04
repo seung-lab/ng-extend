@@ -84,16 +84,47 @@ async function syncSheet(input,me,task,credential,api=(path,init)=>sheetsApi(cre
   return {ok:true,updated:plan.data.length+plan.userEnteredData.length};
 }
 // ── Annotation Quests (Ames 2026-10-12) ──────────────────────────────────
-const {QUESTS,questRows,planQuestUpdate,questClaimRoom,isNewPlayerSubmit}=require('./sheet-policy');
+const {QUESTS,questRows,questHeader,planQuestUpdate,questClaimRoom,isNewPlayerSubmit}=require('./sheet-policy');
 /** The quest tab's title, from the sheet (the tab is found by its gid, so a
  *  rename does not break it). */
-async function questTab(api,quest) {
+async function questTab(api,quest,gid=quest.gid) {
   const meta=await api(quest.id+'?fields=sheets.properties');
-  const sheet=meta.sheets.find(s=>s.properties.sheetId===quest.gid);
+  const sheet=meta.sheets.find(s=>s.properties.sheetId===gid);
   if(!sheet) throw new Error('Quest sheet tab missing');
   return sheet.properties.title;
 }
 const listCache=new Map(), tabCache=new Map();
+/** A quest's tabs: its own, then any earlier ones that still hold cells. */
+const questGids=quest=>[quest.gid,...(quest.earlier||[])];
+/** One quest tab as a grid. A `sparse` quest's tab is mostly rows with nothing
+ *  to do yet (Main: 50,000 cells, a few hundred with predictions), so it is
+ *  read like readRowsForMatch: the header, the one "SegID used" column, then
+ *  only the rows that have one. Every other row is left empty, in place, so
+ *  row numbers are the sheet's own. */
+async function questGrid(api,quest,title) {
+  const q="'"+title.replace(/'/g,"''")+"'";
+  const get=range=>api(quest.id+'/values/'+encodeURIComponent(q+'!'+range)+'?valueRenderOption=FORMATTED_VALUE').then(r=>r.values||[]);
+  if(!quest.sparse) return get(quest.columns?'A1:AZ':'A1:Z');
+  const head=await get('A1:AZ10');
+  let headerRow,keyCol;
+  try { const found=questHeader(head,quest); headerRow=found.headerRow; keyCol=found.cols.segment; } catch { return head; }  // the caller reports the missing column
+  const L=colLetters(keyCol);
+  const column=await get(`${L}${headerRow+2}:${L}`);
+  const grid=head.slice(0,headerRow+1).map(r=>r||[]);
+  const spans=[];  // [first,last] sheet rows (1-based) that have a segment ID, runs joined
+  for(let k=0;k<column.length;k++) {
+    grid[headerRow+1+k]=[];
+    if(!/^\d{1,20}$/.test(String(column[k]?.[0]??'').trim())) continue;
+    const n=headerRow+2+k, last=spans[spans.length-1];
+    if(last && last[1]===n-1) last[1]=n; else spans.push([n,n]);
+  }
+  for(let i=0;i<spans.length;i+=100) {
+    const part=spans.slice(i,i+100);
+    const got=await api(quest.id+'/values:batchGet?valueRenderOption=FORMATTED_VALUE&'+part.map(([a,b])=>'ranges='+encodeURIComponent(`${q}!A${a}:AZ${b}`)).join('&'));
+    part.forEach(([a,b],j)=>{ const values=got.valueRanges?.[j]?.values||[]; for(let n=a;n<=b;n++) grid[n-1]=values[n-a]||[]; });
+  }
+  return grid;
+}
 /** Every row of the quest tab, read whole (a quest tab is a few hundred rows,
  *  columns A to Z: Review status is U). Kept for five minutes (Ames 2026-10-13: the list took a
  *  while), and dropped by every write from this function, which is the only
@@ -103,34 +134,45 @@ async function questList(questKey,credential,api=(path,init)=>sheetsApi(credenti
   const quest=QUESTS[questKey];
   const hit=listCache.get(questKey);
   if(hit && hit.expires>Date.now()) return hit.rows;
-  const title=await questTabCached(api,questKey,quest);
-  const q="'"+title.replace(/'/g,"''")+"'";
-  const grid=(await api(quest.id+'/values/'+encodeURIComponent(q+(quest.columns?'!A1:AZ':'!A1:Z'))+'?valueRenderOption=FORMATTED_VALUE')).values||[];
-  const rows=questRows(grid,quest);
+  // Each of the quest's tabs. A cell on two tabs is listed once: the copy
+  // with a player's name or a status on it, else the first (the quest's own).
+  const rows=[], seen=new Map();
+  for(const gid of questGids(quest)) {
+    const title=await questTabCached(api,questKey,quest,gid);
+    for(const r of questRows(await questGrid(api,quest,title),quest)) {
+      const key=quest.keyBy==='index' ? r.index+'|'+pointKey(r.soma) : gid+'|'+rows.length, at=seen.get(key);
+      if(at===undefined) { seen.set(key,rows.length); rows.push(r); }
+      else if(!rows[at].annotator && !rows[at].status && (r.annotator || r.status)) rows[at]=r;
+    }
+  }
   listCache.set(questKey,{rows,expires:Date.now()+300000});
   return rows;
 }
-async function questTabCached(api,questKey,quest) {
-  const hit=tabCache.get(questKey);
+async function questTabCached(api,questKey,quest,gid=quest.gid) {
+  const key=questKey+':'+gid, hit=tabCache.get(key);
   if(hit && hit.expires>Date.now()) return hit.title;
-  const title=await questTab(api,quest);
-  tabCache.set(questKey,{title,expires:Date.now()+3600000});
+  const title=await questTab(api,quest,gid);
+  tabCache.set(key,{title,expires:Date.now()+3600000});
   return title;
 }
 async function syncQuest(input,me,credential,api=(path,init)=>sheetsApi(credential,path,init)) {
   const quest=QUESTS[input.quest];
   const today=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric'}).format(new Date());
-  const title=await questTabCached(api,input.quest,quest);
   // A claim counts the cells the player already holds, from the whole tab.
   if(input.action==='quest_claim') questClaimRoom(await questList(input.quest,credential,api),me,quest);
   // A submit counts the player's quests so far: their first few are marked
   // "New Player" for the reviewers (Celia 2026-11-06).
   const newPlayer=input.action==='quest_submit' && isNewPlayerSubmit(await questList(input.quest,credential,api),me,input.segmentId);
-  // A quest keyed by Index and Soma Coords reads its tab whole.
-  const grid=quest.keyBy==='index'
-    ? (await api(quest.id+'/values/'+encodeURIComponent("'"+title.replace(/'/g,"''")+"'!A1:AZ")+'?valueRenderOption=FORMATTED_VALUE')).values||[]
-    : await readRowsForMatch(api,quest.id,title,false,String(input.segmentId));
-  const plan=planQuestUpdate(grid,title,quest,input,me,today,{newPlayer});
+  // The cell's row is on one of the quest's tabs: its own first, then any
+  // earlier one. A quest keyed by Index and Soma Coords reads its tab fresh.
+  let plan, missing;
+  for(const gid of questGids(quest)) {
+    const title=await questTabCached(api,input.quest,quest,gid);
+    const grid=quest.keyBy==='index' ? await questGrid(api,quest,title) : await readRowsForMatch(api,quest.id,title,false,String(input.segmentId));
+    try { plan=planQuestUpdate(grid,title,quest,input,me,today,{newPlayer}); break; }
+    catch(e) { if(e?.message!=='This cell is not in the quest sheet.') throw e; missing=e; }
+  }
+  if(!plan) throw missing;
   if(plan.data.length) await api(quest.id+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:plan.data})});
   if(plan.userEnteredData.length) await api(quest.id+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data:plan.userEnteredData})});
   listCache.delete(input.quest);  // the next list shows this write

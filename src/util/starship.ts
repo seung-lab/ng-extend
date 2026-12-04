@@ -173,6 +173,12 @@ export function starshipEta(): number {
   return 0;
 }
 export function undockStarship() { dock = null; }
+/** A cameo's size parked, as a fraction of the view's height: a twentieth
+ *  (the MICrONS warp); the Science Fair asks for less, since it shares the
+ *  view with 18 labels (Ames 2026-12-02: "I need the ship a bit smaller"). */
+let cameoFrac = 0.05;
+let cameoSteady = false;
+export function setCameoSize(frac = 0.05, steady = false) { cameoFrac = frac; cameoSteady = steady; }
 /** The camera is gliding for ms: a parked ship fires its engines meanwhile,
  *  since on screen it is the one travelling (Ames: "not showing thrusters"). */
 let cruise = {start: 0, ms: 0};
@@ -188,14 +194,16 @@ function viewAspect(): number {
 }
 /** Once landed: lift off and fly this route (nanometres), easing in and out,
  *  then hover at its end with the jets idling. */
-export function starshipHop(route: number[][], seconds: number, roll?: {from: number; to: number; turns: number}) {
+export function starshipHop(route: number[][], seconds: number, roll?: {from: number; to: number; turns: number}, opts: {noTurn?: boolean} = {}) {
   if (!shipNow) return;
   // Off the pad, a lift first; routes that start at the pad have their own.
   const lift = hop || !onPad ? [] : [add(shipNow, mul(liftNormal, 4000))];
   const start = route[0] as V3;
   const fromPad = onPad && !hop && Math.hypot(...sub(start, shipNow)) < 3000;
   let turn: V3[] = [];
-  if (!onPad && noseNow) {
+  // (noTurn: straight onto the route along one smooth curve, no swing round first;
+  // the Science Fair, Ames 2026-12-02: "it goes up then down then swoops")
+  if (!onPad && noseNow && !opts.noTurn) {
     const d = sub(start, shipNow), dl = Math.hypot(...d);
     if (dl > 1 && dot(mul(d, 1 / dl), noseNow) < 0.3) {
       let side = sub(d, mul(noseNow, dot(d, noseNow)));
@@ -736,7 +744,8 @@ export async function flyStarship(onLanded?: () => void, skip = false, cameo = 0
         const zoom = zoomAt(t);
         // (it keeps settling for a few seconds after touchdown, even once the
         // tour holds the camera, so it always ends on the landing view: Ames)
-        if (handsOff() && (!cameraHeld || (t >= total && t < total + 4))) {
+        // (a cameo never takes the camera: it parks in whatever view it joins)
+        if (!cameo && handsOff() && (!cameraHeld || (t >= total && t < total + 4))) {
           // never so close that the ship leaves the frame (Ames), and never
           // backing out again: in flight it only closes in
           let sc = Math.max(WIDE * Math.pow(CLOSE / WIDE, zoom), t < total ? roomAt(t) : 0);
@@ -782,8 +791,11 @@ export async function flyStarship(onLanded?: () => void, skip = false, cameo = 0
           // filling the close ones)
           let target = 1;
           const Hn = v.projectionScale.value * Math.min(nm[0], nm[1], nm[2]);
-          const onScreen = Math.max(cameo ? 0.02 : 0.5, Math.min(8, (cameo ? 0.05 : 0.035) * Hn / (f.shipLength * (cameo || 1))));
+          const onScreen = Math.max(cameo ? 0.02 : 0.5, Math.min(8, (cameo ? cameoFrac : 0.035) * Hn / (f.shipLength * (cameo || 1))));
           if (dock?.hold) target = dock.hold.k;
+          // a cameo that keeps its size on screen in flight too (the Science
+          // Fair: a view that zoomed in under it made the ship fill the screen)
+          else if (cameo && cameoSteady && !dock) target = onScreen;
           // (the cameo comes out of its portal at its parked size, not huge
           // and shrinking, so ship and ring match)
           // (its size on screen eases from what it was to its parked size, so
@@ -978,7 +990,7 @@ export async function flyStarship(onLanded?: () => void, skip = false, cameo = 0
           // times five is huge in MICrONS's close views, and while the ring art
           // was capped its glow was not (Ames: "the portal is still giant")
           const Hp = v.projectionScale.value * Math.min(nm[0], nm[1], nm[2]);
-          drawPortal(nm, cam.right, cam.up, cameoPortal, Math.min(f.shipLength * cameo, 0.05 * Hp) * 0.75, tc);
+          drawPortal(nm, cam.right, cam.up, cameoPortal, Math.min(f.shipLength * cameo, cameoFrac * Hp) * 0.75, tc);
         } else if (cameo && cameoPortal && !cameoPortalGone) {
           // once, however late the frame (a slow frame skipped it and the ring
           // stayed on screen, huge: Ames, "bugged out portal")

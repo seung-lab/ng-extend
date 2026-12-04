@@ -359,6 +359,11 @@ const playerAssists = computed(() => assistRequests.value.length);
 const closing        = ref(false);
 const selectedBadge  = ref<BadgeDefinition | null>(null);
 const selectedSpecialBadge = ref<any | null>(null);
+/** The Race the Lab Achievement keeps the Science Fair (Ames 2026-12-01: "a way
+ *  for the science fair to be archived in access in player profiles, maybe as a
+ *  link related to the achievement"): all 18 cells, labeled, on Retina. */
+const isRaceTheLab = (award: any) => award?.badge?.name === 'Race the Lab';
+function openScienceFair() { document.dispatchEvent(new Event('nge:open-science-fair')); }
 const showFlagPicker = ref(false);
 const showAllBuilding    = ref(false);
 const showAllExploration = ref(false);
@@ -2622,6 +2627,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <div class="nge-profile-viz-badge-threshold">
                 Awarded {{ relativeTime(selectedSpecialBadge.awarded_at) }}
               </div>
+              <button v-if="isRaceTheLab(selectedSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               <button class="nge-profile-viz-badge-back" @click="selectedSpecialBadge = null">
                 ← Back
               </button>
@@ -2655,6 +2661,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
                 <div class="nge-profile-viz-badge-threshold">
                   Won on <strong>{{ formatDate(favoriteSpecialBadge.awarded_at) }}</strong>
                 </div>
+                <button v-if="isRaceTheLab(favoriteSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               </template>
               <template v-else-if="latestEarnedBadge">
                 <div class="nge-profile-viz-title">▌ Latest Achievement</div>
@@ -2865,6 +2872,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <div class="nge-trophy-featured-threshold">
                 Won on <strong>{{ formatDate(selectedSpecialBadge.awarded_at) }}</strong>
               </div>
+              <button v-if="isRaceTheLab(selectedSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               <div v-if="favoriteBadgeSlug === (selectedSpecialBadge.badge?.slug || `special-${selectedSpecialBadge.id}`)" class="nge-trophy-featured-fav-label">★ Your favorite Achievement</div>
             </div>
             <button
@@ -2897,6 +2905,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <div class="nge-trophy-featured-threshold">
                 Won on <strong>{{ formatDate(favoriteSpecialBadge.awarded_at) }}</strong>
               </div>
+              <button v-if="isRaceTheLab(favoriteSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               <div class="nge-trophy-featured-fav-label">★ Your favorite Achievement</div>
             </div>
             <button
@@ -5005,6 +5014,10 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
   color: #e0ecff;
   margin-bottom: 6px;
 }
+/* the words have nothing below the line, so they sat high: a pixel more above (Ames 2026-12-02: "Vertically center this text") */
+.nge-fair-link { display: inline-flex; align-items: center; gap: 6px; height: auto; min-width: 0; margin: 8px 0 0; padding: 6px 13px 4px; border-radius: 99px; cursor: pointer;
+  font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none; letter-spacing: 0.01em; color: #ffe3a3; border: 1px solid rgba(255, 211, 110, 0.6); background: rgba(255, 211, 110, 0.12); box-shadow: none; }
+.nge-fair-link:hover, .nge-fair-link:focus-visible { color: #fff; border-color: #ffd36e; background: rgba(255, 211, 110, 0.26); outline: none; }
 .nge-trophy-featured-desc {
   font-size: 1em;
   color: #99aabb;

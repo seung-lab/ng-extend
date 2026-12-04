@@ -17,13 +17,31 @@ import { RACE_NAME, RACE_DATASET, RACE_ENDS, RACE_FROM, RACE_CELLS, raceClaimToO
 import { getRootFromSupervoxel, isLatestRoots, latestDescendants } from '../widgets/pcg_service';
 import { nicknameOf, nicknameKeyOf, setNickname, ensureNicknames, NICKNAME_MAX } from '../util/nicknames';
 import nurroArt from '../../static/nurro/nurro-super-v2.png';
+import ConfettiCelebration from './ConfettiCelebration.vue';
+import { FLIGHT_SVG } from '../data/toolbar-icons';
+import { showScienceFair, endScienceFair, scienceFairOpen, scienceFairLink } from '../util/science_fair_tour';
+import { openInNewTab } from '../util/new_tab';
+import { team, startRaceTeam, joinRaceTeam, raceRoomOf } from '../util/team_session';
 
 const backend = useProofreadingBackendStore();
 const history = useCellHistoryStore();
 const open = ref(false);
 const AFTER_SWITCH = 'nge-race-after-switch';
+const FAIR_TRIES = 'nge-race-fair-tries';
+/** Until the camera and the side panel have held still for 2.5 s (at most 15 s). */
+async function viewSettled(anyDataset = false) {
+  let last = '', since = Date.now();
+  const t0 = Date.now();
+  while (Date.now() - t0 < 15000) {
+    const v = (window as any).viewer;
+    let k = '';
+    try { k = JSON.stringify([Array.from(v.navigationState.position.value as Float32Array).map(x => Math.round(x)), Math.round(v.projectionScale.value), !!v.selectedLayer?.visible, v.layout?.toJSON?.()]); } catch { /* not yet */ }
+    if (k !== last) { last = k; since = Date.now(); } else if (k && (anyDataset || onRetina()) && Date.now() - since > 2500) return;
+    await new Promise(r => setTimeout(r, 300));
+  }
+}
 
-interface Row extends RaceCell { n: number; taskId: number | null; state: 'open' | 'held' | 'done'; who: string; mine: boolean; type: string; nick: string; segId: string; root: string; }
+interface Row extends RaceCell { n: number; taskId: number | null; state: 'open' | 'held' | 'done'; who: string; holder: string; mine: boolean; type: string; nick: string; segId: string; root: string; mates: string[]; }
 interface TaskRow { id: number; segment_id: string; final_segment_id: string | null; status: string; assigned_to: string | null; supervoxel_id?: string | null; }
 const tasks = ref<Map<string, TaskRow>>(new Map());
 /** The cell type a player gave it in CAVE (Ames: "if player can ID the cell the ID type will show up"), by root. */
@@ -67,7 +85,7 @@ const rows = computed<Row[]>(() => RACE_CELLS.map((c, i) => {
   const n = i + 1;
   if (preview.value) {
     const p = PREVIEW[n];
-    return { ...c, n, taskId: null, state: p ? p[0] : 'open', who: p ? p[1] : '', mine: false, type: p ? p[2] : '', nick: p ? p[3] : '', segId: c.now, root: c.now };
+    return { ...c, n, taskId: null, state: p ? p[0] : 'open', who: p ? p[1] : '', holder: '', mine: false, type: p ? p[2] : '', nick: p ? p[3] : '', segId: c.now, root: c.now, mates: n === 13 ? ['Nseraf', 'kfay'] : [] };
   }
   const t = tasks.value.get(c.listed) || tasks.value.get(c.now);
   const state = !t ? 'open' : t.status === 'completed' ? 'done' : (t.status === 'assigned' || t.status === 'in_progress') ? 'held' : 'open';
@@ -76,7 +94,8 @@ const rows = computed<Row[]>(() => RACE_CELLS.map((c, i) => {
   const mine = !!t?.assigned_to && t.assigned_to === backend.userId;
   // Your own nickname shows at once, from this browser; everyone else's once the server has it.
   const own = mine ? ownName(t!.segment_id, root, c) : '';
-  return { ...c, n, taskId: t?.id ?? null, state, who, mine, type: types.value.get(root) || '', nick: own || (t && nicks.value.get(t.id)) || '', segId: t?.segment_id || c.now, root };
+  const mates = (teams.value.get(raceRoomOf(c.listed)) || []).filter(x => x !== who);
+  return { ...c, n, taskId: t?.id ?? null, state, who, holder: t?.assigned_to || '', mine, type: types.value.get(root) || '', nick: own || (t && nicks.value.get(t.id)) || '', segId: t?.segment_id || c.now, root, mates };
 }));
 function ownName(segId: string, root: string, c: RaceCell): string {
   for (const id of [segId, root, c.now, c.listed]) { const n = nicknameOf(id); if (n) return n; }
@@ -107,6 +126,13 @@ async function saveName(r: Row) {
     if (!ok) note.value = 'Pyr could not reach the server, so this name is only in this browser for now.';
   } finally { nameBusy.value = false; }
 }
+/** Fits the card (Ames 2026-12-01): "Starburst Amacrine Cell" says "Starburst Amacrine". */
+const shortType = (t: string) => t.replace(/ cell\b/i, '');
+/** The race is over: the card shows the results (a test site can ask for them
+ *  early with ?raceresults). */
+const askedResults = ON_TEST_SITE && /[?&]raceresults\b/.test(location.search);
+const ended = computed(() => askedResults || now.value >= RACE_ENDS);
+const confetti = ref<InstanceType<typeof ConfettiCelebration> | null>(null);
 const done = computed(() => rows.value.filter(r => r.state === 'done').length);
 const left = computed(() => rows.value.filter(r => r.state === 'open').length);
 
@@ -135,6 +161,7 @@ async function load() {
   } catch { tasks.value = new Map(); }
   loaded.value = true;
   void loadNames();
+  void loadTeams();
   void findCurrent().then(loadTypes);
 }
 async function loadNames() {
@@ -143,6 +170,29 @@ async function loadNames() {
     if (!error) nicks.value = new Map(((data || []) as any[]).filter(r => r.nickname).map(r => [Number(r.task_id), String(r.nickname)]));
   } catch { /* before supabase-race-the-lab-names.sql */ }
 }
+/** Who raced each cell as a team (Race Team, Ames 2026-12-02), by race room:
+ *  each teammate's credit for the completed cell is kept with the room's name. */
+const teams = ref<Map<string, string[]>>(new Map());
+async function loadTeams() {
+  try {
+    const { data, error } = await supabase.from('edit_log').select('user_id,metadata')
+      .eq('operation', 'mark_complete').like('metadata->>team_room', 'race-%').limit(500);
+    if (error || !data?.length) return;
+    const ids = [...new Set((data as any[]).map(d => d.user_id).filter(Boolean))];
+    const { data: us } = await supabase.from('users').select('id,display_name,username').in('id', ids);
+    const name = new Map(((us || []) as any[]).map(u => [u.id, u.display_name || u.username || 'a player']));
+    const out = new Map<string, string[]>();
+    for (const d of data as any[]) {
+      const room = String(d.metadata?.team_room || ''), who = name.get(d.user_id);
+      if (!room || !who) continue;
+      const list = out.get(room) || [];
+      if (!list.includes(who)) list.push(who);
+      out.set(room, list);
+    }
+    teams.value = out;
+  } catch { /* named without their teams */ }
+}
+
 /** Cell types from CAVE: only on Retina, where the viewer reads its tables. */
 async function loadTypes() {
   if (!onRetina()) return;
@@ -157,11 +207,18 @@ async function loadTypes() {
 const onRetina = () => datasetHere()?.id === RACE_DATASET;
 const busy = ref(0);
 const note = ref('');
-/** Off Retina: go there first, and do the rest when the page is back. */
+/** True while this tab is finishing a race step it was opened for: it then
+ *  goes to Retina itself, never opening yet another tab. */
+let landing = false;
+/** Off Retina: go there first, and do the rest when the page is back. From a
+ *  click on another dataset that is a new tab, so the work here stays put
+ *  (annkri, report 673; Ames 2026-12-02: "Yes, new tab"). */
 async function toRetina(after: string): Promise<boolean> {
   if (onRetina()) return false;
   const ds = DATASETS.find(d => d.id === RACE_DATASET);
   if (!ds) return true;
+  const url = after === 'all' ? scienceFairLink() : `${location.origin}${location.pathname}?racelab=${encodeURIComponent(after)}`;
+  if (!landing && openInNewTab(url)) { open.value = false; return true; }
   try { sessionStorage.setItem(AFTER_SWITCH, after); } catch { /* */ }
   open.value = false;
   await switchToDataset(ds);
@@ -203,6 +260,57 @@ async function mapIt(r: Row) {
   } finally { busy.value = 0; }
 }
 
+/** Race as a team (Ames 2026-12-02): take the cell as Map it does, and open a
+ *  team on it that others join from this card. */
+async function raceAsTeam(r: Row) {
+  note.value = '';
+  if (await toRetina('t' + r.n)) return;
+  await mapIt(r);
+  const now = rows.value[r.n - 1];
+  if (now?.mine || preview.value) await startRaceTeam({ n: r.n, label: r.nick || `Mystery Cell ${r.n}`, listed: r.listed });
+}
+/** Join the team (Ames 2026-12-02, "a join the team button here that would let
+ *  them jump in to work together"): the player holding the cell is asked in
+ *  their game, and once they say yes this player's view goes to the cell. */
+async function joinTeam(r: Row) {
+  note.value = '';
+  if (!backend.userId) { note.value = 'Sign in to join a race team.'; return; }
+  if (!r.holder) { note.value = 'Preview: on the live site this asks the player on this cell to let you join.'; return; }
+  if (await toRetina('k' + r.n)) return;
+  open.value = false;
+  // Off to the cell at once; the team's marks and its newest ID arrive once they say yes.
+  if (!current.value.has(r.listed)) await soon();
+  history.jumpToCell(rows.value[r.n - 1].root, r.point);
+  await joinRaceTeam({ n: r.n, label: r.nick || `Mystery Cell ${r.n}`, listed: r.listed }, { id: r.holder, name: r.who });
+}
+const onMyTeam = (r: Row) => team.room === raceRoomOf(r.listed);
+
+/** All 18 at once (Ames 2026-12-01: "an 'open all the science fair cells' type
+ *  button at the top that uses the rocket ship intro ability to drop labels to
+ *  put who did what cell plus the cell name and type", "include status:
+ *  complete / in progress"): the Starship flies over them and drops a label on
+ *  each. See src/util/science_fair_tour.ts. */
+const fairBusy = ref(false);
+async function showAll() {
+  note.value = '';
+  if (await toRetina('all')) return;
+  fairBusy.value = true;
+  try {
+    if (!loaded.value) await load();
+    await soon();
+    if (!types.value.size) await Promise.race([loadTypes(), new Promise<void>(res => setTimeout(res, 3000))]);
+    const cells = rows.value.map(r => ({
+      n: r.n, root: r.root, point: r.point, name: r.nick || `Mystery Cell ${r.n}`, formerly: r.nick ? `Mystery ${r.n}` : '',
+      type: r.type, state: r.state, who: r.state === 'open' ? '' : (r.mine ? 'you' : r.who),
+    }));
+    open.value = false;
+    if (!(await showScienceFair(cells, () => void show()))) { open.value = true; note.value = 'Pyr could not show the cells here. Try again once Retina has loaded.'; }
+  } finally { fairBusy.value = false; }
+}
+
+/** From the Race the Lab Achievement in a profile: straight to the cells. */
+function openFair() { ensureNicknames(); void showAll(); }
+
 /** For Ames: the class list's two parts as comma lists, which Pyr's ID box
  *  takes as they are (Ames 2026-11-30: "needs to include commas so it can be
  *  pasted into pyr"). */
@@ -226,25 +334,90 @@ async function copy(mark: string, which: Row[]) {
  *  the start line until the progress is in, then flown once per opening. */
 const flown = ref(false);
 async function show() {
+  if (scienceFairOpen()) endScienceFair();
   flown.value = false;
   open.value = true; now.value = Date.now(); naming.value = 0;
   ensureNicknames();
   await load();
   setTimeout(() => { flown.value = true; }, 250);
+  // congrats!: gold confetti as the results open
+  if (ended.value) setTimeout(() => confetti.value?.trigger('gold', 1), 500);
 }
 onMounted(() => {
   document.addEventListener('nge:open-race-the-lab', show);
+  document.addEventListener('nge:open-science-fair', openFair);
   tick = setInterval(() => { now.value = Date.now(); }, 30000);
   // Came from "Map it" on another dataset: open the card on that cell.
   let after = '';
   try { after = sessionStorage.getItem(AFTER_SWITCH) || ''; sessionStorage.removeItem(AFTER_SWITCH); } catch { /* */ }
-  const jump = after.startsWith('j'), n = Number(jump ? after.slice(1) : after) || 0;
-  if (n) setTimeout(async () => {
+  // After the switch Pyr lands the player on their own cell (camera in close,
+  // the Seg panel open), and that came after the Science Fair had set the view
+  // (Ames 2026-12-02, "maybe a bug?": the ship filled the screen). So wait for
+  // the view to hold still first.
+  // A shared Science Fair link (?sciencefair): straight in, once; the address
+  // loses the word so a reload does not open it again.
+  // A race step opened in a new tab (?racelab=, from toRetina): on Retina it
+  // runs here; off it, this tab goes to Retina and runs it once there.
+  const lab = new URLSearchParams(location.search).get('racelab') || '';
+  if (lab) {
+    try { const u = new URL(location.href); u.searchParams.delete('racelab'); window.history.replaceState(window.history.state, '', u.toString()); } catch { /* */ }
+    if (/^[jtk]?d{1,2}$/.test(lab)) {
+      landing = true;
+      setTimeout(async () => {
+        await viewSettled(true);
+        while (performance.now() < 12000) await new Promise(r => setTimeout(r, 500));
+        await viewSettled(true);
+        if (onRetina()) { await runAfter(lab); return; }
+        const ds = DATASETS.find(d => d.id === RACE_DATASET);
+        try { sessionStorage.setItem(AFTER_SWITCH, lab); } catch { /* */ }
+        if (ds) await switchToDataset(ds);
+      }, 1500);
+    }
+  }
+  if (/[?&]sciencefair\b/.test(location.search)) {
+    try { const u = new URL(location.href); u.searchParams.delete('sciencefair'); window.history.replaceState(window.history.state, '', u.toString()); } catch { /* */ }
+    after = 'all';
+  }
+  // off Retina (a shared link opened in Sandbox, say), showAll goes there first
+  // and comes back here with 'all' once the page is on Retina; it waits for the
+  // page to settle first, or Pyr's own start up put Sandbox back
+  // The wish to see the Science Fair is kept in this tab until it opens, as
+  // Pyr's start up can reload the page on the way (two tries, never a loop).
+  if (after === 'all') {
+    landing = true;
+    let tries = 0;
+    try { tries = Number(sessionStorage.getItem(FAIR_TRIES) || 0) + 1; sessionStorage.setItem(FAIR_TRIES, String(tries)); sessionStorage.setItem(AFTER_SWITCH, 'all'); } catch { /* */ }
+    setTimeout(async () => {
+      const done = () => { try { sessionStorage.removeItem(AFTER_SWITCH); sessionStorage.removeItem(FAIR_TRIES); } catch { /* */ } };
+      // off Retina, switching while Pyr is still starting up gets undone by its own
+      // reload into the kept view, so wait until the page is well settled
+      if (!onRetina()) { await viewSettled(true); while (performance.now() < 12000) await new Promise(r => setTimeout(r, 500)); await viewSettled(true); }
+      if (onRetina()) { await viewSettled(); if (!onRetina()) return; done(); await load(); ensureNicknames(); await showAll(); return; }
+      if (tries > 2) { done(); return; }
+      ensureNicknames(); await showAll();    // off Retina: switches there, and the kept wish opens it after
+    }, 1500);
+  }
+  if (after && after !== 'all') { landing = true; setTimeout(() => { void runAfter(after); }, 2500); }
+  setTimeout(() => { landing = false; }, 60000);
+});
+/** A race step kept across a switch to Retina: j jump, t race as a team, k
+ *  join a team, a bare number maps the cell. */
+async function runAfter(after: string) {
+  const kind = /^[jtk]/.test(after) ? after[0] : '', n = Number(kind ? after.slice(1) : after) || 0;
+  const jump = kind === 'j';
+  if (n) {
+    if (kind === 't' || kind === 'k') {
+      if (!RACE_CELLS[n - 1] || !onRetina()) return;
+      await load();
+      const r = rows.value[n - 1];
+      if (kind === 'k') await joinTeam(r); else { await show(); await raceAsTeam(r); }
+      return;
+    }
     if (jump) { if (!RACE_CELLS[n - 1] || !onRetina()) return; await load(); await jumpTo(rows.value[n - 1]); return; }
     await show(); const r = rows.value[n - 1]; if (r && onRetina()) void mapIt(r);
-  }, 2500);
-});
-onUnmounted(() => { document.removeEventListener('nge:open-race-the-lab', show); if (tick) clearInterval(tick); });
+  }
+}
+onUnmounted(() => { document.removeEventListener('nge:open-race-the-lab', show); document.removeEventListener('nge:open-science-fair', openFair); if (tick) clearInterval(tick); });
 /** The race: Pyr's cells done against the lab's clock running out. */
 const labPct = computed(() => Math.max(0, Math.min(100, (now.value - RACE_FROM) / (RACE_ENDS - RACE_FROM) * 100)));
 const pyrPct = computed(() => done.value / RACE_CELLS.length * 100);
@@ -267,19 +440,43 @@ const clock = computed(() => {
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         </button>
 
-        <header class="nge-race-head">
+        <!-- After the race (Ames 2026-12-02: "race results, citizen science wins! with a bigger link to the science fair at the top", "like !congrats!!"). -->
+        <header v-if="ended" class="nge-race-head nge-race-head--won">
+          <div class="nge-race-headtext">
+            <div class="nge-race-kicker"><span class="nge-race-star">★</span>Race results · Retina · 18 cells</div>
+            <h2 class="nge-race-title nge-race-title--won">Citizen science wins!</h2>
+            <p class="nge-race-blurb">Congrats! Pyr players completed <b>{{ done === 18 ? 'all 18' : `${done} of the 18` }}</b> Mystery Cells before the Princeton tracer manager got back from vacay. Check them out in the Science Fair!</p>
+          </div>
+          <div class="nge-race-side">
+            <div class="nge-race-score" :aria-label="`${done} of 18 cells completed in Pyr`"><b>{{ done }}</b><span>/18</span><small>completed in Pyr</small></div>
+            <!-- the slim button, as during the race (Ames 2026-12-02: "I like the slim button better") -->
+            <button class="nge-race-fair" type="button" :disabled="fairBusy" @click="showAll"
+                    title="See all 18 cells together on Retina, each labeled with its name, who did it, its type and its status">
+              <span class="nge-race-fair-ic" aria-hidden="true" v-html="FLIGHT_SVG"></span>
+              <span>{{ fairBusy ? 'Getting the cells ready' : 'Visit the Science Fair' }}</span>
+            </button>
+          </div>
+        </header>
+        <header v-else class="nge-race-head">
           <div class="nge-race-headtext">
             <div class="nge-race-kicker"><span class="nge-race-live"></span>Retina · Ganglion cell layer · 18 cells</div>
             <h2 class="nge-race-title"><span class="nge-race-flag" aria-hidden="true"></span>Race the Lab</h2>
+            <p class="nge-race-blurb">These cells need proofreading, but the proofreading manager is on vacation! Map as many as you can before Wednesday!</p>
           </div>
-          <div class="nge-race-clock" :aria-label="countdown">
-            <div v-for="c in clock" :key="c.u" class="nge-race-digit"><b>{{ c.v }}</b><small>{{ c.u }}</small></div>
+          <div class="nge-race-side">
+            <div class="nge-race-clock" :aria-label="countdown">
+              <div v-for="c in clock" :key="c.u" class="nge-race-digit"><b>{{ c.v }}</b><small>{{ c.u }}</small></div>
+            </div>
+            <!-- Under the clock, in hologram blue (Ames 2026-12-01): the card still fits without a scroll. -->
+            <button class="nge-race-fair" type="button" :disabled="fairBusy" @click="showAll"
+                    title="See all 18 cells together on Retina, each labeled with its name, who did it, its type and its status">
+              <span class="nge-race-fair-ic" aria-hidden="true" v-html="FLIGHT_SVG"></span>
+              <span>{{ fairBusy ? 'Getting the cells ready' : 'Visit the Science Fair' }}</span>
+            </button>
           </div>
         </header>
-
-        <p class="nge-race-blurb">These cells need proofreading, but the proofreading manager is on vacation! Map as many as you can before Wednesday!</p>
         <!-- How to (Ames 2026-11-30), folded until asked for. -->
-        <details class="nge-race-how">
+        <details v-if="!ended" class="nge-race-how">
           <summary>How to race</summary>
           <ol>
             <li>Proofread the cell. If it's a glia, just remove the mergers.</li>
@@ -331,16 +528,21 @@ const clock = computed(() => {
                     title="Rename your cell. Everyone sees the name on this card once the cell is complete."><span class="nge-race-nametext">{{ r.nick }}</span> <span class="nge-race-pen" aria-hidden="true">✎</span></button>
             <span v-else class="nge-race-name" :title="r.nick">{{ r.nick || `Mystery Cell ${r.n}` }}</span>
             <span v-if="r.nick" class="nge-race-formerly">cell formerly known as <b>Mystery {{ r.n }}</b></span>
-            <span v-if="r.type" class="nge-race-type" :title="'Cell type: ' + r.type">{{ r.type }}</span>
+            <span v-if="r.type" class="nge-race-type" :title="'Cell type: ' + r.type">{{ shortType(r.type) }}</span>
             <button v-if="r.mine && !r.nick && naming !== r.n" class="nge-race-nameit" type="button" @click="startNaming(r)"
                     title="Name your cell. Everyone sees the name on this card once the cell is complete."><span class="nge-race-nametext">Name it</span> <span aria-hidden="true">✎</span></button>
-            <span v-if="r.state === 'done'" class="nge-race-state"><span class="nge-race-star">★</span> Completed by {{ r.who }}</span>
+            <span v-if="r.state === 'done'" class="nge-race-state"><span class="nge-race-star">★</span> Completed by {{ r.who }}<template v-if="r.mates.length"> with {{ r.mates.join(', ') }}</template></span>
             <span v-else-if="r.state === 'held'" class="nge-race-state nge-race-state--held">{{ r.mine ? 'Yours, in progress' : r.who + ' is on it' }}</span>
+            <span v-if="onMyTeam(r)" class="nge-race-state nge-race-state--team">Your race team is on it</span>
             <span class="nge-race-btns">
-              <button v-if="r.state === 'open' || r.mine" class="nge-race-go" type="button" :disabled="busy === r.n" @click="mapIt(r)"
+              <button v-if="(r.state === 'open' && !ended) || r.mine" class="nge-race-go" type="button" :disabled="busy === r.n" @click="mapIt(r)"
                       :title="r.mine ? 'Go to your cell' : 'Claims this cell as yours'">
                 {{ r.mine ? 'Go to it' : 'Map it' }} <span aria-hidden="true">➜</span>
               </button>
+              <button v-if="r.state === 'open' && !ended && !onMyTeam(r)" class="nge-race-go nge-race-team" type="button" :disabled="busy === r.n" @click="raceAsTeam(r)"
+                      title="Claims this cell as yours and opens a race team on it: other players join you from this card, share one highlight and work on the cell together">Race as a team</button>
+              <button v-if="r.state === 'held' && !r.mine && !onMyTeam(r)" class="nge-race-go nge-race-team" type="button" @click="joinTeam(r)"
+                      :title="`Asks ${r.who} to let you join. Once they say yes, you go to the cell together and share one highlight.`">Join the team</button>
               <button v-if="!r.mine" class="nge-race-jump" type="button" @click="jumpTo(r)" title="Jump to this cell to look at it, without claiming it" :aria-label="`Jump to Mystery ${r.n}`">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" /></svg></button>
               <button class="nge-race-jump" :class="{ 'is-copied': copied === 'c' + r.n }" type="button" @click="copy('c' + r.n, [r])" :title="copied === 'c' + r.n ? 'Copied' : 'Copy the ID of this cell'" :aria-label="`Copy the ID of Mystery ${r.n}`">
@@ -360,6 +562,7 @@ const clock = computed(() => {
       </section>
     </div>
     </Transition>
+    <ConfettiCelebration ref="confetti" />
   </Teleport>
 </template>
 
@@ -388,7 +591,7 @@ const clock = computed(() => {
 .nge-race-x { position: absolute; top: 14px; right: 16px; z-index: 2; background: none; border: 0; color: rgba(230, 240, 255, 0.7); cursor: pointer; padding: 6px; border-radius: 6px; }
 .nge-race-x:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 
-.nge-race-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-right: 26px; }
+.nge-race-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-right: 26px; }
 .nge-race-kicker { display: flex; align-items: center; gap: 7px; font: 600 10px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.16em; text-transform: uppercase; color: rgb(255, 205, 110); }
 .nge-race-live { width: 7px; height: 7px; border-radius: 50%; background: #ff6b8b; box-shadow: 0 0 8px #ff6b8b; animation: nge-race-blink 1.2s ease-in-out 2; }
 @keyframes nge-race-blink { 50% { opacity: 0.25; } }
@@ -404,7 +607,28 @@ const clock = computed(() => {
 .nge-race-digit b { font: 700 22px/1 ui-monospace, 'Cascadia Code', monospace; color: #7fe0ff; text-shadow: 0 0 10px rgba(127, 224, 255, 0.7); }
 .nge-race-digit small { margin-top: 3px; font: 600 8.5px/1 ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(200, 215, 235, 0.6); }
 
-.nge-race-blurb { margin: 14px 0 12px; font-size: 14.5px; line-height: 1.5; color: rgba(233, 242, 255, 0.95); }
+.nge-race-head--won .nge-race-headtext { flex-basis: 380px; }
+.nge-race-title--won { font-style: normal; font-size: 32px; background: linear-gradient(90deg, #ffd36e, #ffb3d9 35%, #c9a6ff 60%, #7fe0ff 85%, #ffd36e); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; animation: nge-race-shine 4s linear 2; }
+.nge-race-score { display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: end; column-gap: 2px; padding: 8px 14px 9px; border-radius: 12px;
+  background: rgba(5, 10, 26, 0.7); border: 1px solid rgba(255, 211, 110, 0.55); box-shadow: 0 0 22px rgba(255, 211, 110, 0.18), 0 0 14px rgba(255, 211, 110, 0.12) inset; }
+.nge-race-score b { font: 800 44px/1 ui-monospace, 'Cascadia Code', monospace; color: #ffd36e; text-shadow: 0 0 16px rgba(255, 211, 110, 0.75); }
+.nge-race-score span { font: 700 18px/1 ui-monospace, monospace; color: rgba(255, 227, 163, 0.75); }
+.nge-race-score small { grid-column: 1 / -1; justify-self: end; margin-top: 4px; font: 600 9px/1 ui-monospace, monospace; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255, 227, 163, 0.75); }
+.nge-race-side { display: grid; gap: 8px; justify-items: stretch; }
+.nge-race .nge-race-fair { position: relative; overflow: hidden; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: auto; min-width: 0; margin: 0; padding: 7px 10px; border-radius: 10px; cursor: pointer;
+  font: 700 11.5px/1.25 Roboto, Inter, sans-serif; letter-spacing: 0.02em; text-transform: none; text-align: left; color: #bff1ff; text-shadow: 0 0 8px rgba(127, 224, 255, 0.7);
+  border: 1px solid rgba(127, 224, 255, 0.6);
+  background: repeating-linear-gradient(0deg, rgba(127, 224, 255, 0.07) 0 1px, transparent 1px 3px), linear-gradient(160deg, rgba(40, 120, 210, 0.35), rgba(10, 40, 100, 0.45));
+  box-shadow: 0 0 14px rgba(127, 224, 255, 0.22), 0 0 10px rgba(127, 224, 255, 0.12) inset; transition: background 0.15s, box-shadow 0.15s, color 0.15s; }
+.nge-race .nge-race-fair:hover:not(:disabled), .nge-race .nge-race-fair:focus-visible { color: #fff; border-color: #7fe0ff; box-shadow: 0 0 20px rgba(127, 224, 255, 0.45), 0 0 14px rgba(127, 224, 255, 0.2) inset; outline: none;
+  background: repeating-linear-gradient(0deg, rgba(127, 224, 255, 0.1) 0 1px, transparent 1px 3px), linear-gradient(160deg, rgba(60, 150, 235, 0.5), rgba(20, 60, 130, 0.55)); }
+.nge-race .nge-race-fair:disabled { opacity: 0.7; cursor: wait; }
+.nge-race-fair-ic { flex: none; display: inline-flex; width: 18px; height: 18px; }
+/* the words have nothing below the line, so they sat high: down a pixel (Ames 2026-12-02: "This is not vertically centered") */
+.nge-race .nge-race-fair > span:last-child { position: relative; top: 1px; }
+.nge-race-fair-ic svg { width: 18px !important; height: 18px !important; color: #7fe0ff !important; filter: drop-shadow(0 0 4px rgba(127, 224, 255, 0.8)); }
+.nge-race-headtext { flex: 1 1 300px; min-width: 0; }
+.nge-race-blurb { margin: 12px 0 0; font-size: 14.5px; line-height: 1.5; color: rgba(233, 242, 255, 0.95); }
 
 .nge-race-track { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: rgba(5, 10, 26, 0.55); border: 1px solid rgba(127, 224, 255, 0.2); }
 .nge-race-lane { display: grid; grid-template-columns: 34px 1fr 44px; align-items: center; gap: 10px; }
@@ -495,7 +719,7 @@ const clock = computed(() => {
 .nge-race-cell--done .nge-race-name { color: #ffd36e; }
 .nge-race-formerly { font-size: 11px; line-height: 1.3; color: rgba(210, 224, 242, 0.75); }
 .nge-race-formerly b { font-weight: 600; white-space: nowrap; }
-.nge-race-type { align-self: flex-start; box-sizing: border-box; max-width: 100%; margin: 2px 0 1px; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; line-height: 1.45; color: #9fe6ff; background: rgba(127, 224, 255, 0.1); border: 1px solid rgba(127, 224, 255, 0.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nge-race-type { margin: 1px 0; font-size: 11.5px; font-weight: 600; line-height: 1.3; color: #9fe6ff; overflow-wrap: anywhere; }
 .nge-race .nge-race-nameit { display: inline-flex; align-self: flex-start; align-items: baseline; gap: 5px; max-width: 100%; height: auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer;
   font: 600 12px/1.35 Roboto, Inter, sans-serif; text-transform: none; letter-spacing: 0; color: #9fe6ff; }
 .nge-race .nge-race-nameit.nge-race-name { display: inline-flex; text-align: left; font-size: 13.5px; font-weight: 800; color: inherit; } .nge-race .nge-race-cell--done .nge-race-nameit.nge-race-name { color: #ffd36e; }
@@ -511,12 +735,15 @@ const clock = computed(() => {
   border-radius: 99px; cursor: pointer; font: 800 12px/1.3 Roboto, Inter, sans-serif; letter-spacing: 0.02em; text-transform: none; color: #eaf8ff;
   border: 1px solid rgba(127, 224, 255, 0.75); background: linear-gradient(90deg, rgba(127, 224, 255, 0.22), rgba(201, 166, 255, 0.22)); box-shadow: none; transition: background 0.15s, box-shadow 0.15s; }
 .nge-race .nge-race-go span { transition: transform 0.15s; }
+.nge-race .nge-race-team { color: #d9c6ff; border-color: rgba(201, 166, 255, 0.65); background: linear-gradient(90deg, rgba(201, 166, 255, 0.22), rgba(127, 160, 255, 0.18)); }
+.nge-race-state--team { color: #9fc8ff; }
+.nge-race-btns { flex-wrap: wrap; }
 .nge-race-btns { display: flex; align-items: stretch; gap: 6px; margin-top: auto; padding-top: 6px; }
 .nge-race-btns .nge-race-go, .nge-race-btns .nge-race-jump { margin: 0; height: 26px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
 .nge-race .nge-race-jump { box-sizing: border-box; width: 26px; min-width: 26px; padding: 0; border-radius: 50%; cursor: pointer; font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none;
   color: rgba(220, 235, 255, 0.85); background: transparent; border: 1px solid rgba(200, 215, 235, 0.3); box-shadow: none; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .nge-race .nge-race-jump:hover, .nge-race .nge-race-jump:focus-visible { color: #fff; border-color: rgba(200, 215, 235, 0.7); background: rgba(255, 255, 255, 0.08); outline: none; }
-.nge-race-how { margin: 0 0 12px; font-size: 13px; color: rgba(220, 235, 255, 0.9); }
+.nge-race-how { margin: 12px 0; font-size: 13px; color: rgba(220, 235, 255, 0.9); }
 .nge-race-how summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 12px; border-radius: 99px; list-style: none;
   font: 700 12px/1.3 Roboto, Inter, sans-serif; color: #ffe3a3; border: 1px solid rgba(255, 211, 110, 0.5); background: rgba(255, 211, 110, 0.08); }
 .nge-race-how summary::-webkit-details-marker { display: none; }

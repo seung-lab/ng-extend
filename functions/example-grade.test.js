@@ -31,16 +31,23 @@ test('cut: right, close, wrong by where the line ran; sides by most of their poi
   assert.equal(G.verdictOf('cut', {edges: all, sources: ['1', '2', '11'], sinks: ['12', '13']}, t).verdict, 'right');
 });
 
-test('cut by volume: right, close, wrong by how much ends on the wrong side', () => {
+test('cut by piece: what was taken off the cell by mistake, as a share of the piece', () => {
   const piece = (size, entries) => ({size, counts: new Map(entries), n: entries.reduce((s, [, c]) => s + c, 0)});
-  assert.equal(G.cutByVolume(piece(1000, [['A', 100]]), piece(500, [['B', 100]])).verdict, 'right');
-  const close = G.cutByVolume(piece(1000, [['A', 90], ['B', 10]]), piece(500, [['B', 100]]));
-  assert.equal(close.verdict, 'close');
-  assert.equal(G.cutByVolume(piece(1000, [['A', 60], ['B', 40]]), piece(500, [['B', 100]])).verdict, 'wrong');
-  // Both pieces one cell: a piece cut off the cell it belongs to.
-  assert.equal(G.cutByVolume(piece(1000, [['A', 100]]), piece(400, [['A', 100]])).verdict, 'wrong');
-  // A sliver off it is close.
-  assert.equal(G.cutByVolume(piece(1000, [['A', 100]]), piece(20, [['A', 100]])).verdict, 'close');
+  const cell = piece(700000, [['A', 3000]]);
+  assert.equal(G.cutByPiece(cell, piece(500, [['B', 98], ['A', 2]])).verdict, 'right');
+  assert.equal(G.cutByPiece(cell, piece(500, [['B', 90], ['A', 10]])).verdict, 'close');
+  // A small piece beside a whole cell: 40% of it is the cell's own (this read 0% and right).
+  const bad = G.cutByPiece(cell, piece(500, [['B', 60], ['A', 40]]));
+  assert.equal(bad.verdict, 'wrong'); assert.equal(bad.misplaced, 40);
+  // A branch of the cell, under 5% of it, is wrong (it read close). Order does not matter.
+  assert.equal(G.cutByPiece(piece(20000, [['A', 100]]), cell).verdict, 'wrong');
+  assert.equal(G.cutByPiece(cell, piece(49, [['A', 49]])).verdict, 'close');
+  // Most of the other cell still on it: close; under half or unknown: right.
+  assert.equal(G.cutByPiece(cell, piece(500, [['B', 100]]), 5000).verdict, 'close');
+  assert.equal(G.cutByPiece(cell, piece(500, [['B', 100]]), 400).verdict, 'right');
+  // Several other cells cut off together is still a clean cut.
+  assert.equal(G.cutByPiece(cell, piece(500, [['B', 40], ['C', 35], ['D', 22], ['A', 3]])).verdict, 'right');
+  assert.equal(G.cutByPiece(piece(10, []), cell).verdict, null);
 });
 
 test('score: right 1, close a half, ungraded left out', () => {
@@ -95,7 +102,7 @@ test('gradeRequest: admins only, grades from the edits, falls back to points', a
   assert.equal(r.graded, 2);
   const [cut, merge1, merge2] = r.examples;
   assert.equal(cut.operation, '7018'); assert.equal(cut.verdict, 'right'); assert.equal(cut.misplaced, 0);
-  assert.equal(leavesRead, 2, 'the cut is judged by its two pieces');
+  assert.equal(leavesRead, 3, 'the cut is judged by its two pieces and the rest of the other cell');
   assert.equal(merge1.from, 'points'); assert.equal(merge1.verdict, 'wrong');
   assert.equal(merge2.verdict, null);
   assert.equal(r.score, 50);

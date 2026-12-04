@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { betaStage, type BetaMarks, type BetaPerson, type SentAt } from '../util/beta_stage';
 import imgNurroBravo from '../images/bravo-nurro.png';
 import { secureWrite, caveToken } from '../secure_write';
 import { functionUrl } from '../functions_base';
@@ -662,11 +663,25 @@ async function loadTriagePilotEmails() {
   if (!error) triagePilotEmails.value = new Set(((data as any[]) || []).map(m => String(m.email || '').toLowerCase()));
 }
 const openAccessRows = computed(() => triageRows.value.filter(r => isAccessRequest(r) && !['done', 'dismissed'].includes(triageGroupOf(r))));
-/** People still waiting: open requests from an email not yet let in. */
-const accessWaitingCount = computed(() => openAccessRows.value.filter(r => {
-  const email = betaEmailOfCard(r).toLowerCase();
-  return !email || !triagePilotEmails.value?.has(email);
-}).length);
+/** The Access button's number: Beta requests still in the Access page's
+ *  Asked column, so not yet let in, emailed, waitlisted or removed (Ames
+ *  2026-12-02: "it should only show the new ppl on the list"). Read the way
+ *  the Access page reads them (betaStage), so the two always agree. */
+const accessWaitingCount = ref(0);
+async function loadAccessWaitingCount() {
+  try {
+    const [{ data, error }, marks, waitSent, asked] = await Promise.all([
+      supabase.from('access_hub_people').select('email,asked_at,ew_name_set_at')
+        .not('request_id', 'is', null).or('pilot_enabled.is.null,pilot_enabled.eq.false').eq('is_admin', false).limit(1000),
+      secureWrite<BetaMarks>('access.betaMarks'),
+      secureWrite<SentAt>('access.waitlistSent'),
+      secureWrite<SentAt>('access.askSent'),
+    ]);
+    if (error) throw error;
+    accessWaitingCount.value = ((data ?? []) as BetaPerson[])
+      .filter(p => betaStage(p, marks || {}, waitSent || {}, asked || {}) === 'asked').length;
+  } catch (e) { console.warn('[triage] could not count access requests', e); }
+}
 const accessClosing = new Set<string>();
 watch([openAccessRows, triagePilotEmails], async () => {
   const pilots = triagePilotEmails.value;
@@ -1345,6 +1360,7 @@ async function loadTriage() {
     // Discarded reports are off the board unless you ask for older ones.
     triageRows.value = rows.filter(r => triageShowReviewed.value || !isDiscarded(r) || hasNewReply(r));
     void loadTriagePilotEmails();
+    void loadAccessWaitingCount();
     sweepMovedReportNotes();
     void loadReporters(triageRows.value);
     void loadTriageNumbers();
@@ -2237,7 +2253,7 @@ function notifCategory(n: any): string {
   // Sent by Pyr itself to one player: streak milestones and the thank you
   // after three edits (Ames 2026-11-17: Announcements is only what we sent).
   if (/^🔥 \d+-Day Streak!$/u.test(t) || t === '💙 Thank you, for science!') return 'playerAuto';
-  if (/^Today in Pyr/.test(t)) return 'daily';
+  if (/^Today in Pyr\b/.test(t)) return 'daily';
   if (t === '✨ New Achievement!' || t === 'New Achievement!') return 'customBadge';         // admin-awarded special badge
   if (isAwardTitle(t)) return 'personalBadge';     // tutorial / building / exploration
   return 'announcement';
@@ -3821,7 +3837,7 @@ function practiceWhen(iso: string | null) {
                     :class="{ 'nge-triage-kind--on': triageKind === k.key }" :aria-checked="triageKind === k.key ? 'true' : 'false'"
                     @click="triageKind = k.key">{{ k.label }} <span class="nge-triage-kind-n">{{ triageKindCount[k.key] }}</span></button>
           </span>
-          <a class="nge-admin-action-btn nge-triage-access-page" :href="accessPageUrl" title="The Access page: everyone who asked or was let in, step by step. The number is people still waiting to be let in.">🔑 Access<span v-if="accessWaitingCount" class="nge-triage-access-n">{{ accessWaitingCount }}</span></a>
+          <a class="nge-admin-action-btn nge-triage-access-page" :href="accessPageUrl" title="The Access page: everyone who asked or was let in, step by step. The number is new Beta requests nobody has answered yet.">🔑 Access<span v-if="accessWaitingCount" class="nge-triage-access-n">{{ accessWaitingCount }}</span></a>
           <button v-if="triageBoard" class="nge-admin-action-btn" :aria-pressed="triageLight ? 'true' : 'false'"
                   :title="triageLight ? 'Switch to the dark page' : 'Switch to a light page, easier for reading a lot of text'"
                   @click="toggleTriageLight">{{ triageLight ? '☾ Dark' : '☀ Light' }}</button>

@@ -875,7 +875,7 @@ const MARK_HTML = '<div class="nge-cm-mark" hidden>'
 const MARK_INFO_KEY = 'sandbox.highlight_info';
 const MARK_OPEN_KEY = 'nge_sandbox_highlight_open';
 const MARK_INFO_HTML = 'Highlight paints over your cell so you can see where you have been.<br>'
-  + '<b>Checked</b>: Ctrl+click two points on a branch and the stretch between them is marked. Mark each branch out to its end once you have looked at it.<br>'
+  + '<b>Checked</b>: mark each branch out to its end once you have looked at it. Ctrl+click two points and the stretch between them is marked. Click changes how.<br>'
   + '<b>Come back</b>: one click marks a spot you want to look at again.<br>'
   + 'With Merge or Cut on, hold H and click to highlight. Your marks are saved with your view.';
 const LEFT_KEY = 'sandbox.finish_left';
@@ -2092,7 +2092,7 @@ const MODE_WORDS = { merge: 'Merging', cut: 'Cutting', highlight: 'Highlighting'
 const MODE_TIPS = {
   merge: 'Merge is on: Ctrl+click two cells to join them.',
   cut: 'Cut is on: Ctrl+click points on each side of the cut.',
-  highlight: 'Highlight is on: Ctrl+click two points to mark the branch between them. With Merge or Cut on, hold H and click.',
+  highlight: 'Highlight is on: Ctrl+click to mark your cell. With Merge or Cut on, hold H and click.',
   look: 'Nothing is on: Ctrl+click does nothing to your cell.',
 } as const;
 /** Merge or Cut on from the box, as the M and C keys do; pressed again, off. */

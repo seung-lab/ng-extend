@@ -5833,7 +5833,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
    *  and stay in the list, looking read; opening the entry marks them read. */
   const AWAY_DIGESTS_MIN = 3;
   const AWAY_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
-  const isDailyDigest = (n: Notification) => n.target_type !== 'user' && /^Today in Pyr/.test(String(n.title || ''));
+  const isDailyDigest = (n: Notification) => n.target_type !== 'user' && /^Today in Pyr\b/.test(String(n.title || ''));
   const awayDigests = computed<Notification[]>(() => {
     const now = Date.now();
     const list = notifications.value.filter(n => isDailyDigest(n) && !notificationReads.value.has(n.id)

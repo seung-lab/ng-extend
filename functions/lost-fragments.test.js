@@ -368,4 +368,8 @@ test('split pieces: cleaned, deduped, and written to the sheet note (report 614)
   assert.throws(() => cleanAnswer({ ...base, pieces: [{ root: '720575940600000005' }] }));
   const note = sheetRow({ ...a, updated_at: '2026-11-22T00:00:00Z' }, 'p').at(-1);
   assert.match(note, /Also split into 2 more finished cells: 720575940600000003 \(Müller glia\) at 10, 20, 30; 720575940600000004 at 4, 5, 6\./);
+  // 20 was too few (Ames 2026-11-30); 50 now (Ames 2026-12-01).
+  const many = n => Array.from({ length: n }, (_, i) => ({ root: String(720575940700000000n + BigInt(i)), pt: [i, i, i] }));
+  assert.equal(cleanAnswer({ ...base, pieces: many(50) }).pieces.length, 50);
+  assert.throws(() => cleanAnswer({ ...base, pieces: many(51) }), /50 other cells at most/);
 });

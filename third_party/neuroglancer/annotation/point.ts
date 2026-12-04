@@ -88,11 +88,28 @@ vec4 getGemColor(vec4 interiorColor, vec4 borderColor) {
 }
 `;
 
+// A glowing orb of light (Race Team, Ames 2026-12-02: "not a point, like a
+// little glowing orb of light"): a white hot core in the marker's color, and a
+// halo that fades out to nothing.
+const ORB_FRAGMENT_CODE = `
+vec4 getOrbColor(vec4 interiorColor) {
+  float r = length(vCircleCoord.xy);
+  if (r > 1.0) discard;
+  float core = 1.0 - smoothstep(0.10, 0.26, r);
+  float body = 1.0 - smoothstep(0.18, 0.42, r);
+  float halo = pow(1.0 - r, 2.4);
+  vec3 rgb = mix(interiorColor.rgb, vec3(1.0), core * 0.85);
+  float a = max(max(core, body * 0.95), halo * 0.7) * interiorColor.a;
+  return vec4(rgb, a * getCircleAlphaMultiplier());
+}
+`;
+
 class RenderHelper extends AnnotationRenderHelper {
   private defineShaderCommon(builder: ShaderBuilder) {
     const {rank} = this;
     builder.addUniform('highp float', 'uNgePointScale');
     builder.addUniform('highp float', 'uNgeGem');
+    builder.addUniform('highp float', 'uNgeOrb');
     builder.addUniform('highp float', 'uNgeShrink');
     builder.addUniform('highp float', 'uNgeBig');
     // Position of point in model coordinates.
@@ -131,6 +148,8 @@ ng_markerDiameter *= uNgePointScale * uNgeBig;
 // The gem fills the upper half of its quad, so the quad is big: a gem about
 // 22 px tall at 1x (it read as a small dot at the dot's own size).
 if (uNgeGem > 0.5) ng_markerDiameter = max(ng_markerDiameter * 4.0, 44.0 * uNgePointScale);
+// The orb's halo reaches well past its core.
+if (uNgeOrb > 0.5) ng_markerDiameter = max(ng_markerDiameter * 5.0, 36.0 * uNgePointScale);
 ng_markerDiameter *= uNgeShrink;
 ng_markerBorderWidth *= uNgePointScale;
 vColor.a *= clipCoefficient;
@@ -149,8 +168,9 @@ emitCircle(uModelViewProjection *
            vec4(projectModelVectorToSubspace(modelPosition), 1.0), ng_markerDiameter, ng_markerBorderWidth);
 `);
         builder.addFragmentCode(GEM_FRAGMENT_CODE);
+        builder.addFragmentCode(ORB_FRAGMENT_CODE);
         builder.setFragmentMain(`
-vec4 color = uNgeGem > 0.5 ? getGemColor(vColor, vBorderColor) : getCircleColor(vColor, vBorderColor);
+vec4 color = uNgeOrb > 0.5 ? getOrbColor(vColor) : uNgeGem > 0.5 ? getGemColor(vColor, vBorderColor) : getCircleColor(vColor, vBorderColor);
 emitAnnotation(color);
 `);
       });
@@ -217,6 +237,7 @@ emitAnnotation(vec4(color.rgb, color.a * ${this.getCrossSectionFadeFactor()}));
       const {ngeMarker, ngeSize} = context.annotationLayer.state.displayState;
       const marker = ngeMarker.value;
       this.gl.uniform1f(shader.uniform('uNgeGem'), ngePointGem.value && marker === 'pyr' && !this.targetIsSliceView ? 1 : 0);
+      this.gl.uniform1f(shader.uniform('uNgeOrb'), marker === 'orb' ? 1 : 0);
       // The layer's own point size (Annotations tab slider), in every view.
       this.gl.uniform1f(shader.uniform('uNgeBig'), ngeSize.value);
       // Smaller as the 3D view zooms out past the layer's reference zoom (the Hunt's gems).

@@ -46,8 +46,13 @@ const QUESTS = Object.freeze({
   // Soma Coords, never by a segment ID, which changes with edits. Columns are
   // matched whole ("Centriole 1" must not find "Centriole 1 correct"). The
   // dropdown options are the sheet's own (read 2026-12-01).
+  // Since 2026-12-04 its cells are on the sheet's Main tab (Ames: "Yes, use
+  // Main"): some 50,000 rows that Paul fills as predictions come in, so only
+  // the rows with a "SegID used" are read (`sparse`, sheet-sync questGrid).
+  // The first 27 cells stay where they were (`earlier`), read after Main, so
+  // nobody's finished or claimed cell is lost.
   retina_cilia_v2: {
-    id:'1PIhKmacqzo2cZeqda_e5cOp0PKDaBOrJ71OLc9vu8jk', gid:785542565, dataset:'stroeh_mouse_retina',
+    id:'1PIhKmacqzo2cZeqda_e5cOp0PKDaBOrJ71OLc9vu8jk', gid:1045779050, earlier:[785542565], sparse:true, dataset:'stroeh_mouse_retina',
     title:'Cilia Quest 2: check the centriole predictions',
     statuses:['Cilium annotated','Cilium annotated (fixation artifact)','Need help','Need help: One centriole missing','No cilium','No cilium (BB & DC clear)','No cilium (BB & DC unclear; internal centriole pair)','No cilium (one centriole)','Skipped (low quality)'],
     splitMerged:['Split','Merged'],
@@ -62,6 +67,9 @@ const QUESTS = Object.freeze({
       c1:['centriole1'], c2:['centriole2'], flag:['flag'],
       ok1:['centriole1correct'], ok2:['centriole2correct'], is1:['centriole1is'], is2:['centriole2is'],
       basal:['basalbodycoords'], daughter:['daughtercentriolecoords'],
+      // Paul's order for handing cells out: the lowest number first (Ames
+      // 2026-12-04). The column may be anywhere, or absent.
+      priority:['priority','prio'],
     },
   },
 });
@@ -345,6 +353,7 @@ function questRows(grid, quest) {
       // Only whether a review is waiting on the player; the reviewers' own
       // columns (their notes, names, links) never leave the sheet.
       held:REVIEW_HOLDS.includes(at(row,'reviewStatus')),
+      ...(cols.priority>=0 && /^-?\d+(\.\d+)?$/.test(at(row,'priority')) ? {priority:Number(at(row,'priority'))} : {}),
       ...(quest?.predictions ? {latest:/^\d{1,20}$/.test(at(row,'latest'))?at(row,'latest'):'',
         predictions:[at(row,'c1'),at(row,'c2')].map(p=>pointKey(p)?p:''), flag:at(row,'flag').slice(0,60),
         checks:[[at(row,'ok1'),at(row,'is1')],[at(row,'ok2'),at(row,'is2')]].map(([correct,is])=>({correct,is}))} : {}),
@@ -362,14 +371,20 @@ const QUEST_LIST_OPEN = 50;
  *  read and kept here, for the leaderboard's copy and the claim limit. */
 function questListFor(rows, me, openLimit = QUEST_LIST_OPEN) {
   const mine=new Set([me.sheet_name,me.display_name,me.username].map(nameKey).filter(Boolean));
-  const out=[], counts={open:0,taken:0,done:0,total:rows.length};
+  const out=[], open=[], counts={open:0,taken:0,done:0,total:rows.length};
   for(const r of rows) {
-    if(r.annotator && mine.has(nameKey(r.annotator))) { out.push(r); continue; }
-    if(!r.annotator && !r.status) {
-      if(counts.open++<openLimit) out.push({index:r.index,segmentId:r.segmentId,soma:r.soma,cellClass:r.cellClass,cellType:r.cellType,startLink:r.startLink,
-        ...(r.predictions ? {latest:r.latest,predictions:r.predictions,flag:r.flag} : {})});
-    } else if(r.status) counts.done++;
+    if(r.annotator && mine.has(nameKey(r.annotator))) { const {priority,...own}=r; out.push(own); continue; }
+    if(!r.annotator && !r.status) { counts.open++; open.push(r); }
+    else if(r.status) counts.done++;
     else counts.taken++;
+  }
+  // Open cells go out in the sheet's Priority order, the lowest number first;
+  // cells with no number follow, in the sheet's own order (the sort is stable).
+  const rank=r=>Number.isFinite(r.priority) ? r.priority : Infinity;
+  open.sort((a,b)=>rank(a)===rank(b) ? 0 : rank(a)-rank(b));
+  for(const r of open.slice(0,openLimit)) {
+      out.push({index:r.index,segmentId:r.segmentId,soma:r.soma,cellClass:r.cellClass,cellType:r.cellType,startLink:r.startLink,
+        ...(r.predictions ? {latest:r.latest,predictions:r.predictions,flag:r.flag} : {})});
   }
   return {rows:out,counts};
 }
@@ -437,15 +452,21 @@ function planQuestUpdate(grid, title, quest, input, me, today, opts = {}) {
     const link=String(input.link??'').trim();
     if(!link) fail(400,'A share link of your annotations is needed.');
     if(link.length>2000 || !/^https:\/\/[^\s"'<>]+$/i.test(link)) fail(400,'The link must be a single https link.');
-    const notes=String(input.notes??'').replace(/\s+/g,' ').trim();
+    let notes=String(input.notes??'').replace(/\s+/g,' ').trim();
     if(notes.length>1000) fail(400,'Keep the note under 1000 characters.');
+    // A tab with no column for the player's own marks (Main, 2026-12-04)
+    // keeps them in the note, so they are never dropped.
+    if(quest.predictions) for(const [key,label] of [['basal','Basal body'],['daughter','Daughter centriole']]) {
+      const v=String(input[key]??'').trim();
+      if(cols[key]<0 && MARKS.test(v)) notes=(notes ? notes+' ' : '')+label+' marked at '+v+'.';
+    }
     if(!rowName) put('name',name);
     put('status',status);
     if(sm || existing('splitMerged')) put('splitMerged',sm);
     put('link',link);
     if(/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(String(today))) put('date',today,true); else put('date',String(today));
     if(notes || existing('notes')) put('notes',notes);
-    if(quest.predictions) putChecks(quest,input,existing,put);
+    if(quest.predictions) putChecks(quest,input,existing,put,key=>cols[key]>=0);
     // One of the player's first quests (opts.newPlayer, counted by the
     // caller from the whole tab): flagged for the reviewers, only into an
     // empty Review status, so a review already under way is never touched.
@@ -458,7 +479,8 @@ function planQuestUpdate(grid, title, quest, input, me, today, opts = {}) {
  *  two Yeses cannot be the same one. One the model did not make stays empty.
  *  The coordinates are the player's own marks, where they are not a confirmed
  *  prediction (Ames 2026-12-01: "new coords"). */
-function putChecks(quest, input, existing, put) {
+const MARKS=/^\d{1,7}, \d{1,7}, \d{1,7}(?:; \d{1,7}, \d{1,7}, \d{1,7}){0,3}$/;
+function putChecks(quest, input, existing, put, has=()=>true) {
   const checks=Array.isArray(input.checks) ? input.checks : [], roles=[];
   for(const n of [1,2]) {
     const made=!!pointKey(existing('c'+n)), c=checks[n-1]||{};
@@ -472,8 +494,8 @@ function putChecks(quest, input, existing, put) {
   if(roles.length===2 && roles[0]===roles[1]) fail(400,'Both centrioles cannot be the same one.');
   for(const key of ['basal','daughter']) {
     const v=String(input[key]??'').trim();
-    if(v && !/^\d{1,7}, \d{1,7}, \d{1,7}(?:; \d{1,7}, \d{1,7}, \d{1,7}){0,3}$/.test(v)) fail(400,'The marked coordinates could not be read.');
-    if(v || existing(key)) put(key,v);
+    if(v && !MARKS.test(v)) fail(400,'The marked coordinates could not be read.');
+    if(has(key) && (v || existing(key))) put(key,v);
   }
 }
 /** The rows the leaderboard's copy needs (supabase-quest-sheet-mirror.sql):

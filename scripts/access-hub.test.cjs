@@ -85,6 +85,12 @@ const STATS = [{ tutorial: 2, step: 26, last_box: 'Your mission: a collaborator 
 const TUTS = [{ user_id: UID(11), tutorial: 3, last_step: 2, last_left: 'next', last_at: ago(2), done_at: null },
   { user_id: UID(11), tutorial: 1, last_step: 18, last_left: 'next', last_at: ago(2.1), done_at: ago(2.1) }];
 
+// Admin stats: 520 days of 60 minutes open and 30 active for one admin (more than
+// one page of 500), so all time is 260 h active.
+const etDay = i => new Date(Date.now() - i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const TEAM = [...Array.from({ length: 520 }, (_, i) => ({ user_id: UID(1), name: 'amy', day: etDay(i), area: 'viewer', dataset: 'pinky_nf_v2', active_min: 30, open_min: 60, last_at: ago(i) })),
+  { user_id: UID(2), name: 'celiad', day: etDay(8), area: 'viewer', dataset: '', active_min: 5, open_min: 9, last_at: ago(8) }];
+
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
@@ -115,7 +121,7 @@ const TUTS = [{ user_id: UID(11), tutorial: 3, last_step: 2, last_left: 'next', 
       // Retina requests waiting on us (Ames 2026-11-17): Jo Kim's second try, and
       // someone not on the list.
       if (a === 'match.gradeRequest') return r.fulfill(ok({ requestId: input.requestId, score: 70, graded: 10, total: 10, right: 5, close: 4, wrong: 1,
-        examples: [{ kind: 'cut', slot: 1, verdict: 'close', why: 'separated two cells, the line took a little of one', crossing: 67 }, { kind: 'cut', slot: 6, verdict: 'wrong', why: 'much of a cell ended on the wrong side', misplaced: 31 }, { kind: 'merge', slot: 1, verdict: 'right', why: 'joined pieces of one cell' }] }));
+        examples: [{ kind: 'cut', slot: 1, verdict: 'close', why: 'separated two cells, the line took a little of one', crossing: 67 }, { kind: 'cut', slot: 6, verdict: 'wrong', why: 'took much of the cell along with the other one', misplaced: 31 }, { kind: 'merge', slot: 1, verdict: 'right', why: 'joined pieces of one cell' }] }));
       if (a === 'access.decide') return r.fulfill(ok({ id: input.requestId, status: 'invited', cave_granted: true, pilot_added: true, redos: 0 }));
       if (a === 'access.list') return r.fulfill(ok({ requests: input.status === 'submitted' ? RETINA : [] }));
       if (a === 'access.grantEmail') return r.fulfill(ok(input.preview ? { to: 'lou@example.org', subject: 'You can now edit MEC in Pyr', text: "Hi Lou, congratulations!" } : { sent: true, to: 'lou@example.org' }));
@@ -151,7 +157,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     const q = new URLSearchParams(input.query || '');
     const limit = Number(q.get('limit') ?? 500), offset = Number(q.get('offset') ?? 0);
     if (!Number.isInteger(limit) || limit < 0 || limit > 500) return r.fulfill(json({ status: 400, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Invalid limit' }) }));
-    const all = input.table === 'access_hub_player_datasets' ? THEIRS : input.table === 'access_hub_recent_edits' ? EDITS : input.table === 'access_hub_people' ? PEOPLE : input.table === 'access_hub_activity' ? ACTIVITY : input.table === 'tutorial_step_stats' ? STATS : input.table === 'access_hub_tutorials' ? TUTS : input.table === 'users' && /cave_user_id/.test(String(input.query || '')) ? [{ cave_user_id: 4321 }] : [];
+    const all = input.table === 'access_hub_player_datasets' ? THEIRS : input.table === 'access_hub_recent_edits' ? EDITS : input.table === 'access_hub_people' ? PEOPLE : input.table === 'access_hub_activity' ? ACTIVITY : input.table === 'tutorial_step_stats' ? STATS : input.table === 'access_hub_tutorials' ? TUTS : input.table === 'team_time_days' ? TEAM : input.table === 'users' && /cave_user_id/.test(String(input.query || '')) ? [{ cave_user_id: 4321 }] : [];
     const rows = all.slice(offset, offset + limit);
     return r.fulfill(json({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rows) }));
   });
@@ -467,6 +473,11 @@ Amy Sterling and the Pyr Team at Princeton` }));
       await p3.close();
     }
 
+    // Admin stats (Ames 2026-12-01): renamed, no line of explanation, and an all time number.
+    const tt = (await page.textContent('.tt').catch(() => '')).replace(/\s+/g, ' ').trim();
+    check('Admin stats: the name only, with all time past one page of rows', /^Admin stats ?▾/.test(tt) && /260 h 00 ?active, all time ?520 h 00 open/.test(tt) && !/Time in Pyr|Active means/.test(tt), tt.slice(0, 400));
+    check('Admin stats: thirty days of bars', (await page.$$('.tt-card:first-child .tt-bar')).length === 30);
+    await (await page.$('.tt')).screenshot({ path: path.join(OUT, 'access-hub-adminstats.png') }).catch(() => {});
     // Grant Retina access from the Access page (Ames 2026-11-19).
     await page.click('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")');
     await page.waitForSelector('.ah-panel .ah-grant', { timeout: 3000 }).catch(() => {});
@@ -475,7 +486,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     const gradeText = await page.textContent('.ah-panel .ah-gradeall').catch(() => '');
     const gradeCall = calls.find(c => c.action === 'match.gradeRequest');
     check('opening a Retina request grades its examples with the answer key', gradeCall?.args.requestId === 7 && /Answer key grade: 70 \/ 100/.test(gradeText)
-      && /5 right, 4 close, 1 wrong/.test(gradeText) && /Cut 6 Wrong: much of a cell ended on the wrong side \(31% of the volume on the wrong side\)/.test(gradeText) && /Merge 1 Right/.test(gradeText), { gradeCall, gradeText });
+      && /5 right, 4 close, 1 wrong/.test(gradeText) && /Cut 6 Wrong: took much of the cell along with the other one \(31% of the piece cut off belongs to the cell\)/.test(gradeText) && /Merge 1 Right/.test(gradeText), { gradeCall, gradeText });
     await (await page.$('.ah-panel')).screenshot({ path: path.join(OUT, 'access-hub-grade.png') }).catch(() => {});
     let grantAsk = '';
     page.once('dialog', d => { grantAsk = d.message(); d.accept(); });

@@ -1762,7 +1762,9 @@ function padRank(rank: number): string {
 .nge-notif-away-sub { margin-top: 3px; font-size: 12px; color: #a9bcd2; }
 .nge-notif-away-link { display: inline-block; margin-top: 6px; font-size: 12.5px; color: #8fd0ff; text-decoration: underline; }
 .nge-notif-away-link:hover { color: #c7e8ff; }
-.nge-notif-list { max-height: none; flex: 1 1 auto; min-height: 0; }
+.nge-notif-panel .nge-notif-list { flex: 1 1 auto; min-height: 0; }
+/* The list fills a panel dragged taller; the 420px cap below is for its usual size (Ames 2026-12-04). */
+.nge-notif-panel--sized .nge-notif-list { max-height: none; }
 .nge-notif-grip {
   flex: 0 0 auto; height: 10px; cursor: row-resize; position: relative; touch-action: none;
   border-radius: 0 0 10px 10px;

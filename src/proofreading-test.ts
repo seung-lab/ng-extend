@@ -210,7 +210,7 @@ function helpHtml(): string {
   const ends = e ? ` and <strong>${e} branch end${e === 1 ? '' : 's'}</strong> to mark` : '';
   return `
 <p>${what}${ends}. Nothing is marked for you.</p>
-<p><strong>Follow every branch to its end.</strong> Use <strong>Highlight</strong> to paint each stretch you have checked, so you can see where you have been: press the highlighter in the top bar, or hold <strong>H</strong> and click two points on a branch.</p>
+<p><strong>Follow every branch to its end.</strong> Use <strong>Highlight</strong> to paint each stretch you have checked, so you can see where you have been: press <strong>H</strong> (or the highlighter in the top bar), then <strong>Ctrl+click</strong> two points on a branch.</p>
 <p><strong>At the end of every branch, place an annotation point.</strong> The <strong>End</strong> layer is ready for it: pick it in the layer tabs and click the last bit of the cell.</p>
 <p><strong>Cut off anything that does not belong, and merge any missing pieces.</strong></p>
 <p>When the cell is right, press <strong>Submit for scoring</strong> up here.${session.deadline !== null ? ' The clock beside it is the time you have left: at zero your cell is scored as it stands.' : ''}</p>`;
@@ -771,7 +771,7 @@ export const steps: Step[] = [
     // It names the highlighter in the top bar (util/toolbar_staging.ts).
     reveals: ['highlight'],
     text: `
-**Follow every branch to its end.** Use **Highlight** to paint each stretch you have checked, so you can see where you have been: press the highlighter in the top bar, or hold **H** and click two points on a branch.
+**Follow every branch to its end.** Use **Highlight** to paint each stretch you have checked, so you can see where you have been: press **H** (or the highlighter in the top bar), then **Ctrl+click** two points on a branch.
 
 **At the end of every branch, place an annotation point.** The **End** layer is ready for it: pick it in the layer tabs and click the last bit of the cell.
 

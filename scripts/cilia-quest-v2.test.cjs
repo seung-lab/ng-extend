@@ -133,8 +133,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
   const color = name => page.evaluate(n => { const c = window.viewer.layerManager.managedLayers.find(m => m.name === n).layer.annotationDisplayState.color.value; return Array.from(c).map(v => Math.round(v * 255)); }, name);
   const one = n => page.locator(`.nge-cc-one[data-centriole="${n}"]`).first();
   const say = async (n, t) => { await one(n).locator('.nge-cc-pill', { hasText: new RegExp('^' + t + '$') }).first().click(); await page.waitForTimeout(250); };
-  const role = async (n, t) => { await one(n).locator('.nge-cc-line--role .nge-cc-pill', { hasText: t }).click(); await page.waitForTimeout(250); };
-  const row = t => page.locator('.nge-aq-row', { has: page.locator('.nge-aq-row-name', { hasText: t + ',' }) }).first();
+  const row = t => page.locator('.nge-aq-row', { has: page.locator('.nge-aq-sheetname', { hasText: `(${t})` }) }).first();
   const take = async (t, n) => {
     await row(t).locator('button', { hasText: /^Claim$/ }).click();
     await page.waitForSelector('.nge-cc', { timeout: 20000 });
@@ -157,7 +156,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('a claim writes only Checked by', cell('H1745', 'Checked by') === 'Test R. Player' && !cell('H1745', 'Cilium status'));
     check('the claim named the row by index and soma', calls.some(c => c.action === 'quest_claim' && c.index === 'H1745' && c.soma === '23889, 20875, 834'));
     check('the predictions are light blue, the daughter layer red', JSON.stringify([await color('Predicted centrioles'), await color('Daugther centriole')]) === '[[126,202,255],[224,96,96]]', [await color('Predicted centrioles'), await color('Daugther centriole')]);
-    check('two predictions to check, the weak one said so', await page.locator('.nge-cc-one').count() === 2 && /not sure/.test(await one(2).textContent()));
+    check('one centriole at a time: the first, alone', await page.locator('.nge-cc-one').count() === 1 && !await page.locator('.nge-cc-cil').count());
     await shot('2-check');
     await page.click('.nge-cc-diff'); await page.waitForSelector('.nge-cd');
     for (const [w, h] of [[1920, 969], [1366, 600], [390, 780], [1400, 900]]) {
@@ -176,20 +175,48 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.click('.nge-cc-fold');
     check('the box folds from its title', !await page.locator('.nge-cc-one').count() && /0 of 2/.test(await page.textContent('.nge-cc')));
     await page.click('.nge-cc-fold');
-    await one(2).locator('.nge-cc-jump').click();
-    check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23948.5,20973.5,866.5]');
-    await say(1, 'Yes'); await role(1, 'Basal body');
+    await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([100.5, 100.5, 100.5]); });
+    await one(1).locator('.nge-cc-jump').click();
+    check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23867.5,20922.5,856.5]');
+    check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
+    check('the run: autopilot and sound switches, and the keys shown on the centriole in hand', await page.locator('.nge-cc-switch').count() === 2 && await one(1).evaluate(e => e.classList.contains('nge-cc-one--now')));
+    await page.keyboard.press('1'); await page.waitForTimeout(250);
+    check('key 1 answers the centriole in hand', await one(1).locator('.nge-cc-pill.on').textContent() === 'Basal body' && await one(2).evaluate(e => e.classList.contains('nge-cc-one--now')) && /not sure/.test(await one(2).textContent()));
+    await page.waitForTimeout(1300);
+    const flew = await page.evaluate(() => Array.from(window.viewer.navigationState.position.value));
+    check('then Pyr flies to the next one', flew[0] === 23948.5 && flew[1] === 20973.5 && Math.abs(flew[2] - 866.5) <= 4, flew);
+    await shot('3a-run');
     let m = await marks();
-    check('Yes, basal body: the point is in that layer', JSON.stringify(m['Basal body']) === JSON.stringify([{ id: 'pyr-centriole-1', p: at(C1) }]), m);
-    await say(2, 'Yes'); await role(2, 'Basal body');
-    check('two basal bodies are refused', /Only one can be the basal body/.test(await page.textContent('.nge-cc')));
-    await role(2, 'Daughter'); m = await marks();
-    check('the choice moves the point', m['Basal body'].length === 1 && m['Daugther centriole'].length === 1 && m['Daugther centriole'][0].id === 'pyr-centriole-2', m);
+    check('Basal body: the point is in that layer', JSON.stringify(m['Basal body']) === JSON.stringify([{ id: 'pyr-centriole-1', p: at(C1) }]), m);
+    await say(2, 'Basal body'); m = await marks();
+    check('two basal bodies: the other one switches', m['Basal body'][0].id === 'pyr-centriole-2' && m['Daugther centriole'][0].id === 'pyr-centriole-1' && !/Only one/.test(await page.textContent('.nge-cc')), m);
+    await shot('3b-switch');
+    await say(2, 'Daughter'); m = await marks();
+    check('the choice moves the point', m['Basal body'].length === 1 && m['Basal body'][0].id === 'pyr-centriole-1' && m['Daugther centriole'].length === 1 && m['Daugther centriole'][0].id === 'pyr-centriole-2', m);
     check('the model\'s own layer is untouched', m['Predicted centrioles'].length === 2);
+    // The cilium, measured as it is there: 100 voxels along x at 16 nm is 1.6 µm.
+    check('both answered: the cilium is next', await page.locator('.nge-cc-cil--now').count() === 1 && /Hold Ctrl and click along it/.test(await page.textContent('.nge-cc-cil')));
+    // No cilium (Ames 2026-12-02): the Submit form opens with the lab's status; off again clears it.
+    await page.click('.nge-cc-none');
+    await page.waitForSelector('.nge-aq-form select', { timeout: 5000 }).catch(() => {});
+    check('No cilium opens Submit with its status', await page.locator('.nge-aq-form select').inputValue().catch(() => '?') === 'No cilium (BB & DC clear)' && /Choose its status below/.test(await page.textContent('.nge-cc-cil')), await page.locator('.nge-aq-form select').inputValue().catch(() => '?'));
+    await page.click('.nge-cc-none');
+    check('No cilium off again clears the status', await page.locator('.nge-aq-form select').inputValue().catch(() => '?') === '');
+    check('Autopilot says what it is', /Autopilot on/.test(await page.textContent('.nge-cc-auto')) && /flies you to each centriole/.test(await page.getAttribute('.nge-cc-auto', 'title')));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('nge-game-quiet', { detail: true })));
+    check('the game muted: the quest sound shows off', await page.locator('.nge-cc-switch[aria-label="Sound"]').getAttribute('aria-pressed') === 'false' && /game is muted/.test(await page.locator('.nge-cc-switch[aria-label="Sound"]').getAttribute('title')));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('nge-game-quiet', { detail: false })));
+    await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => /centerline/i.test(x.name)).layer.localAnnotations; s.add({ type: 4, id: 'test-cilium', points: [Float32Array.from([23867, 20922, 856]), Float32Array.from([23917, 20922, 856]), Float32Array.from([23967, 20922, 856])], relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
+    await page.waitForSelector('.nge-cc-len', { timeout: 5000 }).catch(() => {});
+    check('the cilium row gives its length', /1\.6 µm/.test(await page.textContent('.nge-cc-cil')) && /Traced\. Submit/.test(await page.textContent('.nge-cc-cil')), await page.textContent('.nge-cc-cil'));
+    check('traced: Submit opens with Cilium annotated', await page.locator('.nge-aq-form select').first().inputValue().catch(() => '?') === 'Cilium annotated');
+    await shot('3c-cilium');
+    await page.locator('.nge-aq-form-actions .nge-aq-btn').first().click();
+    await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => /centerline/i.test(x.name)).layer.localAnnotations; const r = s.getReference('test-cilium'); try { s.delete(r); } finally { r.dispose(); } });
     await page.waitForTimeout(1500);
     check('no Swap here: the answers say which is which', !await page.locator('.nge-aq-btn--swap').count());
-    await say(2, 'No'); m = await marks();
-    check('No takes the point out again', m['Daugther centriole'].length === 0 && m['Basal body'].length === 1, m);
+    await say(2, 'Not a centriole'); m = await marks();
+    check('Not a centriole takes the point out again', m['Daugther centriole'].length === 0 && m['Basal body'].length === 1, m);
     check('and says to mark the right one', /Mark the right one in its layer/.test(await one(2).textContent()));
     await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => x.name === 'Daugther centriole').layer.localAnnotations; s.add({ type: 0, id: 'mine', point: Float32Array.from([23950.2, 20970.7, 860.5]), relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
     // The slim bar: the arrow stays by the row, clear of the box.
@@ -203,6 +230,9 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
       const drag = async () => { const bb = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox(); await page.mouse.move(bb.x + 190, bb.y + bb.height / 2 + 12); await page.mouse.down(); await page.mouse.move(bb.x + 240, bb.y + 60, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(400); };
       await page.locator('.nge-aq--slim .nge-aq-btn--submit').first().click(); await page.waitForTimeout(400);
       check('nothing red before the player is done', !await page.locator('.nge-aq-form-todo').count());
+      const fb = await page.locator('.nge-aq-form').first().boundingBox();
+      check('slim: the Submit form is short', !!fb && fb.height < 150, fb);
+      await shot('4b-slim-form');
       await page.locator('.nge-aq-form select').first().selectOption('Need help');
       await drag();
       const moved = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox();
@@ -220,7 +250,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('work is saved under the quest\'s own key', Object.keys(views).includes('quest.retina_cilia_v2.720575940559865187') && !Object.keys(views).includes('quest.retina_cilia.720575940559865187'), Object.keys(views));
     // A reload keeps the answers and the work.
     await page.reload({ waitUntil: 'load' }); await enter(); await page.waitForTimeout(1500);
-    check('after a reload the tab opens on the quest in hand', (await page.textContent('.nge-aq-title')) === 'Cilia Quest 2' && await page.locator('.nge-cc-pill.on').count() === 3, await page.locator('.nge-cc-pill.on').count());
+    check('after a reload the tab opens on the quest in hand', (await page.textContent('.nge-aq-title')) === 'Cilia Quest 2' && await page.locator('.nge-cc-pill.on').count() === 2, await page.locator('.nge-cc-pill.on').count());
     await pick(/^Cilia Quest$/).click(); await page.waitForTimeout(1200);
     check('the first quest does not take the same cell for its own, nor drop the one in hand', !/Active/.test(await page.textContent('.nge-aq')) && /v2/.test(await page.evaluate(() => localStorage.getItem('nge-quest-active'))));
     await pick('Cilia Quest 2').click(); await page.waitForTimeout(1200);
@@ -269,7 +299,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.waitForSelector('.nge-qcard', { timeout: 15000 }).catch(() => {});
     const card = await page.evaluate(() => (document.querySelector('.nge-qcard') || {}).innerText || '');
     if (card) { await page.waitForTimeout(700); await page.locator('.nge-qcard').screenshot({ path: path.join(OUT, '5c-card.png') }); }
-    check('the card names the quest, with no annotation count', /Cilia Quest 2/i.test(card) && /H1745/.test(card) && !/annotation/i.test(card), card);
+    check('the card names the quest, with no annotation count', /Cilia Quest 2/i.test(card) && /[A-Z][\w-]+ [A-Z][\w-]+/.test(card) && /Cell type: ON Starburst \(H1745\)/.test(card) && !/annotation/i.test(card), card);
     await page.waitForTimeout(8000);
     await page.evaluate(() => { const b = document.querySelector('.nge-play-btn'); if (b) b.click(); });
     await page.waitForTimeout(1500);

@@ -7,7 +7,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useProofreadingBackendStore } from '../store';
-import { team, startTeamInbox, startTeam, invite, acceptInvite, declineInvite, leaveTeam, jumpTo, follow, sendTeamChat, TEAM_CHAT_MAX } from '../util/team_session';
+import { team, startTeamInbox, startTeam, invite, acceptInvite, declineInvite, cancelInvite, leaveTeam, jumpTo, follow, sendTeamChat, TEAM_CHAT_MAX } from '../util/team_session';
 import { findDatasetByCanonical } from '../datasets';
 import { teamsState, startTeams, teamSeen, type SavedTeam } from '../util/teams';
 import { takeTurn } from '../util/popup_queue';
@@ -17,7 +17,7 @@ const backend = useProofreadingBackendStore();
 watch(() => backend.userId, id => { if (id) { startTeamInbox(); startTeams(); } }, { immediate: true });
 
 const myId = computed(() => String(backend.userId || ''));
-const title = computed(() => team.mode === 'mentor' ? 'Mentor session' : 'Team');
+const title = computed(() => team.mode === 'mentor' ? 'Mentor session' : team.race ? `Race team, ${team.race.label}` : 'Team');
 const datasetName = (canon: string) => { const d = findDatasetByCanonical(canon); return d ? (d.shortLabel || d.label) : ''; };
 
 // ── Invite a player by name ─────────────────────────────────────────────
@@ -78,6 +78,26 @@ async function closeCelebration() {
 const chatOpen = ref(true);
 const chatText = ref('');
 const chatList = ref<HTMLElement | null>(null);
+
+// ── Move the box by its top line (Ames 2026-12-02: "I also should be able to
+// drag and move the team box"). Where it was put is kept for next time.
+const AT_KEY = 'nge_team_box_at';
+const at = ref<{ x: number; y: number } | null>((() => { try { const v = JSON.parse(localStorage.getItem(AT_KEY) || 'null'); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null; } catch { return null; } })());
+const fit = (p: { x: number; y: number }) => ({ x: Math.max(0, Math.min(window.innerWidth - 80, p.x)), y: Math.max(0, Math.min(window.innerHeight - 40, p.y)) });
+const stripAt = computed(() => at.value ? { left: fit(at.value).x + 'px', top: fit(at.value).y + 'px' } : undefined);
+function startDrag(e: PointerEvent) {
+  if ((e.target as HTMLElement).closest('button, input, a') || e.button !== 0) return;
+  const box = (e.currentTarget as HTMLElement).closest('.nge-team-strip') as HTMLElement | null;
+  if (!box) return;
+  e.preventDefault();
+  const r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  const move = (ev: PointerEvent) => { at.value = fit({ x: ev.clientX - dx, y: ev.clientY - dy }); };
+  const up = () => {
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+    try { if (at.value) localStorage.setItem(AT_KEY, JSON.stringify(at.value)); } catch { /* not kept */ }
+  };
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+}
 function sayToTeam() {
   if (sendTeamChat(chatText.value)) chatText.value = '';
 }
@@ -86,6 +106,13 @@ watch(() => team.chat.length, () => {
   void nextTick(() => { const el = chatList.value; if (el) el.scrollTop = el.scrollHeight; });
 });
 watch(chatOpen, open => { if (open) { team.unread = 0; void nextTick(() => { const el = chatList.value; if (el) el.scrollTop = el.scrollHeight; }); } });
+
+/** Opens Highlight mode on one of the team's two marks. */
+function highlightAs(key: string) {
+  (window as any).__ngeHighlightPick = key;
+  document.dispatchEvent(new CustomEvent('nge:open-highlight'));
+  document.dispatchEvent(new CustomEvent('nge:highlight-style', { detail: { key } }));
+}
 
 // "Team up" elsewhere in the game opens a session with the invite box ready.
 document.addEventListener('nge:team-start', (async () => {
@@ -132,8 +159,8 @@ document.addEventListener('nge:team-start', (async () => {
     </div>
 
     <!-- The session strip. -->
-    <div v-if="team.room" class="nge-team-strip" role="region" :aria-label="title">
-      <div class="nge-team-head">
+    <div v-if="team.room" class="nge-team-strip" role="region" :aria-label="title" :style="stripAt">
+      <div class="nge-team-head" title="Drag to move the team box" @pointerdown="startDrag">
         <span class="nge-team-live" aria-hidden="true"></span>
         <span class="nge-team-title">{{ title }}</span>
         <button type="button" class="nge-team-btn nge-team-btn--leave" title="Leave this session. Your own view stays as it is." @click="leaveTeam()">Leave</button>
@@ -141,12 +168,14 @@ document.addEventListener('nge:team-start', (async () => {
       <ul class="nge-team-members">
         <li v-for="m in team.members" :key="m.id" class="nge-team-member">
           <span class="nge-team-dot" :style="{ background: m.color }" aria-hidden="true"></span>
-          <span class="nge-team-name" :title="m.name">{{ m.name }}</span>
+          <span class="nge-team-name" :title="m.name" :style="team.race ? { color: m.color } : undefined">{{ m.name }}</span>
+          <span v-if="team.race && m.id === team.race.captain" class="nge-team-tag" :style="{ color: m.color }">captain</span>
           <span v-if="m.id === myId" class="nge-team-tag">you</span>
           <span v-else-if="m.id === team.leader && team.mode === 'mentor'" class="nge-team-tag">leading</span>
           <template v-if="m.id !== myId">
             <button type="button" class="nge-team-mini" :disabled="!m.pos" title="Move your view to where they are" @click="jumpTo(m.id)">Jump</button>
-            <button type="button" class="nge-team-mini" :class="{ 'nge-team-mini--on': team.following === m.id }"
+            <!-- No Follow on a race team (Ames 2026-12-02: "no follow button"). -->
+            <button v-if="!team.race" type="button" class="nge-team-mini" :class="{ 'nge-team-mini--on': team.following === m.id }"
                     :aria-pressed="team.following === m.id ? 'true' : 'false'"
                     :title="team.following === m.id ? 'Stop following. Your view is yours again.' : 'Your view follows theirs as they move'"
                     @click="follow(m.id)">{{ team.following === m.id ? 'Following' : 'Follow' }}</button>
@@ -156,8 +185,15 @@ document.addEventListener('nge:team-start', (async () => {
           <span class="nge-team-dot nge-team-dot--waiting" aria-hidden="true"></span>
           <span class="nge-team-name">{{ w.name }}</span>
           <span class="nge-team-tag">invited</span>
+          <button type="button" class="nge-team-mini" :title="`Take back the invitation to ${w.name}`" :aria-label="`Remove ${w.name}`" @click="cancelInvite(w.id)">×</button>
         </li>
       </ul>
+      <!-- The team's Highlight box (Ames 2026-12-02: "can you add highlight to the team box?"). -->
+      <div v-if="team.race" class="nge-team-hl" role="group" aria-label="Team highlight">
+        <span class="nge-team-hl-label">Highlight</span>
+        <button type="button" class="nge-team-hl-btn" style="--hl: #3dff9a" title="Highlight what you have checked, in green. Your whole team sees it." @click="highlightAs('checked')"><i></i>Checked</button>
+        <button type="button" class="nge-team-hl-btn" style="--hl: #ff4d5e" title="Mark where you need help, in red. Your whole team sees it." @click="highlightAs('help')"><i></i>Help</button>
+      </div>
       <div v-if="team.members.length < 2 && !team.waiting.length" class="nge-team-empty">Nobody else is here yet. Invite a player to begin.</div>
       <div class="nge-team-invitebox">
         <button v-if="!inviting" type="button" class="nge-team-btn" @click="inviting = true">+ Invite a player</button>
@@ -179,7 +215,7 @@ document.addEventListener('nge:team-start', (async () => {
         </button>
         <template v-if="chatOpen">
           <div ref="chatList" class="nge-team-chat-list" role="log" aria-live="polite">
-            <div v-if="!team.chat.length" class="nge-team-empty">Only the people in this session see what is said here. Nothing is saved.</div>
+            <div v-if="!team.chat.length" class="nge-team-empty">Only the people in this session see what is said here.</div>
             <div v-for="(c, i) in team.chat" :key="i" class="nge-team-chat-line">
               <b :style="{ color: c.color }">{{ c.by === myId ? 'You' : c.name }}</b> <span>{{ c.text }}</span>
             </div>
@@ -215,10 +251,14 @@ document.addEventListener('nge:team-start', (async () => {
 
 .nge-team-strip {
   /* Top left of the viewer, clear of the chat and the coordinates at the bottom. */
-  position: fixed; left: 12px; top: 112px; z-index: 900;
+  /* Under Pyr's own windows (the profile and the other panels, z 99 to 100,
+     Ames 2026-12-02: the chat showed in front of the profile). */
+  position: fixed; left: 12px; top: 112px; z-index: 98;
   width: 232px; padding: 9px 10px 8px;
+  /* Resizable from its bottom right corner (Ames 2026-12-02: "make this box resizable"). */
+  resize: both; overflow: auto; min-width: 200px; min-height: 120px; max-width: calc(100vw - 24px); max-height: calc(100vh - 124px); box-sizing: border-box;
 }
-.nge-team-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.nge-team-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; cursor: grab; user-select: none; touch-action: none; }
 .nge-team-party { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 14, 0.62); }
 .nge-team-party-card { position: relative; width: min(420px, calc(100vw - 32px)); padding: 26px 24px 20px; text-align: center; overflow: hidden;
   background: radial-gradient(120% 90% at 50% 0%, rgba(40, 110, 90, 0.55), rgba(8, 13, 26, 0) 62%), #080d1a; border: 1px solid rgba(93, 255, 160, 0.6); border-radius: 14px;
@@ -244,7 +284,7 @@ document.addEventListener('nge:team-start', (async () => {
 .nge-team-chat-head:focus-visible { outline: 2px solid #6cf; outline-offset: 2px; }
 .nge-team-chat-caret { margin-left: auto; opacity: 0.7; }
 .nge-team-chat-unread { background: #ff7aa8; color: #1a0a12; border-radius: 9px; padding: 0 6px; font-size: 10.5px; }
-.nge-team-chat-list { max-height: 150px; overflow-y: auto; margin-bottom: 5px; font-size: 12.5px; line-height: 1.35; }
+.nge-team-chat-list { max-height: max(150px, 40vh); overflow-y: auto; margin-bottom: 5px; font-size: 12.5px; line-height: 1.35; }
 .nge-team-chat-line { padding: 1px 0; overflow-wrap: anywhere; }
 .nge-team-chat-line span { color: #dbe7f7; }
 .nge-team-live { width: 7px; height: 7px; border-radius: 50%; background: #5dffa0; box-shadow: 0 0 6px #5dffa0; flex-shrink: 0; }
@@ -278,4 +318,11 @@ document.addEventListener('nge:team-start', (async () => {
 .nge-team-empty { font-size: 11.5px; color: #8fa3bf; margin-top: 5px; }
 .nge-team-foot { margin-top: 7px; font-size: 10.5px; color: #7f92ad; line-height: 1.35; }
 @media (max-width: 700px) { .nge-team-strip { left: 8px; top: 96px; width: 208px; } }
+.nge-team-hl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 2px; }
+/* The label on its own line, so the two buttons fit a narrow box or a small screen (toknow, 2026-12-02). */
+.nge-team-hl-label { flex: 0 0 100%; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; }
+.nge-team-hl-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; cursor: pointer; font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; color: #eaf2ff;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid color-mix(in srgb, var(--hl) 60%, transparent); }
+.nge-team-hl-btn:hover, .nge-team-hl-btn:focus-visible { background: color-mix(in srgb, var(--hl) 22%, transparent); outline: none; }
+.nge-team-hl-btn i { width: 10px; height: 10px; border-radius: 50%; background: var(--hl); box-shadow: 0 0 6px var(--hl); }
 </style>

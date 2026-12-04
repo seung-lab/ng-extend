@@ -1,7 +1,7 @@
 import { Step, useTutorialStore } from "./store-pyr";
 import { RESOURCES_MENU_SVG } from "./data/toolbar-icons";
 import { lantern } from "./util/lantern";
-import { highlightStyles } from "./util/highlight";
+import { highlightStyles, setHighlightLesson } from "./util/highlight";
 import { setStatedColor } from "./widgets/widget_utils";
 import { Uint64 } from "neuroglancer/util/uint64";
 import { useUserPreferencesStore } from "./store";
@@ -323,8 +323,11 @@ function pinkHighlights() {
   const tutorial = store.activeTutorial;
   // The Highlight box shows Checked in pink too (util/highlight.ts).
   (window as any).__ngeCheckedColor = TUTORIAL_HIGHLIGHT;
+  // Each color's own Click, Color reach and Dim stay out of the lesson, and
+  // what is tried here stays out of them.
+  setHighlightLesson(true);
   const timer = setInterval(() => {
-    if (store.activeTutorial !== tutorial) { clearInterval(timer); (window as any).__ngeCheckedColor = undefined; return; }
+    if (store.activeTutorial !== tutorial) { clearInterval(timer); (window as any).__ngeCheckedColor = undefined; setHighlightLesson(false); return; }
     for (const ml of (window as any).viewer?.layerManager?.managedLayers ?? []) {
       if (ml.archived || ml.name !== 'Checked ✓') continue;
       try {
@@ -914,7 +917,7 @@ If you are scouting mergers, you can then tag the spot with the glowing <strong>
     text: `
 One more tool for keeping track: <strong>Highlight</strong> marks the parts of a cell you have already checked, so you never look twice.
 
-<strong>Press SHIFT+H</strong> (or the glowing Highlight button on the top bar), pick <strong>Checked</strong> (pink in this tutorial), then <strong>CTRL+CLICK two points along a branch</strong>. The branch between them lights up.`,
+<strong>Press H</strong> (or the glowing Highlight button on the top bar), pick <strong>Checked</strong> (pink in this tutorial), then <strong>CTRL+CLICK two points along a branch</strong>. The branch between them lights up. The <strong>i</strong> beside the title shows the other ways to mark.`,
     width: "500px",
     position: { element: '#extensionBar [data-icon-id="highlight"]', side: "bottom", offset: { x: 0, y: 4 } },
     highlight: true,
@@ -923,10 +926,10 @@ One more tool for keeping track: <strong>Highlight</strong> marks the parts of a
   {
     part: "Part 4 of 4 · Put it together",
     text: `
-Now pick a <strong>different color</strong> in the Highlight box (<strong>Needs a look</strong>, or make your own with <strong>+ Add</strong>), then <strong>CTRL+CLICK two points</strong> along another branch.`,
+Now pick a <strong>different color</strong> in the Highlight box (<strong>Needs a look</strong>, or make your own with <strong>+ Add</strong>), then <strong>CTRL+CLICK two points</strong> along another branch. Each color remembers its own settings.`,
     width: "500px",
     position: OVER_3D,
-    onEnter: () => nextWhenOtherHighlight(),
+    onEnter: () => { pinkHighlights(); nextWhenOtherHighlight(); },
   },
   {
     part: "Part 4 of 4 · Put it together",

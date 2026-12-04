@@ -373,15 +373,15 @@ document.addEventListener('nge:quest-confetti', onQuestConfetti);
 // The quest's own name is the headline, the cell's index small under it, and
 // the two counts are the player's: this quest, and every quest (Ames
 // 2026-12-01, about the annotations count and the cell's name).
-interface QuestCard { index: string; title: string; done: number; total: number }
+interface QuestCard { index: string; kind: string; title: string; done: number; total: number }
 const questCard = ref<QuestCard | null>(null);
 const questCardEl = ref<HTMLElement | null>(null);
 let questCardTimer: ReturnType<typeof setTimeout> | null = null;
 function closeQuestCard() { questCard.value = null; if (questCardTimer) { clearTimeout(questCardTimer); questCardTimer = null; } }
 function onQuestComplete(e: Event) {
-  const d = ((e as CustomEvent).detail || {}) as { index?: string; title?: string; done?: number; total?: number };
+  const d = ((e as CustomEvent).detail || {}) as { index?: string; kind?: string; title?: string; done?: number; total?: number };
   if (messagePref('cellCompleteMessage') === 'off') return;
-  const card: QuestCard = { index: String(d.index || ''), title: String(d.title || 'Cilia Quest'), done: Math.max(0, Number(d.done) || 0), total: Math.max(0, Number(d.total) || 0) };
+  const card: QuestCard = { index: String(d.index || ''), kind: String(d.kind || ''), title: String(d.title || 'Cilia Quest'), done: Math.max(0, Number(d.done) || 0), total: Math.max(0, Number(d.total) || 0) };
   void takeTurn('quest-card', () => !!questCard.value && questCard.value.index === card.index && questCard.value.done === card.done, { priority: 8 }).then(ok => { if (ok) showQuestCard(card); });
 }
 function showQuestCard(card: QuestCard) {
@@ -834,7 +834,8 @@ function playBatchChime() {
       <div v-if="questCard" ref="questCardEl" class="nge-qcard" @click="closeQuestCard" role="status">
         <div class="nge-qcard-eyebrow">Quest complete</div>
         <div class="nge-qcard-cell">{{ questCard.title }}</div>
-        <div v-if="questCard.index" class="nge-qcard-label">Cell {{ questCard.index }}</div>
+        <div v-if="questCard.index" class="nge-qcard-nick">{{ questCard.index }}</div>
+        <div v-if="questCard.kind" class="nge-qcard-kind">{{ questCard.kind }}</div>
         <div class="nge-qcard-stats">
           <div class="nge-qcard-stat">
             <div class="nge-qcard-num">{{ questCard.done }}</div>
@@ -1371,6 +1372,8 @@ function playBatchChime() {
   color: #7cffb2; text-shadow: 0 0 16px rgba(124, 255, 178, 0.45);
 }
 .nge-qcard-num--total { color: #ffd24d; text-shadow: 0 0 16px rgba(255, 210, 77, 0.45); }
+.nge-qcard-nick { font-size: 19px; font-weight: 700; color: #bfe4ff; }
+.nge-qcard-kind { font-size: 13px; color: #b4c8de; }
 .nge-qcard-label {
   font-size: 12.5px; letter-spacing: 0.04em; text-transform: uppercase;
   color: #9fb0c8; text-align: center; line-height: 1.3;

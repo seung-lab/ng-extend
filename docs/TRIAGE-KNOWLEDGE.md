@@ -146,9 +146,11 @@ summaries.
 - Earlier builds of a spec may not be in the checkout even when the thread
   says "deployed": check the code before marking BLOCKED (2026-10-06, the
   dismiss button from three prior builds was absent).
-- Highlight strokes are never drawn in 3D: `startHighlightTint` forces
+- Highlight strokes are never drawn in 3D (points placed by hand, and plain
+  `pt_` points from Click: Point, are, since 2026-12-01): `startHighlightTint` forces
   `ngeHideIn3d` on every highlight layer, so all a player sees there is the
-  mesh tint from `buildTint` (one global tint, not per layer). Hiding marks in
+  mesh tint from `buildTint` (one tint for all layers, each color with its own
+  reach and Dim: `reachNmOf`, `isDimmed`). Hiding marks in
   3D means turning the tint off (`tintShown`, localStorage
   `nge_highlight_tint_3d`), not flipping `ngeHideIn3d` (2026-10-07, show in 3D
   toggle build, from reading highlight.ts and perspective_view/panel.ts).

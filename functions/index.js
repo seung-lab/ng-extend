@@ -2290,7 +2290,7 @@ exports.ewProofreadingTest = onRequest(
 // because it binds the CAVE token and keeps answer keys (not ewSecureWrite,
 // which other checkouts redeploy):
 //   firebase deploy --only functions:ewSandboxMatch --project eyewire-ii-e4d52
-const EW_MATCH_CODE_VERSION = "2026-11-30-sandbox-match-21-example-grade";
+const EW_MATCH_CODE_VERSION = "2026-12-02-sandbox-match-22-grade-by-piece";
 exports.ewSandboxMatch = onRequest(
   // A cell's supervoxels are ~6 MB; a few at a time per instance. 120 s: the
   // first check of a cell builds its key (up to ~20 s on the largest cells).
@@ -3073,7 +3073,7 @@ exports.ewSheetSync = onRequest(
      const range="'"+tab.properties.title.replace(/'/g,"''")+"'!A1:"+(quest.columns?'AZ':'Z')+"10";
      const grid=(await sheetsApi(admin.applicationDefault(),quest.id+'/values/'+encodeURIComponent(range))).values||[];
      const {headerRow,cols}=questHeader(grid,quest);
-     const missing=['startLink','status','splitMerged','link','name','date','notes',...(quest.predictions?['index','soma','c1','c2','ok1','ok2','is1','is2','basal','daughter']:[])].filter(k=>cols[k]<0);
+     const missing=['startLink','status','splitMerged','link','name','date','notes',...(quest.predictions?['index','soma','c1','c2','ok1','ok2','is1','is2']:[])].filter(k=>cols[k]<0);
      if(missing.length) throw Error('Quest sheet columns missing: '+key+' '+missing.join(','));
      const probe='__eyewire_sync_noop_785ea491a19d4f7bab5b__';
      await sheetsApi(admin.applicationDefault(),quest.id+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{findReplace:{find:probe,replacement:probe,range:{sheetId:quest.gid,startRowIndex:headerRow+1,endRowIndex:headerRow+2,startColumnIndex:cols.name,endColumnIndex:cols.name+1},matchCase:true}}]})});

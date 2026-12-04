@@ -11,6 +11,7 @@
  * Sorting a Beta request, notes and dataset decisions go through the server
  * (functions/access-request.js), as in Admin Hub.
  */
+import { betaStage, betaSince } from '../util/beta_stage';
 import { ref, computed, onMounted, watch } from 'vue';
 import { supabase } from '../supabase';
 import { secureWrite } from '../secure_write';
@@ -186,25 +187,9 @@ const cards = computed<Card[]>(() => {
     // Admins are their own step (Ames 2026-11-10: "show admins as Admin").
     else if (p.is_admin) { stage = 'admin'; since = p.joined_at; }
     else if (p.request_id && !p.pilot_enabled) {
-      const mk = marks.value[p.email];
-      const fresh = mk && String(mk.at) >= String(p.asked_at);
-      if (fresh && mk.mark === 'removed') { stage = 'removed'; since = mk.at; }
-      // Waitlist (was Later, renamed by Ames 2026-12-01): off the Asked list, kept for when we take people new to
-      // EyeWire (Ames 2026-11-10: "add to queue for later").
-      else if (fresh && mk.mark === 'listed') { stage = 'later'; since = mk.at; listed = true; }
-      // Told they are on the list (Ames 2026-11-30: "they should move to the
-      // list, no?"): on the Waitlist, unless something
-      // newer says otherwise: put Back to Asked, emailed for their EyeWire
-      // name, or the name they replied with typed in.
-      else if (waitSent.value[p.email] && String(waitSent.value[p.email].at) >= String(p.asked_at)
-        && !(fresh && mk.mark === 'waiting' && String(mk.at) >= String(waitSent.value[p.email].at))
-        && !(asked.value[p.email] && String(asked.value[p.email].at) > String(waitSent.value[p.email].at))
-        && !(p.ew_name_set_at && String(p.ew_name_set_at) > String(waitSent.value[p.email].at))) { stage = 'later'; since = waitSent.value[p.email].at; listed = true; }
-      // Emailed: we asked them by email after they asked, and wait on
-      // their reply (Ames 2026-11-12: "put emailed into a separate column").
-      // Back to Asked once we have typed in the EyeWire name they replied with.
-      else if (asked.value[p.email] && String(asked.value[p.email].at) >= String(p.asked_at) && !(p.ew_name_set_at && String(p.ew_name_set_at) >= String(asked.value[p.email].at))) { stage = 'emailed'; since = asked.value[p.email].at; }
-      else { stage = 'asked'; since = p.asked_at; }
+      stage = betaStage(p, marks.value, waitSent.value, asked.value);
+      since = betaSince(stage, p, marks.value, waitSent.value, asked.value);
+      listed = stage === 'later';
     }
     else if (p.pilot_enabled === false) { stage = 'removed'; since = p.let_in_at; }
     else if (!p.joined_at) { stage = 'letin'; since = p.let_in_at; }
@@ -761,7 +746,7 @@ const grantByHand = ref<number | null>(null);
 const grantSaid = ref<Record<number, string>>({});
 
 // The examples against the Sandbox answer key (ewSandboxMatch match.gradeRequest).
-interface ExampleGrade { kind: string; slot: number; verdict: 'right' | 'close' | 'wrong' | null; why: string; crossing?: number | null; misplaced?: number | null }
+interface ExampleGrade { kind: string; slot: number; verdict: 'right' | 'close' | 'wrong' | null; why: string; crossing?: number | null; misplaced?: number | null; left?: number | null }
 interface RequestGrade { score: number | null; graded: number; total: number; right: number; close: number; wrong: number; examples: ExampleGrade[] }
 const grades = ref<Record<number, RequestGrade | string>>({});
 const gradeOf = (id: number) => (typeof grades.value[id] === 'object' ? grades.value[id] as RequestGrade : null);
@@ -1070,17 +1055,18 @@ const opName = (e: RecentEdit) => {
                edit against the Sandbox answer key (functions/example-grade.js). -->
           <div class="ah-gradeall">
             <template v-if="openGrade">
-              <div class="ah-panel-meta"><b>Answer key grade: {{ openGrade.score ?? 'none' }}<template v-if="openGrade.score != null"> / 100</template></b>
+              <div class="ah-panel-meta"><b>Answer key grade: {{ openGrade.graded * 2 < openGrade.total ? 'too few to score' : openGrade.score ?? 'none' }}<template v-if="openGrade.score != null && openGrade.graded * 2 >= openGrade.total"> / 100</template></b>
                 · {{ openGrade.right }} right, {{ openGrade.close }} close, {{ openGrade.wrong }} wrong<template v-if="openGrade.graded < openGrade.total">, {{ openGrade.total - openGrade.graded }} not graded</template></div>
               <ul class="ah-grades">
                 <li v-for="g in openGrade.examples" :key="g.kind + g.slot" :class="'ah-g-' + (g.verdict || 'none')">
-                  <b>{{ g.kind === 'cut' ? 'Cut' : 'Merge' }} {{ g.slot }}</b> {{ g.verdict ? cap(g.verdict) : 'Not graded' }}: {{ g.why }}<template v-if="g.verdict && g.kind === 'cut' && g.misplaced != null && g.verdict !== 'right'"> ({{ g.misplaced }}% of the volume on the wrong side)</template><template v-else-if="g.verdict && g.kind === 'cut' && g.misplaced == null && g.crossing != null && g.verdict !== 'right'"> ({{ g.crossing }}% of the cut between two cells)</template>
+                  <b>{{ g.kind === 'cut' ? 'Cut' : 'Merge' }} {{ g.slot }}</b> {{ g.verdict ? cap(g.verdict) : 'Not graded' }}: {{ g.why }}<template v-if="g.verdict && g.kind === 'cut' && g.misplaced != null && g.misplaced > 5"> ({{ g.misplaced }}% of the piece cut off belongs to the cell)</template><template v-else-if="g.verdict === 'close' && g.kind === 'cut' && g.left != null && g.left > 50"> ({{ g.left }}% of the other cell was still on it after this cut)</template><template v-else-if="g.verdict && g.kind === 'cut' && g.misplaced == null && g.crossing != null && g.verdict !== 'right'"> ({{ g.crossing }}% of the cut between two cells)</template>
                 </li>
               </ul>
               <div class="ah-panel-meta">From the Sandbox's true cells. They can hold their own errors, so look at any Wrong before deciding.</div>
             </template>
             <div v-else-if="typeof grades[open.rq.id] === 'string' && grades[open.rq.id] !== 'loading'" class="ah-panel-meta">{{ grades[open.rq.id] }}</div>
             <button type="button" class="ah-btn" :disabled="grades[open.rq.id] === 'loading'" @click="gradeExamples(open.rq.id)">{{ grades[open.rq.id] === 'loading' ? 'Grading…' : grades[open.rq.id] ? 'Grade again' : 'Grade with the answer key' }}</button>
+            <div v-if="grades[open.rq.id] === 'loading'" class="ah-panel-meta">Checking each example against the answer key, about 15 seconds the first time.</div>
           </div>
           <!-- Ames 2026-11-19: "I can't figure out how to grant their retina
                access from this page". The same grant as Admin Hub's. -->
