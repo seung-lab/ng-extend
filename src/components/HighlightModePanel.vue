@@ -392,6 +392,14 @@ const chainOn = computed(() => clickMode.value === 'chain' && !labOn.value && !p
 /** Point is on: a click drops a plain point. */
 const pointOn = computed(() => clickMode.value === 'point' && !labOn.value && !picked().lab);
 const clickWord = computed(() => (isTouchRef.value ? 'Tap' : 'Ctrl + click'));
+/** Each Click button says what it does (toknow, report 677). */
+function clickTip(m: ClickMode): string {
+  const w = clickWord.value;
+  if (m === 'two') return `${w} where a stretch starts, then where it ends. The branch between them is colored.`;
+  if (m === 'chain') return `${w} point after point. Each one colors the branch back to the one before. Done or Esc ends it.`;
+  if (m === 'one') return `${w} once: the branch around it is colored, as far as Spread each way.`;
+  return `${w} to drop a plain point. The cell is not colored.`;
+}
 const rgbOf = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',');
 
 const TRACE_LIMIT_MS = 60000;
@@ -1040,11 +1048,11 @@ onBeforeUnmount(() => {
         <input type="range" min="0.5" max="8" step="0.5" :value="tintUm" @input="onTintInput" />
         <span class="nge-hl-width-val">{{ tintUm }} <span class="nge-hl-unit">µm</span></span>
       </label>
-      <div v-if="!labOn" class="nge-hl-show3d nge-hl-show3d--wrap" title="Two points: click where a stretch starts, then where it ends. Chain: click point after point, and each one marks the stretch from the one before. One click: each click colors the branch around it, no start point. Point: each click drops a plain point, no glow. Each color remembers its own.">
+      <div v-if="!labOn" class="nge-hl-show3d nge-hl-show3d--wrap">
         <span id="nge-hl-oneclick-label">Click</span>
         <div class="nge-hl-switch nge-hl-switch--3 nge-hl-switch--4" role="radiogroup" aria-labelledby="nge-hl-oneclick-label" :data-on="oneClick ? 'hide' : 'show'">
           <button v-for="m in CLICK_MODES" :key="m" type="button" role="radio" :aria-checked="clickMode === m ? 'true' : 'false'" :tabindex="clickMode === m ? 0 : -1"
-                  class="nge-hl-switch-opt" @click="setClickMode(m)"
+                  class="nge-hl-switch-opt" :title="clickTip(m)" @click="setClickMode(m)"
                   @keydown.right.prevent.stop="stepClickMode(1)" @keydown.left.prevent.stop="stepClickMode(-1)">{{ CLICK_NAMES[m] }}</button>
         </div>
       </div>

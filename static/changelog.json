@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-04T00:00:00Z",
+      "title": "Each Click button explains itself",
+      "digest": "minor",
+      "items": [
+        "In Highlight, each Click button (Two points, Chain, One click, Point) now has its own tooltip saying what it does."
+      ]
+    },
+    {
       "at": "2026-12-04T19:00:00Z",
       "title": "Holiday trees",
       "items": [

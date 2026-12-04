@@ -26,11 +26,11 @@ const CARDS: { kind: Kind; title: string; text: string }[] = [
   { kind: 'two', title: 'Two points', text: `${click} the start, then the end.` },
   { kind: 'chain', title: 'Chain', text: `${click} point after point. Done or Esc ends it.` },
   { kind: 'one', title: 'One click', text: 'Each click colors the branch around it.' },
-  { kind: 'point', title: 'Point', text: 'Each click drops a plain point, no glow.' },
+  { kind: 'point', title: 'Point', text: 'Each click drops a plain point. The cell is not colored.' },
   { kind: 'soma', title: 'To soma', text: 'After one point: the way back to the soma.' },
   { kind: 'beyond', title: 'Beyond', text: 'After one point: every branch past it.' },
   { kind: 'dim', title: 'Dim', text: 'That color turns gray, so the rest stands out.' },
-  { kind: 'colors', title: 'Your colors', text: 'Each one remembers its own Click, reach and Dim.' },
+  { kind: 'colors', title: 'Your colors', text: 'Each one remembers its own Click, reach, Spread, Marks and Dim.' },
 ];
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape') return;
