@@ -84,16 +84,16 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); });
 /* Top right, under the top bar; below every popup. Narrow enough to leave the
    tree alone, and no taller than the window. */
 .nge-tree-info {
-  position: fixed; top: 64px; right: 16px; z-index: 900; isolation: isolate; box-sizing: border-box;
-  width: min(270px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: visible;
+  position: fixed; top: 76px; right: 16px; z-index: 900; isolation: isolate; box-sizing: border-box;
+  width: min(270px, calc(100vw - 24px)); max-height: calc(100vh - 92px); overflow: visible;
   padding: 12px 16px 14px; color: #e6f3ff; font: 14px/1.4 'Inter', 'Roboto', sans-serif;
 }
 .nge-tree-info .nge-intro-head { font-size: 10px; }
 .nge-tree-info .nge-intro-dot { animation: nge-tree-info-dot 2.8s ease-in-out infinite; }
 @keyframes nge-tree-info-dot { 0%, 100% { opacity: 1; box-shadow: 0 0 8px #7ecaff; } 50% { opacity: 0.55; box-shadow: 0 0 3px #7ecaff; } }
-.nge-tree-info-x { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-width: 0; padding: 0;
+.nge-tree-info .nge-intro-head .nge-tree-info-x { margin: 0 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-width: 0; padding: 0;
   border: none; border-radius: 4px; background: transparent; color: #7ecaff; cursor: pointer; opacity: 0.7; }
-.nge-tree-info-x:hover { opacity: 1; background: rgba(126, 202, 255, 0.14); color: #fff; }
+.nge-tree-info .nge-intro-head .nge-tree-info-x:hover { opacity: 1; background: rgba(126, 202, 255, 0.14); color: #fff; }
 .nge-tree-info-rows { margin: 10px 0 0; display: grid; grid-template-columns: 1fr; row-gap: 0; }
 .nge-tree-info-rows dt { margin: 8px 0 0; font: 600 9px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #7ecaff; opacity: 0;
   animation: nge-tree-info-row 420ms ease-out both; animation-delay: calc(900ms + var(--i) * 140ms); }
@@ -101,7 +101,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); });
 .nge-tree-info-rows dd { margin: 1px 0 0; font: 600 15px 'Inter', 'Roboto', sans-serif; color: #fff; text-shadow: 0 0 10px rgba(126, 210, 255, 0.35); opacity: 0;
   animation: nge-tree-info-row 420ms ease-out both; animation-delay: calc(960ms + var(--i) * 140ms); }
 @keyframes nge-tree-info-row { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
-@media (max-width: 600px) { .nge-tree-info { top: 56px; right: 8px; width: min(210px, calc(100vw - 16px)); padding: 10px 12px 12px; }
+@media (max-width: 600px) { .nge-tree-info { top: 76px; right: 8px; width: min(210px, calc(100vw - 16px)); padding: 10px 12px 12px; }
   .nge-tree-info-rows dd { font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { .nge-tree-info .nge-intro-dot, .nge-tree-info-rows dt, .nge-tree-info-rows dd { animation: none; opacity: 1; } }
 </style>
