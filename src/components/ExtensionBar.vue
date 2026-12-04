@@ -88,6 +88,7 @@ import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIc
 import { transitionDone } from '../util/dataset_transition';
 import {FLY_TREE_VIEW, TREE_VIEW} from '../util/neuron_lights';
 import TreeDoorPrompt from './TreeDoorPrompt.vue';
+import TreeInfoBox from './TreeInfoBox.vue';
 import {useTutorialStore} from '../store-pyr';
 import {storeToRefs as storeToRefsAnnot} from 'pinia';
 import {storeToRefs} from 'pinia';
@@ -1489,6 +1490,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <volumes-overlay v-visible="showModal" @hide="showModal = false" />
   <dataset-selector-panel v-if="showDatasetSelector" @hide="showDatasetSelector = false" />
   <TreeDoorPrompt v-if="showTreeDoor" :fly="FLY_TREE_VIEW" @close="showTreeDoor = false" />
+  <TreeInfoBox v-if="TREE_VIEW" :fly="FLY_TREE_VIEW" />
   <!-- Invite only for now (Ames 2026-10-24): players not on Pilot testers. -->
   <beta-gate />
   <principles-gate />

@@ -1,0 +1,107 @@
+<script setup lang="ts">
+/**
+ * The tree's share link: a small card in the top right corner that says what
+ * the cell is (Ames 2026-12-04: "a little info box in one of the top corners,
+ * styled like our rocket ship thing with the circuit and subtle animation that
+ * says cell type, species, location within brain, and synapses, and length if
+ * we have it").
+ *
+ * It is the Starship intro's box itself (src/util/intro_tour.ts): the glass
+ * plate, the circuit that draws in and its sparks, the scan line. It arrives
+ * a moment after the page, opens itself to nobody's surprise (it is no popup:
+ * it covers a corner and takes no turn in the popup queue), and its X puts it
+ * away until the page loads again.
+ *
+ * The numbers: the fly cell's synapse count is Ames's (FlyWire); its length is
+ * the cable length of FlyWire's public skeleton of it (v783), 98.08 mm.
+ */
+import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
+
+const props = defineProps<{ fly: boolean }>();
+type Row = [string, string];
+const FLY: Row[] = [
+  ['Cell type', 'CT1'],
+  ['Species', 'Fruit fly'],
+  ['Brain region', 'Optic lobe: medulla and lobula'],
+  ['Synapses', 'More than 180,000'],
+  ['Length', 'About 98 mm of branches'],
+];
+const MOUSE: Row[] = [
+  ['Cell type', 'Pyramidal cell'],
+  ['Species', 'Mouse'],
+  ['Brain region', 'Medial entorhinal cortex'],
+  ['Mapped by', 'Pyr players'],
+];
+const rows = props.fly ? FLY : MOUSE;
+
+const shown = ref(false);
+const cardEl = ref<HTMLElement | null>(null);
+const frameEl = ref<HTMLElement | null>(null);
+let obs: ResizeObserver | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let fw = 0, fh = 0;
+function drawFrame() {
+  const c = cardEl.value, host = frameEl.value;
+  if (!c || !host) return;
+  const w = c.offsetWidth, h = c.offsetHeight;
+  if (!w || !h || (w === fw && h === fh)) return;
+  fw = w; fh = h;
+  host.innerHTML = introFrameSvg(w, h, 18);
+}
+onMounted(() => {
+  ensureIntroStyle();
+  timer = setTimeout(async () => {
+    shown.value = true;
+    await nextTick();
+    drawFrame();
+    try { obs = new ResizeObserver(drawFrame); if (cardEl.value) obs.observe(cardEl.value); } catch { /* drawn once */ }
+  }, 2200);
+});
+onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); });
+</script>
+
+<template>
+  <teleport to="body">
+    <section v-if="shown" ref="cardEl" class="ng-extend nge-tree-info nge-intro--in" aria-label="About this cell">
+      <span class="nge-intro-plate-bg"></span><span ref="frameEl" class="nge-frame-host"></span><span class="nge-intro-ring"></span><span class="nge-intro-scan"></span>
+      <div class="nge-intro-head"><span class="nge-intro-dot"></span>Cell scan
+        <button class="nge-tree-info-x" type="button" aria-label="Close" @click="shown = false">
+          <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <dl class="nge-tree-info-rows">
+        <template v-for="([k, v], n) in rows" :key="k">
+          <dt :style="{ '--i': n }">{{ k }}</dt>
+          <dd :style="{ '--i': n }">{{ v }}</dd>
+        </template>
+      </dl>
+    </section>
+  </teleport>
+</template>
+
+<style>
+/* Top right, under the top bar; below every popup. Narrow enough to leave the
+   tree alone, and no taller than the window. */
+.nge-tree-info {
+  position: fixed; top: 64px; right: 16px; z-index: 900; isolation: isolate; box-sizing: border-box;
+  width: min(270px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: visible;
+  padding: 12px 16px 14px; color: #e6f3ff; font: 14px/1.4 'Inter', 'Roboto', sans-serif;
+}
+.nge-tree-info .nge-intro-head { font-size: 10px; }
+.nge-tree-info .nge-intro-dot { animation: nge-tree-info-dot 2.8s ease-in-out infinite; }
+@keyframes nge-tree-info-dot { 0%, 100% { opacity: 1; box-shadow: 0 0 8px #7ecaff; } 50% { opacity: 0.55; box-shadow: 0 0 3px #7ecaff; } }
+.nge-tree-info-x { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-width: 0; padding: 0;
+  border: none; border-radius: 4px; background: transparent; color: #7ecaff; cursor: pointer; opacity: 0.7; }
+.nge-tree-info-x:hover { opacity: 1; background: rgba(126, 202, 255, 0.14); color: #fff; }
+.nge-tree-info-rows { margin: 10px 0 0; display: grid; grid-template-columns: 1fr; row-gap: 0; }
+.nge-tree-info-rows dt { margin: 8px 0 0; font: 600 9px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #7ecaff; opacity: 0;
+  animation: nge-tree-info-row 420ms ease-out both; animation-delay: calc(900ms + var(--i) * 140ms); }
+.nge-tree-info-rows dt:first-child { margin-top: 0; }
+.nge-tree-info-rows dd { margin: 1px 0 0; font: 600 15px 'Inter', 'Roboto', sans-serif; color: #fff; text-shadow: 0 0 10px rgba(126, 210, 255, 0.35); opacity: 0;
+  animation: nge-tree-info-row 420ms ease-out both; animation-delay: calc(960ms + var(--i) * 140ms); }
+@keyframes nge-tree-info-row { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 600px) { .nge-tree-info { top: 56px; right: 8px; width: min(210px, calc(100vw - 16px)); padding: 10px 12px 12px; }
+  .nge-tree-info-rows dd { font-size: 13px; } }
+@media (prefers-reduced-motion: reduce) { .nge-tree-info .nge-intro-dot, .nge-tree-info-rows dt, .nge-tree-info-rows dd { animation: none; opacity: 1; } }
+</style>
