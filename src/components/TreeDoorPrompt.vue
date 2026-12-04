@@ -62,5 +62,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 /* Fits any screen: no taller than the window, scrolls if it must. */
 .nge-tree-door { max-height: calc(100vh - 32px); overflow-y: auto; }
 .nge-tree-door .nge-tree-door-pyr { margin: 20px 0 0; }
-.nge-tree-door .nge-tree-door-link { flex: 1 1 100%; justify-content: center; text-decoration: none; }
+.nge-tree-door .nge-tree-door-link { flex: 1 1 100%; justify-content: center; text-decoration: none; color: #ffe6b3; border-color: rgba(255, 210, 130, 0.4); }
+.nge-tree-door .nge-tree-door-link:hover { color: #fff8e8; }
 </style>
