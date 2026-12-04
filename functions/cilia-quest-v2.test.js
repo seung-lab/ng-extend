@@ -51,20 +51,61 @@ test('a submit writes the answers, the player\'s own coordinates and the date',(
  assert.equal(again['Centriole 1 is...'],'');
  assert.equal(again['Daughter centriole coords'],'');
 });
-test('through the sheet: the whole width is read, and only the matched row is written',async()=>{
- const grid=[H,row({'Index':'Z9'}),row()], reads=[], writes=[];
- const api=async(path,init)=>{
-  if(path.includes('?fields=')) return {sheets:[{properties:{sheetId:785542565,title:'centriole_predictions'}}]};
-  if(init) {writes.push(...JSON.parse(init.body).data); return {};}
-  reads.push(decodeURIComponent(path.split('/values/')[1].split('?')[0])); return {values:grid};
+// The sheet as it is since 2026-12-04: Main (a Priority column, no columns
+// for the player's marks, most rows with no "SegID used" yet) and the first
+// cells' tab. The fake answers the three kinds of read the server makes.
+const HM=[...H.slice(0,11),'Priority',...H.slice(11,30)];
+const mainRow=(over={},priority='')=>{const r=row(over);return [...r.slice(0,11),priority,...r.slice(11,30)];};
+const fakeSheet=tabs=>{
+ const reads=[], writes=[];
+ const cut=range=>{
+  const [,title,c1,r1,c2,r2]=/^'(.+)'!([A-Z]+)(\d+):([A-Z]+)(\d*)$/.exec(range), g=tabs[title];
+  const out=g.slice(r1-1,r2?Number(r2):g.length).map(r=>(r||[]).slice(colIdx(c1),colIdx(c2)+1));
+  // Like the Sheets API: trailing empty cells and rows are left off.
+  for(const r of out) while(r.length && r[r.length-1]==='') r.pop();
+  while(out.length && !out[out.length-1].length) out.pop();
+  return out;
  };
+ const api=async(path,init)=>{
+  if(path.includes('?fields=')) return {sheets:[{properties:{sheetId:1045779050,title:'Main'}},{properties:{sheetId:785542565,title:'centriole_predictions'}}]};
+  if(init) {writes.push(...JSON.parse(init.body).data); return {};}
+  if(path.includes('values:batchGet')) { const ranges=[...new URLSearchParams(path.split('?')[1]).getAll('ranges')]; reads.push(...ranges); return {valueRanges:ranges.map(r=>({values:cut(r)}))}; }
+  const range=decodeURIComponent(path.split('/values/')[1].split('?')[0]); reads.push(range); return {values:cut(range)};
+ };
+ return {api,reads,writes};
+};
+test('through the sheet: Main is read by its predicted rows, and only the matched row is written',async()=>{
+ const blank=i=>mainRow({'Index':i,'SegID used':'','Centriole 1':'','Centriole 2':'','Neuroglancer predictions link':''});
+ const tabs={Main:[HM,blank('A4'),blank('A5'),mainRow({'Index':'E998','Soma Coords':'1, 2, 3','SegID used':'77'},'2'),blank('A7'),mainRow({'Index':'E895','Soma Coords':'4, 5, 6','SegID used':'78'},'1'),mainRow({'Index':'H378','Soma Coords':'7, 8, 9','SegID used':'79'},'3'),blank('A9')],
+  centriole_predictions:[H,row({'Index':'Z9','Checked by':'Someone Else','Cilium status':'No cilium'}),row()]};
+ const {api,reads,writes}=fakeSheet(tabs);
+ const list=await questList('retina_cilia_v2',null,api);
+ assert.deepEqual(list.map(r=>r.index),['E998','E895','H378','Z9','H1745'],'the predicted cells of Main, then the first cells');
+ assert.deepEqual(questListFor(list,me).rows.map(r=>r.index),['E895','E998','H378','H1745'],'offered by Priority; the first cells, with none, after');
+ assert.deepEqual(reads.filter(r=>r.startsWith("'Main'")),["'Main'!A1:AZ10","'Main'!D2:D","'Main'!A4:AZ4","'Main'!A6:AZ7"],'never the whole of Main');
+ // A cell of Main: its own row, and the marks go in the note (no column for them).
+ const e895={quest:'retina_cilia_v2',segmentId:'78',index:'E895',soma:'4, 5, 6'};
+ await syncQuest({...e895,action:'quest_claim'},me,null,api);
+ assert.deepEqual(writes,[{range:"'Main'!AD6",values:[['Pat Player']]}]);
+ tabs.Main[5][HM.indexOf('Checked by')]='Pat Player'; writes.length=0;
+ await syncQuest({...submit,...e895,notes:'Looks good.'},me,null,api);
+ const wrote=Object.fromEntries(writes.map(w=>[HM[colIdx(w.range.split('!')[1].replace(/\d+$/,''))],w.values[0][0]]));
+ assert.ok(writes.every(w=>/^'Main'![A-Z]+6$/.test(w.range)),writes.map(w=>w.range).join());
+ assert.equal(wrote['Notes'],'Looks good. Daughter centriole marked at 23950, 20970, 860.');
+ assert.equal(wrote['Cilium status'],'Cilium annotated');
+ // A first cell: found on its own tab, written there, marks in their column.
+ writes.length=0;
  await syncQuest({...cell,action:'quest_claim'},me,null,api);
- assert.ok(reads.every(r=>r.endsWith('!A1:AZ')),reads.join());
  assert.deepEqual(writes,[{range:"'centriole_predictions'!AC3",values:[['Pat Player']]}]);
- grid[2]=row({'Checked by':'Pat Player'}); writes.length=0;
+ tabs.centriole_predictions[2]=row({'Checked by':'Pat Player'}); writes.length=0;
  await syncQuest(submit,me,null,api);
- assert.ok(writes.every(w=>/![A-Z]+3$/.test(w.range)));
- assert.equal((await questList('retina_cilia_v2',null,api)).length,2);
+ assert.ok(writes.every(w=>/^'centriole_predictions'![A-Z]+3$/.test(w.range)));
+ assert.ok(writes.some(w=>w.range.endsWith('!AF3') && w.values[0][0]==='23950, 20970, 860'));
+ await assert.rejects(syncQuest({...cell,index:'Q1',action:'quest_claim'},me,null,api),/not in the quest sheet/);
+ // A cell on both tabs is listed once, as the copy somebody has worked on.
+ tabs.Main.push(mainRow({'Index':'Z9'},'9'));
+ const merged=await questList('retina_cilia_v2',null,api);
+ assert.deepEqual(merged.filter(r=>r.index==='Z9').map(r=>r.annotator),['Someone Else']);
  assert.deepEqual(questMirrorRows(questRows([H,row({'Checked by':'Pat Player','Cilium status':'No cilium','Date':'12/1/2026'})],quest)),[{segment_id:'720575940559865180',annotator:'Pat Player',status:'No cilium',date:'12/1/2026'}]);
 });
 test('open cells go out by Priority, the lowest first, wherever the column sits',()=>{
