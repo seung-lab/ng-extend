@@ -548,6 +548,8 @@ function maybeOpenLeaderboardOnArrival() {
   // Not over a showcase view like MEC's cell types (Ames 2026-09-29).
   if (isShowcaseHash() || showcaseOpened()) return;
   if (document.body.classList.contains('nge-mobile')) return;
+  // The trees' share links: the tree alone, for players too (Ames 2026-12-04).
+  if (TREE_VIEW) return;
   if (document.querySelector('.introductionStep, .nge-overlay-blocker')) return;
   try { sessionStorage.setItem('nge-lb-greeted', '1'); } catch { /* private mode */ }
   // The default greeting on arrival (popup_queue.ts): it opens only when
