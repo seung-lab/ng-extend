@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-04T22:24:00Z",
+      "title": "Holiday tree links",
+      "items": [
+        "The tree links (/?tree and /?tree=fly) now open straight on the lit tree. A short Lighting the tree screen shows while it loads, and nothing else pops up there.",
+        "A small Cell scan card in the top right of a tree link tells you the cell type, the species and where in the brain the cell lives. Spin the tree is now in the bottom right."
+      ]
+    },
+    {
       "at": "2026-12-04T22:06:00Z",
       "title": "Community celebrations in your notifications",
       "items": [
