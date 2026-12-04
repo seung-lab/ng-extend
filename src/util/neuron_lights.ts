@@ -111,16 +111,44 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-bt
 body.nge-tree-view .neuroglancer-data-panel-layout-controls { top: auto !important; bottom: 18px !important; right: 16px !important; left: auto !important; }
 /* The curtain: nothing of Pyr's own start (the login box, the first dataset) shows before the tree
    (Ames 2026-12-04: "stop it from loading all the crazy stuff before it loads the cell"). */
-#nge-tree-curtain { position: fixed; inset: 0; z-index: 2147483000; background: #000; display: flex; align-items: center; justify-content: center; gap: 10px;
-  color: #ffe6b3; font: 600 12px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.24em; text-transform: uppercase; opacity: 1; transition: opacity 700ms ease; }
-#nge-tree-curtain::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ffd27a; box-shadow: 0 0 14px #ffbe50; animation: nge-tree-curtain-dot 1.4s ease-in-out infinite; }
+#nge-tree-curtain { position: fixed; inset: 0; z-index: 2147483000; background: radial-gradient(120% 90% at 50% 0%, #0b1330 0%, #03050d 55%, #000 100%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4em; opacity: 1; transition: opacity 700ms ease;
+  font-size: clamp(13px, 1.15vw, 64px); color: #ffe6b3; }
 #nge-tree-curtain.nge-tree-curtain--up { opacity: 0; pointer-events: none; }
-@keyframes nge-tree-curtain-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
-@media (prefers-reduced-motion: reduce) { #nge-tree-curtain::before { animation: none; } }
+/* A string of lights across the top, lit one bulb at a time (Ames 2026-12-04: "string lights across the top of the page as it loads"). */
+#nge-tree-curtain .nge-tc-string { position: absolute; left: 0; right: 0; top: 0; height: clamp(40px, 5vw, 220px); }
+#nge-tree-curtain .nge-tc-string svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#nge-tree-curtain .nge-tc-bulb { position: absolute; width: 0.85em; height: 1.15em; margin: 0 0 0 -0.42em; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: var(--c); opacity: 0.16; animation: nge-tc-on 420ms ease-out forwards, nge-tc-twinkle 2.6s ease-in-out infinite; animation-delay: var(--d), calc(var(--d) + 600ms); }
+#nge-tree-curtain .nge-tc-bulb::before { content: ''; position: absolute; left: 30%; right: 30%; top: -0.22em; height: 0.3em; border-radius: 0.1em; background: #3a4666; }
+@keyframes nge-tc-on { from { opacity: 0.16; box-shadow: none; transform: scale(0.85); } 60% { transform: scale(1.18); } to { opacity: 1; box-shadow: 0 0 0.9em 0.15em var(--c), 0 0 2.4em 0.5em color-mix(in srgb, var(--c) 45%, transparent); transform: scale(1); } }
+@keyframes nge-tc-twinkle { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
+#nge-tree-curtain .nge-tc-title { font: 700 1.25em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.22em; text-transform: uppercase; text-align: center; padding: 0 1em;
+  text-shadow: 0 0 1.2em rgba(255, 190, 80, 0.55); animation: nge-tc-title 2.4s ease-in-out infinite; }
+@keyframes nge-tc-title { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
+#nge-tree-curtain .nge-tc-dots { display: flex; gap: 0.7em; }
+#nge-tree-curtain .nge-tc-dots i { width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--c); box-shadow: 0 0 0.8em var(--c); animation: nge-tc-dot 1.2s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes nge-tc-dot { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 40% { opacity: 1; transform: scale(1.15); } }
+/* The spin button grows with the window too, for a giant screen. */
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn { font-size: clamp(13px, 0.72vw, 56px); padding: 0.55em 1.15em 0.55em 0.95em; gap: 0.55em; }
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { width: 1.1em; height: 1.1em; }
+@media (prefers-reduced-motion: reduce) { #nge-tree-curtain .nge-tc-bulb { animation: none; opacity: 1; box-shadow: 0 0 0.9em 0.15em var(--c); } #nge-tree-curtain .nge-tc-title, #nge-tree-curtain .nge-tc-dots i { animation: none; opacity: 1; } }
 `;
     document.head.appendChild(st);
     const cur = document.createElement('div');
-    cur.id = 'nge-tree-curtain'; cur.textContent = 'Lighting the tree';
+    cur.id = 'nge-tree-curtain';
+    // The wire hangs in five swags; the bulbs sit on it and light left to right.
+    const COLORS = ['#ff5a5a', '#ffd27a', '#5fe08a', '#6ec1ff', '#ff8ad8'], SWAGS = 5, BULBS = 25;
+    let wire = 'M0 8';
+    for (let k = 0; k < SWAGS; k++) wire += ` Q${(k + 0.5) * 1000 / SWAGS} 92 ${(k + 1) * 1000 / SWAGS} 8`;
+    let bulbs = '';
+    for (let k = 0; k < BULBS; k++) {
+      const t = (k + 0.5) / BULBS, f = (t * SWAGS) % 1, y = 8 + 4 * 42 * f * (1 - f);
+      bulbs += `<span class="nge-tc-bulb" style="left:${(t * 100).toFixed(2)}%;top:${y.toFixed(1)}%;--c:${COLORS[k % COLORS.length]};--d:${300 + k * 90}ms"></span>`;
+    }
+    cur.innerHTML = `<div class="nge-tc-string"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="${wire}" fill="none" stroke="#3a4666" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${bulbs}</div>`
+      + `<div class="nge-tc-title">Lighting the Neuron Tree</div>`
+      + `<div class="nge-tc-dots">${COLORS.map((c, k) => `<i style="--c:${c};--d:${k * 160}ms"></i>`).join('')}</div>`;
     (document.body ?? document.documentElement).appendChild(cur);
     // Never stuck: up after 20 seconds whatever happened.
     setTimeout(() => liftTreeCurtain(), 20_000);

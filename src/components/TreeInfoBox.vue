@@ -13,26 +13,31 @@
  * it covers a corner and takes no turn in the popup queue), and its X puts it
  * away until the page loads again.
  *
- * The numbers: the fly cell's synapse count is Ames's (FlyWire); its length is
- * the cable length of FlyWire's public skeleton of it (v783), 98.08 mm.
+ * The numbers are FlyWire's public release (v783, Codex's data files): every
+ * synapse of the cell, weak connections included (69,948 in, 98,624 out), and
+ * Codex's own length for it, 103.7 mm. It scales with the window, for a giant
+ * screen (Ames 2026-12-04: "make sure this will scale to display on a giant
+ * screen"): every size is in em, and the em grows with the window's width.
  */
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 
 const props = defineProps<{ fly: boolean }>();
-type Row = [string, string];
+type Row = [string, string[]];
 const FLY: Row[] = [
-  ['Cell type', 'CT1'],
-  ['Species', 'Fruit fly'],
-  ['Brain region', 'Optic lobe: medulla and lobula'],
-  ['Synapses', 'More than 180,000'],
-  ['Length', 'About 98 mm of branches'],
+  ['Cell type', ['CT1']],
+  ['Species', ['Fruit fly']],
+  ['Brain region', ['Optic lobe: medulla and lobula']],
+  ['Function', ['Helps the fly see motion. Each of its thousands of branch tips works on its own.']],
+  ['Synapses', ['69,948 inputs', '98,624 outputs']],
+  ['Length', ['About 104 mm of branches']],
 ];
 const MOUSE: Row[] = [
-  ['Cell type', 'Pyramidal cell'],
-  ['Species', 'Mouse'],
-  ['Brain region', 'Medial entorhinal cortex'],
-  ['Mapped by', 'Pyr players'],
+  ['Cell type', ['Pyramidal cell']],
+  ['Species', ['Mouse']],
+  ['Brain region', ['Medial entorhinal cortex']],
+  ['Function', ["Part of the brain's map of where you are."]],
+  ['Mapped by', ['Pyr players']],
 ];
 const rows = props.fly ? FLY : MOUSE;
 
@@ -48,7 +53,7 @@ function drawFrame() {
   const w = c.offsetWidth, h = c.offsetHeight;
   if (!w || !h || (w === fw && h === fh)) return;
   fw = w; fh = h;
-  host.innerHTML = introFrameSvg(w, h, 18);
+  host.innerHTML = introFrameSvg(w, h, Math.round(18 * Math.max(1, (parseFloat(getComputedStyle(c).fontSize) || 12) / 12)));
 }
 onMounted(() => {
   ensureIntroStyle();
@@ -73,13 +78,13 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
       <span class="nge-intro-plate-bg"></span><span ref="frameEl" class="nge-frame-host"></span><span class="nge-intro-ring"></span><span class="nge-intro-scan"></span>
       <div class="nge-intro-head"><span class="nge-intro-dot"></span>Cell scan
         <button class="nge-tree-info-x" type="button" aria-label="Close" @click="shown = false">
-          <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         </button>
       </div>
       <dl class="nge-tree-info-rows">
         <template v-for="([k, v], n) in rows" :key="k">
           <dt :style="{ '--i': n }">{{ k }}</dt>
-          <dd :style="{ '--i': n }">{{ v }}</dd>
+          <dd :style="{ '--i': n }"><span v-for="line in v" :key="line">{{ line }}</span></dd>
         </template>
       </dl>
     </section>
@@ -87,26 +92,29 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
 </template>
 
 <style>
-/* Top right, under the top bar; below every popup. Narrow enough to leave the
-   tree alone, and no taller than the window. */
+/* Top right, under the top bar; below every popup. Every size is in em and
+   the em follows the window's width, so it reads the same on a giant screen. */
 .nge-tree-info {
-  position: fixed; top: 60px; right: 16px; z-index: 900; isolation: isolate; box-sizing: border-box;
-  width: 204px; max-height: calc(100vh - 76px); overflow: visible;
-  padding: 12px 16px 14px; color: #e6f3ff; font: 12px/1.35 'Inter', 'Roboto', sans-serif;
+  position: fixed; top: 60px; right: max(16px, 1vw); z-index: 900; isolation: isolate; box-sizing: border-box;
+  font: clamp(12px, 0.68vw, 56px)/1.35 'Inter', 'Roboto', sans-serif;
+  width: 19em; max-height: calc(100vh - 76px); overflow: visible;
+  padding: 1.5em 1.8em 1.7em; color: #e6f3ff;
 }
-.nge-tree-info .nge-intro-head { font-size: 8.5px; gap: 6px; }
-.nge-tree-info .nge-intro-dot { width: 6px; height: 6px; }
+.nge-tree-info .nge-intro-head { font-size: 0.72em; gap: 0.7em; }
+.nge-tree-info .nge-intro-dot { width: 0.7em; height: 0.7em; }
 .nge-tree-info .nge-intro-dot { animation: nge-tree-info-dot 2.8s ease-in-out infinite; }
 @keyframes nge-tree-info-dot { 0%, 100% { opacity: 1; box-shadow: 0 0 8px #7ecaff; } 50% { opacity: 0.55; box-shadow: 0 0 3px #7ecaff; } }
-.nge-tree-info .nge-intro-head .nge-tree-info-x { margin: 0 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; min-width: 0; padding: 0;
-  border: none; border-radius: 4px; background: transparent; color: #7ecaff; cursor: pointer; opacity: 0.7; }
+.nge-tree-info .nge-intro-head .nge-tree-info-x { margin: 0 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 1.9em; height: 1.9em; min-width: 0; padding: 0;
+  border: none; border-radius: 0.4em; background: transparent; color: #7ecaff; cursor: pointer; opacity: 0.7; font-size: 1em; }
+.nge-tree-info .nge-intro-head .nge-tree-info-x svg { width: 1.15em; height: 1.15em; }
 .nge-tree-info .nge-intro-head .nge-tree-info-x:hover { opacity: 1; background: rgba(126, 202, 255, 0.14); color: #fff; }
-.nge-tree-info-rows { margin: 9px 0 0; display: grid; grid-template-columns: 1fr; row-gap: 0; }
-.nge-tree-info-rows dt { margin: 8px 0 1px; font: 600 7.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #7ecaff; opacity: 0;
+.nge-tree-info-rows { margin: 1em 0 0; display: grid; grid-template-columns: 1fr; row-gap: 0; }
+.nge-tree-info-rows dt { margin: 1.5em 0 0.25em; font: 600 0.64em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #7ecaff; opacity: 0;
   animation: nge-tree-info-row 420ms ease-out both; animation-delay: calc(900ms + var(--i) * 140ms); }
 .nge-tree-info-rows dt:first-child { margin-top: 0; }
-.nge-tree-info-rows dd { margin: 0; font: 600 12px 'Inter', 'Roboto', sans-serif; color: #fff; text-shadow: 0 0 10px rgba(126, 210, 255, 0.35); opacity: 0;
+.nge-tree-info-rows dd { margin: 0; font: 600 1em/1.35 'Inter', 'Roboto', sans-serif; color: #fff; text-shadow: 0 0 10px rgba(126, 210, 255, 0.35); opacity: 0;
   animation: nge-tree-info-row 420ms ease-out both; animation-delay: calc(960ms + var(--i) * 140ms); }
+.nge-tree-info-rows dd span { display: block; }
 @keyframes nge-tree-info-row { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
 /* Phones and narrow windows: no card, the tree has the whole screen (Ames 2026-12-04). */
 @media (max-width: 760px), (max-height: 480px) { .nge-tree-info { display: none; } }
