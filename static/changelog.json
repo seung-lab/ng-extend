@@ -2,6 +2,16 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-04T19:00:00Z",
+      "title": "Holiday trees",
+      "items": [
+        "A big green cell from MEC is dressed as a holiday tree. Click the Christmas bulb beside the chat box and choose See the big tree.",
+        "Ornaments hang on the tree from December 7, and you can click one to make it ring. Snow falls from December 25.",
+        "A new Rainbow lights switch on the holiday lights card changes the neuron lights between rainbow colors and warm white.",
+        "The trees have links to share that open without a sign in. Add /?tree to the game's address for the mouse tree, or /?tree=fly for a fruit fly's tree."
+      ]
+    },
+    {
       "at": "2026-12-04T17:12:00Z",
       "title": "Highlight help with real pictures",
       "digest": "minor",
