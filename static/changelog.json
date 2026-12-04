@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-04T16:15:00Z",
+      "title": "Lost Fragments: the start point",
+      "items": [
+        "Each Lost Fragment shows its start point under its name, with Go to start to fly back there and Copy for the coordinates.",
+        "Your fragment is the piece at its start point: if other cells are merged into it, cut them off. The how to says so too."
+      ]
+    },
+    {
       "at": "2026-12-03T13:22:00Z",
       "title": "Cilia Quest 2 flies you through each cell",
       "items": [
