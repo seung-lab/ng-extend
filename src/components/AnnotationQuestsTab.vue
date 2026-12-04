@@ -15,6 +15,7 @@ import { useProofreadingBackendStore } from '../store';
 import { onTextEditAsked } from '../text_edit_links';
 import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, type QuestKey, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
 import { questNickname } from '../util/quest_nickname';
+import { StatusMessage } from 'neuroglancer/status';
 import { openStartLink } from '../util/start_link';
 import CrosshairHelp from './CrosshairHelp.vue';
 import CentrioleCheck from './CentrioleCheck.vue';
@@ -274,6 +275,11 @@ onUnmounted(() => document.removeEventListener('nge:play-skip-quest', onPlaySkip
 
 /** The cell's nickname, the same for every player (Ames 2026-12-01). */
 function label(r: QuestRow) { return questNickname(r.index || r.segmentId); }
+/** A click on a cell's name or ID copies it (toknow, report 679). */
+async function copyText(text: string, what: string) {
+  try { await navigator.clipboard.writeText(text); StatusMessage.showTemporaryMessage(`Copied ${what}: ${text}`, 2500); }
+  catch { window.prompt(`Copy the ${what}:`, text); }
+}
 /** "H23 (F9011)": the cell's type, and its index in the sheet. Always shown
  *  under the nickname, never hidden by it (Ames 2026-12-01). */
 function sheetName(r: QuestRow) {
@@ -741,7 +747,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-row-left">
                 <span class="nge-aq-pip nge-aq-pip--update"></span>
                 <div class="nge-aq-row-info">
-                  <div class="nge-aq-row-name">{{ label(r) }}</div>
+                  <div class="nge-aq-row-name"><span class="nge-aq-copy" title="Click to copy the name" @click.stop="copyText(label(r), 'name')">{{ label(r) }}</span></div>
               <div class="nge-aq-row-meta nge-aq-sheetname" :title="`${sheetName(r)}, in the lab's sheet`">{{ sheetName(r) }}</div>
                   <div class="nge-aq-row-held">{{ reviewNote(r) ? 'A reviewer asked for an update.' : 'A review is on its way to your notifications.' }}</div>
                 </div>
@@ -788,11 +794,11 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-row-left">
                 <span v-if="!slim" class="nge-aq-pip nge-aq-pip--claimed"></span>
                 <div class="nge-aq-row-info">
-                  <div class="nge-aq-row-name" :title="slim ? `${sheetName(r)} in the lab's sheet. Cell ID ${r.segmentId}` : undefined">{{ label(r) }}<span v-if="isActive(r) && !slim" class="nge-aq-active-pill" title="The quest you are working on">Active</span></div>
+                  <div class="nge-aq-row-name" :title="slim ? `${sheetName(r)} in the lab's sheet. Cell ID ${r.segmentId}` : undefined"><span :class="{ 'nge-aq-copy': !slim }" :title="slim ? undefined : 'Click to copy the name'" @click="!slim && ($event.stopPropagation(), copyText(label(r), 'name'))">{{ label(r) }}</span><span v-if="isActive(r) && !slim" class="nge-aq-active-pill" title="The quest you are working on">Active</span></div>
                   <div class="nge-aq-row-meta nge-aq-sheetname" :title="`${sheetName(r)}, in the lab's sheet`">{{ sheetName(r) }}</div>
                   <!-- Slim view: the essentials on one line (toknow, report 387).
                        The cell ID is the name's tooltip; the save line sits with the buttons. -->
-                  <div v-if="!slim" class="nge-aq-row-meta nge-aq-cellid" title="This quest's cell, as the segment list shows it">Cell {{ r.segmentId }}</div>
+                  <div v-if="!slim" class="nge-aq-row-meta nge-aq-cellid">Cell <span class="nge-aq-copy" title="This quest's cell, as the segment list shows it. Click to copy the ID" @click.stop="copyText(r.segmentId, 'cell ID')">{{ r.segmentId }}</span></div>
                   <div v-if="!slim" class="nge-aq-row-meta nge-aq-saved" :class="{ 'nge-aq-saved--bad': isActive(r) && !!questWork.error && questWork.saving !== wid(r) }">
                     <span>{{ savedLine(r) }}</span>
                     <button v-if="isActive(r)" class="nge-aq-save" :disabled="questWork.saving === wid(r)" @click="saveNow(r)" title="Save your work on this quest now. It is also saved as you place annotations.">Save now</button>
@@ -874,7 +880,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
           <div class="nge-aq-row-left">
             <span class="nge-aq-pip nge-aq-pip--available"></span>
             <div class="nge-aq-row-info">
-              <div class="nge-aq-row-name">{{ label(r) }}</div>
+              <div class="nge-aq-row-name"><span class="nge-aq-copy" title="Click to copy the name" @click.stop="copyText(label(r), 'name')">{{ label(r) }}</span></div>
               <div class="nge-aq-row-meta nge-aq-sheetname" :title="`${sheetName(r)}, in the lab's sheet`">{{ sheetName(r) }}</div>
               <div class="nge-aq-row-meta">{{ r.soma ? 'Soma at ' + r.soma : 'Open' }}</div>
             </div>
@@ -900,7 +906,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-row-left">
                 <span class="nge-aq-pip nge-aq-pip--done"></span>
                 <div class="nge-aq-row-info">
-                  <div class="nge-aq-row-name">{{ label(r) }}</div>
+                  <div class="nge-aq-row-name"><span class="nge-aq-copy" title="Click to copy the name" @click.stop="copyText(label(r), 'name')">{{ label(r) }}</span></div>
               <div class="nge-aq-row-meta nge-aq-sheetname" :title="`${sheetName(r)}, in the lab's sheet`">{{ sheetName(r) }}</div>
                   <div class="nge-aq-row-meta">{{ r.status }}{{ r.annotator ? ', ' + (isMine(r) ? 'you' : r.annotator) : '' }}{{ r.date ? ', ' + r.date : '' }}</div>
                   <div v-if="r.held && isMine(r)" class="nge-aq-row-held">A review is waiting for your update. Open it from your notifications.</div>
@@ -1065,6 +1071,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-pip--claimed { background: #fa4; }
 .nge-aq-pip--done { background: #4af; }
 .nge-aq-row-info { min-width: 0; flex: 1; }
+.nge-aq-copy { cursor: copy; border-radius: 2px; }
+.nge-aq-copy:hover { background: rgba(140, 190, 240, 0.14); color: #ffffff; }
 .nge-aq-row-name { font-size: 15px; font-weight: 600; color: #e4e8f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nge-aq-row-held { font-size: 12px; color: #ffd27a; margin-top: 2px; }
 .nge-aq-section--update { color: #ffd27a; }
