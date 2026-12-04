@@ -607,7 +607,7 @@ async function branchGraphOf(layer: SegmentationUserLayer, root: string): Promis
 // its id (SOMA_BLOCK), so Undo, Clear and a saved view carry it like a stroke.
 const SOMA_NEAR_NM = 15000;
 const SOMA_THICK_SHARE = 0.4;
-const SOMA_BLOCK = /_sd+b(d+)x(d+)x(d+)$/;
+const SOMA_BLOCK = /_s\d+b(\d+)x(\d+)x(\d+)$/;
 let thickCache: { root: string; at: number; thick: Map<string, number> } | null = null;
 /** The blocks of the soma at piece `ref`, nanometres [x0, y0, z0, x1, y1, z1];
  *  none where the dataset keeps no thickness, or no thick piece is near. */
