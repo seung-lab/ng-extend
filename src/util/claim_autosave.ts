@@ -34,9 +34,16 @@ function claimOnScreen(taskId: number): boolean {
   const t = backend.tasks.find(x => x.id === taskId);
   if (!t) return false;
   const ids = new Set([t.segment_id, (t as any).final_segment_id, backend.currentRoots[taskId]].filter(Boolean).map(String));
+  // toknow, report 686: after a merge or cut the cell has a new ID. The one
+  // above (currentRoots) is only looked up while the Cell Library is open, so
+  // with it closed the autosave lost the cell and stopped saving. isTaskCell
+  // also knows the IDs found after each edit, open or closed.
   try {
     const shown = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
-    for (const s of shown ?? []) if (ids.has(s.toString())) return true;
+    for (const s of shown ?? []) {
+      const id = s.toString();
+      if (ids.has(id) || backend.isTaskCell(t, id)) return true;
+    }
   } catch { /* no layer */ }
   return false;
 }
@@ -44,13 +51,20 @@ function claimOnScreen(taskId: number): boolean {
 let lastSaved = '';
 let lastAt = 0;
 let saving = false;
+let skippedNoted: number | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 async function saveClaim(force = false) {
   timer = null;
   const id = workingTask();
   const viewer: any = (window as any).viewer;
-  if (!id || !viewer?.state || saving || !claimOnScreen(id)) return;
+  if (!id || !viewer?.state || saving) return;
+  if (!claimOnScreen(id)) {
+    // Said once per claim, so a report's console shows why nothing was saved.
+    if (skippedNoted !== id) { skippedNoted = id; console.info(`[claim autosave] claim ${id} is not on screen, so its view is not saved`); }
+    return;
+  }
+  skippedNoted = null;
   let text = '';
   try { text = JSON.stringify(viewer.state.toJSON()); } catch { return; }
   if (text === lastSaved) return;
