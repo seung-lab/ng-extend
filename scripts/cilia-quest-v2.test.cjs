@@ -229,7 +229,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
       check('slim: the arrow is above the check box', !!arrow && !!box && arrow.y + arrow.height <= box.y + 1, { arrow, box });
       await shot('3s-slim');
       const rowBox = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox();
-      const drag = async () => { const bb = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox(); await page.mouse.move(bb.x + 190, bb.y + bb.height / 2 + 12); await page.mouse.down(); await page.mouse.move(bb.x + 240, bb.y + 60, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(400); };
+      const drag = async () => { const bb = await page.locator('.nge-aq--slim .nge-aq-row--mine').first().boundingBox(); await page.mouse.move(bb.x + 60, bb.y + bb.height / 2 + 12); await page.mouse.down(); await page.mouse.move(bb.x + 240, bb.y + 60, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(400); };
       await page.locator('.nge-aq--slim .nge-aq-btn--submit').first().click(); await page.waitForTimeout(400);
       check('nothing red before the player is done', !await page.locator('.nge-aq-form-todo').count());
       const fb = await page.locator('.nge-aq-form').first().boundingBox();
