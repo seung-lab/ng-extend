@@ -132,7 +132,8 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
   const marks = () => page.evaluate(() => Object.fromEntries(window.viewer.layerManager.managedLayers.filter(m => m.layer && m.layer.localAnnotations).map(m => [m.name, [...m.layer.localAnnotations].map(a => ({ id: a.id, p: Array.from(a.point || []) }))])));
   const color = name => page.evaluate(n => { const c = window.viewer.layerManager.managedLayers.find(m => m.name === n).layer.annotationDisplayState.color.value; return Array.from(c).map(v => Math.round(v * 255)); }, name);
   const one = n => page.locator(`.nge-cc-one[data-centriole="${n}"]`).first();
-  const say = async (n, t) => { await one(n).locator('.nge-cc-pill', { hasText: new RegExp('^' + t + '$') }).first().click(); await page.waitForTimeout(250); };
+  // One step shows at a time: a step's mark in the top bar brings its row back.
+  const say = async (n, t) => { if (!await one(n).count() && await page.locator(`.nge-cc-step[data-step="${n}"]`).count()) { await page.click(`.nge-cc-step[data-step="${n}"]`); await page.waitForTimeout(200); } await one(n).locator('.nge-cc-pill', { hasText: new RegExp('^' + t + '$') }).first().click(); await page.waitForTimeout(250); };
   const row = t => page.locator('.nge-aq-row', { has: page.locator('.nge-aq-sheetname', { hasText: `(${t})` }) }).first();
   const take = async (t, n) => {
     await row(t).locator('button', { hasText: /^Claim$/ }).click();
@@ -173,7 +174,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     check('Escape closes it', !await page.locator('.nge-cd').count());
     await page.click('.nge-cc-fold');
-    check('the box folds from its title', !await page.locator('.nge-cc-one').count() && /0 of 2/.test(await page.textContent('.nge-cc')));
+    check('the box folds from its title', !await page.locator('.nge-cc-one').count() && await page.locator('.nge-cc-step').count() === 3 && !await page.locator('.nge-cc-step.done').count());
     await page.click('.nge-cc-fold');
     await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([100.5, 100.5, 100.5]); });
     await one(1).locator('.nge-cc-jump').click();
@@ -181,7 +182,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
     check('the run: autopilot and sound switches, and the keys shown on the centriole in hand', await page.locator('.nge-cc-switch').count() === 2 && await one(1).evaluate(e => e.classList.contains('nge-cc-one--now')));
     await page.keyboard.press('1'); await page.waitForTimeout(250);
-    check('key 1 answers the centriole in hand', await one(1).locator('.nge-cc-pill.on').textContent() === 'Basal body' && await one(2).evaluate(e => e.classList.contains('nge-cc-one--now')) && /not sure/.test(await one(2).textContent()));
+    check('key 1 answers the centriole in hand', await page.locator('.nge-cc-step[data-step="1"].done .nge-cc-dot--gold').count() === 1 && !await one(1).count() && await one(2).evaluate(e => e.classList.contains('nge-cc-one--now')) && /not sure/.test(await page.textContent('.nge-cc')));
     await page.waitForTimeout(1300);
     const flew = await page.evaluate(() => Array.from(window.viewer.navigationState.position.value));
     check('then Pyr flies to the next one', flew[0] === 23948.5 && flew[1] === 20973.5 && Math.abs(flew[2] - 866.5) <= 4, flew);
@@ -195,6 +196,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('the choice moves the point', m['Basal body'].length === 1 && m['Basal body'][0].id === 'pyr-centriole-1' && m['Daugther centriole'].length === 1 && m['Daugther centriole'][0].id === 'pyr-centriole-2', m);
     check('the model\'s own layer is untouched', m['Predicted centrioles'].length === 2);
     // The cilium, measured as it is there: 100 voxels along x at 16 nm is 1.6 µm.
+    check('both answered: both marked done in the top bar, and only the cilium shows', await page.locator('.nge-cc-step.done').count() === 2 && !await page.locator('.nge-cc-one').count() && await page.locator('.nge-cc-step--cil.now').count() === 1);
     check('both answered: the cilium is next', await page.locator('.nge-cc-cil--now').count() === 1 && /Hold Ctrl and click along it/.test(await page.textContent('.nge-cc-cil')));
     // No cilium (Ames 2026-12-02): the Submit form opens with the lab's status; off again clears it.
     await page.click('.nge-cc-none');
@@ -217,7 +219,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('no Swap here: the answers say which is which', !await page.locator('.nge-aq-btn--swap').count());
     await say(2, 'Not a centriole'); m = await marks();
     check('Not a centriole takes the point out again', m['Daugther centriole'].length === 0 && m['Basal body'].length === 1, m);
-    check('and says to mark the right one', /Mark the right one in its layer/.test(await one(2).textContent()));
+    check('and says to mark the right one', /Centriole 2: mark the right one in its layer/.test(await page.textContent('.nge-cc')));
     await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => x.name === 'Daugther centriole').layer.localAnnotations; s.add({ type: 0, id: 'mine', point: Float32Array.from([23950.2, 20970.7, 860.5]), relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
     // The slim bar: the arrow stays by the row, clear of the box.
     await page.evaluate(() => { const b = [...document.querySelectorAll('.nge-cl-panel .nge-cl-caret, .nge-cl-panel button')].find(x => /slim|collapse|fold|just (this|your) cell/i.test((x.title || '') + (x.getAttribute('aria-label') || '')) && !x.closest('.nge-cc')); if (b) b.click(); });
