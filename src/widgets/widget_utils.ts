@@ -107,6 +107,8 @@ export function openSegPanel(retryAttempts = 3): void {
     // it deliberately; this only skips the automatic opens (post login,
     // dataset switch).
     if (document.body.classList.contains('nge-mobile')) return;
+    // The big tree's share link shows the tree alone (util/neuron_lights.ts).
+    if (document.body.classList.contains('nge-tree-view')) return;
     const viewer: any = (window as any)['viewer'];
     if (!viewer) return;
     const segLayer = viewer.layerManager.managedLayers.find(

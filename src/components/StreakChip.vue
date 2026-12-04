@@ -66,7 +66,7 @@ watch(open, v => {
   if (!v || still()) { shownCount.value = days.value; return; }
   const t0 = performance.now(), DUR = 420 + Math.min(380, days.value * 30);
   const step = (now: number) => {
-    const q = Math.min(1, (now - t0) / DUR), e = 1 - Math.pow(1 - q, 3);
+    const q = Math.max(0, Math.min(1, (now - t0) / DUR)), e = 1 - Math.pow(1 - q, 3);
     shownCount.value = Math.round(days.value * e);
     if (q < 1) rollRaf = requestAnimationFrame(step);
   };
@@ -291,8 +291,9 @@ function sparkShower(cx: number, cy: number, big = false) {
   let last = performance.now();
   const t0 = last;
   const draw = (now: number) => {
-    const dt = Math.min(0.04, (now - last) / 1000); last = now;
-    const el = now - t0;
+    const dt = Math.max(0, Math.min(0.04, (now - last) / 1000)); last = now;
+    // A frame can carry a time a little before t0: never a negative size (imm_radio, report 682).
+    const el = Math.max(0, now - t0);
     if (el > DUR) { cv.remove(); return; }
     ctx.clearRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';

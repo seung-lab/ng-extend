@@ -86,6 +86,8 @@ import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 import {loginSession, useLoginStore, useVolumesStore, useUserStatsStore, useSegmentAnnotationStore, useHelpRequestStore, useProofreadingQueueStore, useProofreadingBackendStore, useUserPreferencesStore, useDropdownListStore, useChatStore, useLayersStore} from '../store';
 import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIcon, findDatasetBySegName, findDatasetByCanonical, canonicalDataset} from '../datasets';
 import { transitionDone } from '../util/dataset_transition';
+import {FLY_TREE_VIEW, TREE_VIEW} from '../util/neuron_lights';
+import TreeDoorPrompt from './TreeDoorPrompt.vue';
 import {useTutorialStore} from '../store-pyr';
 import {storeToRefs as storeToRefsAnnot} from 'pinia';
 import {storeToRefs} from 'pinia';
@@ -734,6 +736,17 @@ const showLabMeeting = ref(false);
 const showArcade = ref(false);
 const konamiBuf: string[] = [];
 const showDatasetSelector = ref(false);
+// The tree's share link (Ames 2026-12-02: "if you click switch dataset on
+// this page, it should take you to sign up for early access"): the datasets
+// need a sign in, so every way to them (button, Ctrl+D, the palette) opens
+// a card instead (Ames 2026-12-04): over to the other tree, or to the sign
+// up on connectome.quest. The tree stays.
+const showTreeDoor = ref(false);
+watch(showDatasetSelector, on => {
+  if (!on || !TREE_VIEW) return;
+  showDatasetSelector.value = false;
+  showTreeDoor.value = true;
+});
 const showNotifications = ref(false);
 
 // ── Mobile mode: welcome sheet + bottom nav ─────────────────────────────
@@ -1475,6 +1488,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <lab-meeting-show v-if="showLabMeeting" @hide="showLabMeeting = false" />
   <volumes-overlay v-visible="showModal" @hide="showModal = false" />
   <dataset-selector-panel v-if="showDatasetSelector" @hide="showDatasetSelector = false" />
+  <TreeDoorPrompt v-if="showTreeDoor" :fly="FLY_TREE_VIEW" @close="showTreeDoor = false" />
   <!-- Invite only for now (Ames 2026-10-24): players not on Pilot testers. -->
   <beta-gate />
   <principles-gate />
@@ -1739,6 +1753,10 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
              The Merge / Split / Find path video links were dropped: those
              tools live in the top bar, and the Cut & Merge tutorial covers
              them (the Find Path video stays in the Ask dock / Ctrl+K). -->
+        <!-- The big tree's share link (util/neuron_lights.ts): only what works
+             there, signed out, on the tree (Ames 2026-12-02: "do any of the
+             hamburger menu options work?"). -->
+        <template v-if="!TREE_VIEW">
         <li class="nge-menu-heading" @click.stop>Guided tour</li>
         <li>
           <div class="logoutButton button nge-menu-item" @click="tutorialStore.activeTutorial = 4; tutorialStore.setTutorialStep(0); closeHamburger()">
@@ -1835,6 +1853,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
             <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>Cilia Quest Training</span><span v-if="tutorialsDone.has(14)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
+        </template>
         <li class="nge-menu-heading" @click.stop>Just for fun</li>
         <li v-if="ARCADE_ENABLED">
           <div class="logoutButton button nge-menu-item" @click="showArcade = true; closeHamburger()">
@@ -1849,8 +1868,57 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         <li class="nge-menu-heading" @click.stop>Learn more</li>
         <!-- The Proofreading Guide link was taken out (Ames 2026-10-16): the old
              guide no longer matches Pyr. -->
+        <!-- The tree's share link (Ames 2026-12-02): the way in to Pyr, and
+             our pictures of brains to look at next. -->
+        <!-- The two trees, each a link away from the other; the fly's cell
+             itself in FlyWire (Ames 2026-12-04). -->
+        <li v-if="TREE_VIEW && !FLY_TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" href="/?tree=fly" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🪰</span><span>See the fly's tree</span>
+          </a>
+        </li>
+        <li v-if="FLY_TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" href="/?tree" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🎄</span><span>See the mouse's tree</span>
+          </a>
+        </li>
+        <li v-if="FLY_TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://codex.flywire.ai/app/cell_details?data_version=783&amp;root_id=720575940626979621" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🔗</span><span>This CT1 cell in FlyWire ↗</span>
+          </a>
+        </li>
+        <li v-if="FLY_TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://flywire.ai" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>FlyWire ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://connectome.quest/access.html#request" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">✨</span><span>Request early access to Pyr ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://whatisabrain.com/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>What's a brain? ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://amyleesterling.github.io/retina/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">👁️</span><span>The retina ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://amyleesterling.github.io/microns/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🌌</span><span>Mouse cortex (MICrONS) ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://amyleesterling.github.io/human-brain/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>A cubic millimeter of human brain ↗</span>
+          </a>
+        </li>
         <!-- Laid out like the other rows, so it lines up on the left (Ames 2026-10-24). -->
-        <li>
+        <li v-if="!TREE_VIEW">
           <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://forum.eyewire.org" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">💬</span><span>Forum ↗</span>
           </a>
@@ -2959,7 +3027,9 @@ body.nge-calm .nge-icon-btn--fresh { animation: none; box-shadow: 0 0 0 2px rgba
   background-color: rgba(255, 255, 255, 0.04);
 }
 
-#hamburger li a {
+/* Links that are menu rows take the rows' own color (Ames 2026-12-02: Terms
+   and Privacy "the same color as keyboard shortcuts"). */
+#hamburger li a:not(.button) {
   color: unset;
   text-decoration: unset;
   font-size: inherit;
@@ -2986,6 +3056,7 @@ body.nge-calm .nge-icon-btn--fresh { animation: none; box-shadow: 0 0 0 2px rgba
   margin-top: 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
+#hamburger li a.nge-menu-item { text-decoration: none; }
 #hamburger li .nge-menu-item {
   display: inline-flex;
   align-items: center;

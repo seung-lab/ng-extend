@@ -35,6 +35,7 @@ import {IS_LIVE_SITE, simulating} from './toolbar_staging';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
 import {useTutorialStore} from '../store-pyr';
 import {useProofreadingBackendStore} from '../store';
+import {TREE_VIEW} from './neuron_lights';
 
 type V3 = [number, number, number];
 interface Tour {
@@ -2436,6 +2437,9 @@ function newPlayerFirstVisit(): boolean {
 const QUIET_TEST_SITE = !IS_LIVE_SITE && typeof location !== 'undefined' && !location.hostname.startsWith('claude-starship-intro-dot-');
 export function introPending(): boolean { return newPlayerFirstVisit() && (!QUIET_TEST_SITE || simulating.value); }
 export function startStarshipIntro() {
+  // Not on the tree's share link: its own slow turn stopped the tree's spin
+  // (Ames 2026-12-02: "Spin the tree" showed while it was spinning).
+  if (TREE_VIEW) return;
   const newPlayer = newPlayerFirstVisit() && !QUIET_TEST_SITE;
   if (IS_LIVE_SITE && !newPlayer) return;
   // the cell turns slowly from the moment it shows, before anything flies

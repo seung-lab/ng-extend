@@ -230,6 +230,15 @@ if (fs.existsSync(HALLOWEEN)) {
   console.log(`Copied Halloween models → ${dest}`);
 }
 
+// ── Holiday models (the wreath and candy canes on the lit neuron) ───────────
+const HOLIDAYS = path.join(__dirname, '..', 'static', 'holidays');
+if (fs.existsSync(HOLIDAYS)) {
+  const dest = path.join(__dirname, '..', 'dist', 'dev', 'holidays');
+  fs.mkdirSync(dest, { recursive: true });
+  fs.cpSync(HOLIDAYS, dest, { recursive: true });  // the models, and the big tree's own folder
+  console.log(`Copied holiday models → ${dest}`);
+}
+
 // ── The Thanksgiving turkey (src/util/turkey.ts fetches /thanksgiving/*) ────
 const THANKSGIVING = path.join(__dirname, '..', 'static', 'thanksgiving');
 if (fs.existsSync(THANKSGIVING)) {

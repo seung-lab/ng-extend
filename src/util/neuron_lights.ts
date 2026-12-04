@@ -1,13 +1,14 @@
 /**
  * Holiday lights draped on a neuron (Ames 2026-11-27, from her picture of
- * white lights hung from branch to branch). In the holidays, while the
- * Sandbox cell 648518346351212485 is on screen, a string of warm white
+ * white lights hung from branch to branch). In the holidays, while one of
+ * the cells in util/holiday_trees.ts is on screen, a string of warm white
  * bulbs hangs from one of its dendrites to the next, sagging in a swag
- * between each pair, through the hanging points Ames placed in order.
+ * between each pair, through hanging points in order.
  *
  * The bulbs are glowing points in the 3D scene (perspective_view/nge_props.ts,
  * as the Starship's trail), so the cell hides any bulb behind it and turning
- * the cell shows the string wrapped around it. They take no clicks.
+ * the cell shows the string wrapped around it. They take no clicks. From
+ * 7 December ornaments hang there too (util/ornaments.ts).
  *
  * The same switch as the top bar's lights turns them off (userPrefs.hideLights:
  * the bulb button by the chat box, or Settings > Holiday lights).
@@ -19,49 +20,43 @@ import {setNgeGlow, type NgeGlow} from 'neuroglancer/perspective_view/nge_props'
 import {latestDescendants} from '../widgets/pcg_service';
 import {useUserPreferencesStore} from '../store';
 import {setStatedColor} from '../widgets/widget_utils';
-import {holidaySeason} from './season';
+import {baublesUp, holidaySeason} from './season';
+import {aimOrnaments, hideOrnaments, onOrnamentShaken, showOrnaments, sway} from './ornaments';
+import {puffAt, snowOn, snowTurned} from './snow';
+import {BIG_TREE, FLY_TREE, SANDBOX_TREE, segKey, TREES, type HolidayTree} from './holiday_trees';
 import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
 
-/** The cell, and its ids (Sandbox cells get new ids when edited; its
- *  lineage finds the id it has now). */
-const CELL_IDS = ['648518346351212485'];
-/** Where the string hangs from, in order, in the viewer's coordinates
- *  (4 x 4 x 40 nm voxels): Ames's annotation points, first to last. */
-const HANG: [number, number, number][] = [
-  [80634, 40827, 978], [77109, 45476, 1902], [85711, 48741, 1985], [88115, 51296, 1140],
-  [74062, 54988, 853], [60361, 51855, 832], [59941, 54979, 1794], [68231, 58664, 2082],
-  [84325, 65492, 1709], [82822, 61723, 1074], [72303, 62305, 549], [60109, 63522, 1188],
-  [79704, 68984, 1253],
-];
-/** A second string across the top branches (Ames 2026-11-30: "add some more
- *  lines at the top"), through her next five points, oldest to newest. */
-const HANG_TOP: [number, number, number][] = [
-  [80799, 41060, 1008], [77325, 40706, 617], [64220, 41295, 962], [74338, 42441, 1609], [71961, 36766, 1411],
-];
-const STRANDS = [HANG, HANG_TOP];
-const ALL_POINTS = STRANDS.flat();
-/** Nanometres between bulbs, and each bulb's size. */
-const SPACING_NM = 4200;   // Ames 2026-11-27: "a little more spaced apart"
-const BULB_NM = 3200;      // and "a little bit larger"
 /** How bright each bulb, its halo and its bloom are (added light).
  *  Ames 2026-11-30: "too bright", "too white": nothing reaches full white,
  *  so the bulbs keep their warm color, and crossing strings do not burn out. */
 const CORE = 0.95;
 const HALO = 0.3;
 const BLOOM = 0.07;
-/** The cell's color while it wears the lights (Ames 2026-11-27: "change the
- *  default color of the neuron to purple?"): purple, so the warm white pops ("looks really nice with purple").
- *  Packed as neuroglancer wants it, 0xBBGGRR. Recoloring it after is left alone. */
-const PURPLE = 0x9a42f0;   // the purple Ames tried on it
+/** A cell takes its color as it is dressed (purple in the Sandbox, Ames
+ *  2026-11-27: "change the default color of the neuron to purple?"; the big
+ *  tree green). Packed as neuroglancer wants it, 0xBBGGRR. Recoloring it
+ *  after is left alone. */
 const packed = (hex: number) => ((hex >> 16) & 0xff) | (hex & 0xff00) | ((hex & 0xff) << 16);
 const painted = new Set<string>();
-/** How far a swag sags, as a share of the gap it spans. */
-const SAG = 0.22;
 /** Warm white, as in Ames's picture: between white and gold (Ames
  *  2026-11-30: "too white", then "too warm, a little less warm"). */
 const WARM: [number, number, number] = [1, 0.87, 0.64];
+/** Rainbow string lights (Ames 2026-12-01: "maybe we should try rainbow
+ *  string lights?"): the card's own bulb colors, in turn along the string.
+ *  The lights card's switch goes back to warm white (userPrefs.whiteLights). */
+const RAINBOW: [number, number, number][] = [
+  [1, 0.22, 0.3],     // red
+  [1, 0.74, 0.25],    // gold
+  [0.25, 0.95, 0.55], // green
+  [0.3, 0.62, 1],     // blue
+  [1, 0.5, 0.18],     // orange
+  [0.74, 0.45, 1],    // purple
+];
+function whiteLights(): boolean {
+  try { return useUserPreferencesStore().prefs.whiteLights === true; } catch { return false; }
+}
 /** The string lights up from the bottom to the top, once the cell is drawn
  *  (Ames 2026-11-30: "load the neuron first, and then animate the lights in
  *  from the bottom to the top"). */
@@ -70,22 +65,62 @@ const STRING_IN_MS = 2600;
 const MESH_WAIT_MS = 6000;
 const MESH_SHARE = 0.6;
 const GPU_MEMORY = 0;  // neuroglancer's ChunkState.GPU_MEMORY
-const SANDBOX_LAYER_URL = '/table/pinky_nf';
 const ROOT_EVERY_MS = 120_000;
 const GROUP = 'neuron-lights';
 const GLOW_GROUP = 'neuron-lights-glow';
 const SV_KEY = 'nge.neuronLights.sv';
-const SANDBOX_LAYER = 'pinky_nf_v2';
 /** A trip to the lit neuron in progress (visitLitNeuron), across a page load. */
 const TRIP_KEY = 'nge-lights-trip';
 
 let viewer: any = null;
+/** The share link, ?tree (Ames 2026-12-01: "we need a public share link"; then
+ *  "you gotta hide this tho", "and hide chat"): the tree alone, no chat, no
+ *  test panel, no segment list. Set as the page loads, before any of them opens. */
+export const TREE_VIEW = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
+/** ?tree=fly (or ?tree=ct1): the same page on the fly's tree, FlyWire's CT1
+ *  cell (Ames 2026-12-04: "a view of the flywire neuron as well and a link
+ *  directly to it"). */
+export const FLY_TREE_VIEW = TREE_VIEW && (() => { try { return ['fly', 'ct1'].includes((new URLSearchParams(location.search).get('tree') || '').toLowerCase()); } catch { return false; } })();
+if (TREE_VIEW) {
+  try {
+    document.body?.classList.add('nge-tree-view');
+    const st = document.createElement('style');
+    // Also no AI button, no position box, no layout button (Ames 2026-12-02:
+    // "remove these buttons"); the spin button a warm pill, "stylize this".
+    st.textContent = `
+body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab,
+body.nge-tree-view .nge-ask-btn, body.nge-tree-view .neuroglancer-position-widget,
+body.nge-tree-view .neuroglancer-layer-panel, body.nge-tree-view #insertNGTopBar .neuroglancer-icon[title*="Share"],
+body.nge-tree-view [title="Show layer side panel"],
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > :not(.nge-spin-btn) { display: none !important; }
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn {
+  display: inline-flex; align-items: center; gap: 7px; width: auto; height: auto; padding: 7px 15px 7px 12px;
+  border: 0; border-radius: 999px; color: #ffe6b3; font: 600 13px 'Inter', 'Segoe UI', sans-serif; letter-spacing: 0.02em;
+  background: radial-gradient(120% 140% at 50% 120%, rgba(255, 190, 80, 0.3), rgba(20, 26, 50, 0.85) 75%);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55), 0 0 18px rgba(255, 185, 70, 0.22);
+  transition: box-shadow 0.25s, transform 0.2s, color 0.25s;
+}
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn::after { content: 'Spin the tree'; }
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on::after { content: 'Stop spinning'; }
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn:hover {
+  color: #fff8e8; transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px rgba(255, 225, 160, 0.8), 0 0 28px rgba(255, 190, 80, 0.4);
+}
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { width: 14px; height: 14px; }
+`;
+    document.head.appendChild(st);
+  } catch { /* shown as usual */ }
+}
 // The cell is followed by its lineage alone (Ames 2026-11-30: "lost the
 // neuron"): the supervoxel read at the first hanging point could belong to
 // a neighbor, and the trip then showed that neighbor's id instead. The old
 // stored supervoxel is cleared.
 try { localStorage.removeItem(SV_KEY); } catch { /* fine */ }
+/** The Sandbox cell's ids now. */
 let current: string[] = [];
+/** The tree the bulbs were made for, and the units they were made in. */
+let builtFor: HolidayTree | null = null;
+let builtPer = '';
 let askedAt = 0;
 /** The bulbs (oblong, shape 1) and their round glow, bottom bulb first. */
 let bulbsGlow: NgeGlow | null = null;
@@ -104,17 +139,17 @@ function lightsHidden(): boolean {
   try { return useUserPreferencesStore().prefs.hideLights === true; } catch { return false; }
 }
 
-function sandboxLayers(): any[] {
+function treeLayers(tree: HolidayTree): any[] {
   return (viewer?.layerManager?.managedLayers ?? []).filter((ml: any) => {
     const url: string = ml?.layer?.dataSources?.[0]?.spec?.url ?? '';
-    return ml?.visible && !ml.archived && url.includes(SANDBOX_LAYER_URL) && ml.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
+    return ml?.visible && !ml.archived && url.includes(tree.layerUrl) && ml.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
   });
 }
 
 async function resolveCurrent() {
   askedAt = Date.now();
   try {
-    const ends = await latestDescendants(CELL_IDS[0]);
+    const ends = await latestDescendants(SANDBOX_TREE.ids[0]);
     if (ends?.length) current = ends;
   } catch { /* keep the last answer */ }
 }
@@ -134,18 +169,22 @@ function meshDrawn(ml: any, seg: any): boolean {
   return false;
 }
 
-/** The lit cell, if it is shown: its layer and id. */
-function cellOnScreen(layers: any[]): {ml: any, seg: any} | null {
-  if (Date.now() - askedAt > ROOT_EVERY_MS) void resolveCurrent();
-  const wanted = new Set([...CELL_IDS, ...current]);
-  for (const ml of layers) for (const s of ml.layer.displayState.segmentationGroupState.value.visibleSegments) {
-    const id = s.toString();
-    if (!wanted.has(id)) continue;
-    if (!painted.has(id)) {
-      painted.add(id);
-      try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(PURPLE)); } catch { /* color stays */ }
+/** The decorated cell on screen, if one is: its layer and id. */
+function cellOnScreen(): {ml: any, seg: any, tree: HolidayTree} | null {
+  for (const tree of TREES) {
+    const layers = treeLayers(tree);
+    if (!layers.length) continue;
+    if (tree.edited && Date.now() - askedAt > ROOT_EVERY_MS) void resolveCurrent();
+    const wanted = new Set(tree.edited ? [...tree.ids, ...current] : tree.ids);
+    for (const ml of layers) for (const s of ml.layer.displayState.segmentationGroupState.value.visibleSegments) {
+      const id = s.toString();
+      if (!wanted.has(id)) continue;
+      if (!painted.has(id)) {
+        painted.add(id);
+        try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(tree.color)); } catch { /* color stays */ }
+      }
+      return {ml, seg: s, tree};
     }
-    return {ml, seg: s};
   }
   return null;
 }
@@ -162,19 +201,36 @@ function nmPerUnit(): [number, number, number] | null {
  *  the wire (Ames 2026-11-30: "lights are not spheres ... oblong, shaped
  *  like Christmas lights"), and a round soft glow round each. Both run from
  *  the lowest bulb to the highest, for the string to light up in that order. */
-function buildGlows(per: [number, number, number]) {
+function buildGlows(per: [number, number, number], tree: HolidayTree) {
   const pts: number[][] = [];
-  for (const HANG of STRANDS) for (let i = 0; i + 1 < HANG.length; i++) {
-    const a = HANG[i].map((v, k) => v * per[k]), b = HANG[i + 1].map((v, k) => v * per[k]);
-    const span = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const n = Math.max(2, Math.round(span / SPACING_NM));
-    const sag = span * SAG;
-    for (let j = i === 0 ? 0 : 1; j <= n; j++) {
-      const t = j / n;
-      const p = [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t);
-      p[1] += sag * 4 * t * (1 - t);
-      // a little uneven, as real bulbs are
-      pts.push([...p, 0.8 + 0.2 * ((pts.length * 0.618) % 1)]);
+  const BULB_NM = tree.bulbNm;
+  // a little uneven, as real bulbs are; and its turn in the colors, along the string
+  const add = (p: number[]) => pts.push([...p, 0.8 + 0.2 * ((pts.length * 0.618) % 1), pts.length]);
+  const white = whiteLights();
+  for (const {taut, p: line} of tree.strands) {
+    if (taut) {
+      // Round the apical dendrite: a bulb every so far along the line.
+      let left = tree.spacingNm;
+      for (let i = 0; i + 1 < line.length; i++) {
+        const a = line[i], b = line[i + 1];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        let s = left;
+        for (; s <= len; s += tree.spacingNm) add([0, 1, 2].map(k => a[k] + (b[k] - a[k]) * s / len));
+        left = s - len;
+      }
+      continue;
+    }
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a = line[i], b = line[i + 1];
+      const span = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const n = Math.max(2, Math.round(span / tree.spacingNm));
+      const sag = span * tree.sag;
+      for (let j = i === 0 ? 0 : 1; j <= n; j++) {
+        const t = j / n;
+        const p = [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t);
+        p[1] += sag * 4 * t * (1 - t);
+        add(p);
+      }
     }
   }
   pts.sort((p, q) => q[1] - p[1]);   // the lowest (largest y) first
@@ -182,15 +238,23 @@ function buildGlows(per: [number, number, number]) {
   const bp = new Float32Array(n * 3), hp = new Float32Array(n * 6);
   const bc = new Float32Array(n * 4), hc = new Float32Array(n * 8);
   const bs = new Float32Array(n), hs = new Float32Array(n * 2);
-  pts.forEach(([x, y, z, b], i) => {
+  pts.forEach(([x, y, z, b, turn], i) => {
     // the bulb hangs from the wire: its middle a little below it
     const c = [x / per[0], (y + BULB_NM * 0.45) / per[1], z / per[2]];
     bp.set(c, i * 3);
-    bc.set([WARM[0] * b * CORE, WARM[1] * b * CORE, WARM[2] * b * CORE, 1], i * 4);
     bs[i] = BULB_NM * 1.7;
     hp.set(c, i * 6); hp.set(c, i * 6 + 3);
+    if (!white) {
+      const c = RAINBOW[turn % RAINBOW.length];
+      // a colored bulb: its core a little paler, its glow the full color
+      bc.set([0, 1, 2].map(k => (0.75 * c[k] + 0.25) * b * CORE).concat(1), i * 4);
+      hc.set([0, 1, 2].map(k => c[k] * b * HALO * 1.1).concat(1), i * 8);
+      hc.set([0, 1, 2].map(k => c[k] * b * BLOOM * 1.2).concat(1), i * 8 + 4);
+    } else {
+    bc.set([WARM[0] * b * CORE, WARM[1] * b * CORE, WARM[2] * b * CORE, 1], i * 4);
     hc.set([WARM[0] * b * HALO, WARM[1] * b * HALO * 0.92, WARM[2] * b * HALO * 0.75, 1], i * 8);
     hc.set([WARM[0] * b * BLOOM, WARM[1] * b * BLOOM * 0.85, WARM[2] * b * BLOOM * 0.6, 1], i * 8 + 4);
+    }
     hs[i * 2] = BULB_NM * 3.2;
     hs[i * 2 + 1] = BULB_NM * 7;
   });
@@ -202,6 +266,7 @@ function buildGlows(per: [number, number, number]) {
 
 /** Keep the bulbs' size on screen right as the view turns. */
 function aim() {
+  aimOrnaments();
   if (!bulbsGlow || !haloGlow) return;
   const per = nmPerUnit();
   const cam = per && cameraAxes(per);
@@ -227,24 +292,46 @@ function stringFrame() {
   if (lit < n + 6) raf = requestAnimationFrame(stringFrame);
 }
 
+let shownTree: HolidayTree | null = null;
+function takeDown() {
+  showing = false;
+  shownTree = null;
+  hideOrnaments();
+  setNgeGlow(null, GROUP);
+  setNgeGlow(null, GLOW_GROUP);
+}
 function check() {
   if (document.hidden || !viewer) return;
-  const cell = holidaySeason() && !lightsHidden() ? cellOnScreen(sandboxLayers()) : null;
+  const cell = holidaySeason() && !lightsHidden() ? cellOnScreen() : null;
+  // From one decorated cell to the other: the first one's things come down.
+  if (showing && cell && cell.tree !== shownTree) takeDown();
   // The neuron first, then its lights.
   let want = false;
   if (cell) {
     if (!seenAt) seenAt = Date.now();
-    want = showing || meshDrawn(cell.ml, cell.seg) || Date.now() - seenAt > MESH_WAIT_MS;
+    want = showing || meshDrawn(cell.ml, cell.seg) || Date.now() - seenAt > (cell.tree.edited ? MESH_WAIT_MS : 2500);
     if (!want) { if (!soon) soon = setTimeout(() => { soon = null; check(); }, 400); return; }
   } else {
     seenAt = 0;
   }
+  snowOn(viewer, want && cell ? {key: segKey(cell.seg), tree: cell.tree, per: nmPerUnit()} : null);
+  // The color switch: the string changes at once, already lit.
+  if (want && showing && cell && builtPer !== `${nmPerUnit()?.join()}|${whiteLights()}`) {
+    const per = nmPerUnit()!;
+    buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = `${per.join()}|${whiteLights()}`;
+    aim();
+    setNgeGlow(haloGlow, GLOW_GROUP);
+    setNgeGlow(bulbsGlow, GROUP);
+    try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
+  }
   if (want === showing) { if (want) aim(); return; }
   showing = want;
-  if (want) {
+  if (want && cell) {
     const per = nmPerUnit();
     if (!per) { showing = false; return; }
-    if (!bulbsGlow) buildGlows(per);
+    shownTree = cell.tree;
+    const key = `${per.join()}|${whiteLights()}`;
+    if (builtFor !== cell.tree || builtPer !== key) { buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = key; }
     aim();
     setNgeGlow(haloGlow, GLOW_GROUP);
     setNgeGlow(bulbsGlow, GROUP);
@@ -253,9 +340,9 @@ function check() {
     const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (calm) stringAt -= STRING_IN_MS * 2;
     if (!raf) raf = requestAnimationFrame(stringFrame);
+    if (baublesUp()) showOrnaments(viewer, per, STRING_IN_MS + 200, cell.tree);
   } else {
-    setNgeGlow(null, GROUP);
-    setNgeGlow(null, GLOW_GROUP);
+    takeDown();
   }
   (window as any).__ngeNeuronLights = showing ? bulbsGlow?.count ?? 0 : 0;
   try { viewer.display?.scheduleRedraw(); } catch { /* nothing to redraw */ }
@@ -265,33 +352,44 @@ function check() {
  *  take you to a neuron that has Christmas lights on it"): to the Sandbox if
  *  need be, the cell alone, the 3D view full screen, the whole string in view
  *  and the right way up (the bulbs hang down). Turns the lights on if off. */
-export async function visitLitNeuron(): Promise<boolean> {
-  try { sessionStorage.setItem(TRIP_KEY, String(Date.now())); } catch { /* fine */ }
+export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<boolean> {
+  try { sessionStorage.setItem(TRIP_KEY, JSON.stringify({key: tree.key, at: Date.now()})); } catch { /* fine */ }
   try { if (lightsHidden()) useUserPreferencesStore().save({ hideLights: false }); } catch { /* not signed in */ }
-  const isSandbox = (ml: any) => !ml?.archived && String(ml?.layer?.dataSources?.[0]?.spec?.url ?? '').includes(SANDBOX_LAYER_URL);
-  if (!viewer?.layerManager?.managedLayers?.some(isSandbox)) {
-    const ds = findDatasetBySegName(SANDBOX_LAYER);
-    if (!ds || !(await switchToDataset(ds, {forJump: true}))) return false;
+  const isIts = (ml: any) => !ml?.archived && String(ml?.layer?.dataSources?.[0]?.spec?.url ?? '').includes(tree.layerUrl);
+  if (!viewer?.layerManager?.managedLayers?.some(isIts)) {
+    const ds = findDatasetBySegName(tree.layerName);
+    // The dataset Pyr opens on next time stays the player's own.
+    let keep: string | null = null;
+    try { keep = localStorage.getItem('nge_dataset_preference'); } catch { /* fine */ }
+    if (!ds || !(await switchToDataset(ds, {forJump: true, noPanel: !tree.edited}))) return false;
+    try { if (!tree.edited && keep) localStorage.setItem('nge_dataset_preference', keep); } catch { /* fine */ }
   }
   for (let tries = 0; tries < 40; tries++) {
-    const ml = (viewer?.layerManager?.managedLayers ?? []).find((m: any) => isSandbox(m) && m.layer?.displayState?.segmentationGroupState?.value?.visibleSegments);
-    if (ml) {
-      await Promise.race([resolveCurrent(), new Promise(r => setTimeout(r, 4000))]);
+    const ml = (viewer?.layerManager?.managedLayers ?? []).find((m: any) => isIts(m) && m.layer?.displayState?.segmentationGroupState?.value?.visibleSegments);
+    if (ml && nmPerUnit()) {
+      if (tree.edited) await Promise.race([resolveCurrent(), new Promise(r => setTimeout(r, 4000))]);
+      // The layer settles its own camera just after it mounts.
+      else await new Promise(r => setTimeout(r, 500));
+      const per = nmPerUnit();
       try {
         ml.setVisible?.(true);
         const g = ml.layer.displayState.segmentationGroupState.value;
         g.visibleSegments.clear();
         // The string lights up again once the cell has drawn.
-        showing = false; seenAt = 0;
-        setNgeGlow(null, GROUP); setNgeGlow(null, GLOW_GROUP);
-        for (const id of current.length ? current : CELL_IDS) g.visibleSegments.add(Uint64.parseString(id));
+        seenAt = 0;
+        takeDown();
+        for (const id of tree.edited && current.length ? current : tree.ids) g.visibleSegments.add(Uint64.parseString(id));
         viewer.layout.restoreState('3d');
+        // No axis lines across the decked cell (Ames 2026-12-01: "turn the axis lines off").
+        try { viewer.showAxisLines.value = false; } catch { /* drawn as they were */ }
         viewer.projectionOrientation.restoreState([0, 0, 0, 1]);
-        const lo = [0, 1, 2].map(k => Math.min(...ALL_POINTS.map(p => p[k]))), hi = [0, 1, 2].map(k => Math.max(...ALL_POINTS.map(p => p[k])));
-        viewer.navigationState.position.value = Float32Array.from([0, 1, 2].map(k => (lo[k] + hi[k]) / 2 + (k === 1 ? 2500 : 0)));
-        viewer.projectionScale.value = 85000;  // the whole string, filling the view
+        viewer.navigationState.position.value = Float32Array.from([0, 1, 2].map(k => tree.center[k] / per![k]));
+        viewer.projectionScale.value = tree.viewNm / Math.min(per![0], per![1], per![2]);  // the whole of it, filling the view
       } catch (e) { console.warn('[lights] could not open the lit neuron:', e); return false; }
       try { sessionStorage.removeItem(TRIP_KEY); } catch { /* fine */ }
+      // The share link: the tree alone, the layer's side panel shut, also
+      // when the page's own start opens it a moment later.
+      if (TREE_VIEW) for (const ms of [0, 1500, 4000, 8000]) setTimeout(() => { try { viewer.selectedLayer.visible = false; } catch { /* fine */ } }, ms);
       setTimeout(check, 300);
       return true;
     }
@@ -299,22 +397,51 @@ export async function visitLitNeuron(): Promise<boolean> {
   }
   return false;
 }
+/** The big tree: the MEC cell. */
+export const visitBigTree = () => visitLitNeuron(BIG_TREE);
 
 /** Call once the viewer exists. */
 export function startNeuronLights(v: any) {
   if (viewer) return;
   viewer = v;
+  if (TREE_VIEW) try { document.body.classList.add('nge-tree-view'); } catch { /* fine */ }
+  onOrnamentShaken(puffAt);
   // A trip that switched datasets, cut short by the page loading again.
   try {
-    const at = Number(sessionStorage.getItem(TRIP_KEY) || 0);
+    const trip = JSON.parse(sessionStorage.getItem(TRIP_KEY) || 'null');
     sessionStorage.removeItem(TRIP_KEY);
-    if (at && Date.now() - at < 60_000 && holidaySeason()) setTimeout(() => { void visitLitNeuron(); }, 1500);
+    const tree = TREES.find(t => t.key === trip?.key);
+    if (tree && Date.now() - trip.at < 60_000 && holidaySeason()) setTimeout(() => { void visitLitNeuron(tree); }, 1500);
   } catch { /* fine */ }
+  // The share link (Ames 2026-12-01: "we need a public share link"): ?tree
+  // opens straight on the big tree, signed in or not, past the login box.
+  try {
+    if (holidaySeason() && TREE_VIEW) {
+      document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
+      setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitLitNeuron(FLY_TREE_VIEW ? FLY_TREE : BIG_TREE); }, 1500);
+      // ?tree stays in the address: a refresh opens the tree again, and
+      // the datasets are not reached from here (ExtensionBar.vue sends the
+      // Dataset button to the sign up).
+    }
+  } catch { /* the card still goes there */ }
   check();
   setInterval(check, 2000);
   document.addEventListener('visibilitychange', check);
   // Turning the view: the bulbs keep their size.
-  try { v.projectionOrientation.changed.add(() => { if (showing) aim(); }); } catch { /* sizes from the last look */ }
+  // Turned by hand (quicker than the slow spin's 0.17 radians a second): the
+  // ornaments swing a little.
+  let lastQ: number[] | null = null, lastAt = 0;
+  const turned = () => {
+    const q = v.projectionOrientation?.orientation; if (!q) return;
+    const now = performance.now(), dt = (now - lastAt) / 1000;
+    if (lastQ && dt > 0.005 && dt < 0.3) {
+      const dot = Math.min(1, Math.abs(q[0] * lastQ[0] + q[1] * lastQ[1] + q[2] * lastQ[2] + q[3] * lastQ[3]));
+      const rate = 2 * Math.acos(dot) / dt;
+      if (rate > 0.6) sway(Math.min(0.5, 0.18 + rate / 10));
+    }
+    lastQ = [q[0], q[1], q[2], q[3]]; lastAt = now;
+  };
+  try { v.projectionOrientation.changed.add(() => { if (showing) { aim(); snowTurned(); turned(); } }); } catch { /* sizes from the last look */ }
   // The lights switch: off or on at once, not at the next look.
   try { useUserPreferencesStore().$subscribe(() => check()); } catch { /* the next look catches it */ }
 }

@@ -1283,15 +1283,27 @@ export function addClickPoints(style: HighlightStyle, before: string | null, pic
   if (!mark || mark === before) return;
   const src = managedLayer(style.layer)?.layer?.localAnnotations;
   if (!src) return;
+  gemPoints(style);
   picks.forEach((p, i) => {
     src.add({ id: `${mark}_c${i}`, type: POINT, point: Float32Array.from(p.global), properties: [], description: `${style.label} click` }, true).dispose();
   });
+}
+
+/** A point in a color's layer is a Pyr gem in 3D, like the start point: as
+ *  the regular dot it sat half inside the branch and could not be seen
+ *  (Ames 2026-12-04). A layer the player gave its own marker or size keeps it. */
+function gemPoints(style: HighlightStyle) {
+  const ds = managedLayer(style.layer)?.layer?.annotationDisplayState;
+  if (!ds?.ngeMarker || ds.ngeMarker.value !== 'dot' || ds.ngeSize?.value !== 1) return;
+  ds.ngeMarker.value = 'pyr';
+  ds.ngeSize.value = 1.5;
 }
 
 /** A plain point, no glow, in the color's own layer (annkri 2026-12-01). It
  *  shows in 2D and in 3D, and Undo takes it like any point placed by hand. */
 export async function addPlainPoint(pick: Pick, style: HighlightStyle): Promise<void> {
   const src = await strokeSource(style);
+  gemPoints(style);
   const id = `${PLAIN_PREFIX}${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`;
   handPointAt.set(id, Date.now());
   src.add({ id, type: POINT, point: Float32Array.from(pick.global), properties: [], description: style.label }, true).dispose();

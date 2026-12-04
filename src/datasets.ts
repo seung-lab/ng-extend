@@ -513,6 +513,50 @@ export const DATASETS: DatasetEntry[] = [
     ],
   },
   {
+    // The holidays' big tree (Ames 2026-12-01, util/holiday_trees.ts): a still
+    // copy of one MEC cell's shape, made public for it. Nothing to edit, and
+    // left out of the dataset switcher: the holiday lights card goes there.
+    id: 'holiday_tree',
+    origin: 'Princeton',
+    section: 'viewonly',
+    hidden: true,
+    exploreOnly: true,
+    label: 'Holiday Tree',
+    shortLabel: 'Holiday Tree',
+    abbrev: 'Holiday Tree',
+    species: 'mouse',
+    description: 'A pyramidal cell of the medial entorhinal cortex, decked for the holidays',
+    layers: [
+      {
+        type: 'segmentation',
+        source: `precomputed://${location.origin}/holidays/tree`,
+        name: 'holiday_tree',
+      },
+    ],
+  },
+  {
+    // The holidays' fly tree (Ames 2026-12-04, util/holiday_trees.ts): a still
+    // copy of FlyWire's CT1 cell. Nothing to edit, and
+    // left out of the dataset switcher: the holiday lights card goes there.
+    id: 'holiday_ct1',
+    origin: 'Princeton',
+    section: 'viewonly',
+    hidden: true,
+    exploreOnly: true,
+    label: 'Fly Holiday Tree',
+    shortLabel: 'Fly Holiday Tree',
+    abbrev: 'Fly Holiday Tree',
+    species: 'fly',
+    description: 'The CT1 cell of the fruit fly visual system (FlyWire), decked for the holidays',
+    layers: [
+      {
+        type: 'segmentation',
+        source: `precomputed://${location.origin}/holidays/ct1`,
+        name: 'holiday_ct1',
+      },
+    ],
+  },
+  {
     // Mouse hippocampus, area CA3 (Zheng et al. 2025; Ames 2026-10-07, from
     // amyleesterling.github.io/ca3). Graph zheng_ca3 on the MICrONS CAVE
     // server, auth dataset zheng-mouse-hc: not public, so players without
@@ -771,7 +815,7 @@ export function datasetLocked(ds: DatasetEntry | undefined): boolean {
 
 /** startingView: open the dataset's starting view even when the player's
  *  switches pick up where they left off (the bar's "Starting view"). */
-export async function switchToDataset(ds: DatasetEntry, opts: {forJump?: boolean, startingView?: boolean} = {}): Promise<boolean> {
+export async function switchToDataset(ds: DatasetEntry, opts: {forJump?: boolean, startingView?: boolean, noPanel?: boolean} = {}): Promise<boolean> {
   if (datasetLocked(ds)) {
     StatusMessage.showTemporaryMessage('Retina opens once you unlock Level 1: send your edits with Ask for Edit Access in the menu.', 6000);
     return false;
@@ -786,7 +830,7 @@ export async function switchToDataset(ds: DatasetEntry, opts: {forJump?: boolean
     if (segName) localStorage.setItem('nge_dataset_preference', segName);
     const cfg = getDatasetCaveConfig(ds.id);
     console.info(`[datasets] Switched to ${ds.id} — CAVE: ${cfg.datastack}, tables: ${cfg.cellStatusTable}/${cfg.cellTypeTable}`);
-    openSegPanel();
+    if (!opts.noPanel) openSegPanel();
     return true;
   } catch (e) {
     console.error('[datasets] Switch failed:', e);

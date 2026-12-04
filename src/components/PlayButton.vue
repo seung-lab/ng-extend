@@ -80,31 +80,32 @@ function readScreen() {
 const showDock = computed(() => signedIn.value && !hidden.value && !tutorialOnScreen.value
   && (!play.on || (onSandbox.value && boxClosed.value)));
 
+// one line each on a laptop (Ames 2026-12-02, her shorter text)
 const MAP_LINES = [
-  "<b>You</b> fix the cell's 3D shape where the AI got it wrong.",
-  '<b>Tools</b> Merge to add missing pieces, Cut to remove wrong ones.',
-  '<b>Finish</b> with Complete when the whole cell is right.',
-  '<b>Good for</b> players who like fixing shapes and following branches.',
+  '<b>You</b> map the cell.',
+  '<b>Tools</b> Merge and Cut.',
+  '<b>Finish</b> with Complete when the cell is done.',
+  '<b>Good for</b> players who like neuron mapping.',
 ];
 const FRAG_LINES = [
-  '<b>You</b> tidy up a piece of the retina nobody has traced yet.',
-  '<b>Finish</b> by marking its main dendrite or soma, then Submit.',
+  '<b>You</b> tidy up a missing cell.',
+  '<b>Finish</b> by marking its soma, then Submit.',
 ];
 const GLIA_LINES = [
   '<b>Stage 1</b> Is it a Muller glia? Yes or no.',
   '<b>Stage 2</b> Two glia stuck together: Cut them apart.',
 ];
 const QUEST2_LINES = [
-  "<b>You</b> check where a computer model put a cell's two centrioles.",
-  '<b>Tools</b> Yes or No, then a traced line for the cilium.',
-  '<b>Finish</b> with Submit and a cilium status.',
+  "<b>You</b> check where a model put a cell's centrioles.",
+  '<b>Tools</b> Yes or No, then trace the cilium.',
+  '<b>Finish</b> with Submit and cilium status.',
   '<b>Good for</b> players who like looking closely.',
 ];
 const QUEST_LINES = [
-  "<b>You</b> find the cell's cilium, a tiny antenna, and mark it.",
-  '<b>Tools</b> Annotation points, in three layers made for the quest.',
-  '<b>Finish</b> with Submit and a cilium status.',
-  '<b>Good for</b> players who like hunting for small details.',
+  '<b>You</b> find and mark the cilium, a tiny antenna.',
+  '<b>Tools</b> Annotations and 2D sleuthing.',
+  '<b>Finish</b> with Submit and cilium status.',
+  '<b>Good for</b> players who like hunting for details.',
 ];
 
 // The circuit frame is drawn to the card's real size, and again whenever
@@ -214,17 +215,6 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && play.choosing) { e.
 onMounted(() => { document.addEventListener('keydown', onKey, true); readScreen(); watchTimer = setInterval(readScreen, 400); });
 onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameObs?.disconnect(); if (watchTimer) clearInterval(watchTimer); });
 
-import { raceOpen, RACE_ENDS } from '../data/race-the-lab';
-import { ON_TEST_SITE as RACE_TEST } from '../hunt';
-/** Race the Lab: open while it runs, and on a test site to try it. */
-const raceOn = raceOpen() || RACE_TEST;
-const raceLeft = (() => { const ms = Math.max(0, RACE_ENDS - Date.now()); const h = Math.floor(ms / 3600000); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : `${h}h left`; })();
-function openRace() { play.choosing = false; document.dispatchEvent(new Event('nge:open-race-the-lab')); }
-/** After the race, two weeks of results (Ames 2026-12-02: "race results,
- *  citizen science wins!"), which open the same card. A test site shows them
- *  with ?raceresults. */
-const RESULTS_UNTIL = Date.parse('2026-12-16T15:00:00Z');
-const raceResults = (Date.now() >= RACE_ENDS && Date.now() < RESULTS_UNTIL) || (RACE_TEST && /[?&]raceresults\b/.test(location.search));
 </script>
 
 <template>
@@ -255,26 +245,7 @@ const raceResults = (Date.now() >= RACE_ENDS && Date.now() < RESULTS_UNTIL) || (
         </div>
         <div class="nge-intro-title">What would you like to do?</div>
 
-        <!-- Race the Lab (Ames 2026-11-30), until the cells go to the class on Wednesday. -->
-        <div v-if="raceResults" role="button" tabindex="0" class="nge-play-race" @click="openRace" @keydown.enter.self="openRace" @keydown.space.self.prevent="openRace">
-          <span class="nge-play-race-flag" aria-hidden="true"></span>
-          <span class="nge-play-race-body">
-            <span class="nge-play-race-kicker">★ Race results</span>
-            <span class="nge-play-race-name">Citizen science wins!</span>
-            <span class="nge-play-race-text">Pyr players beat the lab to the Mystery Cells. Come see who did which in the Science Fair.</span>
-          </span>
-          <span class="nge-play-race-go"><b>Visit ➜</b></span>
-        </div>
-        <div v-else-if="raceOn" role="button" tabindex="0" class="nge-play-race" @click="openRace" @keydown.enter.self="openRace" @keydown.space.self.prevent="openRace">
-          <span class="nge-play-race-flag" aria-hidden="true"></span>
-          <span class="nge-play-race-body">
-            <span class="nge-play-race-kicker"><span class="nge-play-race-live"></span>Special event · until Wednesday</span>
-            <span class="nge-play-race-name">Race the Lab</span>
-            <span class="nge-play-race-text">18 cells in the ganglion cell layer. Complete one before the Princeton Tracers jump in on Wednesday!</span>
-          </span>
-          <span class="nge-play-race-go">{{ raceLeft }} <b>Race ➜</b></span>
-        </div>
-
+        <!-- the Race the Lab banner is retired (Ames 2026-12-04: "retire the banner from play mode switcher") -->
         <div v-if="!hub" class="nge-play-options" role="radiogroup" aria-label="Kind of task">
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" :class="{ 'nge-play-opt--on': picked === 'cells' }"
                :aria-checked="picked === 'cells' ? 'true' : 'false'"
@@ -483,7 +454,7 @@ const raceResults = (Date.now() >= RACE_ENDS && Date.now() < RESULTS_UNTIL) || (
 }
 .nge-play-card {
   position: relative; isolation: isolate; box-sizing: border-box;
-  width: min(760px, 100%);
+  width: min(940px, 100%); /* wide enough for one line per card line (Ames 2026-12-02) */
   padding: 18px 24px 20px;
   color: #e6f3ff; font: 16.5px/1.5 'Inter', 'Roboto', sans-serif;
 }
@@ -504,6 +475,14 @@ const raceResults = (Date.now() >= RACE_ENDS && Date.now() < RESULTS_UNTIL) || (
 }
 .nge-play-opt:hover:not(.nge-play-opt--off) { box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.5); }
 .nge-play-opt:focus-visible { box-shadow: inset 0 0 0 2px #7ecaff; }
+/* a light sweeps around the border on hover (Ames 2026-12-04) */
+.nge-play-opt::after { content: ''; position: absolute; inset: 0; padding: 1.5px; pointer-events: none; clip-path: inherit; opacity: 0;
+  background: linear-gradient(115deg, transparent 38%, rgba(201, 246, 255, 0.95) 50%, transparent 62%) 150% 0 / 250% 100% no-repeat;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.nge-play-opt:hover:not(.nge-play-opt--off)::after { animation: nge-play-opt-sweep 1.1s cubic-bezier(.4, 0, .2, 1) 1; }
+@keyframes nge-play-opt-sweep { 0% { opacity: 1; background-position: 150% 0; } 85% { opacity: 1; } 100% { opacity: 0; background-position: -60% 0; } }
+@media (prefers-reduced-motion: reduce) { .nge-play-opt:hover::after { animation: none; } }
 .nge-play-opt--map.nge-play-opt--on { background: rgba(62, 236, 190, 0.09); box-shadow: inset 0 0 0 1.5px #3eecbe, inset 0 0 24px rgba(62, 236, 190, 0.15); }
 .nge-play-opt--note.nge-play-opt--on { background: rgba(255, 211, 110, 0.09); box-shadow: inset 0 0 0 1.5px #ffd36e, inset 0 0 24px rgba(255, 211, 110, 0.15); }
 .nge-play-opt--off { opacity: 0.55; cursor: not-allowed; }
@@ -545,26 +524,4 @@ const raceResults = (Date.now() >= RACE_ENDS && Date.now() < RESULTS_UNTIL) || (
 .nge-play-card .nge-go { display: inline-flex; flex-direction: row; align-items: stretch; height: 50px; }
 .nge-play-card .nge-go .nge-go-label { display: flex; align-items: center; }
 .nge-play-actions .nge-go:disabled { opacity: 0.6; cursor: default; }
-.nge-play-race { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; margin: 0 0 14px; padding: 12px 16px; cursor: pointer; outline: none; text-align: left;
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-  background: linear-gradient(100deg, rgba(255, 211, 110, 0.16), rgba(201, 166, 255, 0.1) 55%, rgba(126, 224, 255, 0.1));
-  box-shadow: inset 0 0 0 1.5px rgba(255, 211, 110, 0.7), inset 0 0 26px rgba(255, 211, 110, 0.14); transition: background 0.15s, box-shadow 0.15s; }
-.nge-play-race::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(110deg, transparent 38%, rgba(255, 240, 200, 0.16) 50%, transparent 62%); background-size: 250% 100%; animation: nge-play-race-gleam 4s ease-in-out infinite; }
-@keyframes nge-play-race-gleam { from { background-position: 150% 0; } to { background-position: -100% 0; } }
-.nge-play-race:hover, .nge-play-race:focus-visible { background: linear-gradient(100deg, rgba(255, 211, 110, 0.24), rgba(201, 166, 255, 0.15) 55%, rgba(126, 224, 255, 0.15));
-  box-shadow: inset 0 0 0 1.5px #ffd36e, inset 0 0 30px rgba(255, 211, 110, 0.22); }
-.nge-play-race-flag { flex: none; width: 34px; height: 26px; border-radius: 3px; transform: skewX(-12deg);
-  background: conic-gradient(#fff 25%, #1a2140 0 50%, #fff 0 75%, #1a2140 0) 0 0 / 13px 13px; box-shadow: 0 0 12px rgba(255, 255, 255, 0.3); }
-.nge-play-race-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.nge-play-race-kicker { display: flex; align-items: center; gap: 7px; font: 600 11px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: #ffd36e; }
-.nge-play-race-live { width: 7px; height: 7px; border-radius: 50%; background: #ff6b8b; box-shadow: 0 0 8px #ff6b8b; animation: nge-play-race-blink 1.2s ease-in-out infinite; }
-@keyframes nge-play-race-blink { 50% { opacity: 0.25; } }
-.nge-play-race-name { font: 700 20px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 14px rgba(255, 211, 110, 0.45); }
-.nge-play-race-text { font-size: 14px; line-height: 1.4; color: #d6e8fb; }
-.nge-play-race-go { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font: 600 11px ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.08em; color: #8fb4d4; }
-.nge-play-race-go b { padding: 6px 14px; font: 700 12px 'Orbitron', Inter, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #1a1430;
-  background: linear-gradient(90deg, #ffd36e, #ffb36e); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
-@media (max-width: 620px) { .nge-play-race-go { display: none; } }
-@media (prefers-reduced-motion: reduce) { .nge-play-race::after, .nge-play-race-live { animation: none; } }
 </style>

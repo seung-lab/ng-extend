@@ -11,18 +11,29 @@
  * friendly"): a soft night-sky card with a string of lights draped across
  * its top edge, lighting up one after another as it opens.
  *
- *  - Jump to the decked neuron: off to the lit cell (util/neuron_lights.ts).
+ *  - See the big tree: off to the decked MEC cell (util/holiday_trees.ts).
+ *  - The Sandbox neuron: off to the lit cell there.
+ *  - Share the tree: copies a link (?tree) that opens anyone straight on it.
  *  - Top bar lights: a switch for the string along the top bar alone.
+ *  - Rainbow lights: the neuron's string in rainbow colors, or warm white.
+ *  - Snow: in the last week of December, a switch for the snow at the neuron.
  *  - Lights out / Turn the lights on: every light off, or all back on,
  *    the top bar's too.
- * More holiday things (snow, ...) go in as more rows. Escape or a click
+ * More holiday things go in as more rows. Escape or a click
  * outside closes it (no close button: Ames 2026-11-30).
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 
-const props = defineProps<{ lightsOff: boolean; barOff: boolean }>();
-const emit = defineEmits({ visit: null, toggle: null, bar: null, close: null });
+const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null; white: boolean }>();
+const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, rainbow: null, snow: null, close: null });
 const goEl = ref<HTMLButtonElement | null>(null);
+/** A link that opens anyone straight on the big tree (Ames 2026-12-01). */
+const copied = ref(false);
+function copyLink() {
+  const url = `${location.origin}/?tree`;
+  const done = () => { copied.value = true; setTimeout(() => { copied.value = false; }, 2000); };
+  try { navigator.clipboard.writeText(url).then(done, () => { window.prompt('Copy this link', url); }); } catch { window.prompt('Copy this link', url); }
+}
 /** A ring of light from where the button is pressed. */
 const popping = ref(false);
 const popAt = ref<Record<string, string>>({});
@@ -58,20 +69,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
         <div class="nge-glow-row nge-glow-tag" style="--i: 0">Holiday lights</div>
         <div class="nge-glow-row nge-glow-title" style="--i: 1">A neuron is all lit up!</div>
         <p class="nge-glow-row nge-glow-text" style="--i: 2">
-          Warm white lights hang from branch to branch on a <b>pyramidal cell</b> in the Sandbox. Only in December.
+          A big <b>pyramidal cell</b> is dressed as a holiday tree, and one in the Sandbox wears lights too. Only in December.
         </p>
 
         <div class="nge-glow-row nge-glow-btns" style="--i: 3">
-          <button ref="goEl" class="nge-glow-go" :class="{ 'nge-glow-go--pop': popping }" :style="popAt" @pointerdown="pop" @click="emit('visit')">
-            <span class="nge-glow-go-label">Jump to the decked neuron</span>
+          <button ref="goEl" class="nge-glow-go" :class="{ 'nge-glow-go--pop': popping }" :style="popAt" @pointerdown="pop" @click="emit('tree')">
+            <span class="nge-glow-go-label">See the big tree</span>
           </button>
         </div>
 
         <div class="nge-glow-row nge-glow-opts" style="--i: 4">
+          <button class="nge-glow-out" @click="emit('visit')">Visit the Sandbox neuron</button>
+          <button class="nge-glow-out" @click="copyLink">{{ copied ? 'Link copied!' : 'Share the tree' }}</button>
           <button class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.barOff"
                   :disabled="props.lightsOff" @click="emit('bar')"
                   :title="props.lightsOff ? 'Turn the lights on first' : (props.barOff ? 'Hang the lights along the top bar' : 'Take down the top bar lights')">
             <span class="nge-glow-switch-label">Top bar lights</span>
+            <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
+          </button>
+          <button class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.white"
+                  :disabled="props.lightsOff" @click="emit('rainbow')"
+                  :title="props.lightsOff ? 'Turn the lights on first' : (props.white ? 'Rainbow colors on the neuron' : 'Warm white lights on the neuron')">
+            <span class="nge-glow-switch-label">Rainbow lights</span>
+            <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
+          </button>
+          <button v-if="props.snowOff !== null" class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.snowOff"
+                  :disabled="props.lightsOff" @click="emit('snow')"
+                  :title="props.lightsOff ? 'Turn the lights on first' : (props.snowOff ? 'Let it snow at the decked neuron' : 'Clear the snow')">
+            <span class="nge-glow-switch-label">Snow</span>
             <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
           </button>
           <button class="nge-glow-out" @click="emit('toggle')">
@@ -184,7 +209,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 @keyframes nge-glow-pop { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(40); } }
 
 /* the quieter controls below it */
-.nge-glow-opts { display: flex; gap: 10px; margin-top: 12px; }
+.nge-glow-opts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .nge-glow-switch, .nge-glow-out {
   flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 12px; cursor: pointer; white-space: nowrap;

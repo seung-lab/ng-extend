@@ -255,6 +255,14 @@ if (fs.existsSync(HALLOWEEN_DIR)) {
   }
   console.log(`Copied the Halloween models to ${dest}`);
 }
+// ── Copy the holiday models (the wreath and candy canes on the lit neuron) ──
+const HOLIDAYS_DIR = path.join(STATIC_DIR, 'holidays');
+if (fs.existsSync(HOLIDAYS_DIR)) {
+  const dest = path.join(DIST_MIN, 'holidays');
+  fs.mkdirSync(dest, { recursive: true });
+  fs.cpSync(HOLIDAYS_DIR, dest, { recursive: true });  // the models, and the big tree's own folder
+  console.log(`Copied the holiday models to ${dest}`);
+}
 // ── Copy the Thanksgiving turkey (src/util/turkey.ts): three.js and the model,
 // fetched only in Thanksgiving week.
 const THANKSGIVING_DIR = path.join(STATIC_DIR, 'thanksgiving');
