@@ -62,6 +62,9 @@ const QUESTS = Object.freeze({
       c1:['centriole1'], c2:['centriole2'], flag:['flag'],
       ok1:['centriole1correct'], ok2:['centriole2correct'], is1:['centriole1is'], is2:['centriole2is'],
       basal:['basalbodycoords'], daughter:['daughtercentriolecoords'],
+      // Paul's order for handing cells out: the lowest number first (Ames
+      // 2026-12-04). The column may be anywhere, or absent.
+      priority:['priority','prio'],
     },
   },
 });
@@ -345,6 +348,7 @@ function questRows(grid, quest) {
       // Only whether a review is waiting on the player; the reviewers' own
       // columns (their notes, names, links) never leave the sheet.
       held:REVIEW_HOLDS.includes(at(row,'reviewStatus')),
+      ...(cols.priority>=0 && /^-?\d+(\.\d+)?$/.test(at(row,'priority')) ? {priority:Number(at(row,'priority'))} : {}),
       ...(quest?.predictions ? {latest:/^\d{1,20}$/.test(at(row,'latest'))?at(row,'latest'):'',
         predictions:[at(row,'c1'),at(row,'c2')].map(p=>pointKey(p)?p:''), flag:at(row,'flag').slice(0,60),
         checks:[[at(row,'ok1'),at(row,'is1')],[at(row,'ok2'),at(row,'is2')]].map(([correct,is])=>({correct,is}))} : {}),
@@ -362,14 +366,20 @@ const QUEST_LIST_OPEN = 50;
  *  read and kept here, for the leaderboard's copy and the claim limit. */
 function questListFor(rows, me, openLimit = QUEST_LIST_OPEN) {
   const mine=new Set([me.sheet_name,me.display_name,me.username].map(nameKey).filter(Boolean));
-  const out=[], counts={open:0,taken:0,done:0,total:rows.length};
+  const out=[], open=[], counts={open:0,taken:0,done:0,total:rows.length};
   for(const r of rows) {
-    if(r.annotator && mine.has(nameKey(r.annotator))) { out.push(r); continue; }
-    if(!r.annotator && !r.status) {
-      if(counts.open++<openLimit) out.push({index:r.index,segmentId:r.segmentId,soma:r.soma,cellClass:r.cellClass,cellType:r.cellType,startLink:r.startLink,
-        ...(r.predictions ? {latest:r.latest,predictions:r.predictions,flag:r.flag} : {})});
-    } else if(r.status) counts.done++;
+    if(r.annotator && mine.has(nameKey(r.annotator))) { const {priority,...own}=r; out.push(own); continue; }
+    if(!r.annotator && !r.status) { counts.open++; open.push(r); }
+    else if(r.status) counts.done++;
     else counts.taken++;
+  }
+  // Open cells go out in the sheet's Priority order, the lowest number first;
+  // cells with no number follow, in the sheet's own order (the sort is stable).
+  const rank=r=>Number.isFinite(r.priority) ? r.priority : Infinity;
+  open.sort((a,b)=>rank(a)===rank(b) ? 0 : rank(a)-rank(b));
+  for(const r of open.slice(0,openLimit)) {
+      out.push({index:r.index,segmentId:r.segmentId,soma:r.soma,cellClass:r.cellClass,cellType:r.cellType,startLink:r.startLink,
+        ...(r.predictions ? {latest:r.latest,predictions:r.predictions,flag:r.flag} : {})});
   }
   return {rows:out,counts};
 }

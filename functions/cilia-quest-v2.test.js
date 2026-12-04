@@ -67,3 +67,15 @@ test('through the sheet: the whole width is read, and only the matched row is wr
  assert.equal((await questList('retina_cilia_v2',null,api)).length,2);
  assert.deepEqual(questMirrorRows(questRows([H,row({'Checked by':'Pat Player','Cilium status':'No cilium','Date':'12/1/2026'})],quest)),[{segment_id:'720575940559865180',annotator:'Pat Player',status:'No cilium',date:'12/1/2026'}]);
 });
+test('open cells go out by Priority, the lowest first, wherever the column sits',()=>{
+ const HP=['Priority',...H], pr=(p,i)=>[p,...row({'Index':i})];
+ const grid=[HP,pr('3','A1'),pr('','A2'),pr('1','A3'),pr('2','A4'),pr('1','A5'),pr('x','A6'),[ '0',...row({'Index':'A7','Checked by':'Someone Else'})],['5',...row({'Index':'A8','Checked by':'Pat Player'})]];
+ const rows=questRows(grid,quest), out=questListFor(rows,me);
+ assert.equal(rows[0].segmentId,'720575940559865180','the other columns are still found by name');
+ assert.deepEqual(out.rows.filter(r=>!r.annotator).map(r=>r.index),['A3','A5','A4','A1','A2','A6']);
+ assert.deepEqual(out.counts,{open:6,taken:1,done:0,total:8});
+ assert.ok(out.rows.every(r=>!('priority' in r)),'the number stays on the server');
+ assert.deepEqual(questListFor(rows,me,2).rows.filter(r=>!r.annotator).map(r=>r.index),['A3','A5'],'the first cells sent are the first in priority');
+ assert.deepEqual(questListFor(questRows([H,row({'Index':'B1'}),row({'Index':'B2'})],quest),me).rows.map(r=>r.index),['B1','B2'],'no Priority column: the sheet order, as before');
+ assert.doesNotThrow(()=>planQuestUpdate(grid,'centriole_predictions',quest,{...cell,index:'A3',action:'quest_claim'},me,'12/4/2026'));
+});
