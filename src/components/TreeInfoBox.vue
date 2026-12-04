@@ -52,14 +52,19 @@ function drawFrame() {
 }
 onMounted(() => {
   ensureIntroStyle();
+  // After the tree itself: the page's curtain goes up first (neuron_lights.ts).
+  if (document.body.classList.contains('nge-tree-ready')) arrive();
+  else document.addEventListener('nge:tree-ready', arrive, { once: true });
+});
+function arrive() {
   timer = setTimeout(async () => {
     shown.value = true;
     await nextTick();
     drawFrame();
     try { obs = new ResizeObserver(drawFrame); if (cardEl.value) obs.observe(cardEl.value); } catch { /* drawn once */ }
-  }, 2200);
-});
-onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); });
+  }, 900);
+}
+onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); document.removeEventListener('nge:tree-ready', arrive); });
 </script>
 
 <template>
@@ -85,9 +90,9 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); });
 /* Top right, under the top bar; below every popup. Narrow enough to leave the
    tree alone, and no taller than the window. */
 .nge-tree-info {
-  position: fixed; top: 76px; right: 16px; z-index: 900; isolation: isolate; box-sizing: border-box;
-  width: 196px; max-height: calc(100vh - 92px); overflow: visible;
-  padding: 9px 12px 10px; color: #e6f3ff; font: 12px/1.35 'Inter', 'Roboto', sans-serif;
+  position: fixed; top: 60px; right: 16px; z-index: 900; isolation: isolate; box-sizing: border-box;
+  width: 204px; max-height: calc(100vh - 76px); overflow: visible;
+  padding: 12px 16px 14px; color: #e6f3ff; font: 12px/1.35 'Inter', 'Roboto', sans-serif;
 }
 .nge-tree-info .nge-intro-head { font-size: 8.5px; gap: 6px; }
 .nge-tree-info .nge-intro-dot { width: 6px; height: 6px; }
@@ -96,8 +101,8 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); });
 .nge-tree-info .nge-intro-head .nge-tree-info-x { margin: 0 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; min-width: 0; padding: 0;
   border: none; border-radius: 4px; background: transparent; color: #7ecaff; cursor: pointer; opacity: 0.7; }
 .nge-tree-info .nge-intro-head .nge-tree-info-x:hover { opacity: 1; background: rgba(126, 202, 255, 0.14); color: #fff; }
-.nge-tree-info-rows { margin: 6px 0 0; display: grid; grid-template-columns: 1fr; row-gap: 0; }
-.nge-tree-info-rows dt { margin: 5px 0 0; font: 600 7.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #7ecaff; opacity: 0;
+.nge-tree-info-rows { margin: 9px 0 0; display: grid; grid-template-columns: 1fr; row-gap: 0; }
+.nge-tree-info-rows dt { margin: 8px 0 1px; font: 600 7.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #7ecaff; opacity: 0;
   animation: nge-tree-info-row 420ms ease-out both; animation-delay: calc(900ms + var(--i) * 140ms); }
 .nge-tree-info-rows dt:first-child { margin-top: 0; }
 .nge-tree-info-rows dd { margin: 0; font: 600 12px 'Inter', 'Roboto', sans-serif; color: #fff; text-shadow: 0 0 10px rgba(126, 210, 255, 0.35); opacity: 0;
