@@ -28,6 +28,8 @@ import {SegmentationUserLayer} from 'neuroglancer/segmentation_user_layer';
 import {SharedWatchableValue} from 'neuroglancer/shared_watchable_value';
 import {TrackableAlphaValue} from 'neuroglancer/trackable_alpha';
 import {observeWatchable, registerNestedSync, TrackableValue, WatchableValueInterface} from 'neuroglancer/trackable_value';
+import {StatusMessage} from 'neuroglancer/status';
+import {pickedSegments} from 'neuroglancer/ui/nge_segment_folders';
 import {isWithinSelectionPanel} from 'neuroglancer/ui/selection_details';
 import {Uint64Map} from 'neuroglancer/uint64_map';
 import {setClipboard} from 'neuroglancer/util/clipboard';
@@ -252,7 +254,7 @@ const segmentWidgetTemplate = (() => {
   stickyContainer.classList.add('neuroglancer-segment-list-entry-sticky');
   template.appendChild(stickyContainer);
   const copyButton = makeCopyButton({
-    title: `Copy segment ID`,
+    title: `Copy segment ID. With several cells picked, copies all of them`,
   });
   copyButton.classList.add('neuroglancer-segment-list-entry-copy');
   const copyContainer = document.createElement('div');
@@ -387,10 +389,28 @@ function makeRegisterSegmentWidgetEventHandlers(displayState: SegmentationDispla
         HTMLElement;
   };
 
+  // nge: with two or more cells picked (Ctrl+click, Shift+click), the copy
+  // icon on any of them copies every picked ID, smallest first, in the same
+  // "a, b, c" form as the list's own copy buttons (Nseraf, report 685).
   const copyHandler = (event: Event) => {
     const entryElement = getEntryElement(event);
-    setClipboard(entryElement.dataset.id!);
+    const idString = entryElement.dataset.id!;
     event.stopPropagation();
+    if (pickedSegments.ids.size >= 2 && pickedSegments.ids.has(idString)) {
+      const {selectedSegments} = displayState.segmentationGroupState.value;
+      const ids: Uint64[] = [];
+      for (const s of pickedSegments.ids) {
+        const id = new Uint64();
+        if (id.tryParseString(s) && selectedSegments.has(id)) ids.push(id);
+      }
+      if (ids.length >= 2) {
+        ids.sort(Uint64.compare);
+        setClipboard(ids.join(', '));
+        StatusMessage.showTemporaryMessage(`Copied ${ids.length} picked cell IDs`, 2500);
+        return;
+      }
+    }
+    setClipboard(idString);
   };
 
   const unmappedCopyHandler = (event: Event) => {

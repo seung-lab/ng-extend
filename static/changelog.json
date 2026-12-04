@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-04T22:00:35Z",
+      "title": "Copy all your picked cells",
+      "items": [
+        "With several cells picked in the segment list, the copy icon on any of them copies all their IDs.",
+        "Your claimed cell keeps saving its view after a merge or cut, even with the Cell Library closed."
+      ]
+    },
+    {
       "at": "2026-12-04T21:56:22Z",
       "title": "A slimmer Cilia Quest 2 bar",
       "items": [
