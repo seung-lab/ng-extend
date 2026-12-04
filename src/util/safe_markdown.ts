@@ -23,9 +23,30 @@ export function renderSafeMarkdown(text: string, notification = false): string {
   const template = document.createElement('template');
   template.innerHTML = clean;
   for (const link of Array.from(template.content.querySelectorAll('a'))) {
-    link.setAttribute('target', '_blank');
-    link.setAttribute('rel', 'noopener noreferrer');
+    // An in-game link (#nge-...) is handled where it is clicked and never
+    // opens a new tab (Ames 2026-12-04: "This type of link should not open
+    // in a new tab"). Pages and sites still do.
+    // A view link (#!...) still opens in a new tab, as before.
+    const href = link.getAttribute('href') || '', inGame = href.startsWith('#') && !href.startsWith('#!');
+    if (!inGame) {
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', 'noopener noreferrer');
+    }
     if (notification) link.className = 'nge-notif-link';
+    if (inGame) { link.classList.add('nge-md-hash'); guardHashLinks(); }
   }
   return template.innerHTML;
+}
+
+/** An in-game link nobody handled stays put: the address bar's # is where
+ *  Pyr keeps the view, so following it showed "Error parsing state". Runs
+ *  after the panel's own click handler, which acts on the links it knows. */
+let guarded = false;
+function guardHashLinks() {
+  if (guarded) return;
+  guarded = true;
+  document.addEventListener('click', e => {
+    const a = (e.target as HTMLElement | null)?.closest?.('a.nge-md-hash');
+    if (a && !e.defaultPrevented) e.preventDefault();
+  });
 }

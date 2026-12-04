@@ -3330,24 +3330,35 @@ const orphSlimSize = ref<{ w: number | null; h: number | null }>((() => {
   return { w: null, h: null };
 })());
 
+/** The slim quest box's own size too (Ames 2026-12-04: "make this box
+ *  resizeable"): narrower than the bar's usual width if she likes. */
+const QUEST_SLIM_KEY = 'nge_quest_slim_size_v1';
+const QUEST_SLIM_MIN_W = 420;
+const questSlimSize = ref<{ w: number | null; h: number | null }>((() => {
+  try { const v = JSON.parse(localStorage.getItem(QUEST_SLIM_KEY) || 'null'); if (v) return { w: Number(v.w) || null, h: v.h == null ? null : Number(v.h) || null }; } catch { /* none kept */ }
+  return { w: null, h: null };
+})());
+
 function startResize(e: MouseEvent) {
   e.stopPropagation();
   e.preventDefault();
   const startX = e.clientX;
   const startY = e.clientY;
-  if (slimOrphan.value) {
+  if (slimOrphan.value || slimQuest.value) {
+    const size = slimOrphan.value ? orphSlimSize : questSlimSize, key = slimOrphan.value ? ORPH_SLIM_KEY : QUEST_SLIM_KEY;
+    const minW = slimOrphan.value ? ORPH_SLIM_MIN_W : QUEST_SLIM_MIN_W;
     const box = (e.currentTarget as HTMLElement).closest('.nge-cl-panel') as HTMLElement | null;
     const w0 = box?.offsetWidth ?? SLIM_MIN_WIDTH, h0 = box?.offsetHeight ?? 80;
     const moveO = (ev: MouseEvent) => {
-      orphSlimSize.value = {
-        w: Math.max(ORPH_SLIM_MIN_W, Math.min(window.innerWidth - panelPos.value.x - 8, w0 + (ev.clientX - startX))),
+      size.value = {
+        w: Math.max(minW, Math.min(window.innerWidth - panelPos.value.x - 8, w0 + (ev.clientX - startX))),
         h: Math.max(ORPH_SLIM_MIN_H, Math.min(window.innerHeight - panelPos.value.y - 8, h0 + (ev.clientY - startY))),
       };
     };
     const upO = () => {
       window.removeEventListener('mousemove', moveO);
       window.removeEventListener('mouseup', upO);
-      try { localStorage.setItem(ORPH_SLIM_KEY, JSON.stringify(orphSlimSize.value)); } catch { /* private mode */ }
+      try { localStorage.setItem(key, JSON.stringify(size.value)); } catch { /* private mode */ }
     };
     window.addEventListener('mousemove', moveO);
     window.addEventListener('mouseup', upO);
@@ -3865,6 +3876,11 @@ const panelStyle = computed(() => slimOrphan.value ? {
   // show it (Ames 2026-11-20: "it should expand it down so I can fill in the
   // appropriate boxes").
   ...(orphSlimSize.value.h != null ? { minHeight: orphSlimSize.value.h + 'px' } : {}),
+} : slimQuest.value && questSlimSize.value.w != null ? {
+  left: panelPos.value.x + 'px',
+  top: panelPos.value.y + 'px',
+  width: Math.min(questSlimSize.value.w, window.innerWidth - panelPos.value.x - 8) + 'px',
+  ...(questSlimSize.value.h != null ? { minHeight: questSlimSize.value.h + 'px' } : {}),
 } : ({
   left: panelPos.value.x + 'px',
   top: panelPos.value.y + 'px',
@@ -7435,7 +7451,8 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel--slim { max-height: calc(100 * var(--nge-vh, 1vh) - 64px); cursor: grab; }
 .nge-cl-panel--slim > :not(.nge-cl-list):not(.nge-cl-play-bar):not(.nge-cl-start-note):not(.nge-cl-slim-close) { display: none !important; }
 /* The slim Lost Fragments box keeps its resize corner (Ames 2026-11-20: "I want to be able to resize this box, period"). */
-.nge-cl-panel.nge-cl-panel--slim.nge-cl-panel--slimorph > .nge-cl-resize.nge-cl-resize { display: flex !important; }
+.nge-cl-panel.nge-cl-panel--slim.nge-cl-panel--slimorph > .nge-cl-resize.nge-cl-resize,
+.nge-cl-panel.nge-cl-panel--slim.nge-cl-panel--slimquest > .nge-cl-resize.nge-cl-resize { display: flex !important; }
 .nge-cl-panel--slim .nge-cl-list {
   flex: 0 1 auto; overflow-y: auto; position: relative;
   /* The expand arrow on the left, where the full panel keeps its shrink

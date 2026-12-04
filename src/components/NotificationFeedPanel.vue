@@ -403,12 +403,32 @@ function isBadgeNotification(notif: any): boolean {
 /** A community milestone's notification (supabase-community-milestones.sql)
  *  carries #nge-milestone=cells:5000: a click plays the celebration again
  *  (Ames 2026-11-20). */
+// Any track, so a track the server adds before the game knows it still
+// plays here and never falls through to a plain link (Ames 2026-12-04,
+// reports 680 and 681: "2,500 Quests" opened a new tab with an error).
 function milestoneFrom(text: string): { track: string; value: number } | null {
-  const m = String(text || '').match(/#nge-milestone=(cells|edits|players|fragments|summary):(\d{1,9})/);
+  const m = String(text || '').match(/#nge-milestone=([a-z]{2,20}):(\d{1,9})/);
   return m ? { track: m[1], value: Number(m[2]) } : null;
 }
-function openMilestone(ms: { track: string; value: number }) {
-  document.dispatchEvent(new CustomEvent('nge:milestone', { detail: ms }));
+/** The banner's line, from the notification's title: "🎊 Together we
+ *  completed 2,500 Quests" reads "Together we completed 2,500 Quests." */
+function milestoneTitleLine(notif: any): string {
+  const t = cleanCopy(String(notif?.title || '')).replace(/^[^A-Za-z0-9]+/, '').trim();
+  return t ? (/[.!?]$/.test(t) ? t : t + '.') : '';
+}
+/** What the milestone banner card says under CONGRATS!: the title, with its
+ *  number lit (Ames 2026-12-04: "It should be a banner type notification
+ *  that can trigger the celebration animation again"). */
+function milestoneCard(notif: any): { before: string; num: string; after: string } | null {
+  const ms = milestoneFrom(notif?.body);
+  if (!ms) return null;
+  const line = milestoneTitleLine(notif).replace(/\.$/, '');
+  const num = ms.value.toLocaleString('en-US'), at = line.indexOf(num);
+  return at < 0 ? { before: line, num: '', after: '' } : { before: line.slice(0, at), num, after: line.slice(at + num.length) };
+}
+function openMilestone(ms: { track: string; value: number }, notif?: any) {
+  const line = notif ? milestoneTitleLine(notif) : '';
+  document.dispatchEvent(new CustomEvent('nge:milestone', { detail: { ...ms, line } }));
   closeDetail();
   emit('hide');
 }
@@ -416,7 +436,7 @@ function openMilestone(ms: { track: string; value: number }) {
 function openDetail(notif: any) {
   backend.markNotificationRead(notif.id);
   const ms = milestoneFrom(notif.body);
-  if (ms) { openMilestone(ms); return; }
+  if (ms) { openMilestone(ms, notif); return; }
   // A Play announcement with a picture opens full screen, as it did on
   // arrival (PlayTakeover.vue; Ames 2026-11-20: "no notification that has
   // the really cool pop-up").
@@ -593,7 +613,7 @@ async function onDetailBodyClick(e: MouseEvent) {
   // button that starts Lost Fragments play, with Nurro flying ahead (Ames
   // 2026-11-20: "make the notification awesome and take them to Nugget play mode"; the name stayed Lost Fragments).
   const msLink = milestoneFrom(a?.getAttribute('href') || '');
-  if (msLink) { e.preventDefault(); openMilestone(msLink); return; }
+  if (msLink) { e.preventDefault(); openMilestone(msLink, openNotif.value); return; }
   // "[Go to Quests](#nge-play=quests)" does the same for Cilia Quests (Ames 2026-11-30).
   const playHref = a?.getAttribute('href');
   if (playHref === '#nge-play=lost-fragments' || playHref === '#nge-play=quests') {
@@ -688,7 +708,14 @@ async function onDetailBodyClick(e: MouseEvent) {
     return;
   }
   const m = a?.getAttribute('href')?.match(/^#nge-help-solved=([0-9a-f-]{1,40})$/i);
-  if (!m) return;
+  if (!m) {
+    // An in-game # link this panel does not know never leaves the game: not
+    // a new tab, and not the address bar, where Pyr reads # as a view (Ames
+    // 2026-12-04: "This type of link should not open in a new tab").
+    const h = a?.getAttribute('href') || '';
+    if (h.startsWith('#') && !h.startsWith('#!')) e.preventDefault();
+    return;
+  }
   e.preventDefault();
   await markReminderSolved(m[1]);
 }
@@ -1402,7 +1429,22 @@ function padRank(rank: number): string {
         :class="{ 'nge-notif-card--unread': !isRead(notif.id), 'nge-notif-card--triage': (notif.title || '').startsWith('🗂'), 'nge-notif-card--fixed': (notif.title || '').startsWith('🎉'), 'nge-notif-card--streak': (notif.title || '').startsWith('🔥'), 'nge-notif-card--thanks': (notif.title || '').startsWith('💙'), 'nge-notif-card--recap': (notif.title || '').startsWith('✨'), 'nge-notif-card--milestone': (notif.title || '').startsWith('🎊') }"
         @click="openDetail(notif)"
       >
-        <div class="nge-notif-card-row">
+        <!-- A community milestone is a banner of its own, and a click plays
+             the celebration again (Ames 2026-12-04). -->
+        <div v-if="milestoneCard(notif)" class="nge-notif-ms" role="button" tabindex="0"
+             :aria-label="'Play the celebration again: ' + milestoneTitleLine(notif)"
+             @keydown.enter.self.prevent="openDetail(notif)" @keydown.space.self.prevent="openDetail(notif)">
+          <span class="nge-notif-ms-head">
+            <span v-if="!isRead(notif.id)" class="nge-notif-unread-dot"></span>
+            <span class="nge-notif-ms-kicker"><i></i>Pyr community<i></i></span>
+            <span class="nge-notif-time">{{ relativeTime(notif.send_at) }}</span>
+            <button class="nge-notif-dismiss" @click.stop="backend.dismissNotification(notif.id)" title="Dismiss">×</button>
+          </span>
+          <span class="nge-notif-ms-congrats" aria-hidden="true">CONGRATS!</span>
+          <span class="nge-notif-ms-line">{{ milestoneCard(notif)?.before }}<b>{{ milestoneCard(notif)?.num }}</b>{{ milestoneCard(notif)?.after }}</span>
+          <span class="nge-notif-ms-play" aria-hidden="true"><svg viewBox="0 0 12 12" width="10" height="10"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play the celebration</span>
+        </div>
+        <div v-else class="nge-notif-card-row">
           <img
             :src="notif.thumbnail_url || notif.image_url || pyrIcon"
             class="nge-notif-thumb-sm"
@@ -1997,6 +2039,39 @@ function padRank(rank: number): string {
   background: linear-gradient(90deg, rgba(74, 158, 255, 0.16), rgba(95, 212, 255, 0.05));
 }
 .nge-notif-card--milestone .nge-notif-card-title { color: #aeeaff; }
+/* The milestone banner card (Ames 2026-12-04: "a banner type notification
+   that can trigger the celebration animation again"): the celebration's own
+   look, small. Hologram blue glass with cut corners, gold CONGRATS!, and a
+   Play the celebration key. */
+.nge-notif-card:has(> .nge-notif-ms) { padding: 10px 12px; border-left: 0; background: none; }
+.nge-notif-ms { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 14px 12px; text-align: center;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  background:
+    repeating-linear-gradient(0deg, rgba(126, 224, 255, 0.07) 0 1px, transparent 1px 3px),
+    linear-gradient(135deg, rgba(30, 110, 200, 0.42), rgba(10, 50, 120, 0.55) 60%, rgba(20, 70, 160, 0.45));
+  box-shadow: inset 0 0 0 1px rgba(140, 225, 255, 0.55);
+  transition: filter 0.15s, transform 0.15s; }
+.nge-notif-card:hover .nge-notif-ms { filter: brightness(1.15); }
+.nge-notif-ms:focus-visible { outline: 2px solid #8ce1ff; outline-offset: 2px; }
+.nge-notif-card:not(.nge-notif-card--unread) .nge-notif-ms { opacity: 0.7; }
+.nge-notif-card:not(.nge-notif-card--unread):hover .nge-notif-ms { opacity: 1; }
+.nge-notif-ms-head { align-self: stretch; display: flex; align-items: center; gap: 6px; }
+.nge-notif-ms-kicker { flex: 1; display: flex; justify-content: center; align-items: center; gap: 7px;
+  font: 600 9.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.3em; text-transform: uppercase; color: #9fdcff; }
+.nge-notif-ms-kicker i { width: 6px; height: 6px; border-radius: 50%; background: #ffd35a; box-shadow: 0 0 8px #ffd35a; }
+.nge-notif-ms-head .nge-notif-time { margin-left: 0; }
+.nge-notif-ms-congrats { font: 900 26px/1.05 'Orbitron', Inter, sans-serif; letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #fff6c8, #ffd35a 60%, #f5b82a); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 8px rgba(255, 211, 90, 0.55)); }
+.nge-notif-ms-line { font: 500 13px/1.35 Inter, sans-serif; color: #dff4ff; }
+.nge-notif-ms-line b { font: 700 14px Orbitron, Inter, sans-serif; color: #ffd35a; text-shadow: 0 0 8px rgba(255, 211, 90, 0.4); }
+.nge-notif-ms-play { margin-top: 4px; display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px;
+  font: 600 10.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #06263a;
+  background: linear-gradient(180deg, #a8f0ff, #5fd4ff); border-radius: 3px;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  box-shadow: 0 0 12px rgba(95, 212, 255, 0.45); }
+.nge-notif-card:hover .nge-notif-ms-play { filter: brightness(1.1); }
 /* "Fixed!" cards (title starts with 🎉): a report shipped. Happy mint and gold. */
 .nge-notif-card--fixed {
   border-left: 3px solid #5ee8a8;
