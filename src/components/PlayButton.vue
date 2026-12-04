@@ -475,6 +475,14 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 }
 .nge-play-opt:hover:not(.nge-play-opt--off) { box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.5); }
 .nge-play-opt:focus-visible { box-shadow: inset 0 0 0 2px #7ecaff; }
+/* a light sweeps around the border on hover (Ames 2026-12-04) */
+.nge-play-opt::after { content: ''; position: absolute; inset: 0; padding: 1.5px; pointer-events: none; clip-path: inherit; opacity: 0;
+  background: linear-gradient(115deg, transparent 38%, rgba(201, 246, 255, 0.95) 50%, transparent 62%) 150% 0 / 250% 100% no-repeat;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.nge-play-opt:hover:not(.nge-play-opt--off)::after { animation: nge-play-opt-sweep 1.1s cubic-bezier(.4, 0, .2, 1) 1; }
+@keyframes nge-play-opt-sweep { 0% { opacity: 1; background-position: 150% 0; } 85% { opacity: 1; } 100% { opacity: 0; background-position: -60% 0; } }
+@media (prefers-reduced-motion: reduce) { .nge-play-opt:hover::after { animation: none; } }
 .nge-play-opt--map.nge-play-opt--on { background: rgba(62, 236, 190, 0.09); box-shadow: inset 0 0 0 1.5px #3eecbe, inset 0 0 24px rgba(62, 236, 190, 0.15); }
 .nge-play-opt--note.nge-play-opt--on { background: rgba(255, 211, 110, 0.09); box-shadow: inset 0 0 0 1.5px #ffd36e, inset 0 0 24px rgba(255, 211, 110, 0.15); }
 .nge-play-opt--off { opacity: 0.55; cursor: not-allowed; }
