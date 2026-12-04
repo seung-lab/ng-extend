@@ -15,7 +15,14 @@
 import { ref } from 'vue';
 import { takeTurn } from './popup_queue';
 
-export type Track = 'cells' | 'edits' | 'players' | 'fragments' | 'summary';
+export type Track = 'cells' | 'edits' | 'players' | 'fragments' | 'summary' | 'quests';
+/** The tracks the server counts that the banner knows. 'quests' is every
+ *  Cilia Quest and Glia Quest answer, at every 2,500 (Ames 2026-12-04, reports
+ *  680 and 681: the server sent 2,500 Quests before the game knew the track). */
+export const TRACKS: Track[] = ['cells', 'edits', 'players', 'fragments', 'summary', 'quests'];
+export const isTrack = (t: unknown): t is Track => TRACKS.includes(t as Track);
+/** Tracks read from community_progress (Lost Fragments counts on Firebase). */
+const COUNTED = ['cells', 'edits', 'players', 'quests'] as const;
 /** 'summary' is a one-off: everything Pyr has done so far, sent once as a
  *  test of the celebration (Ames 2026-11-20). Its value is just an id. */
 
@@ -24,6 +31,7 @@ export type Track = 'cells' | 'edits' | 'players' | 'fragments' | 'summary';
 export function milestoneAt(track: Track, n: number): number {
   if (track === 'cells') return Math.floor(n / 5000) * 5000;
   if (track === 'edits') return Math.floor(n / 100000) * 100000;
+  if (track === 'quests') return Math.floor(n / 2500) * 2500;
   if (track === 'players') return n < 100 ? 0 : n < 250 ? 100 : n < 500 ? 250 : Math.floor(n / 500) * 500;
   return n < 500 ? 0 : n < 1000 ? 500 : Math.floor(n / 1000) * 1000;
 }
@@ -31,6 +39,7 @@ export function milestoneAt(track: Track, n: number): number {
 export function nextMilestoneAfter(track: Track, n: number): number {
   if (track === 'cells') return (Math.floor(n / 5000) + 1) * 5000;
   if (track === 'edits') return (Math.floor(n / 100000) + 1) * 100000;
+  if (track === 'quests') return (Math.floor(n / 2500) + 1) * 2500;
   if (track === 'players') return n < 100 ? 100 : n < 250 ? 250 : n < 500 ? 500 : (Math.floor(n / 500) + 1) * 500;
   return n < 500 ? 500 : (Math.floor(n / 1000) + 1) * 1000;
 }
@@ -50,20 +59,26 @@ export function milestoneLine(track: Track, m: number): string {
   if (track === 'edits') return `Together we just made ${fmt(m)} edits.`;
   if (track === 'players') return `Together we are now ${fmt(m)} players strong.`;
   if (track === 'summary') return 'Everything Pyr has done so far, together.';
+  if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   return `Together we just completed ${fmt(m)} Lost Fragments.`;
 }
 /** The line split around the number, for the banner to light it up. */
-export function milestoneParts(track: Track, m: number): [string, string, string] {
-  const line = milestoneLine(track, m), num = fmt(m), at = line.indexOf(num);
+export function milestoneParts(track: Track, m: number, own?: string): [string, string, string] {
+  const line = own || milestoneLine(track, m), num = fmt(m), at = line.indexOf(num);
   if (track === 'summary' || at < 0) return [line, '', ''];
   return [line.slice(0, at), num, line.slice(at + num.length)];
 }
-export const TRACK_NAME: Record<Track, string> = { cells: 'cells', edits: 'edits', players: 'players', fragments: 'Lost Fragments', summary: 'Pyr so far' };
+export const TRACK_NAME: Record<Track, string> = { cells: 'cells', edits: 'edits', players: 'players', fragments: 'Lost Fragments', summary: 'Pyr so far', quests: 'Quests' };
 
 /** Counts per track, once read. */
 export const communityCounts = ref<Partial<Record<Track, number>>>({});
 
-export interface Celebration { track: Track; value: number; confetti: boolean; }
+export interface Celebration {
+  track: Track; value: number; confetti: boolean;
+  /** A track this game does not know yet: its notification's own words, so
+   *  a new track the server adds still plays (Ames 2026-12-04). */
+  line?: string;
+}
 /** What the banner shows now, or null. */
 export const celebration = ref<Celebration | null>(null);
 
@@ -113,8 +128,8 @@ export function celebrate(track: Track, value: number) {
 let pendingMilestone = false;
 /** Play one from its notification, the whole celebration (Ames 2026-11-20:
  *  "If they click it, then it should play"). */
-export function reopen(track: Track, value: number) {
-  celebration.value = { track, value, confetti: true };
+export function reopen(track: Track, value: number, line?: string) {
+  celebration.value = { track, value, confetti: true, ...(line ? { line } : {}) };
 }
 
 // ── Reading the server ──────────────────────────────────────────────────────
@@ -133,7 +148,7 @@ export async function loadCommunityCounts(): Promise<void> {
   if (prog.error || !prog.data) return;
   const next = { ...communityCounts.value };
   for (const r of prog.data as { track: string; count: number }[]) {
-    if (r.track === 'cells' || r.track === 'edits' || r.track === 'players') next[r.track] = r.count;
+    if ((COUNTED as readonly string[]).includes(r.track)) next[r.track as Track] = r.count;
   }
   communityCounts.value = next;
 }
@@ -148,7 +163,7 @@ export async function loadCommunityMilestones(): Promise<void> {
   if (!prog.error && prog.data) {
     const next = { ...communityCounts.value };
     for (const r of prog.data as { track: string; count: number }[]) {
-      if (r.track === 'cells' || r.track === 'edits' || r.track === 'players') next[r.track] = r.count;
+      if ((COUNTED as readonly string[]).includes(r.track)) next[r.track as Track] = r.count;
     }
     communityCounts.value = next;
   }
@@ -156,7 +171,7 @@ export async function loadCommunityMilestones(): Promise<void> {
     // Only the newest one with a banner plays by itself, and only if this
     // browser has not had it. Every other recent one counts as seen, so none
     // queue up behind it; their notification is still there.
-    const rows = (ms.data as MilestoneRow[]).filter(r => ['cells', 'edits', 'players', 'summary'].includes(r.track));
+    const rows = (ms.data as MilestoneRow[]).filter(r => isTrack(r.track) && r.track !== 'fragments');
     // The one that plays counts as seen when its X is clicked, so a reload
     // before that shows it again.
     const newest = rows.find(r => r.banner);

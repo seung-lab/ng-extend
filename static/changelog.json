@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-04T16:50:00Z",
+      "title": "Community celebrations in your notifications",
+      "items": [
+        "A community milestone now shows in your notifications as a small CONGRATS! banner. Click it to play the celebration again, confetti, fireworks and all.",
+        "The 2,500 Quests celebration now plays. Its link opened a new tab with an error instead.",
+        "Links inside notifications that lead somewhere in Pyr no longer open a new tab."
+      ]
+    },
+    {
       "at": "2026-12-04T16:19:00Z",
       "title": "Taller notifications",
       "digest": "minor",
