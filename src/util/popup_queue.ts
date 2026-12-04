@@ -34,6 +34,12 @@ export function justArrived(): boolean { return Date.now() - pageStart < LOAD_QU
 
 interface Waiter { id: string; priority: number; since: number; maxWaitMs: number; isOpen: () => boolean; resolve: (ok: boolean) => void }
 
+/** The holiday trees' share link (?tree) shows the tree alone, to anybody, on a
+ *  museum's screen too: nothing pops up there by itself (Ames 2026-12-04, the
+ *  Race the Lab Awards opened over the fly's tree: "noooo"). Read from the
+ *  address here, as util/neuron_lights.ts does, so this file imports nothing. */
+const TREE_LINK = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
+
 /** The popup on screen now, or null. */
 export const activePopup = ref<string | null>(null);
 
@@ -99,6 +105,7 @@ function ensureTimer() { if (!timer) timer = setInterval(tick, 250); }
  * priority goes in the order asked.
  */
 export function takeTurn(id: string, isOpen: () => boolean, opts: { priority?: number; maxWaitMs?: number; skipOnLoad?: boolean } = {}): Promise<boolean> {
+  if (TREE_LINK) return Promise.resolve(false);
   if (opts.skipOnLoad && justArrived()) return Promise.resolve(false);
   return new Promise(resolve => {
     waiting.push({ id, priority: opts.priority ?? 0, since: Date.now(), maxWaitMs: opts.maxWaitMs ?? 30 * 60_000, isOpen, resolve });
