@@ -2,6 +2,16 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-04T17:12:00Z",
+      "title": "Highlight help with real pictures",
+      "digest": "minor",
+      "items": [
+        "The Highlight help box (the i in Highlight) shows each option on a real Retina bipolar cell.",
+        "Points dropped with Point now show on the cell in 3D as a gem in their color.",
+        "A claimed cell's buttons sit beside its name in the collapsed Cell Library instead of on a row of their own."
+      ]
+    },
+    {
       "at": "2026-12-04T16:19:00Z",
       "title": "Taller notifications",
       "digest": "minor",

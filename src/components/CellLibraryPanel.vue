@@ -5767,7 +5767,9 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
 .nge-cl-panel .nge-cl-row-actions { margin-left: auto; }
 /* The collapsed library too, when the window's edge leaves it little room
    (Krzysztof, report 664): the cell on one line, its buttons on the next. */
-.nge-cl-panel--slim .nge-cl-row-left { flex-basis: 220px; }
+/* 180px holds a full 18 digit cell ID (Ames 2026-12-04: at 220 the buttons
+   took a row of their own in the usual width). */
+.nge-cl-panel--slim .nge-cl-row-left { flex-basis: 180px; }
 .nge-cl-panel--slim .nge-cl-row-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .nge-cl-row--current { cursor: pointer; }
 /* The cell being completed is the list's header while the form is open. */
@@ -7493,7 +7495,10 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
    Complete in green, the thing to do. */
 .nge-cl-panel--slim .nge-cl-row-name { font-size: 17px; }
 .nge-cl-panel--slim .nge-cl-row-meta { font-size: 13px; }
-.nge-cl-panel--slim .nge-cl-row .nge-cl-btn { font-size: 14px; padding: 7px 14px; border-radius: 6px; }
+/* A little narrower, so the four buttons of a claim (Save view, + Annotation,
+   Skip, Complete) fit beside the cell's name in the usual width instead of
+   taking a row of their own (Ames 2026-12-04). */
+.nge-cl-panel--slim .nge-cl-row .nge-cl-btn { font-size: 14px; padding: 7px 11px; border-radius: 6px; }
 .nge-cl-panel--slim .nge-cl-row .nge-cl-btn--jump { display: none; }
 .nge-cl-panel--slim .nge-cl-row .nge-cl-btn--complete { color: #d6ffe6; border-color: rgba(61, 220, 132, 0.6); background: rgba(61, 220, 132, 0.18); }
 .nge-cl-panel--slim .nge-cl-row .nge-cl-btn--complete:hover { background: rgba(61, 220, 132, 0.3); }
