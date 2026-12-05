@@ -311,7 +311,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
       await page.locator('.nge-play-two button').nth(0).click(); await page.waitForTimeout(200);
       check('the Cilia Quest card, set to 1', /Starburst cells/.test(await page.locator('.nge-play-opt--on').textContent()));
       await page.locator('.nge-play-two button').nth(1).click(); await page.waitForTimeout(200);
-      check('and set to 2', /computer model/.test(await page.locator('.nge-play-opt--on').textContent()) && await page.locator('.nge-play-opt-name', { hasText: 'Glia Quest' }).count() === 1);
+      check('and set to 2', /a model put a cell's centrioles/.test(await page.locator('.nge-play-opt--on').textContent()) && await page.locator('.nge-play-opt-name', { hasText: 'Glia Quest' }).count() === 1);
       await shot('8-play-two');
     } else console.log('  (the Play box did not open here: no edit access in the test)');
     check('nothing was asked of the first quest but its list', calls.filter(c => c.quest === 'retina_cilia').every(c => c.action === 'quest_list'));

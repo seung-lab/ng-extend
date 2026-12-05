@@ -240,6 +240,13 @@ const nextOpen = () => available.value.find(r => !skippedHere.has(r.segmentId));
 async function playNow() {
   if (!playWanted || loading.value || !hasCells.value || busy.value) return;
   playWanted = false;
+  findingCell.value = true;
+  try { await playStep(); } finally { findingCell.value = false; }
+}
+/** Play is claiming or opening your cell: the slim bar says so, not "no cell
+ *  of yours" (Ames 2026-12-04: "It showed no cells available for quite some time"). */
+const findingCell = ref(false);
+async function playStep() {
   const held = mine.value.find(isActive) ?? mine.value[0];
   if (held) { await openCell(held); message.value = `${label(held)} is open. Mark the cilium, then press Submit. The next cell will be waiting.`; landed('Your quest cell', held); return; }
   const r = nextOpen();
@@ -780,7 +787,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         </template>
         <!-- Yours: taken, not yet submitted -->
         <div v-if="slim && !mineShown.length" class="nge-aq-empty nge-aq-empty--tight nge-aq-empty--slim">
-          <template v-if="skippingQuest">Finding your next cell…</template>
+          <template v-if="skippingQuest || findingCell || loading">Finding your next cell…</template>
           <!-- None left to give (Ames 2026-12-02: Skip "did not give me a new" one, and no way on). -->
           <template v-else-if="noneLeft">{{ noneLeftLine }} <button class="nge-aq-else" @click="choosePlay()">Play something else</button></template>
           <template v-else>No quest cell of yours yet. Open the full view to claim one.</template>
