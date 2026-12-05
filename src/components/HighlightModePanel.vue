@@ -1055,8 +1055,7 @@ onBeforeUnmount(() => {
         <span class="nge-hl-width-val">{{ tintUm }} <span class="nge-hl-unit">µm</span></span>
       </label>
       <div v-if="!labOn || mecClicks" class="nge-hl-show3d nge-hl-show3d--wrap">
-        <span id="nge-hl-oneclick-label">Click</span>
-        <div class="nge-hl-switch nge-hl-switch--3 nge-hl-switch--4" role="radiogroup" aria-labelledby="nge-hl-oneclick-label" :data-on="oneClick ? 'hide' : 'show'" :style="mecClicks ? { gridTemplateColumns: 'repeat(2, 1fr)' } : undefined">
+        <div class="nge-hl-switch nge-hl-switch--3 nge-hl-switch--4" role="radiogroup" aria-label="Click" :data-on="oneClick ? 'hide' : 'show'" :style="mecClicks ? { gridTemplateColumns: 'repeat(2, 1fr)' } : undefined">
           <button v-for="m in clickModes" :key="m" type="button" role="radio" :aria-checked="shownMode === m ? 'true' : 'false'" :tabindex="shownMode === m ? 0 : -1"
                   class="nge-hl-switch-opt" :title="clickTip(m)" @click="setClickMode(m)"
                   @keydown.right.prevent.stop="stepClickMode(1)" @keydown.left.prevent.stop="stepClickMode(-1)">{{ CLICK_NAMES[m] }}</button>
