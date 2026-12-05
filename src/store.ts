@@ -5476,6 +5476,9 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       let ends = descendantsSeen.get(listed);
       if (!ends) { ends = latestDescendants(listed).catch(() => null); descendantsSeen.set(listed, ends); }
       const found = await ends;
+      // A failed lookup is asked again next time: kept, it left a cut claim
+      // known by its old ID alone for the whole visit (toknow, report 699).
+      if (!found && descendantsSeen.get(listed) === ends) descendantsSeen.delete(listed);
       // A failed lookup keeps what was known.
       if (found) next[t.id] = found.slice(0, 50); else if (laterRoots.value[t.id]) next[t.id] = laterRoots.value[t.id];
     }));
@@ -7059,7 +7062,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     // Point-in-space claims
     claimCell, releaseCell, releaseBySegment, releaseTaskById, reopenTask, saveWorkingLink, loadMyActiveClaims, isClaimedPoint, isClaimedSegment, myActiveClaimCount,
     refreshSegmentIds, currentRoots, isTaskCell, repairListedIds,
-    liveRoots, refreshLiveRoots, anchorClaimAt,
+    liveRoots, refreshLiveRoots, refreshLaterRoots, anchorClaimAt,
     MAX_CLAIMS, claimLimitFor,
     // Admin Hub
     isAdmin, checkAdmin, isBlogAuthor, playerView, setPlayerView, showAdminUi,

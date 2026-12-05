@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-06T20:23:33.532Z",
+      "title": "Your cell opens where you left it",
+      "items": [
+        "The ↗ button on your claimed cell opens your saved view, and stays there even after your cell was cut.",
+        "A claimed cell says Active, with Save view, only while it is on screen, so an empty view is never saved over your work."
+      ]
+    },
+    {
       "at": "2026-12-06T20:20:15Z",
       "title": "Cilia Quests: Split or Merged?",
       "items": [
