@@ -594,9 +594,12 @@ const readChecks = (): Record<string, CentrioleCheck[]> => {
 const checkDrafts = reactive<Record<string, CentrioleCheck[]>>(readChecks());
 function keepChecks() { try { localStorage.setItem(CHECKS_KEY, JSON.stringify(checkDrafts)); } catch { /* a private window */ } }
 function forgetChecks(r: QuestRow) { if (r.index in checkDrafts) { delete checkDrafts[r.index]; keepChecks(); } }
-/** The answers for a cell: this browser's, else the sheet's, else none. */
+/** The answers for a cell: this browser's, else the sheet's once the cell is
+ *  submitted, else none. Before a submit the sheet's are not the player's:
+ *  the Main tab comes with "unsure" in every row, which showed C1 and C2 as
+ *  answered on a cell just opened (toknow, report 693). */
 export function checksFor(r: QuestRow): CentrioleCheck[] {
-  const kept = Array.isArray(checkDrafts[r.index]) ? checkDrafts[r.index] : r.checks ?? [];
+  const kept = Array.isArray(checkDrafts[r.index]) ? checkDrafts[r.index] : r.status ? r.checks ?? [] : [];
   return [0, 1].map(i => ({ correct: kept[i]?.correct || '', is: kept[i]?.is || '' }));
 }
 export function setCheck(r: QuestRow, i: number, change: Partial<CentrioleCheck>) {

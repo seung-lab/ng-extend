@@ -28,7 +28,9 @@ const START = id => 'https://spelunker.cave-explorer.org/#!middleauth+https://gl
 const line = v => H.map(h => v[h] || '');
 const C1 = '23867, 20922, 856', C2 = '23948, 20973, 866';
 const sheet = [H,
-  line({ Index: 'H1745', 'Soma Coords': '23889, 20875, 834', 'Latest SegID': '720575940559865187', 'SegID used': '720575940559865187', 'Cell Class': 'AC', 'Cell Type': 'ON SAC', 'Neuroglancer predictions link': START(111), 'Centriole 1': C1, 'Centriole 2': C2, Flag: 'weak second prediction' }),
+  line({ Index: 'H1745', 'Soma Coords': '23889, 20875, 834', 'Latest SegID': '720575940559865187', 'SegID used': '720575940559865187', 'Cell Class': 'AC', 'Cell Type': 'ON SAC', 'Neuroglancer predictions link': START(111), 'Centriole 1': C1, 'Centriole 2': C2, Flag: 'weak second prediction',
+    // As the lab's Main tab comes: "unsure" in every row before anyone has answered (toknow, report 693).
+    'Centriole 1 correct': 'unsure', 'Centriole 2 correct': 'unsure' }),
   line({ Index: 'G2845', 'Soma Coords': '40696, 48273, 1574', 'Latest SegID': '720575940576206013', 'SegID used': '720575940576206013', 'Cell Class': 'AC', 'Cell Type': 'vGlut3', 'Neuroglancer predictions link': START(222), 'Centriole 1': '40672, 48126, 1500', Flag: '1 prediction(s)' }),
   line({ Index: 'G2278', 'Soma Coords': '23008, 25347, 916', 'Latest SegID': '720575940567848956', 'SegID used': '720575940567848956', 'Cell Class': 'AC', 'Cell Type': 'Wide-field', 'Neuroglancer predictions link': START(333), Flag: '0 prediction(s)' }),
 ];
