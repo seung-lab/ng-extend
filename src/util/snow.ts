@@ -301,7 +301,7 @@ function fling(dt: number, now: number) {
    ornaments swing. It settles again afterwards. */
 const BLOW_MS = 2800;
 let blowAt = 0, blowEnd = 0, blowDir = 1, blow = 0;
-function bigWind(dt: number, now: number) {
+function bigWind(gapS: number, now: number) {
   blow = 0;
   if (!on || calm()) return;
   if (!blowAt) blowAt = now + 50_000 + Math.random() * 30_000;
@@ -315,7 +315,7 @@ function bigWind(dt: number, now: number) {
   blow = k * blowDir;
   jostle(0.15 + 0.35 * k);
   const before = amount;
-  amount = Math.max(0.03, amount - 0.62 * k * dt);
+  amount = Math.max(0.03, amount - 0.62 * k * gapS);
   settleFrom = now + 5000;
   for (const s of sheets) {
     const n = Math.min(50, Math.round((before - amount) * 1400 * Math.random() * 2));
@@ -345,7 +345,7 @@ function frame(now: number) {
   // Settling, or melting.
   const before = amount;
   fling(dt, now);
-  bigWind(dt, now);
+  bigWind(gap / 1000, now);
   if (on) amount = still ? 1 : (now > settleFrom && flakesReached() ? Math.min(1, amount + gap / SETTLE_MS) : amount);
   else amount = Math.max(0, amount - (still ? 1 : gap / MELT_MS));
   if (amount !== before && (now - lastScene > (on && spin < SPIN_FREE && !blow ? 250 : 40) || amount === 0 || amount === 1)) { lastScene = now; settle(); }
