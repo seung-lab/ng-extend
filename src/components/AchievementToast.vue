@@ -548,10 +548,17 @@ function settleQuests(n: number) {
     ...(img ? { image_url: img, thumbnail_url: img } : {}),
   }).then(() => backend.loadNotifications()).catch(() => { /* the achievement itself is saved */ });
 }
+// A test site only (it saves nothing there): ?questAch=1000 plays what a
+// player at that many Quests would get, to try the card (Ames 2026-12-05).
+const questPreview = (() => {
+  if (!LOYALTY_TEST_ONLY) return 0;
+  try { return Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get('questAch')) || 0)); } catch { return 0; }
+})();
 watch([myQuests, () => backend.badgeAwardsLoaded], ([n, loaded]) => {
-  if (loaded && n != null && n > 0) setTimeout(() => settleQuests(myQuests.value ?? 0), 2500);
+  const at = questPreview || n;
+  if (loaded && at != null && at > 0) setTimeout(() => settleQuests(questPreview || (myQuests.value ?? 0)), 2500);
 }, { immediate: true });
-watch(() => backend.userId, id => { if (id) void refreshMyQuests(id); }, { immediate: true });
+watch(() => backend.userId, id => { if (id && !questPreview) void refreshMyQuests(id); }, { immediate: true });
 // After a Quest: a glia answer counts at once, a Cilia Quest once the server
 // has copied the sheet. Read again soon, and again a few minutes later.
 document.addEventListener('nge:quest-confetti', () => {
