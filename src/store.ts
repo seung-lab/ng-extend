@@ -7018,9 +7018,10 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   }
   // The order a player keeps their Trophy Case sections in. users.trophy_order.
   const trophyOrder: Ref<string[]> = ref([]);
-  const loadTrophyOrder = (id: string | null) => loadUserList(id, 'trophy_order', 4);
+  // Six sections since Quests (2026-12-05); the server checks the names.
+  const loadTrophyOrder = (id: string | null) => loadUserList(id, 'trophy_order', 6);
   async function saveTrophyOrder(list: string[]) {
-    trophyOrder.value = list.slice(0, 4);
+    trophyOrder.value = list.slice(0, 6);
     if (!userId.value) return;
     try {
       const { error } = await supabase.from('users').update({ trophy_order: trophyOrder.value }).eq('id', userId.value);

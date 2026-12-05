@@ -2,6 +2,20 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-05T15:22:00Z",
+      "title": "Quest Achievements",
+      "items": [
+        "Quests have their own Achievements now: 42 of them, from the Power Bar at your first Quest to The Grail at 10,000.",
+        "Your profile has a green Quests row under Edits, with today, this week, all time, your place on the Quests leaderboard and your newest Quest Achievements.",
+        "The Trophy Case has a Quest Achievements section.",
+        "Already done some Quests? Every Achievement you have reached is yours, and the highest one gets the celebration.",
+        "Labeling glia in Lost Fragments gets confetti, like any other Quest.",
+        "Weekly Champions counts glia Quests too, and the podium is now Top Questers.",
+        "My Week in Science shows your Quests and Lost Fragments.",
+        "Moving a Trophy Case section up or down is saved again."
+      ]
+    },
+    {
       "at": "2026-12-05T14:50:01Z",
       "title": "Lost Fragments: the start point",
       "items": [

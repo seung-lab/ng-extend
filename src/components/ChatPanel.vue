@@ -1189,7 +1189,7 @@ let specialAsked = false;
 interface ChatAchievement { track: string; name: string; art: string; why: string; slug?: string; specialId?: number; }
 function achievementOf(msg: ChatMessage): ChatAchievement | null {
   if (msg.type !== 'message' || msg.rank !== 'achievement') return null;
-  const m = /^achievement:(building|exploration|loyalty|special):(\d+)$/.exec(String(msg.dataset || ''));
+  const m = /^achievement:(building|exploration|loyalty|quests|special):(\d+)$/.exec(String(msg.dataset || ''));
   if (!m) return null;
   if (m[1] === 'special') {
     // A special award (given by an admin, or by a tutorial).
@@ -1203,7 +1203,7 @@ function achievementOf(msg: ChatMessage): ChatAchievement | null {
   const d = BADGE_DEFINITIONS.find(x => x.track === m[1] && x.id === Number(m[2]))
     ?? LEGACY_BADGES.find(x => x.track === m[1] && x.id === Number(m[2]));
   if (!d) return null;
-  const unit = d.track === 'building' ? (d.threshold === 1 ? 'edit' : 'edits') : d.track === 'loyalty' ? 'days of science' : (d.threshold === 1 ? 'cell' : 'cells');
+  const unit = d.track === 'building' ? (d.threshold === 1 ? 'edit' : 'edits') : d.track === 'loyalty' ? 'days of science' : d.track === 'quests' ? (d.threshold === 1 ? 'Quest' : 'Quests') : (d.threshold === 1 ? 'cell' : 'cells');
   return { track: d.track, name: d.name, art: BADGE_IMAGE_MAP[d.imageKey] || '', why: `${d.threshold.toLocaleString()} ${unit}`, slug: d.slug };
 }
 /** A run by one player is one line: an achievement line is hidden when the
@@ -2906,6 +2906,7 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
 .nge-chat-ach b { font-weight: 600; color: #c9d4e6; }
 .nge-chat-ach--building .nge-chat-ach-name { color: #ffd08a; }
 .nge-chat-ach--exploration .nge-chat-ach-name { color: #90fff2; }
+.nge-chat-ach--quests .nge-chat-ach-name { color: #7dffa8; }
 .nge-chat-ach--special .nge-chat-ach-name { color: #b9c8ff; }
 .nge-chat-ach-star { width: 22px; text-align: center; color: #b9c8ff; flex: 0 0 auto; }
 .nge-chat-ach-art { width: 22px; height: 22px; object-fit: contain; flex: 0 0 auto; }

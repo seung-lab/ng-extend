@@ -13,7 +13,8 @@ import { QUIET_TEST_HOST } from '../util/test_host';
 import { ref, watch, onMounted, nextTick } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useUserStatsStore, useProofreadingQueueStore, useProofreadingBackendStore } from '../store';
-import { BUILDING_BADGES, EXPLORATION_BADGES, LOYALTY_BADGES, LOYALTY_TEST_ONLY, BadgeDefinition, statKeyForTrack } from '../widgets/badge_definitions';
+import { BUILDING_BADGES, EXPLORATION_BADGES, LOYALTY_BADGES, LOYALTY_TEST_ONLY, QUEST_BADGES, BadgeDefinition, statKeyForTrack } from '../widgets/badge_definitions';
+import { myQuests, refreshMyQuests } from '../util/my_quests';
 import { BADGE_IMAGE_MAP } from '../widgets/badge_images';
 import { streakMilestonesBetween } from '../util/streak_milestones';
 import { isFlameTierDay } from '../util/streak_tiers';
@@ -512,6 +513,51 @@ watch(() => backend.notifications.length, () => {
 watch([() => stats.value.totalDays, () => backend.badgeAwardsLoaded], ([days, loaded]) => {
   if (loaded && days > 0) setTimeout(() => settleLoyalty(stats.value.totalDays || 0), 2500);
 }, { immediate: true });
+
+// ── Quest Achievements (Ames 2026-12-05) ─────────────────────────────────
+// Earned on the player's Quest count (util/my_quests.ts), the way Loyalty is
+// earned on days: everything reached and not yet saved is saved at once, and
+// only the highest gets the card, the chat line and the bell. So a player who
+// had 1,000 Quests before the track existed sees one card, Mountain of
+// Treasure, and finds the other fourteen in the Trophy Case. Anywhere but the
+// production site nothing is saved or announced (same rule as Loyalty).
+function settleQuests(n: number) {
+  if (!backend.badgeAwardsLoaded || !Number.isFinite(n) || n <= 0) return;
+  const due = QUEST_BADGES.filter(b => n >= b.threshold && (LOYALTY_TEST_ONLY || !backend.myBadgeAwards.has(`quests:${b.id}`)));
+  if (!due.length) return;
+  if (QUIET_TEST_HOST) {
+    for (const b of due) claimBadgeOnce(`q:${b.id}`);
+    return;
+  }
+  const fresh = due.filter(b => claimBadgeOnce(`q:${b.id}`));
+  if (!LOYALTY_TEST_ONLY) for (const b of due) backend.recordBadgeAward('quests', b.id);
+  if (!fresh.length) return;
+  const top = due[due.length - 1];
+  if (!LOYALTY_TEST_ONLY) backend.announceAchievement('quests', top.id);
+  const title = `🏆 New Achievement: ${top.name}`;
+  const rel = BADGE_IMAGE_MAP[top.imageKey] ?? '';
+  const img = rel ? new URL(rel, document.baseURI).href : '';
+  if (claimCelebration(title)) {
+    addToast({ type: 'badge', title: top.name, subtitle: top.description, icon: rel || '🏅', isImage: !!rel });
+    badgeConfetti(1.5);
+  }
+  if (LOYALTY_TEST_ONLY) return;
+  backend.createSelfNotification({
+    title,
+    body: `You earned the "${top.name}" Quest achievement! ${top.description}`,
+    ...(img ? { image_url: img, thumbnail_url: img } : {}),
+  }).then(() => backend.loadNotifications()).catch(() => { /* the achievement itself is saved */ });
+}
+watch([myQuests, () => backend.badgeAwardsLoaded], ([n, loaded]) => {
+  if (loaded && n != null && n > 0) setTimeout(() => settleQuests(myQuests.value ?? 0), 2500);
+}, { immediate: true });
+watch(() => backend.userId, id => { if (id) void refreshMyQuests(id); }, { immediate: true });
+// After a Quest: a glia answer counts at once, a Cilia Quest once the server
+// has copied the sheet. Read again soon, and again a few minutes later.
+document.addEventListener('nge:quest-confetti', () => {
+  for (const ms of [8000, 180000]) setTimeout(() => void refreshMyQuests(backend.userId), ms);
+});
+setInterval(() => { if (!document.hidden) void refreshMyQuests(backend.userId); }, 10 * 60 * 1000);
 
 // ── Replay badge celebration when clicked from notification panel ─────────
 watch(() => backend.pendingBadgeCelebration, (pending) => {

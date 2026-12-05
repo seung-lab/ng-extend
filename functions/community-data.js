@@ -245,7 +245,9 @@ function authorizeData(input, ctx) {
       // The order a player keeps their Trophy Case sections in.
       if ('trophy_order' in row) {
         const f = row.trophy_order;
-        const known = ['cells', 'editor', 'loyalty', 'special'];
+        // Competitions (2026-11-04) and Quests (2026-12-05) are sections too:
+        // without them here every reorder was refused once Competitions came.
+        const known = ['competitions', 'cells', 'editor', 'quests', 'loyalty', 'special'];
         if (!Array.isArray(f) || f.length > known.length || new Set(f).size !== f.length || f.some(x => !known.includes(x))) fail(400, 'Invalid order');
       }
       // The order of a player's Datasets Unlocked emblems (Ames 2026-11-20).
