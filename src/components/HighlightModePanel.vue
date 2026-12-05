@@ -83,6 +83,15 @@ function removeStyle(s: HighlightStyle) {
 // on a branch end drops it. Axon first, as the lab proofreaders work: mark
 // the AIS, color the axon, then mark its ends (Hits Edge can be found).
 const mec = ref(isMec());
+/** On MEC, the player's own colors sit under a Your colors heading that
+ *  folds away, so they don't read as a second set of lab marks (Ames
+ *  2026-12-05). Remembered in this browser. */
+const COLORS_SHUT_KEY = 'nge_hl_mec_colors_shut';
+const colorsShut = ref(localStorage.getItem(COLORS_SHUT_KEY) === '1');
+function toggleColors() {
+  colorsShut.value = !colorsShut.value;
+  try { localStorage.setItem(COLORS_SHUT_KEY, colorsShut.value ? '1' : '0'); } catch { /* private mode */ }
+}
 const labStyles = computed(() => (mec.value ? mecStyles() : []));
 /** Set where the server must not trace (MEC): the lab marks only, as points. */
 const noTrace = ref(traceOffReason());
@@ -1001,7 +1010,11 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div v-if="onTeam" class="nge-hl-team" title="Your race team shares these two. Everyone on the team sees what anyone marks, live.">Team highlight, shared with your team</div>
-      <div class="nge-hl-styles nge-hl-styles--mine" role="radiogroup" aria-label="Mark as">
+      <button v-if="mec" type="button" class="nge-hl-colors-head" :aria-expanded="colorsShut ? 'false' : 'true'" aria-controls="nge-hl-mine"
+              :title="colorsShut ? 'Show your own highlight colors' : 'Fold away your own highlight colors'" @click="toggleColors">
+        <span class="nge-hl-colors-chev" :class="{ 'nge-hl-colors-chev--shut': colorsShut }" aria-hidden="true">▾</span>Your colors
+      </button>
+      <div v-show="!mec || !colorsShut" id="nge-hl-mine" class="nge-hl-styles nge-hl-styles--mine" role="radiogroup" aria-label="Mark as">
         <span
           v-for="s in styles" :key="s.key" role="radio" tabindex="0" :aria-checked="styleKey === s.key ? 'true' : 'false'"
           class="nge-hl-style" :class="{ 'nge-hl-style--on': styleKey === s.key }" :style="{ '--hl': s.color }"
@@ -1019,7 +1032,7 @@ onBeforeUnmount(() => {
         <button v-if="!onTeam && !adding && styles.length < MAX_HIGHLIGHT_STYLES" class="nge-hl-style nge-hl-style--add" type="button"
                 title="Add a color of your own" @click="startAdding">+ Add</button>
       </div>
-      <div v-if="adding" class="nge-hl-add">
+      <div v-if="adding && !(mec && colorsShut)" class="nge-hl-add">
         <label class="nge-hl-swatch nge-hl-swatch--big" :style="{ '--hl': newColor }" title="Pick the color">
           <input type="color" v-model="newColor" aria-label="New color" />
         </label>
@@ -1237,6 +1250,14 @@ onBeforeUnmount(() => {
 .nge-hl-how kbd { padding: 0 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); font: 600 11px 'JetBrains Mono', 'Consolas', monospace; color: #fff; }
 .nge-hl-styles { display: flex; gap: 6px; flex-wrap: wrap; }
 .nge-hl-styles--mine { margin-top: 10px; }
+.nge-hl-colors-head {
+  display: flex; align-items: center; gap: 6px; margin-top: 12px; padding: 2px 0; border: 0; background: transparent; cursor: pointer;
+  font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #a8eefa;
+}
+.nge-hl-colors-head:hover, .nge-hl-colors-head:focus-visible { color: #d6f7ff; }
+.nge-hl-colors-head + .nge-hl-styles--mine { margin-top: 6px; }
+.nge-hl-colors-chev { display: inline-block; font-size: 12px; transition: transform 0.15s ease; }
+.nge-hl-colors-chev--shut { transform: rotate(-90deg); }
 .nge-hl-style {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
   font-size: 11.5px; color: #c9d6ea; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
