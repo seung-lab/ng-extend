@@ -24,6 +24,7 @@ import { sandboxAccuracy, sandboxOnScreen } from '../sandbox_match';
 import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 import { isAwardTitle } from '../util/award_title';
 import { takeTurn } from '../util/popup_queue';
+import { isCalm } from '../util/calm';
 
 const statsStore = useUserStatsStore();
 const { stats } = storeToRefs(statsStore);
@@ -367,6 +368,19 @@ function onQuestConfetti(e: Event) {
   fireConfetti('mono', 2.5, origin);
 }
 document.addEventListener('nge:quest-confetti', onQuestConfetti);
+/** Nurro announces the month's champions in chat (Ames 2026-12-01): the
+ *  Champions confetti for everyone here, twice, with fireworks. One for the
+ *  Top Editors line and one for the Top Contributors line. */
+function onChampionsCheer() {
+  if (isCalm() || !achievementCelebration()) return;
+  const W = window.innerWidth, H = window.innerHeight;
+  confettiRef.value?.trigger('champions', 2.5);
+  setTimeout(() => confettiRef.value?.trigger('gold', 1.5), 500);
+  confettiRef.value?.fireworks('champions', [
+    { x: W * 0.28, y: H * 0.36, at: 300 }, { x: W * 0.72, y: H * 0.32, at: 700 }, { x: W * 0.5, y: H * 0.26, at: 1200 },
+  ]);
+}
+document.addEventListener('nge:champions-cheer', onChampionsCheer);
 /** The card with the counts, once the sheet has the quest: a holo card at the
  *  top, in the site's own style, traced once as it arrives, gone after a few
  *  seconds or a click. */

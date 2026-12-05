@@ -3,7 +3,7 @@
  * weekly-leaderboard-broadcast.mjs
  * Posts a single celebratory notification to the whole community
  * showing the past week's top editors, top completers (across all datasets)
- * and top Cilia Questers on the Retina (scripts/weekly-quests.mjs).
+ * and top Questers: Cilia Quests and glia answers (scripts/weekly-quests.mjs).
  *
  * Targets `notifications.target_type = 'all'` — surfaces in every
  * user's notification feed and (optionally) chat.
@@ -99,7 +99,7 @@ async function main() {
     // The top twenty of each: the podium takes three, the rest scroll.
     topEditors(supabaseGet, week.startISO, week.endISO, 20),
     topCompleters(supabaseGet, week.startISO, week.endISO, 20),
-    // Cilia Quests (Ames 2026-11-05). A copy that cannot be read leaves the
+    // Quests (Ames 2026-11-05). A copy that cannot be read leaves the
     // section out; it never holds up the rest of the broadcast.
     topQuesters(supabaseGet, week.weekStart, 20).catch(e => { console.warn('[broadcast] quest champions skipped:', e.message); return null; }),
   ]);
@@ -122,7 +122,7 @@ async function main() {
     `**Most Cells**`,  // "Most Cells", not "Top Completers" (Ames 2026-11-05)
     formatList(completersRaw, names, 'cell', 'cells'),
     ``,
-    ...(questersRaw ? [`**Top Cilia Questers**`, formatList(questersRaw, names, 'quest', 'quests'), ``] : []),
+    ...(questersRaw ? [`**Top Questers**`, formatList(questersRaw, names, 'quest', 'quests'), ``] : []),
     `Across all datasets, every edit and every completion brings the connectome a little closer to done. Keep going! 🧬`,
   ].join('\n');
 

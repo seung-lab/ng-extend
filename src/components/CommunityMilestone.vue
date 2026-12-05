@@ -55,8 +55,9 @@ const known = computed(() => !!shown.value && isTrack(shown.value.track) && !sho
 const done = computed(() => {
   const c = shown.value;
   if (!c) return 0;
-  const n = c.track === 'fragments' ? fragmentsDone.value : communityCounts.value[c.track];
-  return Math.max(n ?? 0, c.value);
+  // Lost Fragments: the live count when this page has it, else the server's hourly one.
+  const n = Math.max(communityCounts.value[c.track] ?? 0, c.track === 'fragments' ? fragmentsDone.value ?? 0 : 0);
+  return Math.max(n, c.value);
 });
 const next = computed(() => shown.value && known.value && !isSummary.value ? nextMilestoneAfter(shown.value.track, done.value) : 0);
 const toGo = computed(() => Math.max(0, next.value - done.value));

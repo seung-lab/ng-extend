@@ -6,8 +6,8 @@
  * The server counts and decides (supabase-community-milestones.sql, hourly):
  * community_progress holds the count per track, community_milestones one row
  * per milestone reached, with banner false when another banner went out in the
- * week before. Lost Fragments counts on Firebase and comes in through
- * util/fragment_milestones.ts, into the same banner.
+ * week before. Lost Fragments also celebrates the moment it is reached, from
+ * util/fragment_milestones.ts, into the same banner; its bell is the server's.
  *
  * Each celebration shows once per browser, then a click closes it; its
  * notification brings it back (#nge-milestone=cells:5000), with no confetti.
@@ -33,6 +33,7 @@ export function milestoneAt(track: Track, n: number): number {
   if (track === 'edits') return Math.floor(n / 100000) * 100000;
   if (track === 'quests') return Math.floor(n / 2500) * 2500;
   if (track === 'players') return n < 100 ? 0 : n < 250 ? 100 : n < 500 ? 250 : Math.floor(n / 500) * 500;
+  if (track === 'quests') return Math.floor(n / 2500) * 2500;
   return n < 500 ? 0 : n < 1000 ? 500 : Math.floor(n / 1000) * 1000;
 }
 /** The next milestone above n. */
@@ -41,6 +42,7 @@ export function nextMilestoneAfter(track: Track, n: number): number {
   if (track === 'edits') return (Math.floor(n / 100000) + 1) * 100000;
   if (track === 'quests') return (Math.floor(n / 2500) + 1) * 2500;
   if (track === 'players') return n < 100 ? 100 : n < 250 ? 250 : n < 500 ? 500 : (Math.floor(n / 500) + 1) * 500;
+  if (track === 'quests') return (Math.floor(n / 2500) + 1) * 2500;
   return n < 500 ? 500 : (Math.floor(n / 1000) + 1) * 1000;
 }
 
@@ -58,6 +60,7 @@ export function milestoneLine(track: Track, m: number): string {
   if (track === 'cells') return `Together we just completed ${fmt(m)} cells.`;
   if (track === 'edits') return `Together we just made ${fmt(m)} edits.`;
   if (track === 'players') return `Together we are now ${fmt(m)} players strong.`;
+  if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   if (track === 'summary') return 'Everything Pyr has done so far, together.';
   if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   return `Together we just completed ${fmt(m)} Lost Fragments.`;
@@ -183,7 +186,7 @@ export async function loadCommunityMilestones(): Promise<void> {
 /** The track nearest its next milestone, for the Dataset Stats line. */
 export function nearestMilestone(): { track: Track; next: number; toGo: number } | null {
   let best: { track: Track; next: number; toGo: number; frac: number } | null = null;
-  for (const t of ['cells', 'edits', 'players'] as Track[]) {
+  for (const t of COUNTED) {
     const n = communityCounts.value[t];
     if (n == null) continue;
     const next = nextMilestoneAfter(t, n), prev = milestoneAt(t, n);

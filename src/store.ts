@@ -6050,11 +6050,18 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       current.sort((a: any, b: any) => String(b.send_at || b.created_at).localeCompare(String(a.send_at || a.created_at)));
     }
     // Community milestones: only the newest stays in the feed (Ames
-    // 2026-11-20: "keep the most recent milestone in their notifications").
+    // 2026-11-20: "keep the most recent milestone in their notifications"),
+    // of each kind (cells, Lost Fragments, Quests...), so a Quest milestone
+    // never takes away the one that replays Lost Fragments (2026-12-01).
     // The list is newest first, so the first one found is kept.
-    let milestoneKept = false;
-    const isMilestone = (n: Notification) => /#nge-milestone=/.test(String(n.body || ''));
-    notifications.value = current.filter(n => !isMilestone(n) || (milestoneKept ? false : (milestoneKept = true)));
+    const milestonesKept = new Set<string>();
+    notifications.value = current.filter(n => {
+      const kind = String(n.body || '').match(/#nge-milestone=([a-z]+)/)?.[1];
+      if (!kind) return true;
+      if (milestonesKept.has(kind)) return false;
+      milestonesKept.add(kind);
+      return true;
+    });
 
     // Everything in the feed now counts as delivered from here on.
     const before = prefsStore.prefs.notifDelivered || [];
@@ -8150,6 +8157,12 @@ export const useChatStore = defineStore('chat', () => {
       const target = mine && row.notification_id == null ? onlineTarget(row.text || '') : null;
       if (target) void answerOnline(target);
       // nkem_test takes a beat to answer, like it used to.
+      // Nurro announces the month's champions: confetti for everyone here,
+      // live only (Ames 2026-12-01). AchievementToast.vue throws it.
+      if (!row.user_id && row.rank === 'bot' && row.name === NURRO_NAME && /^(Congratulations to|And to) .*\bTop (Editors|Contributors)\b/.test(row.text || '')
+          && Date.now() - date.getTime() < 120_000) {
+        document.dispatchEvent(new CustomEvent('nge:champions-cheer'));
+      }
       // Lines sent close together can arrive out of order (Ames 2026-11-01).
       const pushed = chatMessages.value[chatMessages.value.length - 1], before = chatMessages.value[chatMessages.value.length - 2];
       if (before && before.dateTime.getTime() > pushed.dateTime.getTime()) {
