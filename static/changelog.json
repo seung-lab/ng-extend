@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-05T00:24:18Z",
+      "title": "Quest bar says when it is finding your cell",
+      "digest": "minor",
+      "items": [
+        "When you press Play on a Cilia Quest, the slim quest bar now says Finding your next cell while Pyr gets it, instead of saying you have no quest cell yet."
+      ]
+    },
+    {
       "at": "2026-12-04T22:24:00Z",
       "title": "Holiday tree links",
       "items": [
