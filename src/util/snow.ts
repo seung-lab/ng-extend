@@ -137,7 +137,7 @@ function step(s: Sheet, dt: number) {
   const mx = mouse.x - rect.left, my = mouse.y - rect.top;
   // a breath of wind, and a gust about every twenty seconds
   const gust = Math.pow(Math.max(0, Math.sin(time * 0.31)), 10);
-  const wind = 9 * Math.sin(time * 0.23) + 5 * Math.sin(time * 0.61 + 2) + 85 * gust * Math.sign(Math.sin(time * 0.155) || 1);
+  const wind = 9 * Math.sin(time * 0.23) + 5 * Math.sin(time * 0.61 + 2) + 85 * gust * Math.sign(Math.sin(time * 0.155) || 1) + 520 * blow;
   for (let i = s.flakes.length - 1; i >= 0; i--) {
     const f = s.flakes[i];
     const near = 0.35 + 0.65 * f.z;
@@ -149,7 +149,7 @@ function step(s: Sheet, dt: number) {
     }
     f.vx *= Math.exp(-dt * 1.6); f.vy *= Math.exp(-dt * 1.6);
     f.x += (wind * near + Math.sin(time * 1.1 + f.phase) * 10 * near + f.vx) * dt;
-    f.y += ((26 + 52 * f.z) * (1 + 0.25 * gust) + f.vy) * dt;
+    f.y += ((26 + 52 * f.z) * (1 + 0.25 * gust) * (1 - 0.45 * Math.abs(blow)) + f.vy) * dt;
     if (f.y > s.h + 14) {
       if (s.flakes.length > want) s.flakes.splice(i, 1); else Object.assign(f, newFlake(s, false));
     } else if (f.x > s.w + 70) f.x -= s.w + 130;
@@ -294,6 +294,45 @@ function fling(dt: number, now: number) {
   }
 }
 
+/* A big wind now and then (Ames 2026-12-04: "a wind occasionally blow by that
+   blows the snow off the cell"): once the snow has mostly settled, every
+   minute or two a wind crosses the view for a few seconds, the flakes stream
+   sideways, the settled snow leaves the branches in that direction and the
+   ornaments swing. It settles again afterwards. */
+const BLOW_MS = 2800;
+let blowAt = 0, blowEnd = 0, blowDir = 1, blow = 0;
+function bigWind(dt: number, now: number) {
+  blow = 0;
+  if (!on || calm()) return;
+  if (!blowAt) blowAt = now + 50_000 + Math.random() * 30_000;
+  if (now >= blowAt && now >= blowEnd && amount > 0.55) {
+    blowEnd = now + BLOW_MS;
+    blowDir = Math.random() < 0.5 ? -1 : 1;
+    blowAt = now + 75_000 + Math.random() * 50_000;
+  }
+  if (now >= blowEnd) return;
+  const k = Math.sin(Math.PI * (1 - (blowEnd - now) / BLOW_MS));
+  blow = k * blowDir;
+  jostle(0.15 + 0.35 * k);
+  const before = amount;
+  amount = Math.max(0.03, amount - 0.62 * k * dt);
+  settleFrom = now + 5000;
+  for (const s of sheets) {
+    const n = Math.min(50, Math.round((before - amount) * 1400 * Math.random() * 2));
+    for (let i = 0; i < n && tree && s.puffs.length < 900; i++) {
+      const p = onSheet(s, tree.snow[Math.floor(Math.random() * tree.snow.length)]);
+      if (!p) continue;
+      s.puffs.push({
+        x: p.x + (Math.random() - 0.5) * 24, y: p.y + (Math.random() - 0.5) * 14, z: 1, size: 1.4 + Math.random() * 3.6, phase: Math.random() * 6.283,
+        vx: blowDir * (160 + 300 * Math.random()) * (0.4 + k), vy: -30 + (Math.random() - 0.5) * 70,
+        life: 0.9 + Math.random() * 0.6, kind: 0,
+      });
+    }
+  }
+}
+/** For checks: the big wind now. */
+(window as any).__ngeSnowWind = () => { blowAt = 1; run(); };
+
 function frame(now: number) {
   raf = 0;
   if (document.hidden) { last = 0; raf = requestAnimationFrame(frame); return; }
@@ -306,9 +345,10 @@ function frame(now: number) {
   // Settling, or melting.
   const before = amount;
   fling(dt, now);
+  bigWind(dt, now);
   if (on) amount = still ? 1 : (now > settleFrom && flakesReached() ? Math.min(1, amount + gap / SETTLE_MS) : amount);
   else amount = Math.max(0, amount - (still ? 1 : gap / MELT_MS));
-  if (amount !== before && (now - lastScene > (on && spin < SPIN_FREE ? 250 : 40) || amount === 0 || amount === 1)) { lastScene = now; settle(); }
+  if (amount !== before && (now - lastScene > (on && spin < SPIN_FREE && !blow ? 250 : 40) || amount === 0 || amount === 1)) { lastScene = now; settle(); }
   if (on && !still) {
     findSheets();
     for (const s of sheets) { step(s, dt); paint(s); }
