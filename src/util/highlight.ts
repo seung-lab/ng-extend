@@ -1287,6 +1287,12 @@ function saveColorSetting(key: string, patch: ColorSettings) {
   if (lesson) return;
   try { localStorage.setItem(BY_COLOR_KEY, JSON.stringify(all)); } catch { /* private mode */ }
 }
+/** Point, in Highlight's Click row, only when Settings turns it on (Ames
+ *  2026-12-05: "I dunno about point ... make it so you can turn it on via
+ *  settings"). Off by default. MEC keeps it: it can't trace. */
+export function highlightPointOn(): boolean {
+  try { return useUserPreferencesStore().prefs.highlightPoint === true; } catch { return false; }
+}
 export function clickModeOf(key: string): HighlightClickMode {
   const m = colorSettings()[key]?.mode;
   if (m === 'two' || m === 'chain' || m === 'one' || m === 'point') return m;

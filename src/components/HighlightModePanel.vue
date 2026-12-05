@@ -16,7 +16,7 @@ import type { BranchWay } from '../util/branch_tree';
 import { runPanelTrace, runParticleBurst, runPanelLap } from '../util/holo_trace';
 import { pointParticlesOn } from '../util/point_particles';
 import HighlightHelp from './HighlightHelp.vue';
-import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, clickPointsOf, setClickPointsOf, addClickPoints, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, teamHighlightOn, type Pick, type HighlightStyle } from '../util/highlight';
+import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, clickPointsOf, setClickPointsOf, addClickPoints, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, teamHighlightOn, highlightPointOn, type Pick, type HighlightStyle } from '../util/highlight';
 import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer } from '../util/mec_marks';
 
 const emit = defineEmits({ hide: null });
@@ -393,9 +393,10 @@ const chainOn = computed(() => clickMode.value === 'chain' && !labOn.value && !p
 /** MEC can't trace (toknow, report 684): its Click row still offers the two
  *  ways that need no tracing, One click (a spot) and Point. */
 const mecClicks = computed(() => !!noTrace.value && !picked().lab && !isOneClickStyle(allStyles.value.find(s => s.key === styleKey.value)));
-const clickModes = computed<ClickMode[]>(() => (mecClicks.value ? ['one', 'point'] : CLICK_MODES));
+// Point only with its setting on (Ames 2026-12-05); MEC always has it, as it can't trace.
+const clickModes = computed<ClickMode[]>(() => (mecClicks.value ? ['one', 'point'] : CLICK_MODES.filter(m => m !== 'point' || highlightPointOn())));
 const shownMode = computed<ClickMode>(() => (clickModes.value.includes(clickMode.value) ? clickMode.value : clickModes.value[0]));
-const pointOn = computed(() => clickMode.value === 'point' && (!labOn.value || mecClicks.value) && !picked().lab);
+const pointOn = computed(() => clickMode.value === 'point' && clickModes.value.includes('point') && (!labOn.value || mecClicks.value) && !picked().lab);
 const clickWord = computed(() => (isTouchRef.value ? 'Tap' : 'Ctrl + click'));
 /** Each Click button says what it does (toknow, report 677). */
 function clickTip(m: ClickMode): string {
@@ -1055,7 +1056,7 @@ onBeforeUnmount(() => {
         <span class="nge-hl-width-val">{{ tintUm }} <span class="nge-hl-unit">µm</span></span>
       </label>
       <div v-if="!labOn || mecClicks" class="nge-hl-show3d nge-hl-show3d--wrap">
-        <div class="nge-hl-switch nge-hl-switch--3 nge-hl-switch--4" role="radiogroup" aria-label="Click" :data-on="oneClick ? 'hide' : 'show'" :style="mecClicks ? { gridTemplateColumns: 'repeat(2, 1fr)' } : undefined">
+        <div class="nge-hl-switch nge-hl-switch--3" :class="{ 'nge-hl-switch--4': clickModes.length === 4 }" role="radiogroup" aria-label="Click" :data-on="oneClick ? 'hide' : 'show'" :style="mecClicks ? { gridTemplateColumns: 'repeat(2, 1fr)' } : undefined">
           <button v-for="m in clickModes" :key="m" type="button" role="radio" :aria-checked="shownMode === m ? 'true' : 'false'" :tabindex="shownMode === m ? 0 : -1"
                   class="nge-hl-switch-opt" :title="clickTip(m)" @click="setClickMode(m)"
                   @keydown.right.prevent.stop="stepClickMode(1)" @keydown.left.prevent.stop="stepClickMode(-1)">{{ CLICK_NAMES[m] }}</button>
