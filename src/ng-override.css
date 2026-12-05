@@ -2236,17 +2236,3 @@ label.perspective-panel-show-slice-views:has(input.nge-slice-opacity:not([style*
 .neuroglancer-data-panel-layout-controls > button.nge-spin-btn { padding: 0; cursor: pointer; }
 .neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { display: block; }
 .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on { color: #6ff; border-color: #6ff; background-color: rgba(0, 60, 70, 0.7); }
-
-/* A list heading's count sits on its own between the name and the buttons,
-   and stays shown on hover (Nseraf, report 687: "2/423" ran into + Folder,
-   and hovering a folder covered its count). */
-.nge-h > .nge-h-rest.nge-h-count { flex: none; margin-left: 6px; font-variant-numeric: tabular-nums; }
-.nge-h:hover > .nge-h-rest.nge-h-count,
-.nge-h:hover > .nge-h-count > .neuroglancer-segment-list-status-message { visibility: visible !important; }
-/* A folder's heading keeps no empty space for its buttons: they take their
-   room from the name only while the mouse is on it. */
-.nge-h.nge-seg-list-heading--folder .nge-h-region { width: auto !important; }
-@media (hover: hover) and (pointer: fine) {
-  .nge-h.nge-seg-list-heading--folder .nge-h-hover { position: static !important; display: none !important; }
-  .nge-h.nge-seg-list-heading--folder:hover .nge-h-hover { display: flex !important; opacity: 1; pointer-events: auto; }
-}

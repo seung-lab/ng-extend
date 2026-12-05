@@ -2,11 +2,10 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
-      "at": "2026-12-05T01:20:55Z",
-      "title": "Segment list fixes",
+      "at": "2026-12-05T03:45:13Z",
+      "title": "Segment list and MEC Marks fixes",
       "items": [
         "In the segment list, Shift+click picks every cell from the last one you clicked, even after scrolling the list.",
-        "A list or folder count has its own place and stays shown when you hover the heading.",
         "On MEC, Marks no longer opens by itself when you place a mark, and lists Checked once the cell has some."
       ]
     },
