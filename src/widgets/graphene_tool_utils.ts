@@ -49,6 +49,33 @@ export function activeGrapheneToolKind(): 'multicut' | 'merge' | null | undefine
   } catch { return undefined; }
 }
 
+/** The layer the cut tool works on: the one whose tool is the cut, else the
+ *  selected layer when it has a cut state, else the shown cell layer. The
+ *  selected layer alone is not enough: with Checked selected the cut still
+ *  takes Ctrl+clicks, and the bar read 0 points while three were placed
+ *  (synapse123, reports 694 and 695). */
+export function cutToolLayer(): any {
+  const viewer = (window as any)['viewer'];
+  if (!viewer?.layerManager) return null;
+  const hasCut = (l: any) => !!l?.graphConnection?.value?.state?.multicutState;
+  try {
+    for (const ml of viewer.layerManager.managedLayers ?? []) {
+      const t = ml.layer?.tool?.value;
+      if (t && /multicut/.test(toolKind(t)) && hasCut(ml.layer)) return ml.layer;
+    }
+    const sel = viewer.selectedLayer?.layer?.layer;
+    if (hasCut(sel)) return sel;
+    const managed = viewer.layerManager.managedLayers ?? [];
+    let first: any = null;
+    for (const ml of managed) {
+      if (!hasCut(ml.layer)) continue;
+      if (!first) first = ml.layer;
+      if (ml.visible !== false && !ml.archived) return ml.layer;
+    }
+    return first;
+  } catch { return null; }
+}
+
 export function exitGrapheneTool() {
   const viewer = (window as any)['viewer'];
   if (!viewer) return;

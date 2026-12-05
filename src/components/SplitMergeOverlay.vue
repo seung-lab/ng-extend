@@ -3,7 +3,7 @@ import { computed, ref, shallowRef, toRaw, watch } from 'vue';
 import { useSplitMergeOverlayStore, useUserPreferencesStore } from 'src/store';
 import { ngeCutPointScale } from 'neuroglancer/annotation/point';
 import { useTutorialStore } from '../store-pyr';
-import { exitGrapheneTool } from '../widgets/graphene_tool_utils';
+import { exitGrapheneTool, cutToolLayer } from '../widgets/graphene_tool_utils';
 import { undoStaleCutClear, forgetStaleCutClear } from '../util/stale_cut_points';
 import { reapAfterCut, setReapAfterCut } from '../util/scythe';
 import { currentSegLayer } from '../datasets';
@@ -212,11 +212,19 @@ function clearPoints() {
   // Flag the clear FIRST so the DOM scanner doesn't misread the points
   // resetting to 0 as a split submit ("Submitting split...").
   store.markCleared();
-  const multicutEl = document.querySelector('.graphene-multicut');
-  if (multicutEl) {
-    const icons = multicutEl.querySelectorAll('.neuroglancer-icon');
-    if (icons[1]) (icons[1] as HTMLElement).click();
+  // Clear the cut's own points, as neuroglancer's Clear does. Clicking the
+  // first bar's second icon could press a bar left behind by an older tool,
+  // and a point stayed on screen after Clear (synapse123, report 694).
+  const ms = multicutState();
+  if (ms) {
+    try { ms.reset(); } catch (e) { console.warn('[cut] Clear could not reset the points:', e); }
+    store.updatePointCounts(ms.sinks?.size ?? 0, ms.sources?.size ?? 0);
+    readCutPoints();
+    return;
   }
+  const bars = document.querySelectorAll('.graphene-multicut');
+  const clear = bars[bars.length - 1]?.querySelector('.neuroglancer-icon[title="Clear multicut"]') as HTMLElement | null;
+  clear?.click();
 }
 
 /** Empty the merge queue, with neuroglancer's own "Clear pending merges". */
@@ -330,7 +338,7 @@ interface CutPointRow { key: string; color: 'red' | 'blue'; n: number; seg: stri
 // them, or the × asked the set to delete a copy it never had (Ames 2026-11-30).
 const cutPoints = shallowRef<CutPointRow[]>([]);
 function multicutState(): any {
-  try { return (currentSegLayer()?.layer as any)?.graphConnection?.value?.state?.multicutState ?? null; } catch { return null; }
+  try { return cutToolLayer()?.graphConnection?.value?.state?.multicutState ?? null; } catch { return null; }
 }
 function readCutPoints() {
   const ms = multicutState();
