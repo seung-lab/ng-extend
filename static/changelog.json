@@ -6,7 +6,8 @@
       "title": "Lost Fragments: the start point",
       "items": [
         "Each Lost Fragment shows its start point under its name, with Go to start to fly back there and Copy for the coordinates.",
-        "Your fragment is the piece at its start point: if other cells are merged into it, cut them off. The how to says so too."
+        "Your fragment is the piece at its start point: if other cells are merged into it, cut them off. The how to says so too.",
+        "Next and Previous always put the crosshairs on the new fragment's start point. They could stay on the last fragment's spot."
       ]
     },
     {
