@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-05T14:50:01Z",
+      "title": "Lost Fragments: the start point",
+      "items": [
+        "Each Lost Fragment shows its start point under its name, with Go to start to fly back there and Copy for the coordinates.",
+        "Your fragment is the piece at its start point: if other cells are merged into it, cut them off. The how to says so too.",
+        "Next and Previous always put the crosshairs on the new fragment's start point. They could stay on the last fragment's spot."
+      ]
+    },
+    {
       "at": "2026-12-05T14:34:00Z",
       "title": "Point moves to Settings",
       "items": [
