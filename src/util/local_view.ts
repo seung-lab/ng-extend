@@ -228,6 +228,16 @@ let boot: string | null = null;
 export function bootHash(): string {
   if (boot !== null) return boot;
   boot = location.hash;
+  // The trees' share links (?tree) always open on the tree: a view this
+  // browser kept from an earlier visit is not brought back (it came back
+  // with no cell on screen for Ames, 2026-12-04: "I have no neuron").
+  let treeLink = false;
+  try { treeLink = new URLSearchParams(location.search).has('tree'); } catch { /* */ }
+  if (treeLink) {
+    if (boot && boot !== '#') { try { history.replaceState(history.state, '', location.pathname + location.search + '#'); } catch { /* */ } }
+    boot = '';
+    return boot;
+  }
   if (isViewWithoutLayers(boot)) {
     // An old address for a view with no layers (one came back from Chrome's
     // address bar for Ames, 2026-11-16) opened a blank screen until a

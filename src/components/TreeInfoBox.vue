@@ -30,7 +30,7 @@ const FLY: Row[] = [
   ['Brain region', ['Optic lobe: medulla and lobula']],
   ['Function', ['Helps the fly see motion. Each of its thousands of branch tips works on its own.']],
   ['Synapses', ['69,948 inputs', '98,624 outputs']],
-  ['Length', ['About 104 mm of branches']],
+  ['Length', ['About 10 cm of branches']],
 ];
 const MOUSE: Row[] = [
   ['Cell type', ['Pyramidal cell']],
