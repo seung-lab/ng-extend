@@ -28,7 +28,8 @@ const FLY: Row[] = [
   ['Cell type', ['CT1']],
   ['Species', ['Fruit fly']],
   ['Brain region', ['Optic lobe: medulla and lobula']],
-  ['Function', ['Helps the fly see motion. Each of its thousands of branch tips works on its own.']],
+  ['Function', ['Helps the fly see motion']],
+  ['Neurotransmitter', ['GABA (inhibitory)']],
   ['Synapses', ['69,948 inputs', '98,624 outputs']],
   ['Length', ['About 10 cm of branches']],
 ];
@@ -36,11 +37,16 @@ const MOUSE: Row[] = [
   ['Cell type', ['Pyramidal cell']],
   ['Species', ['Mouse']],
   ['Brain region', ['Medial entorhinal cortex']],
-  ['Function', ["Part of the brain's map of where you are."]],
+  ['Function', ["Part of the brain's map of where you are"]],
   ['Mapped by', ['Pyr players']],
 ];
 const rows = props.fly ? FLY : MOUSE;
 
+// Bottom left: who it is from, and where to go next (Ames 2026-12-04).
+const credit = props.fly
+  ? { from: 'Amy Sterling, Seung & Murthy Labs, Princeton University', link: 'flywire.ai', href: 'https://flywire.ai' }
+  : { from: 'Amy Sterling, Seung Lab, Princeton University', link: 'connectome.quest', href: 'https://connectome.quest' };
+const arrived = ref(false);
 const shown = ref(false);
 const cardEl = ref<HTMLElement | null>(null);
 const frameEl = ref<HTMLElement | null>(null);
@@ -63,7 +69,7 @@ onMounted(() => {
 });
 function arrive() {
   timer = setTimeout(async () => {
-    shown.value = true;
+    shown.value = true; arrived.value = true;
     await nextTick();
     drawFrame();
     try { obs = new ResizeObserver(drawFrame); if (cardEl.value) obs.observe(cardEl.value); } catch { /* drawn once */ }
@@ -88,6 +94,11 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
         </template>
       </dl>
     </section>
+    <div v-if="arrived" class="ng-extend nge-tree-credit">
+      <b>Happy Holidays</b>
+      <span>from {{ credit.from }}</span>
+      <a :href="credit.href" target="_blank" rel="noopener">{{ credit.link }}</a>
+    </div>
   </teleport>
 </template>
 
@@ -119,4 +130,14 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
 /* Phones and narrow windows: no card, the tree has the whole screen (Ames 2026-12-04). */
 @media (max-width: 760px), (max-height: 480px) { .nge-tree-info { display: none; } }
 @media (prefers-reduced-motion: reduce) { .nge-tree-info .nge-intro-dot, .nge-tree-info-rows dt, .nge-tree-info-rows dd { animation: none; opacity: 1; } }
+.nge-tree-credit { position: fixed; left: max(16px, 1vw); bottom: max(16px, 1vw); z-index: 900; max-width: min(34em, calc(100vw - 32px));
+  display: flex; flex-direction: column; gap: 0.2em; font: clamp(12px, 0.68vw, 56px)/1.35 'Inter', 'Roboto', sans-serif; color: #cfe0ff;
+  text-shadow: 0 0 0.6em #000, 0 0 1.2em #000; animation: nge-tree-credit-in 900ms ease-out both; }
+.nge-tree-credit b { font: 700 1.15em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #ffe6b3; text-shadow: 0 0 1em rgba(255, 190, 80, 0.55); }
+.nge-tree-credit a { align-self: flex-start; margin-top: 0.15em; font-weight: 700; color: #7ecaff; text-decoration: none; border-bottom: 1px solid rgba(126, 202, 255, 0.5); }
+.nge-tree-credit a:hover { color: #fff; border-bottom-color: #fff; }
+@keyframes nge-tree-credit-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Phones: the spin button has the bottom right, so the words stay left of it. */
+@media (max-width: 760px) { .nge-tree-credit { max-width: calc(100vw - 190px); font-size: 11px; } }
+@media (prefers-reduced-motion: reduce) { .nge-tree-credit { animation: none; } }
 </style>

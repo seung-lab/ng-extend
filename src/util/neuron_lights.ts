@@ -116,9 +116,9 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls { top: auto !importa
   font-size: clamp(13px, 1.15vw, 64px); color: #ffe6b3; }
 #nge-tree-curtain.nge-tree-curtain--up { opacity: 0; pointer-events: none; }
 /* A string of lights across the top, lit one bulb at a time (Ames 2026-12-04: "string lights across the top of the page as it loads"). */
-#nge-tree-curtain .nge-tc-string { position: absolute; left: 0; right: 0; top: 0; height: clamp(40px, 5vw, 220px); }
+#nge-tree-curtain .nge-tc-string { position: absolute; left: 0; right: 0; top: 0; height: clamp(28px, 3.2vw, 150px); }
 #nge-tree-curtain .nge-tc-string svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-#nge-tree-curtain .nge-tc-bulb { position: absolute; width: 0.85em; height: 1.15em; margin: 0 0 0 -0.42em; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+#nge-tree-curtain .nge-tc-bulb { position: absolute; font-size: 0.6em; width: 0.85em; height: 1.15em; margin: 0 0 0 -0.42em; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
   background: var(--c); opacity: 0.16; animation: nge-tc-on 420ms ease-out forwards, nge-tc-twinkle 2.6s ease-in-out infinite; animation-delay: var(--d), calc(var(--d) + 600ms); }
 #nge-tree-curtain .nge-tc-bulb::before { content: ''; position: absolute; left: 30%; right: 30%; top: -0.22em; height: 0.3em; border-radius: 0.1em; background: #3a4666; }
 @keyframes nge-tc-on { from { opacity: 0.16; box-shadow: none; transform: scale(0.85); } 60% { transform: scale(1.18); } to { opacity: 1; box-shadow: 0 0 0.9em 0.15em var(--c), 0 0 2.4em 0.5em color-mix(in srgb, var(--c) 45%, transparent); transform: scale(1); } }
