@@ -3,9 +3,11 @@
   "entries": [
     {
       "at": "2026-12-05T01:20:55Z",
-      "title": "Shift+click picks across a scroll",
+      "title": "Segment list fixes",
       "items": [
-        "In the segment list, Shift+click picks every cell from the last one you clicked, even after scrolling the list."
+        "In the segment list, Shift+click picks every cell from the last one you clicked, even after scrolling the list.",
+        "A list or folder count has its own place and stays shown when you hover the heading.",
+        "On MEC, Marks no longer opens by itself when you place a mark, and lists Checked once the cell has some."
       ]
     },
     {

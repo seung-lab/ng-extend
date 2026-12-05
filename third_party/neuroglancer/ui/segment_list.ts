@@ -1588,7 +1588,9 @@ class SegmentListGroupSelected extends SegmentListGroupBase {
     }
     const region = make('nge-h-region');
     const swap = make('nge-h-swap');
-    const rest = make('nge-h-rest');
+    // The count has its own place beside the name, never under the buttons
+    // or + Folder (Nseraf, report 687: big counts were covered).
+    const rest = make('nge-h-rest nge-h-count');
     const hover = make('nge-h-hover');
     rest.append(this.selectionStatusMessage);
     const nested = heading.querySelector('.nge-seg-folder-nested');
@@ -1614,7 +1616,7 @@ class SegmentListGroupSelected extends SegmentListGroupBase {
     // rest so + Folder never moves.
     const danger = make('nge-h-danger');
     if (kind !== 'folder') danger.append(divider, this.starAllButton);
-    swap.append(rest, hover);
+    swap.append(hover);
     region.append(swap);
     // + Folder (and Select on touch screens) on In view, Move down on Pasted
     const tails = [...heading.querySelectorAll<HTMLElement>('.nge-seg-touch-select, .nge-seg-folder-new, .nge-seg-list-keep')];
@@ -1628,7 +1630,7 @@ class SegmentListGroupSelected extends SegmentListGroupBase {
     const caret = heading.querySelector<HTMLElement>('.nge-seg-folder-caret');
     const swatch = heading.querySelector<HTMLElement>('.nge-seg-folder-color');
     if (caret) heading.append(caret);
-    heading.append(this.visibilityToggleAllButton, label, region);
+    heading.append(this.visibilityToggleAllButton, label, rest, region);
     if (swatch) heading.append(swatch);
   }
 
