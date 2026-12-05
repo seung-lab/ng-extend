@@ -478,11 +478,28 @@ async function open(row: OrphanSeg) {
     // layer once it exists (Ames 2026-11-21: Skip "gives me empty 3D").
     if (fresh) { await freshLayers(); if (active.value?.id !== row.id) return; }
     history.jumpToCell(row.id, row.pt);
+    // Just after fresh layers the viewer ignores a new position for a beat,
+    // and the crosshairs stayed on the last fragment (Nseraf, report 698).
+    if (fresh) await settleAt(row);
   }
   closeSelectionPanel();
   if (isMine(row.id) || saved) firstViewSave(row.id, !!saved);
   else setTimeout(() => { if (activeFragment.id === row.id && isMine(row.id)) firstViewSave(row.id, false); }, 1500);
   await followRoot(row);
+}
+/** Put the crosshairs on the fragment's start point, again until the viewer
+ *  takes it (5 s at most): fresh layers leave it ignoring positions briefly. */
+async function settleAt(row: OrphanSeg) {
+  if (!row.pt) return;
+  const v: any = (window as any).viewer;
+  for (let i = 0; i < 50 && active.value?.id === row.id; i++) {
+    try {
+      const p = v.navigationState.position.value;
+      if (p?.length === 3 && row.pt.every((n, k) => Math.abs(p[k] - n) < 1)) return;
+      v.navigationState.position.value = Float32Array.from(row.pt);
+    } catch { /* viewer busy */ }
+    await new Promise(res => setTimeout(res, 100));
+  }
 }
 /** Skip, Release or Complete: the next fragment starts without this one's marks. */
 let freshNext = false;
