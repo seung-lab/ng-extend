@@ -2,6 +2,13 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-05T01:20:55Z",
+      "title": "Shift+click picks across a scroll",
+      "items": [
+        "In the segment list, Shift+click picks every cell from the last one you clicked, even after scrolling the list."
+      ]
+    },
+    {
       "at": "2026-12-05T00:24:18Z",
       "title": "Quest bar says when it is finding your cell",
       "digest": "minor",
