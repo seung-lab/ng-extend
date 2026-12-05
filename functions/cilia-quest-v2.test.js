@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {QUESTS,questFor,questRows,questListFor,questMirrorRows,planQuestUpdate}=require('./sheet-policy');
-const {questList,syncQuest}=require('./sheet-sync');
+const {questList,syncQuest,forgetQuestReads}=require('./sheet-sync');
 const me={id:'mine',display_name:'Pat Player',username:'pat'};
 const H=['Index','Soma Coords','Latest SegID','SegID used','Cell Class','Cell Class (machine)','Confidence Cell Class \n(machine)','Cell Type','Cell Type \n(machine)','Confidence Cell Type \n(machine)','Machine soma \nlocation','Neuroglancer predictions link','Centriole 1','Score 1','Centriole 2','Score 2','Distance 1-2 (nm)','Flag','Search radius (um)','Model','Centriole 1 correct','Centriole 2 correct','Centriole 1 is...','Centriole 2 is...','Cilium status','Cilium split or \nmerged?','Annotated link','Notes','Checked by','Date','Basal body coords','Daughter centriole coords'];
 const row=(over={})=>{const r=['H1745','23889, 20875, 834','720575940559865187','720575940559865180','AC','AC','1.00','ON SAC','','0.96','GCL','https://spelunker.cave-explorer.org/#!middleauth+https://global.daf-apis.com/nglstate/api/v1/6347932450684928','23867, 20922, 856','0.546','23948, 20973, 866','0.318','1583','','8','m'];while(r.length<H.length) r.push('');for(const [k,v] of Object.entries(over)) {assert.ok(H.includes(k),k);r[H.indexOf(k)]=v;}return r;};
@@ -79,14 +79,21 @@ test('through the sheet: Main is read by its predicted rows, and only the matche
  const tabs={Main:[HM,blank('A4'),blank('A5'),mainRow({'Index':'E998','Soma Coords':'1, 2, 3','SegID used':'77'},'2'),blank('A7'),mainRow({'Index':'E895','Soma Coords':'4, 5, 6','SegID used':'78'},'1'),mainRow({'Index':'H378','Soma Coords':'7, 8, 9','SegID used':'79'},'3'),blank('A9')],
   centriole_predictions:[H,row({'Index':'Z9','Checked by':'Someone Else','Cilium status':'No cilium'}),row()]};
  const {api,reads,writes}=fakeSheet(tabs);
+ forgetQuestReads();
  const list=await questList('retina_cilia_v2',null,api);
  assert.deepEqual(list.map(r=>r.index),['E998','E895','H378','Z9','H1745'],'the predicted cells of Main, then the first cells');
  assert.deepEqual(questListFor(list,me).rows.map(r=>r.index),['E895','E998','H378','H1745'],'offered by Priority; the first cells, with none, after');
  assert.deepEqual(reads.filter(r=>r.startsWith("'Main'")),["'Main'!A1:AZ10","'Main'!D2:D","'Main'!A4:AZ4","'Main'!A6:AZ7"],'never the whole of Main');
  // A cell of Main: its own row, and the marks go in the note (no column for them).
  const e895={quest:'retina_cilia_v2',segmentId:'78',index:'E895',soma:'4, 5, 6'};
+ reads.length=0;
  await syncQuest({...e895,action:'quest_claim'},me,null,api);
  assert.deepEqual(writes,[{range:"'Main'!AD6",values:[['Pat Player']]}]);
+ assert.deepEqual(reads,["'Main'!A1:AZ10","'Main'!A6:AZ6"],'a claim reads the header and its one row');
+ // The claim shows in the next list with no read at all (Ames 2026-12-04: faster).
+ reads.length=0;
+ assert.equal((await questList('retina_cilia_v2',null,api)).find(r=>r.index==='E895').annotator,'Pat Player');
+ assert.deepEqual(reads,[],'the list after a write is made from what is kept');
  tabs.Main[5][HM.indexOf('Checked by')]='Pat Player'; writes.length=0;
  await syncQuest({...submit,...e895,notes:'Looks good.'},me,null,api);
  const wrote=Object.fromEntries(writes.map(w=>[HM[colIdx(w.range.split('!')[1].replace(/\d+$/,''))],w.values[0][0]]));
@@ -104,6 +111,17 @@ test('through the sheet: Main is read by its predicted rows, and only the matche
  await assert.rejects(syncQuest({...cell,index:'Q1',action:'quest_claim'},me,null,api),/not in the quest sheet/);
  // A cell on both tabs is listed once, as the copy somebody has worked on.
  tabs.Main.push(mainRow({'Index':'Z9'},'9'));
+ // A row another player took since the kept read is refused from the fresh row.
+ tabs.Main[3][HM.indexOf('Checked by')]='Someone Else';
+ await assert.rejects(syncQuest({quest:'retina_cilia_v2',segmentId:'77',index:'E998',soma:'1, 2, 3',action:'quest_claim'},me,null,api),/Someone else has this cell/);
+ // A row the lab moved is found again by reading the tab.
+ tabs.Main.splice(1,0,blank('A3')); writes.length=0;
+ await syncQuest({quest:'retina_cilia_v2',segmentId:'79',index:'H378',soma:'7, 8, 9',action:'quest_claim'},me,null,api);
+ assert.deepEqual(writes,[{range:"'Main'!AD8",values:[['Pat Player']]}]);
+ tabs.Main[7][HM.indexOf('Checked by')]='Pat Player';
+ forgetQuestReads();
+ // The second read of a tab asks for the header and the column together.
+ reads.length=0; await questList('retina_cilia_v2',null,api); forgetQuestReads(); 
  const merged=await questList('retina_cilia_v2',null,api);
  assert.deepEqual(merged.filter(r=>r.index==='Z9').map(r=>r.annotator),['Someone Else']);
  assert.deepEqual(questMirrorRows(questRows([H,row({'Checked by':'Pat Player','Cilium status':'No cilium','Date':'12/1/2026'})],quest)),[{segment_id:'720575940559865180',annotator:'Pat Player',status:'No cilium',date:'12/1/2026'}]);

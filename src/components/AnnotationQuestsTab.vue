@@ -240,6 +240,13 @@ const nextOpen = () => available.value.find(r => !skippedHere.has(r.segmentId));
 async function playNow() {
   if (!playWanted || loading.value || !hasCells.value || busy.value) return;
   playWanted = false;
+  findingCell.value = true;
+  try { await playStep(); } finally { findingCell.value = false; }
+}
+/** Play is claiming or opening your cell: the slim bar says so, not "no cell
+ *  of yours" (Ames 2026-12-04: "It showed no cells available for quite some time"). */
+const findingCell = ref(false);
+async function playStep() {
   const held = mine.value.find(isActive) ?? mine.value[0];
   if (held) { await openCell(held); message.value = `${label(held)} is open. Mark the cilium, then press Submit. The next cell will be waiting.`; landed('Your quest cell', held); return; }
   const r = nextOpen();
@@ -780,7 +787,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         </template>
         <!-- Yours: taken, not yet submitted -->
         <div v-if="slim && !mineShown.length" class="nge-aq-empty nge-aq-empty--tight nge-aq-empty--slim">
-          <template v-if="skippingQuest">Finding your next cell…</template>
+          <template v-if="skippingQuest || findingCell || loading">Finding your next cell…</template>
           <!-- None left to give (Ames 2026-12-02: Skip "did not give me a new" one, and no way on). -->
           <template v-else-if="noneLeft">{{ noneLeftLine }} <button class="nge-aq-else" @click="choosePlay()">Play something else</button></template>
           <template v-else>No quest cell of yours yet. Open the full view to claim one.</template>
@@ -805,6 +812,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                   </div>
                 </div>
               </div>
+              <!-- Cilia Quest 2's steps, each ticked as it is done, sit here on the slim bar (CentrioleCheck puts them in). -->
+              <span v-if="slim && isV2" id="nge-cc-steps-slot" class="nge-aq-steps-slot"></span>
               <div class="nge-aq-row-actions">
                 <!-- The instructions, on the slim bar too (Ames 2026-11-17: Play hid them). -->
                 <button v-if="slim" class="nge-aq-info nge-aq-info--slim" :class="{ 'nge-aq-info--open': showHelp }" @click="toggleHelp" :title="'How to do a ' + title" aria-label="Instructions"><span class="nge-aq-info-i" aria-hidden="true">i</span></button>
@@ -1083,6 +1092,12 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-tally--held b { color: #ffd27a; }
 .nge-aq-row-meta { font-size: 13px; color: #93a0b6; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nge-aq-row-actions { display: flex; gap: 4px; flex-shrink: 0; margin-left: 8px; align-items: center; }
+.nge-aq-steps-slot { display: inline-flex; align-items: center; flex: 1 0 auto; margin: 0 8px; }
+.nge-aq-steps-slot :deep(.nge-cc-steps) { flex-wrap: nowrap; }
+.nge-aq-steps-slot:empty { display: none; }
+/* With the steps in the row, the save line is its Save link alone (the line is its tooltip), and the name keeps its room. */
+.nge-aq-row:has(.nge-aq-steps-slot:not(:empty)) .nge-aq-saved--slim > span { display: none; }
+.nge-aq-row:has(.nge-aq-steps-slot:not(:empty)) .nge-aq-row-left { flex: 0 1 auto; min-width: 120px; }
 .nge-aq-saved--slim { align-items: center; margin-right: 6px; font-size: 12px; max-width: 160px; white-space: nowrap; }
 .nge-aq-saved--slim .nge-aq-save { font-size: 12px; }
 .nge-aq-btn {

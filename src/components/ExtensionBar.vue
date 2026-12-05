@@ -88,6 +88,7 @@ import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIc
 import { transitionDone } from '../util/dataset_transition';
 import {FLY_TREE_VIEW, TREE_VIEW} from '../util/neuron_lights';
 import TreeDoorPrompt from './TreeDoorPrompt.vue';
+import TreeInfoBox from './TreeInfoBox.vue';
 import {useTutorialStore} from '../store-pyr';
 import {storeToRefs as storeToRefsAnnot} from 'pinia';
 import {storeToRefs} from 'pinia';
@@ -547,6 +548,8 @@ function maybeOpenLeaderboardOnArrival() {
   // Not over a showcase view like MEC's cell types (Ames 2026-09-29).
   if (isShowcaseHash() || showcaseOpened()) return;
   if (document.body.classList.contains('nge-mobile')) return;
+  // The trees' share links: the tree alone, for players too (Ames 2026-12-04).
+  if (TREE_VIEW) return;
   if (document.querySelector('.introductionStep, .nge-overlay-blocker')) return;
   try { sessionStorage.setItem('nge-lb-greeted', '1'); } catch { /* private mode */ }
   // The default greeting on arrival (popup_queue.ts): it opens only when
@@ -1489,6 +1492,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <volumes-overlay v-visible="showModal" @hide="showModal = false" />
   <dataset-selector-panel v-if="showDatasetSelector" @hide="showDatasetSelector = false" />
   <TreeDoorPrompt v-if="showTreeDoor" :fly="FLY_TREE_VIEW" @close="showTreeDoor = false" />
+  <TreeInfoBox v-if="TREE_VIEW" :fly="FLY_TREE_VIEW" />
   <!-- Invite only for now (Ames 2026-10-24): players not on Pilot testers. -->
   <beta-gate />
   <principles-gate />

@@ -89,7 +89,7 @@ if (TREE_VIEW) {
     // "remove these buttons"); the spin button a warm pill, "stylize this".
     st.textContent = `
 body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab,
-body.nge-tree-view .nge-ask-btn, body.nge-tree-view .neuroglancer-position-widget,
+body.nge-tree-view .nge-ask-btn, body.nge-tree-view .nge-play-dock, body.nge-tree-view .neuroglancer-position-widget,
 body.nge-tree-view .neuroglancer-layer-panel, body.nge-tree-view #insertNGTopBar .neuroglancer-icon[title*="Share"],
 body.nge-tree-view [title="Show layer side panel"],
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > :not(.nge-spin-btn) { display: none !important; }
@@ -107,9 +107,37 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-bt
   box-shadow: inset 0 0 0 1px rgba(255, 225, 160, 0.8), 0 0 28px rgba(255, 190, 80, 0.4);
 }
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { width: 14px; height: 14px; }
+/* The spin button sits bottom right, clear of the Cell scan card (Ames 2026-12-04: "maybe put spin bottom right?"). */
+body.nge-tree-view .neuroglancer-data-panel-layout-controls { top: auto !important; bottom: 18px !important; right: 16px !important; left: auto !important; }
+/* The curtain: nothing of Pyr's own start (the login box, the first dataset) shows before the tree
+   (Ames 2026-12-04: "stop it from loading all the crazy stuff before it loads the cell"). */
+#nge-tree-curtain { position: fixed; inset: 0; z-index: 2147483000; background: #000; display: flex; align-items: center; justify-content: center; gap: 10px;
+  color: #ffe6b3; font: 600 12px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.24em; text-transform: uppercase; opacity: 1; transition: opacity 700ms ease; }
+#nge-tree-curtain::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ffd27a; box-shadow: 0 0 14px #ffbe50; animation: nge-tree-curtain-dot 1.4s ease-in-out infinite; }
+#nge-tree-curtain.nge-tree-curtain--up { opacity: 0; pointer-events: none; }
+@keyframes nge-tree-curtain-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
+@media (prefers-reduced-motion: reduce) { #nge-tree-curtain::before { animation: none; } }
 `;
     document.head.appendChild(st);
+    const cur = document.createElement('div');
+    cur.id = 'nge-tree-curtain'; cur.textContent = 'Lighting the tree';
+    (document.body ?? document.documentElement).appendChild(cur);
+    // Never stuck: up after 20 seconds whatever happened.
+    setTimeout(() => liftTreeCurtain(), 20_000);
   } catch { /* shown as usual */ }
+}
+let curtainUp = false;
+/** The share link's curtain goes up: the tree is on screen (or will not be). */
+function liftTreeCurtain() {
+  if (curtainUp || !TREE_VIEW) return;
+  curtainUp = true;
+  try {
+    const cur = document.getElementById('nge-tree-curtain');
+    cur?.classList.add('nge-tree-curtain--up');
+    setTimeout(() => cur?.remove(), 900);
+    document.body.classList.add('nge-tree-ready');
+    document.dispatchEvent(new CustomEvent('nge:tree-ready'));
+  } catch { /* fine */ }
 }
 // The cell is followed by its lineage alone (Ames 2026-11-30: "lost the
 // neuron"): the supervoxel read at the first hanging point could belong to
@@ -344,6 +372,7 @@ function check() {
   } else {
     takeDown();
   }
+  if (showing) liftTreeCurtain();
   (window as any).__ngeNeuronLights = showing ? bulbsGlow?.count ?? 0 : 0;
   try { viewer.display?.scheduleRedraw(); } catch { /* nothing to redraw */ }
 }
@@ -418,11 +447,11 @@ export function startNeuronLights(v: any) {
   try {
     if (holidaySeason() && TREE_VIEW) {
       document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
-      setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitLitNeuron(FLY_TREE_VIEW ? FLY_TREE : BIG_TREE); }, 1500);
+      setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitLitNeuron(FLY_TREE_VIEW ? FLY_TREE : BIG_TREE).then(ok => { if (!ok) liftTreeCurtain(); }); }, 1500);
       // ?tree stays in the address: a refresh opens the tree again, and
       // the datasets are not reached from here (ExtensionBar.vue sends the
       // Dataset button to the sign up).
-    }
+    } else liftTreeCurtain();
   } catch { /* the card still goes there */ }
   check();
   setInterval(check, 2000);

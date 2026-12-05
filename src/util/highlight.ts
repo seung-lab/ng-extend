@@ -8,7 +8,7 @@
 import { ref } from 'vue';
 import { makeLayer } from 'neuroglancer/layer';
 import { SegmentationUserLayer } from 'neuroglancer/segmentation_user_layer';
-import { ngeGrapheneSelectionUnderMouse, ngeGrapheneFindPath, ngeGrapheneBranchGraph, ngeGraphenePieceOf, SegmentSelection } from 'neuroglancer/datasource/graphene/frontend';
+import { ngeGrapheneSelectionUnderMouse, ngeGrapheneFindPath, ngeGrapheneBranchGraph, ngeGraphenePieceOf, ngeGrapheneThickness, ngeGrapheneBoxesOf, SegmentSelection } from 'neuroglancer/datasource/graphene/frontend';
 import { branchSegments, nearestPiece, piecesBeyond, edgeEnds, stretchAround, type BranchGraph, type BranchWay } from './branch_tree';
 import { MEC_KINDS, MEC_AIS, MEC_EDGE, MEC_SOMA, startXyz, isMec, meshEdgeSpots, maskEdgeSpots, cellMeshLoad, dataBoundsNm, AXON_LAYER, mecKindOfLayer, mecLayers, segBoundsNm, EDGE_NM, type MecKind } from './mec_marks';
 import { currentSegLayer, currentSegLayerName, findDatasetBySegName, findDatasetByCanonical, canonicalDataset } from '../datasets';
@@ -598,6 +598,47 @@ async function branchGraphOf(layer: SegmentationUserLayer, root: string): Promis
   return graph;
 }
 
+// To soma takes in the soma itself (Ames 2026-12-04: "The soma should also
+// be highlighted"). A stroke ends at one point in the soma, and a soma is far
+// wider than any color's reach. The soma is the thickest part of a cell (the
+// server's max_dt_nm): the thick pieces near the end of the mark are filled
+// whole, each its own block of the volume, which holds all of that piece.
+// Kept in the mark as a point at each block's middle with the block's size in
+// its id (SOMA_BLOCK), so Undo, Clear and a saved view carry it like a stroke.
+const SOMA_NEAR_NM = 15000;
+const SOMA_THICK_SHARE = 0.4;
+const SOMA_BLOCK = /_s\d+b(\d+)x(\d+)x(\d+)$/;
+let thickCache: { root: string; at: number; thick: Map<string, number> } | null = null;
+/** The blocks of the soma at piece `ref`, nanometres [x0, y0, z0, x1, y1, z1];
+ *  none where the dataset keeps no thickness, or no thick piece is near. */
+async function somaBlocks(layer: SegmentationUserLayer, root: string, graph: BranchGraph, ref: string): Promise<number[][]> {
+  const at = graph.points.get(ref);
+  if (!at) return [];
+  let thick = thickCache && thickCache.root === root && Date.now() - thickCache.at < 5 * 60 * 1000 ? thickCache.thick : undefined;
+  if (!thick) {
+    thick = await ngeGrapheneThickness(layer, [...graph.points.keys()]);
+    thickCache = { root, at: Date.now(), thick };
+  }
+  let most = 0;
+  for (const v of thick.values()) if (v > most) most = v;
+  if (!most) return [];
+  const soma: string[] = [];
+  for (const [id, p] of graph.points) {
+    if ((thick.get(id) ?? 0) < most * SOMA_THICK_SHARE) continue;
+    if (Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) <= SOMA_NEAR_NM) soma.push(id);
+  }
+  if (!soma.length) return [];
+  const boxes = await ngeGrapheneBoxesOf(layer, soma);
+  return soma.map(id => boxes.get(id)).filter((b): b is number[] => Array.isArray(b) && b.length === 6);
+}
+function addSomaBlocks(src: any, mark: string, blocks: number[][], scalesNm: number[]) {
+  blocks.forEach((b, k) => {
+    const size = [0, 1, 2].map(i => Math.round(b[i + 3] - b[i]));
+    const point = Float32Array.from([0, 1, 2].map(i => (b[i] + b[i + 3]) / 2 / (scalesNm[i] || 1)));
+    src.add({ id: `${mark}_s${k}b${size.join('x')}`, type: POINT, point, properties: [], description: 'Soma' }, true).dispose();
+  });
+}
+
 /** Thrown when the soma is not known: the panel asks for one more click. */
 export class NeedsSomaSide extends Error {
   constructor() { super(isTouchRef.value ? "Now tap this cell's soma." : "Now Ctrl + click this cell's soma."); }
@@ -660,10 +701,16 @@ export async function addBranchHighlight(a: Pick, way: BranchWay, style: Highlig
   if (segments.length > MAX_BRANCH_STROKES) {
     throw new Error(`That is ${pieces.toLocaleString()} pieces of the cell, too much to mark at once. Pick a point farther out along the branch.`);
   }
+  let soma: number[][] = [];
+  if (way === 'toward' && label === undefined) {
+    try { soma = await somaBlocks(layer, a.root, graph, ref); } catch (e) { console.info('[highlight] the soma is not filled:', e); }
+    if (!stillWanted()) return 0;
+  }
   const src = await strokeSource(style);
   const mark = newMarkId();
   const what = label ?? (way === 'toward' ? 'to soma' : 'beyond');
   addStroke(src, mark, segments, scalesNm, `${style.label}${what ? ', ' + what : ''}: cell ${a.root}`);
+  addSomaBlocks(src, mark, soma, scalesNm);
   setLatestMark(mark);
   // A soma that was clicked for this is kept for next time.
   if (somaSide && label === undefined) rememberSoma(somaSide, scalesNm);
@@ -1395,6 +1442,8 @@ function buildTint(): NgeMeshTint | null {
   if (scalesNm.length < 3) return null;
   // Every stroke segment, in nanometres.
   const segs: { a: number[]; b: number[]; rgb: number[]; latest?: boolean; ball?: boolean; reach?: number }[] = [];
+  // A To soma mark's soma, filled block by block (SOMA_BLOCK).
+  const markBoxes: ExtraTintBox[] = [];
   // Dimmed colors are all painted in one of their colors, the one the mesh
   // shader then turns gray.
   const dimmedHere = dimKeys();
@@ -1417,6 +1466,13 @@ function buildTint(): NgeMeshTint | null {
       }
       if (!String(ann.id).startsWith(ID_PREFIX) || CLICK_POINT.test(String(ann.id))) continue;
       const isLatest = latestPrefix !== null && String(ann.id).startsWith(latestPrefix);
+      const block = ann.type === POINT && ann.point ? SOMA_BLOCK.exec(String(ann.id)) : null;
+      if (block) {
+        const c = [0, 1, 2].map(i => ann.point[i] * scalesNm[i]);
+        const half = [1, 2, 3].map(i => Number(block[i]) / 2);
+        markBoxes.push({ box: [0, 1, 2].map(i => c[i] - half[i]).concat([0, 1, 2].map(i => c[i] + half[i])), rgb: isLatest ? rgbLatest : rgb });
+        continue;
+      }
       // A highlight spot (where the server can't trace, MEC): a glow there.
       if (ann.type === POINT && ann.point) {
         const p = [0, 1, 2].map(i => ann.point[i] * scalesNm[i]);
@@ -1438,7 +1494,9 @@ function buildTint(): NgeMeshTint | null {
   }
   // The cut preview's two sides, over any highlight on the same stretch.
   for (const l of extraTintLines) segs.push({ a: l.a, b: l.b, rgb: l.rgb });
-  if (!segs.length && !extraTintBoxes.length) return null;
+  // The cut preview's blocks last: over a soma's.
+  const boxes = [...markBoxes, ...extraTintBoxes];
+  if (!segs.length && !boxes.length) return null;
   const base = tintRadiusNm();
   const reachOf = (s: { ball?: boolean; reach?: number }) => (s.reach ?? base) * (s.ball ? BALL_SCALE : 1);
   // The finest reach sets the grid, so a narrow color keeps a clean edge.
@@ -1450,7 +1508,7 @@ function buildTint(): NgeMeshTint | null {
     const rr = reachOf(s);
     lo[i] = Math.min(lo[i], p[i] - rr); hi[i] = Math.max(hi[i], p[i] + rr);
   }
-  for (const b of extraTintBoxes) for (let i = 0; i < 3; i++) {
+  for (const b of boxes) for (let i = 0; i < 3; i++) {
     lo[i] = Math.min(lo[i], b.box[i]); hi[i] = Math.max(hi[i], b.box[i + 3]);
   }
   const ext = [0, 1, 2].map(i => hi[i] - lo[i]);
@@ -1462,7 +1520,7 @@ function buildTint(): NgeMeshTint | null {
   const data = new Uint8Array(nx * ny * nz * 4);
   // Blocks first, at full strength; a highlight stroke painted after still
   // shows on top where it is the stronger mark.
-  for (const b of extraTintBoxes) {
+  for (const b of boxes) {
     const i0 = [0, 1, 2].map(i => Math.max(0, Math.floor((b.box[i] - lo[i]) / cell)));
     const i1 = [0, 1, 2].map(i => Math.min(dims[i] - 1, Math.ceil((b.box[i + 3] - lo[i]) / cell) - 1));
     for (let z = i0[2]; z <= i1[2]; z++) for (let y = i0[1]; y <= i1[1]; y++) {
@@ -1514,7 +1572,7 @@ function buildTint(): NgeMeshTint | null {
     m[12 + i] = -lo[i] / (dims[i] * cell);
   }
   // For checking from the console and in tests.
-  (window as any).__ngeHighlightTint = { segments: segs.length, boxes: extraTintBoxes.length, dims: [nx, ny, nz], cellNm: cell, radiusNm: r };
+  (window as any).__ngeHighlightTint = { segments: segs.length, boxes: boxes.length, dims: [nx, ny, nz], cellNm: cell, radiusNm: r };
   const glowSeg = segs.find(s => s.latest);
   const glow = glowSeg ? glowSeg.rgb.map(c => c / 255) as [number, number, number] : undefined;
   const dim = dimRgb ? dimRgb.map(c => c / 255) as [number, number, number] : undefined;

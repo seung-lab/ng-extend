@@ -96,12 +96,14 @@ async function run(browser, opts) {
   const asked = { progress: 0, milestones: 0 };
   await context.route(/supabase\.co/, r => {
     const u = r.request().url();
-    if (/\/community_progress\b/.test(u)) { asked.progress++; return r.fulfill(json(PROGRESS)); }
+    if (/\/community_progress\b/.test(u)) { asked.progress++; return r.fulfill(json(opts.progress || PROGRESS)); }
     if (/\/community_milestones\b/.test(u)) { asked.milestones++; return r.fulfill(json(opts.milestones)); }
     return r.fulfill(json([]));
   });
   const page = await context.newPage();
-  context.on('page', p => { if (p !== page) p.close().catch(() => {}); });
+  // Count any new tab (reports 680 and 681: a milestone link opened one).
+  context.__opened = 0;
+  context.on('page', p => { if (p !== page) { context.__opened++; p.close().catch(() => {}); } });
   return { context, page, asked };
 }
 
@@ -271,6 +273,74 @@ async function run(browser, opts) {
         const again = await page.evaluate(() => { const b = document.querySelector('.nge-cm'); return b ? b.querySelectorAll('.nge-cm-stat').length : 0; });
         check('clicking it plays the summary again, Nurro too', again === 3 && (await page.evaluate(() => window.__nurroAt.length)) === before + 1, again);
       }
+      await context.close();
+    }
+    // ── 6. Quests (reports 680 and 681, Ames 2026-12-04): the banner plays,
+    //    its notification is a banner card that plays it again, and no click
+    //    opens a new tab or touches the address bar. ──
+    {
+      const QN = { id: 990003, title: '🎊 Together we completed 2,500 Quests', target_type: 'all', target_id: null, image_url: null, thumbnail_url: null,
+        body: 'Congrats! Together we just completed 2,500 Quests. A Pyr community milestone. 2,492 to go until 5,000.\n\n[See the celebration again](#nge-milestone=quests:2500)' };
+      const { context, page } = await run(browser, { milestones: [{ track: 'quests', value: 2500, reached_at: now(), banner: true }], notes: [QN],
+        progress: [...PROGRESS, { track: 'quests', count: 2557 }] });
+      await open(context, page);
+      await page.waitForSelector('.nge-cm', { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(3600);
+      const q = await banner(page);
+      check('Quests banner plays on arrival', q && q.sub === 'Together we just completed 2,500 Quests.' && q.next === '2,443 to go until 5,000.', q);
+      if (q) { await page.click('.nge-cm-close'); await page.waitForTimeout(600); }
+      const hash0 = await page.evaluate(() => location.hash);
+      await page.evaluate(async () => {
+        const pb = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('proofreadingBackend');
+        await pb.loadNotifications();
+        document.dispatchEvent(new CustomEvent('nge:open-notification', { detail: {} }));
+      });
+      await page.waitForTimeout(1500);
+      const card = await page.evaluate(() => { const b = document.querySelector('.nge-notif-ms'); if (!b) return null; const r = b.getBoundingClientRect();
+        return { congrats: b.querySelector('.nge-notif-ms-congrats').textContent.trim(), line: b.querySelector('.nge-notif-ms-line').textContent.trim(),
+          num: b.querySelector('.nge-notif-ms-line b').textContent, play: b.querySelector('.nge-notif-ms-play').textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) }; });
+      check('Quests notification is a banner card', card && card.congrats === 'CONGRATS!' && card.line === 'Together we completed 2,500 Quests' && card.num === '2,500' && card.play === 'Play the celebration', card);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/cm-quests-card.png` });
+      const pages0 = context.__opened, nurro0 = await page.evaluate(() => window.__nurroAt.length);
+      await page.click('.nge-notif-ms-play');
+      await page.waitForTimeout(3600);
+      const again = await banner(page);
+      check('the banner card plays it again, Nurro too', again && again.sub === 'Together we just completed 2,500 Quests.' && (await page.evaluate(() => window.__nurroAt.length)) === nurro0 + 1, again);
+      check('no new tab, address untouched', context.__opened === pages0 && (await page.evaluate(() => location.hash)) === hash0, context.__opened);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/cm-quests-again.png` });
+      await context.close();
+    }
+    // ── 7. A track the game does not know yet still plays, in its own words,
+    //    and an unknown in-game link in a notification stays in the game. ──
+    {
+      const ST = { id: 990004, title: '🎊 Together we found 10 stars', target_type: 'all', target_id: null, image_url: null, thumbnail_url: null,
+        body: 'Congrats!\n\n[See the celebration again](#nge-milestone=stars:10)' };
+      const ODD = { id: 990005, title: 'A note with an in-game link', target_type: 'all', target_id: null, image_url: null, thumbnail_url: null,
+        body: 'Try [this](#nge-something-new=1) and [the site](https://example.org/).' };
+      const { context, page } = await run(browser, { milestones: [], notes: [ST, ODD] });
+      await open(context, page);
+      const hash0 = await page.evaluate(() => location.hash);
+      await page.evaluate(async () => {
+        const pb = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('proofreadingBackend');
+        await pb.loadNotifications();
+        document.dispatchEvent(new CustomEvent('nge:open-notification', { detail: {} }));
+      });
+      await page.waitForTimeout(1500);
+      await page.click('.nge-notif-ms');
+      await page.waitForTimeout(3600);
+      const st = await page.evaluate(() => { const b = document.querySelector('.nge-cm'); return b ? { sub: b.querySelector('.nge-cm-sub').textContent.trim(), next: !!b.querySelector('.nge-cm-next') } : null; });
+      check('an unknown track plays in its own words, no countdown', st && st.sub === 'Together we found 10 stars.' && !st.next, st);
+      if (st) { await page.click('.nge-cm-close'); await page.waitForTimeout(600); }
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-notification', { detail: {} })));
+      await page.waitForTimeout(1200);
+      await page.evaluate(() => { const c = [...document.querySelectorAll('.nge-notif-card')].find(c => /in-game link/.test(c.textContent)); c && c.click(); });
+      await page.waitForTimeout(1000);
+      const links = await page.evaluate(() => [...document.querySelectorAll('a.nge-notif-link')].map(a => ({ href: a.getAttribute('href'), target: a.getAttribute('target') })));
+      check('in-game link has no new-tab target, a site link keeps it', links.some(l => l.href === '#nge-something-new=1' && !l.target) && links.some(l => l.href === 'https://example.org/' && l.target === '_blank'), links);
+      const pages0 = context.__opened;
+      await page.evaluate(() => { const a = [...document.querySelectorAll('a.nge-notif-link')].find(a => a.getAttribute('href') === '#nge-something-new=1'); a && a.click(); });
+      await page.waitForTimeout(1200);
+      check('clicking it opens no tab and leaves the address alone', context.__opened === pages0 && (await page.evaluate(() => location.hash)) === hash0, await page.evaluate(() => location.hash.slice(0, 40)));
       await context.close();
     }
   } finally {

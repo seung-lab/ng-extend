@@ -832,9 +832,9 @@ function playBatchChime() {
     <!-- A completed quest: the counts, in a holo card at the top. -->
     <Transition name="nge-qcard">
       <div v-if="questCard" ref="questCardEl" class="nge-qcard" @click="closeQuestCard" role="status">
-        <div class="nge-qcard-eyebrow">Quest complete</div>
-        <div class="nge-qcard-cell">{{ questCard.title }}</div>
-        <div v-if="questCard.index" class="nge-qcard-nick">{{ questCard.index }}</div>
+        <!-- One line over the cell's name, which is the headline (Ames 2026-12-04: "Cilia quest complete"). -->
+        <div class="nge-qcard-eyebrow">{{ questCard.index ? questCard.title + ' complete' : 'Quest complete' }}</div>
+        <div class="nge-qcard-cell">{{ questCard.index || questCard.title }}</div>
         <div v-if="questCard.kind" class="nge-qcard-kind">{{ questCard.kind }}</div>
         <div class="nge-qcard-stats">
           <div class="nge-qcard-stat">
@@ -1349,13 +1349,13 @@ function playBatchChime() {
 }
 .nge-qcard-eyebrow {
   font-family: 'Orbitron', 'Inter', sans-serif;
-  font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
+  font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase;
   color: rgba(126, 224, 255, 0.85);
   text-shadow: 0 0 10px rgba(126, 224, 255, 0.45);
 }
 .nge-qcard-cell {
   font-family: 'Orbitron', 'Inter', sans-serif;
-  font-size: 30px; font-weight: 700; letter-spacing: 0.08em; line-height: 1.1;
+  font-size: 32px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.1; text-align: center; overflow-wrap: anywhere;
   color: #f2f7ff;
   text-shadow: 0 0 18px rgba(126, 224, 255, 0.35);
 }
@@ -1372,7 +1372,6 @@ function playBatchChime() {
   color: #7cffb2; text-shadow: 0 0 16px rgba(124, 255, 178, 0.45);
 }
 .nge-qcard-num--total { color: #ffd24d; text-shadow: 0 0 16px rgba(255, 210, 77, 0.45); }
-.nge-qcard-nick { font-size: 19px; font-weight: 700; color: #bfe4ff; }
 .nge-qcard-kind { font-size: 13px; color: #b4c8de; }
 .nge-qcard-label {
   font-size: 12.5px; letter-spacing: 0.04em; text-transform: uppercase;

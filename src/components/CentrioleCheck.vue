@@ -56,6 +56,7 @@ function choose(i: number, v: string) {
     if (made.value.includes(j) && k.correct === CHECK_YES && k.is === is) setCheck(props.row, j, { is: is === ROLE_BASAL ? ROLE_DAUGHTER : ROLE_BASAL });
   }
   emit('changed');
+  if (!off) picked.value = null;   // on to the next step
   if (props.live && !off) onward(v);
 }
 
@@ -65,7 +66,25 @@ const cur = computed(() => made.value.find(i => !chosen(i)));
 /** One at a time on the cell in hand (Ames 2026-12-02: "Centriole 1 first and
  *  Centriole 2 second rather than trying both at the same time"): the next
  *  one shows when the one before it is answered. */
-const shown = computed(() => props.live ? made.value.filter(i => cur.value === undefined || i <= cur.value) : made.value);
+/** One step on show (Ames 2026-12-04: "show one at a time and visually
+ *  distinguish that A, B, C is done in the top bar"): a centriole or the
+ *  cilium. It is the step in hand, unless a step's mark in the top bar was
+ *  clicked to look at it again. */
+type Step = number | 'cil';
+const picked = ref<Step | null>(null);
+const step = computed<Step | null>(() => {
+  if (!props.live) return null;
+  const p = picked.value;
+  if (p !== null && (p === 'cil' ? cil.there && cur.value === undefined : made.value.includes(p))) return p;
+  if (cur.value !== undefined) return cur.value;
+  return cil.there ? 'cil' : made.value[made.value.length - 1] ?? null;
+});
+const shown = computed(() => props.live ? made.value.filter(i => i === step.value) : made.value);
+function pick(st: Step) {
+  picked.value = st;
+  if (st === 'cil') trace(); else jump(st);
+}
+const answerOf = (i: number) => CHOICES.find(c => c.v === chosen(i));
 const point = (i: number) => pointOf(props.row.predictions?.[i]);
 function flyToCentriole(i: number) { const p = point(i); if (p) flyTo(p, () => flipbook(p)); }
 function jump(i: number) {
@@ -94,13 +113,14 @@ function trace() {
 }
 /** 1 to 4 answer the centriole in hand. */
 function onKey(e: KeyboardEvent) {
-  if (folded.value || cur.value === undefined || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const i = step.value;
+  if (closed.value || typeof i !== 'number' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
   const n = ['1', '2', '3', '4'].indexOf(e.key);
   if (n < 0) return;
   e.preventDefault(); e.stopPropagation();
-  choose(cur.value, CHOICES[n].v);
+  choose(i, CHOICES[n].v);
 }
 /** The cilium as it is drawn. */
 const cil = reactive({ there: false, drawing: false, points: 0, um: 0, lines: 0 });
@@ -116,6 +136,7 @@ function lookAtCilium() {
 }
 const cilLength = computed(() => (cil.um >= 10 ? cil.um.toFixed(0) : cil.um.toFixed(1)) + ' µm');
 const noCil = ref(false);
+const cilDone = computed(() => noCil.value || (!cil.drawing && cil.lines > 0));
 /** This cell has none (Ames 2026-12-02: "no cilium on this cell"): the Submit
  *  form opens, with the lab's status for it where the answers settle which. */
 function noCilium() {
@@ -155,6 +176,15 @@ onUnmounted(stop);
 const FOLD = 'nge-centriole-check-folded';
 const folded = ref((() => { try { return localStorage.getItem(FOLD) === '1'; } catch { return false; } })());
 function fold() { folded.value = !folded.value; try { localStorage.setItem(FOLD, folded.value ? '1' : '0'); } catch { /* private window */ } }
+/** On the slim bar the steps sit in the cell's own row (the quest tab leaves
+ *  a place for them), so the bar is two lines: the cell, its steps and Submit,
+ *  then the step in hand (Ames 2026-12-04: "ideally fits in one line or maybe
+ *  two"). The box is never folded there: it is one line already. */
+const stepsSlot = ref<HTMLElement | null>(null);
+const findSlot = () => void nextTick(() => { stepsSlot.value = props.slim ? document.getElementById('nge-cc-steps-slot') : null; });
+watch(() => [props.slim, props.live], findSlot, { immediate: true });
+onMounted(findSlot);
+const closed = computed(() => folded.value && !props.slim);
 const answered = computed(() => made.value.filter(i => checks.value[i].correct && (checks.value[i].correct !== CHECK_YES || checks.value[i].is)).length);
 /** "What's the difference?" (CentrioleDifference.vue). */
 const showDiff = ref(false);
@@ -167,11 +197,24 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 <template>
   <div ref="el" class="nge-cc" :class="{ 'nge-cc--slim': slim }">
     <div class="nge-cc-head">
-      <button class="nge-cc-fold" :aria-expanded="!folded" @click="fold" :title="folded ? 'Show the questions' : 'Fold this away'">
+      <button v-if="!slim" class="nge-cc-fold" :aria-expanded="!folded" @click="fold" :title="folded ? 'Show the questions' : 'Fold this away'">
         <svg class="nge-cc-chev" :class="{ folded }" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="nge-cc-title">Check the model's centrioles</span>
-        <span v-if="count" class="nge-cc-count">{{ answered }} of {{ count }}</span>
+        <span v-if="!live" class="nge-cc-title">Check the model's centrioles</span>
+        <span v-if="count && !live" class="nge-cc-count">{{ answered }} of {{ count }}</span>
       </button>
+      <!-- The steps, each marked as it is done; a click goes back to one. -->
+      <Teleport :to="stepsSlot || 'body'" :disabled="!stepsSlot">
+      <span v-if="live" class="nge-cc-steps" role="group" aria-label="Check the model's centrioles: the steps">
+        <button v-for="i in made" :key="i" class="nge-cc-step" :class="{ now: step === i, done: !!chosen(i) }" :data-step="i + 1" :aria-current="step === i ? 'step' : undefined"
+                :title="chosen(i) ? `Centriole ${i + 1}: ${answerOf(i)?.t}. Click to change it.` : `Centriole ${i + 1}: not answered yet`" @click="pick(i)">
+          <span v-if="answerOf(i)?.c" class="nge-cc-dot" :class="'nge-cc-dot--' + answerOf(i)?.c"></span>C{{ i + 1 }}<svg v-if="chosen(i)" class="nge-cc-tick" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button v-if="cil.there" class="nge-cc-step nge-cc-step--cil" :class="{ now: step === 'cil', done: cilDone }" data-step="cilium" :disabled="cur !== undefined" :aria-current="step === 'cil' ? 'step' : undefined"
+                :title="cur !== undefined ? 'The cilium comes after the centrioles' : cilDone ? 'Cilium: done. Click to go to it.' : 'Cilium: trace it, or say there is none'" @click="pick('cil')">
+          Cilium<svg v-if="cilDone" class="nge-cc-tick" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </span>
+      </Teleport>
       <span class="nge-cc-switches">
         <template v-if="live">
           <button class="nge-cc-switch nge-cc-auto" :class="{ on: flight.auto }" :aria-pressed="flight.auto" :title="flight.auto ? 'Autopilot is on: Pyr flies you to each centriole, then to the cilium. Click to fly yourself.' : 'Autopilot is off: you fly. Click and Pyr flies you to each centriole.'" @click="setFlight('auto', !flight.auto)">
@@ -182,28 +225,27 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path v-if="flight.sound && !flight.quiet" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.6a6 6 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path v-else d="m10.5 6 4 4m0-4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
           </button>
         </template>
-        <button class="nge-cc-diff" @click="showDiff = true">What's the difference?</button>
+        <button class="nge-cc-diff" @click="showDiff = true" title="Basal body or daughter centriole: what's the difference?" aria-label="What's the difference?"><span class="nge-cc-diff-long">What's the difference?</span><span class="nge-cc-diff-short" aria-hidden="true">?</span></button>
       </span>
     </div>
-    <template v-if="!folded">
-    <div v-for="i in shown" :key="i" class="nge-cc-one" :class="{ 'nge-cc-one--now': live && cur === i, 'nge-cc-one--done': !!chosen(i) }" :data-centriole="i + 1">
+    <template v-if="!closed">
+    <div v-for="i in shown" :key="i" class="nge-cc-one" :class="{ 'nge-cc-one--now': live && step === i, 'nge-cc-one--done': !!chosen(i) }" :data-centriole="i + 1">
       <div class="nge-cc-line">
-        <span class="nge-cc-name">Centriole {{ i + 1 }}<svg v-if="chosen(i)" class="nge-cc-tick" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span v-if="!live" class="nge-cc-name">Centriole {{ i + 1 }}<svg v-if="chosen(i)" class="nge-cc-tick" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <button class="nge-cc-jump" @click="jump(i)" :title="`Jump to centriole ${i + 1}`" :aria-label="`Jump to centriole ${i + 1}`">↗</button>
         <span class="nge-cc-pills" role="group" :aria-label="`Centriole ${i + 1}: which is it?`">
           <button v-for="(o, n) in CHOICES" :key="o.v" class="nge-cc-pill" :data-key="n + 1" :class="{ on: chosen(i) === o.v }" :aria-pressed="chosen(i) === o.v" @click="choose(i, o.v)"><span v-if="o.c" class="nge-cc-dot" :class="'nge-cc-dot--' + o.c"></span>{{ o.t }}</button>
         </span>
       </div>
-      <div v-if="checks[i].correct === CHECK_NO" class="nge-cc-note">Mark the right one in its layer.</div>
       <div v-if="i === 1 && weak && !checks[i].correct" class="nge-cc-note">The model was not sure about this one.</div>
     </div>
-    <div v-if="live && cil.there && cur === undefined" class="nge-cc-cil" :class="{ 'nge-cc-cil--now': cur === undefined, 'nge-cc-cil--done': !cil.drawing && cil.lines > 0 }">
-      <span class="nge-cc-name">Cilium<svg v-if="!cil.drawing && cil.lines" class="nge-cc-tick" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <div v-if="live && step === 'cil'" class="nge-cc-cil" :class="{ 'nge-cc-cil--now': true, 'nge-cc-cil--done': !cil.drawing && cil.lines > 0 }">
       <button class="nge-cc-jump" @click="trace" title="Go to the basal body with the line tool ready" aria-label="Go to the basal body with the line tool ready">↗</button>
       <span v-if="cil.points > 1" class="nge-cc-len" :key="cil.points">{{ cilLength }}</span>
       <span class="nge-cc-ask">{{ cilHint }}</span>
       <button v-if="!cil.drawing && !cil.lines" class="nge-cc-pill nge-cc-none" :class="{ on: noCil }" :aria-pressed="noCil" title="This cell has no cilium" @click="noCilium">No cilium</button>
     </div>
+    <div v-for="i in made.filter(n => checks[n].correct === CHECK_NO)" :key="'no' + i" class="nge-cc-note">Centriole {{ i + 1 }}: mark the right one in its layer.</div>
     <div v-if="clash" class="nge-cc-note nge-cc-note--bad">Only one can be the {{ checks[0].is === ROLE_BASAL ? 'basal body' : 'daughter centriole' }}.</div>
     <div v-if="note" class="nge-cc-note">{{ note }}</div>
     </template>
@@ -213,8 +255,35 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 
 <style scoped>
 .nge-cc { margin: 2px 6px 8px; padding: 9px 12px 10px; border: 1px solid rgba(126, 202, 255, 0.3); border-radius: 8px; background: rgba(10, 24, 44, 0.85); display: flex; flex-direction: column; gap: 7px; font-family: 'Inter', system-ui, sans-serif; }
-.nge-cc--slim { margin: 6px 0 4px -40px; }
-.nge-cc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.nge-cc--slim { margin: 4px 0 3px -40px; padding: 6px 10px 7px; gap: 5px; }
+/* The slim bar: one line. The step in hand, then the switches at its right;
+   a note, when there is one, goes below. The words on the switches show when
+   the box is dragged wide enough for them. */
+.nge-cc--slim { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; container-type: inline-size; }
+.nge-cc--slim .nge-cc-head { display: contents; }
+.nge-cc--slim .nge-cc-one, .nge-cc--slim .nge-cc-cil { order: 1; flex: 1 1 300px; min-width: 0; padding-top: 0; border-top: none; }
+.nge-cc--slim .nge-cc-one--now::before, .nge-cc--slim .nge-cc-cil--now::before { display: none; }
+.nge-cc--slim .nge-cc-switches { order: 2; margin-left: auto; }
+.nge-cc--slim .nge-cc-note { order: 3; flex: 1 0 100%; }
+.nge-cc--slim .nge-cc-pill { padding: 3px 9px; }
+.nge-cc-diff-short { display: none; }
+@container (max-width: 700px) {
+  .nge-cc--slim .nge-cc-auto span, .nge-cc--slim .nge-cc-diff-long { display: none; }
+  .nge-cc--slim .nge-cc-diff-short { display: inline; }
+  .nge-cc--slim .nge-cc-auto { padding: 0 5px; }
+  .nge-cc--slim .nge-cc-diff { width: 24px; height: 24px; padding: 0; border-radius: 50%; }
+}
+/* The steps in the top bar: dim until reached, lit while in hand, ticked green when done. */
+.nge-cc-steps { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.nge-cc-step { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.04); color: #8fa3bb; font: 600 12.5px 'Inter', sans-serif; white-space: nowrap; cursor: pointer; }
+.nge-cc-step:hover:not(:disabled) { border-color: rgba(68, 170, 255, 0.5); color: #eaf6ff; }
+.nge-cc-step:disabled { opacity: 0.55; cursor: default; }
+.nge-cc-step.done { color: #d6ffe6; border-color: rgba(124, 255, 178, 0.45); background: rgba(124, 255, 178, 0.09); }
+.nge-cc-step.now { color: #fff; border-color: #4af; background: rgba(68, 170, 255, 0.2); box-shadow: 0 0 10px rgba(68, 170, 255, 0.45); }
+.nge-cc-step .nge-cc-tick { margin-left: 0; }
+.nge-cc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+.nge-cc--slim .nge-cc-switches { gap: 3px; }
+.nge-cc--slim .nge-cc-auto { padding: 0 6px 0 4px; }
 .nge-cc-title { color: #9fd8ff; font-weight: 600; font-size: 14px; }
 .nge-cc-fold { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: none; background: none; color: #9fd8ff; font: inherit; cursor: pointer; text-align: left; }
 .nge-cc-fold:hover .nge-cc-title { color: #eaf6ff; }
@@ -230,7 +299,9 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 .nge-cc-diff { padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(126, 202, 255, 0.45); background: rgba(126, 202, 255, 0.08); color: #cfe8ff; font: 600 12.5px 'Inter', sans-serif; cursor: pointer; white-space: nowrap; }
 .nge-cc-diff:hover { background: rgba(126, 202, 255, 0.22); color: #fff; }
 .nge-cc-one { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px solid rgba(126, 202, 255, 0.12); }
-.nge-cc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.nge-cc-line { display: flex; align-items: flex-start; gap: 6px 8px; }
+.nge-cc-line .nge-cc-name { white-space: nowrap; line-height: 24px; }
+.nge-cc-pills { flex: 1 1 auto; min-width: 0; }
 .nge-cc-name { font-size: 14px; font-weight: 600; color: #e4eefb; }
 /* Jump is the game's own jump icon, as in the segment list; the four choices are round pills (Ames 2026-12-02). */
 .nge-cc-jump { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 6px; padding: 0; border: none; border-radius: 4px; background: transparent; color: #9fd8ff; font: 600 15px/1 'Inter', sans-serif; cursor: pointer; transition: color 0.15s, background 0.15s, transform 0.15s; }

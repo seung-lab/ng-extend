@@ -15,7 +15,7 @@
  * and a fun text animation! and then the countdown thing at the bottom is
  * more a secondary element").
  *
- * On a test site, ?cmMilestone=cells:5000 (edits, players, fragments, and
+ * On a test site, ?cmMilestone=cells:5000 (edits, players, fragments, quests, and
  * summary:1 for the Pyr so far summary)
  * shows it, to look at; ?lfMilestone=500 still shows a Lost Fragments one.
  */
@@ -29,7 +29,7 @@ import { flyNurroAcross } from '../util/nurro_fly';
 import { fragmentsDone, setFragmentsDone } from '../util/fragment_milestones';
 import {
   celebration, communityCounts, loadCommunityCounts, loadCommunityMilestones, markSeen, milestoneParts,
-  nextMilestoneAfter, reopen, summaryStats, type Track,
+  nextMilestoneAfter, reopen, summaryStats, isTrack, type Track,
 } from '../util/community_milestones';
 
 const backend = useProofreadingBackendStore();
@@ -49,14 +49,16 @@ const isSummary = computed(() => shown.value?.track === 'summary');
 const stats = computed(() => summaryStats());
 // The summary needs the counts; read them if they are not in yet.
 watch(isSummary, on => { if (on && !stats.value.length) void loadCommunityCounts().catch(() => undefined); }, { immediate: true });
-const parts = computed(() => shown.value ? milestoneParts(shown.value.track, shown.value.value) : ['', '', '']);
+const parts = computed(() => shown.value ? milestoneParts(shown.value.track, shown.value.value, shown.value.line) : ['', '', '']);
+/** A track this game knows, so it can count to the next one. */
+const known = computed(() => !!shown.value && isTrack(shown.value.track) && !shown.value.line);
 const done = computed(() => {
   const c = shown.value;
   if (!c) return 0;
   const n = c.track === 'fragments' ? fragmentsDone.value : communityCounts.value[c.track];
   return Math.max(n ?? 0, c.value);
 });
-const next = computed(() => shown.value && !isSummary.value ? nextMilestoneAfter(shown.value.track, done.value) : 0);
+const next = computed(() => shown.value && known.value && !isSummary.value ? nextMilestoneAfter(shown.value.track, done.value) : 0);
 const toGo = computed(() => Math.max(0, next.value - done.value));
 /** How far along to the next milestone. */
 const progress = computed(() => next.value > 0 ? Math.min(1, done.value / next.value) : 0);
@@ -135,10 +137,12 @@ function close() {
 
 /** From a notification: #nge-milestone=cells:5000. Plays it, Nurro too. */
 function onReopen(e: Event) {
-  const d = (e as CustomEvent<{ track?: string; value?: number }>).detail || {};
-  const t = d.track as Track;
-  if (!['cells', 'edits', 'players', 'fragments', 'summary'].includes(t) || !(Number(d.value) > 0)) return;
-  reopen(t, Number(d.value));
+  const d = (e as CustomEvent<{ track?: string; value?: number; line?: string }>).detail || {};
+  if (!d.track || !(Number(d.value) > 0)) return;
+  // A track this game does not know yet still plays, in its notification's
+  // own words (Ames 2026-12-04: 2,500 Quests came before the game knew Quests).
+  if (isTrack(d.track)) reopen(d.track, Number(d.value));
+  else if (d.line) reopen(d.track as Track, Number(d.value), d.line);
 }
 
 // ── Asking the server ───────────────────────────────────────────────────────
@@ -173,7 +177,7 @@ onMounted(() => {
   timer = window.setInterval(loadCommunity, 20 * 60 * 1000);
   if (ON_TEST_SITE) {
     const q = new URLSearchParams(location.search);
-    const cm = (q.get('cmMilestone') || '').match(/^(cells|edits|players|fragments|summary):(\d+)$/);
+    const cm = (q.get('cmMilestone') || '').match(/^(cells|edits|players|fragments|summary|quests):(\d+)$/);
     const lf = Number(q.get('lfMilestone'));
     const pick: [Track, number] | null = cm ? [cm[1] as Track, Number(cm[2])] : lf > 0 ? ['fragments', lf] : null;
     if (pick && pick[1] > 0) {
@@ -207,7 +211,7 @@ onUnmounted(() => {
         <div class="nge-cm-next nge-cm-note"><span><b>Test Celebration.</b> More confetti is coming as we reach new community milestones!</span></div>
       </template>
       <div v-else class="nge-cm-sub">{{ parts[0] }}<b>{{ parts[1] }}</b>{{ parts[2] }}</div>
-      <div v-if="!isSummary" class="nge-cm-next">
+      <div v-if="!isSummary && next > 0" class="nge-cm-next">
         <span>{{ fmt(toGo) }} to go until {{ fmt(next) }}.</span>
         <div class="nge-cm-bar" aria-hidden="true"><div class="nge-cm-fill" :style="{ '--w': (progress * 100).toFixed(1) + '%' }" /></div>
       </div>
