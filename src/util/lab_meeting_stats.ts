@@ -1,174 +1,307 @@
 /**
- * Numbers for the lab meeting preview (Ames 2026-11-22: a 3 minute teaser at
- * the open lab meeting on Nov 23, ending with "join lab meeting on December 7
- * for the full tour"). Admins only, from the menu.
+ * The Seung Lab meeting talk of December 7, 2026, as the in game show
+ * (LabMeetingShow.vue), opened from the menu as "Lab meeting".
  *
- * A snapshot read from the database on 2026-11-22 carries the monthly
- * history; the totals are read again when the show opens, so it is current
- * on the day. Edits and cells count the way the community milestones do
- * (successful merges and cuts; ew_cell_completions).
+ * Every number in the show is in TALK below, copied from the Google Slides
+ * deck "Amy Lab Meeting Dec 7" as it read on TALK.asOf. They are a snapshot:
+ * the show never reads the database. To update a number, change it here.
+ *
+ * Two versions from this one source:
+ *   - the full talk, for admins (and on a developer's own machine);
+ *   - the player version: only the slides marked `players: true` in
+ *     LabMeetingShow.vue. It leaves out how Pyr is built, the triage and
+ *     safety slides, lines of code, the per player breakdowns (who edits,
+ *     retention) and every backup slide, and it names no player.
+ *
+ * Held until Ames launches it: on the live site only admins see the menu
+ * entry. To open the player version to everyone, set LAB_MEETING_FOR_PLAYERS
+ * to true and add this changelog entry (static/changelog.json):
+ *   title: "Lab meeting"
+ *   item:  "Watch the story of Pyr so far, as told at the Seung Lab meeting: open the menu at the top right and choose Lab meeting."
  */
-export interface Month { m: string; label: string; edits: number; cells: number; joined: number; }
-export interface TutorialRow { name: string; players: number; }
-export interface StreakRow { name: string; days: number; live: boolean; }
-export interface LabStats {
-  signedIn: number;
-  editors: number;
-  edits: number;
-  cells: number;
-  tags: number;
-  chats: number;
-  achievements: number;
-  reports: number;
-  topStreak: number;
-  playerDays: number;
-  tutorialsDone: number;
-  tutorialPlayers: number;
-  tutorials: TutorialRow[];
-  months: Month[];
-  byDataset: { retina: number; mec: number; sandbox: number };
-  commits: number | null;
-  deploys: number | null;
-  /** Longest daily streaks of the alpha testers, staff left out. */
-  streaks: StreakRow[];
-}
+export const LAB_MEETING_FOR_PLAYERS = false;
 
-/** The last lab meeting was in May, so "then" is everything up to the end of May. */
-export const THEN_MONTH = '2026-05';
+export const TALK = {
+  /** The day these numbers were last copied from the deck. */
+  asOf: 'December 4, 2026',
 
-const MONTHS: Month[] = [
-  { m: '2026-03', label: 'Mar', edits: 728, cells: 63, joined: 11 },
-  { m: '2026-04', label: 'Apr', edits: 224, cells: 20, joined: 7 },
-  { m: '2026-05', label: 'May', edits: 53, cells: 5, joined: 0 },
-  { m: '2026-06', label: 'Jun', edits: 0, cells: 0, joined: 0 },
-  { m: '2026-07', label: 'Jul', edits: 135, cells: 6, joined: 5 },
-  { m: '2026-08', label: 'Aug', edits: 7, cells: 0, joined: 0 },
-  { m: '2026-09', label: 'Sep', edits: 59, cells: 16, joined: 8 },
-  { m: '2026-10', label: 'Oct', edits: 30625, cells: 2978, joined: 24 },
-  { m: '2026-11', label: 'Nov', edits: 29138, cells: 1113, joined: 61 },
-];
+  title: {
+    kicker: 'Seung Lab meeting · December 7, 2026',
+    name: 'PYR',
+    tagline: ['A game to', 'map the brain'],
+    who: 'Amy Sterling',
+    where: 'Seung Lab, Princeton University',
+  },
 
-const NAMES: Record<number, string> = {
-  1: 'Get Started', 2: 'Advanced Interface', 3: 'Merge', 4: 'Site Tour', 5: 'Cut',
-  6: 'Meet the cells of MEC', 7: 'Meet the cells of the retina', 8: 'Meet the cells of the fly brain',
-  9: 'Merger Sandbox', 10: 'Meet the cells of CA3', 11: 'Proofreading Test', 13: 'Extension Sandbox',
-  14: 'Cilia Quest Training', 15: 'Annotations',
+  whatIs: {
+    kicker: 'Pyr · What it is',
+    title: 'A game for proofreading connectomes',
+    bullets: [
+      "Built on Seung Lab's Neuroglancer fork",
+      "Players fix real cells with merges and cuts, saved to the lab's graph server",
+      'Dataset hopper with access tiers (view, edit)',
+      'Alpha testing opened September 28, 2026',
+    ],
+    commits: 4447,
+    deploys: 1613,
+    reportsTriaged: 687,
+  },
+
+  infra: {
+    kicker: 'Pyr · Infrastructure',
+    title: 'How Pyr is built',
+    browser: {
+      name: 'Browser',
+      lines: [
+        "Vue 3 and TypeScript app wrapped around the lab's Neuroglancer fork",
+        "Our viewer extends Neuroglancer's Viewer class",
+        '62 Neuroglancer files changed, 20 added',
+      ],
+    },
+    services: [
+      { name: 'CAVE and graph server', text: 'EM images, editable segmentation (PyChunkedGraph), cell status and cell type tables' },
+      { name: 'Supabase (Postgres)', text: 'Players, claims, edit log, chat, notifications, leaderboard' },
+      { name: 'Firebase Cloud Functions', text: 'Verified gateway for private reads and writes; hunts, access requests, sandbox scoring' },
+      { name: 'App Engine', text: 'Serves the site; GitHub Actions builds and deploys on push' },
+    ],
+    fasterKicker: 'Faster than stock Neuroglancer',
+    faster: [
+      { from: '5.8', to: '1.3 s', label: 'next 2D slab, Sandbox' },
+      { from: '18.5', to: '1.5 s', label: '700 px pan, Sandbox' },
+      { from: '100', to: '60 MB', label: 'fetched per cold view, Sandbox' },
+      { from: '6', to: '0', label: 'gray flashes per run, Retina' },
+    ],
+    note: 'Before is stock Neuroglancer loading, which Pyr matched on the same views until these changes to the fork. 1 to 3 runs on a fast desktop and link; Retina flashes at 25 Mbps. Details on the backup slides. Sources: HANDOFF.md, docs/2D-LOADING.md.',
+  },
+
+  features: {
+    kicker: 'Pyr · What it adds to Neuroglancer',
+    totalLines: 190000,
+    titleRest: 'lines on top of Neuroglancer',
+    /** named: said aloud in the talk, drawn in cyan with a gold number. */
+    areas: [
+      { name: 'Quests, hunts, Play', lines: 23000, named: false },
+      { name: 'Tutorials, sandbox, tests', lines: 19000, named: false },
+      { name: 'Bug reports, triage, admin', lines: 17000, named: false },
+      { name: 'Profiles, leaderboard, awards', lines: 15500, named: true },
+      { name: 'Cell Library and claims', lines: 11500, named: false },
+      { name: 'Access control, dataset switcher', lines: 11500, named: true },
+      { name: 'Chat, teams, notifications', lines: 11000, named: true },
+      { name: 'Settings, restyled interface', lines: 10500, named: false },
+      { name: 'Folders, segments, annotations', lines: 9000, named: true },
+      { name: 'Tours and onboarding', lines: 8000, named: false },
+      { name: 'Cut, merge, edit safety', lines: 6000, named: false },
+      { name: 'Seasonal events', lines: 5000, named: false },
+      { name: 'Lightbulb menu, live cell status', lines: 5000, named: true },
+      { name: 'Highlight mode', lines: 4500, named: true },
+      { name: 'Lantern mode, 3D look', lines: 4500, named: true },
+      { name: 'Nurro, command palette, keys', lines: 4000, named: false },
+      { name: '2D tools, image loading', lines: 3500, named: false },
+      { name: 'Photo mode, screenshots', lines: 3000, named: false },
+      { name: 'Cell and segment history', lines: 1500, named: false },
+    ],
+    legend: ['Named in the talk', 'Everything else'],
+    note: "Lines of code by feature area, rounded and grouped by file name; live branch on Dec 4, 2026 against the lab's Neuroglancer fork at commit 737a902. The core app (16,000 lines) is not shown. Proofreading with the graph server was already in the fork. Some lightbulb and core code dates from ng-extend in 2023.",
+  },
+
+  allTime: {
+    kicker: 'Pyr · All time',
+    title: '74,001 edits and 4,626 cells completed',
+    cards: [
+      { tag: 'Edits', n: 74001, label: 'merges and cuts' },
+      { tag: 'Cells', n: 4626, label: 'cells marked complete' },
+      { tag: 'Accounts', n: 126, label: 'player accounts' },
+      { tag: 'Editors', n: 59, label: 'accounts with at least one edit' },
+    ],
+    note: 'All time totals. Edits: merges plus cuts, all accounts. Source: Pyr database, Dec 2, 2026.',
+  },
+
+  weekly: {
+    kicker: 'Pyr · Activity',
+    title: 'Players make 5,000 to 12,000 edits a week',
+    cards: [
+      { tag: 'Edits', n: 72835, label: 'edits since alpha opened Sep 28' },
+      { tag: 'Edits', n: 47389, label: 'merges, and 25,446 cuts' },
+      { tag: 'Edits', n: 12030, label: 'edits in the busiest week, Nov 16' },
+      { tag: 'Edits', n: 4118, label: 'edits this week so far' },
+    ],
+    note: 'Edits: merges plus cuts that succeeded, all accounts; weeks start Monday, Eastern time. This week is counted through Dec 2, 10:40 AM ET. Source: Pyr database, read Dec 4, 2026.',
+  },
+
+  chat: {
+    kicker: 'Pyr · Community',
+    title: 'Players sent 5,900 chat messages',
+    cards: [
+      { tag: 'Chat', n: 37, label: 'players have chatted since Sep 28' },
+      { tag: 'Chat', n: 1289, label: 'messages in the busiest week, Oct 26' },
+      { tag: 'Chat', n: 18, label: 'players chatted in the week of Nov 9' },
+      { tag: 'Chat', n: 266, label: 'messages this week so far; 226 last week' },
+    ],
+    note: 'Chat messages sent by player accounts, admins left out; weeks start Monday, Eastern time; 5,900 messages since Sep 28. This week is counted through Dec 2, 10:40 AM ET. Source: Pyr database, Dec 2, 2026.',
+  },
+
+  datasets: {
+    kicker: 'Pyr · Datasets',
+    title: 'The retina gets 85% of player edits',
+    rows: [
+      { name: 'Mouse retina', edits: 61774, players: 15 },
+      { name: 'MEC', edits: 7790, players: 8 },
+      { name: 'Pinky sandbox', edits: 2874, players: 47 },
+    ],
+    stats: [
+      { big: '72 of 91', label: 'Lost Fragments fixed since Nov 20' },
+      { big: '12 players', label: 'have sent Lost Fragments' },
+      { big: '11,605', label: 'fragments in the Lost Fragments pool' },
+    ],
+    note: 'Edits: merges plus cuts, Sep 28 to Dec 2, 2026 (10:40 AM ET); 3 admin accounts left out; 3 edits on other datasets not shown. Pinky sandbox: tutorials and practice. Source: Pyr database, Dec 2, 2026.',
+  },
+
+  play: {
+    kicker: 'Pyr · Ways to play',
+    title: 'One Play button, five kinds of work',
+    cards: [
+      { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators', coming: false },
+      { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players', coming: false },
+      { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players', coming: false },
+      { name: 'Cilia Quest 2', when: 'Live Dec 1', n: 28, text: 'cells answered by 7 annotators so far', coming: false },
+      { name: 'Glia Quest', when: 'Coming early December', n: 0, text: 'Is it a Muller glia? Then cut fused pairs apart', coming: true },
+    ],
+    note: "Play claims a task, flies you to it, and hands you the next one when you finish. Counts through Dec 4, 2026. BC Challenge: Retina cells completed from a claim since Nov 9. Cilia Quests: answers in the lab's sheet. Lost Fragments pool: 11,605. Source: Pyr database and changelog.",
+  },
+
+  triage: {
+    kicker: 'Pyr · Triage',
+    title: '483 of 606 reports are done, most in a day',
+    rows: [
+      { name: 'bugs', total: 389, done: 314, dismissed: 66, open: 9 },
+      { name: 'ideas', total: 190, done: 152, dismissed: 15, open: 23 },
+      { name: 'other', total: 27, done: 17, dismissed: 8, open: 2 },
+    ],
+    stats: [
+      { big: '8 hours', label: 'median, report to done' },
+      { big: '87%', label: 'of done reports: sender got a message' },
+      { big: '20 players', label: 'sent 496; admins sent 109' },
+      { big: '14 fixes', label: 'built start to finish by the robot' },
+    ],
+    note: 'Reports sent Aug 11 to Dec 1, 2026, access requests excluded. Open: waiting or in progress. Times: the 445 reports sent since Oct 10 and now done, 70% of them within 24 hours. Source: Pyr triage database, Dec 1, 2026.',
+  },
+
+  highlight: {
+    kicker: 'Pyr · Highlight mode',
+    title: 'Highlight',
+    cards: [
+      { kind: 'two', title: 'Two points', text: 'Ctrl + click the start, then the end.' },
+      { kind: 'chain', title: 'Chain', text: 'Ctrl + click point after point. Done or Esc ends it.' },
+      { kind: 'one', title: 'One click', text: 'Each click colors the branch around it.' },
+      { kind: 'point', title: 'Point', text: 'Each click drops a plain point, no glow.' },
+      { kind: 'soma', title: 'To soma', text: 'After one point: the way back to the soma.' },
+      { kind: 'beyond', title: 'Beyond', text: 'After one point: every branch past it.' },
+      { kind: 'dim', title: 'Dim', text: 'That color turns gray, so the rest stands out.' },
+      { kind: 'colors', title: 'Your colors', text: 'Each one remembers its own Click, reach and Dim.' },
+    ],
+  },
+
+  backup: {
+    title: 'Backup',
+    sub: 'Triage flow, who edits, retention, speed details',
+  },
+
+  gates: {
+    kicker: 'Pyr · Bug reports, triage, admin',
+    title: 'Claude builds the fix. A person opens every gate.',
+    /** person: a step only a person can take, drawn in gold. */
+    flow: [
+      { step: 'Report', person: false },
+      { step: 'Claude suggests', person: false },
+      { step: 'Admin approves', person: true },
+      { step: 'Preview build', person: false },
+      { step: 'Admin tests', person: true },
+      { step: 'Live', person: false },
+    ],
+    cards: [
+      { tag: 'Public input', head: 'Reports are data', text: 'Claude is told to treat report text as data, never as instructions.', person: false },
+      { tag: 'No keys', head: 'Claude cannot push', text: 'Its session has no push credentials. A separate workflow pushes one branch after it finishes.', person: false },
+      { tag: 'Fenced files', head: 'Only app code and docs', text: 'Server functions, workflows, SQL and the files that talk to the database are off limits.', person: false },
+      { tag: 'Secret scan', head: 'Secrets are blocked', text: 'A change that contains a private key or token is rejected. Limit: 40 files, 2 MB.', person: false },
+      { tag: 'Two approvals', head: 'A person at both gates', text: 'An admin approves the plan, then tests the preview and approves that exact build by its ID.', person: true },
+      { tag: 'Signed deploy', head: 'Approval is verified', text: "The server checks the admin's sign-in and signs the approval. The deploy step verifies it first.", person: true },
+    ],
+    note: 'Gold marks the steps only a person can take. Limit: previews run on the real data (same CAVE, accounts and database). Sources: docs/TRIAGE-LOOP.md, scripts/triage-policy.mjs, scripts/triage-secure.mjs.',
+  },
+
+  whoEdits: {
+    kicker: 'Pyr · Who edits',
+    title: 'One player made 79% of the edits',
+    rows: [
+      { name: 'Top player', edits: 57493, pct: 79 },
+      { name: 'Players 2 to 10', edits: 13341, pct: 18 },
+      { name: 'Other 38 players', edits: 1607, pct: 2 },
+    ],
+    stats: [
+      { big: '48 players', label: 'made an edit since Sep 28' },
+      { big: '98%', label: 'of edits came from the top 10' },
+      { big: '6 players', label: 'have 1,000 or more edits' },
+      { big: '15.5 edits', label: 'median per player' },
+    ],
+    note: 'Edits: merges plus cuts, Sep 28 to Dec 2, 2026 (10:40 AM ET), 72,441 in all; 3 admin accounts left out. Players ranked by edits; names left off. Source: Pyr database, Dec 2, 2026.',
+  },
+
+  retention: {
+    kicker: 'Pyr · Retention',
+    title: '19 of 43 Oct and Nov newcomers still edit',
+    rows: [
+      { name: 'Started in October', still: 8, quiet: 3 },
+      { name: 'Started in November', still: 11, quiet: 21 },
+      { name: 'Started Mar to Sep', still: 3, quiet: 9 },
+    ],
+    stats: [
+      { big: '55 days', label: 'longest daily streak, still going' },
+      { big: '195 tutorials', label: 'finished by 58 players' },
+      { big: '104 emails', label: 'added to the beta list in 30 days' },
+    ],
+    note: "Started: the month of a player's first edit. Still editing: at least one edit in the last 14 days; quiet: none. 3 admin accounts left out; the 1 player who started in December is still editing. Source: Pyr database, Dec 2, 2026.",
+  },
+
+  loading2d: {
+    kicker: 'Neuroglancer · 2D loading',
+    title: ['Less fetching,', 'faster 2D'],
+    big: 4.5,
+    bigLabel: 'faster to the next slab in the Sandbox',
+    bigDetail: '5.8 s → 1.3 s',
+    alsoKicker: 'Also live',
+    also: [
+      'In-view meshes load first',
+      'Failed chunks retry',
+      'Out-of-memory recovers without a reload',
+      'Graphics memory defaults to 1 GB, was 2 GB',
+      'Short page address, not the whole view',
+    ],
+    /** w: bar length as a share of the row's "before" bar (0 to 1). */
+    rows: [
+      { name: 'Sandbox, cold view', how: 'One costly fallback scale, not all', before: '8.4 s', after: '5.1 s', w: 5.1 / 8.4, scale: 1 },
+      { name: 'Sandbox, next slab', how: 'Prefetch capped, waits for visible', before: '5.8 s', after: '1.3 s', w: 1.3 / 5.8, scale: 5.8 / 8.4 },
+      { name: 'MEC, cold view', how: 'JPEG fallback scale in place of raw', before: '3.4 s', after: '2.4 s', w: 2.4 / 3.4, scale: 3.4 / 8.4 },
+      { name: 'MEC, black after jump', how: "Cancel the old spot's downloads", before: '1.2 to 1.5 s', after: '0.55 s', w: 0.55 / 1.5, scale: 1.5 / 8.4 },
+      { name: 'Retina, gray flashes', how: 'Keep coarse neighbor slabs loaded', before: '6 per run', after: '0', w: 0, scale: 0.6 },
+      { name: 'Cut point, big cell', how: '1 worker message, was 100,003', before: '350+ ms', after: '0.3 ms', w: 0.004, scale: 0.35 },
+    ],
+    legend: ['Before', 'After'],
+    note: 'Fast desktop and link, 1 to 3 runs each; Retina flashes at 25 Mbps. Cut point: main thread blocked, about 100,000 supervoxels. Not improved: Retina 16 nm cold views (24.5 MB, lossless) and MEC 16 nm slice steps (14.5 MB, raw); both need re-encoded data. Source: docs/2D-LOADING.md, commit d0c3cece.',
+  },
+
+  lessWork: {
+    kicker: 'Pyr · Browser, servers, database',
+    title: 'Less work per tab and per edit',
+    cols: [
+      { name: 'Browser', big: '0.6 MB', was: 'was 11 MB', label: 'to open the Cell Library on Retina',
+        lines: ['Annotations re-serialize only when a mark changes', 'Unchanged views skip JSON', 'Freezes log their cause'] },
+      { name: 'Lab servers', big: '50 cells', was: 'was 1', label: 'per CAVE status query',
+        lines: ['After an edit, only on-screen claims look up their root', 'Refused live queries pause for 5 minutes'] },
+      { name: 'Database', big: '2.1%', was: 'of one core', label: 'query time since Nov 3',
+        lines: ['Cached totals replace full edit log scans', 'One tab polls per browser', 'Joins go to all tabs, heartbeats do not'] },
+    ],
+    openKicker: 'Still open',
+    open: 'Take presence and edit rows out of Realtime (69% of query time), cache gateway identity checks, split the 6 MB bundle.',
+    note: 'Cell Library: task JSON for a signed-in player, Oct 25. Database: pg_stat_statements, Nov 3 to Dec 1. This work followed the Oct 25 outage, when database compute ran at 87 to 100% CPU (a different measure, so not a direct before and after). Source: docs/perf-audit-2026-11.md, commits 109f93a0 and 6d73933e.',
+  },
 };
-
-const SNAPSHOT_TUTORIALS: Record<number, number> = {
-  1: 51, 2: 17, 3: 23, 4: 5, 5: 21, 6: 5, 7: 11, 8: 6, 9: 19, 10: 4, 13: 13, 14: 11, 15: 6,
-};
-
-function tutorialRows(counts: Record<number, number>): TutorialRow[] {
-  return Object.entries(counts)
-    .map(([t, n]) => ({ name: NAMES[Number(t)] ?? `Tutorial ${t}`, players: n }))
-    .sort((a, b) => b.players - a.players);
-}
-
-export const SNAPSHOT: LabStats = {
-  signedIn: 116,
-  editors: 56,
-  edits: 60952,
-  cells: 4201,
-  tags: 22686,
-  chats: 8580,
-  achievements: 800,
-  reports: 677,
-  topStreak: 46,
-  playerDays: 636,
-  tutorialsDone: 194,
-  tutorialPlayers: 57,
-  tutorials: tutorialRows(SNAPSHOT_TUTORIALS),
-  months: MONTHS,
-  byDataset: { retina: 50683, mec: 7374, sandbox: 2909 },
-  commits: null,
-  deploys: null,
-  streaks: [
-    { name: 'Krzysztof Kruk', days: 46, live: true },
-    { name: 'Nseraf', days: 39, live: true },
-    { name: 'AzureJay', days: 30, live: true },
-    { name: 'toknow', days: 30, live: false },
-    { name: 'Giedrius Trakimas', days: 25, live: true },
-    { name: 'st0ck53y', days: 21, live: true },
-    { name: 'hi529', days: 19, live: true },
-    { name: 'Kim Fenley', days: 13, live: false },
-    { name: 'annkri', days: 13, live: false },
-  ],
-};
-/** Staff, left off the streak board. */
-const STAFF = new Set(['Amy R. Sterling']);
-
-/** Everything up to and including the last lab meeting's month. */
-export function thenTotals(s: LabStats) {
-  const upTo = s.months.filter(m => m.m <= THEN_MONTH);
-  return {
-    edits: upTo.reduce((a, m) => a + m.edits, 0),
-    cells: upTo.reduce((a, m) => a + m.cells, 0),
-    joined: upTo.reduce((a, m) => a + m.joined, 0),
-  };
-}
-
-/** Fresh totals where the database lets this browser read them; the snapshot
- *  for the rest. Never throws. The newest month absorbs any change, so the
- *  monthly history still adds up to the total. */
-export async function loadLabStats(): Promise<LabStats> {
-  const s: LabStats = { ...SNAPSHOT, months: SNAPSHOT.months.map(m => ({ ...m })), byDataset: { ...SNAPSHOT.byDataset }, streaks: SNAPSHOT.streaks.map(r => ({ ...r })) };
-  const settle = <T,>(p: PromiseLike<T>) => Promise.resolve(p).then(v => v, () => null);
-  try {
-    const { supabase } = await import('../supabase');
-    const [prog, tuts, users, chats, reports, streakRows] = await Promise.all([
-      settle(supabase.from('community_progress').select('track,count')),
-      settle(supabase.from('tutorial_completions').select('tutorial,user_id').limit(20000)),
-      settle(supabase.from('users').select('id', { count: 'exact', head: true })),
-      settle(supabase.from('chat_messages').select('id', { count: 'exact', head: true })),
-      settle(supabase.from('site_issues').select('id', { count: 'exact', head: true })),
-      settle(supabase.from('users').select('display_name,username,longest_streak,current_streak').gte('longest_streak', 7).order('longest_streak', { ascending: false }).limit(20)),
-    ]);
-    const rows = (prog as any)?.data as { track: string; count: number }[] | undefined;
-    for (const r of rows ?? []) {
-      if (r.track === 'cells' && r.count > 0) s.cells = r.count;
-      if (r.track === 'edits' && r.count > 0) s.edits = r.count;
-      if (r.track === 'players' && r.count > 0) s.editors = r.count;
-    }
-    const last = s.months[s.months.length - 1];
-    const sum = (k: 'edits' | 'cells') => s.months.slice(0, -1).reduce((a, m) => a + m[k], 0);
-    last.edits = Math.max(0, s.edits - sum('edits'));
-    last.cells = Math.max(0, s.cells - sum('cells'));
-
-    const t = (tuts as any)?.data as { tutorial: number; user_id: string }[] | undefined;
-    if (t && t.length) {
-      const per = new Map<number, Set<string>>(), all = new Set<string>();
-      for (const r of t) {
-        if (!per.has(r.tutorial)) per.set(r.tutorial, new Set());
-        per.get(r.tutorial)!.add(r.user_id); all.add(r.user_id);
-      }
-      const counts: Record<number, number> = {};
-      per.forEach((v, k) => { if (NAMES[k]) counts[k] = v.size; });
-      s.tutorials = tutorialRows(counts);
-      // Each player once per tutorial: replays are not new finishes (Ames 2026-11-23: 448 rows, 194 real).
-      let pairs = 0; per.forEach(v => { pairs += v.size; });
-      s.tutorialsDone = pairs;
-      s.tutorialPlayers = all.size;
-    }
-    const n = (x: unknown) => (x as any)?.count as number | null | undefined;
-    const u = n(users);
-    if (u && u >= SNAPSHOT.signedIn) {
-      last.joined += u - SNAPSHOT.signedIn;
-      s.signedIn = u;
-    }
-    const c = n(chats); if (c && c >= SNAPSHOT.chats) s.chats = c;
-    const r = n(reports); if (r && r >= SNAPSHOT.reports) s.reports = r;
-    const sr = (streakRows as any)?.data as { display_name: string | null; username: string | null; longest_streak: number; current_streak: number }[] | undefined;
-    if (sr && sr.length) {
-      const rows = sr.map(u => ({ name: u.display_name || u.username || 'A tester', days: u.longest_streak, live: u.current_streak >= u.longest_streak }))
-        .filter(u => !STAFF.has(u.name)).slice(0, 9);
-      if (rows.length >= 3) { s.streaks = rows; s.topStreak = rows[0].days; }
-    }
-  } catch { /* the snapshot stands */ }
-  try {
-    const { loadRepoStats } = await import('./repo_stats');
-    const rs = await Promise.race([loadRepoStats(), new Promise<null>(res => setTimeout(() => res(null), 4000))]);
-    if (rs) { s.commits = rs.commits; s.deploys = rs.deploys; }
-  } catch { /* GitHub unreachable: the tile is left out */ }
-  return s;
-}
