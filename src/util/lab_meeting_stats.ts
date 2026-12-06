@@ -66,12 +66,11 @@ export const TALK = {
     ],
     fasterKicker: 'Faster than stock Neuroglancer',
     faster: [
-      { from: '5.8', to: '1.3 s', label: 'next 2D slab, Sandbox' },
+      { from: '5.8', to: '1.3 s', label: 'next EM section, Sandbox' },
       { from: '18.5', to: '1.5 s', label: '700 px pan, Sandbox' },
       { from: '100', to: '60 MB', label: 'fetched per cold view, Sandbox' },
-      { from: '6', to: '0', label: 'gray flashes per run, Retina' },
     ],
-    note: 'Before is stock Neuroglancer loading, which Pyr matched on the same views until these changes to the fork. 1 to 3 runs on a fast desktop and link; Retina flashes at 25 Mbps. Details on the backup slides. Sources: HANDOFF.md, docs/2D-LOADING.md.',
+    note: 'Before is stock Neuroglancer loading, which Pyr matched on the same views until these changes to the fork. 1 to 3 runs on a fast desktop and link. Details on the backup slides. Sources: HANDOFF.md, docs/2D-LOADING.md.',
   },
 
   features: {
@@ -81,7 +80,7 @@ export const TALK = {
     /** named: said aloud in the talk, drawn in cyan with a gold number. */
     areas: [
       { name: 'Quests, hunts, Play', lines: 23000, named: false },
-      { name: 'Tutorials, sandbox, tests', lines: 19000, named: false },
+      { name: 'Tutorials, sandbox, tests', lines: 19000, named: true },
       { name: 'Bug reports, triage, admin', lines: 17000, named: false },
       { name: 'Profiles, leaderboard, awards', lines: 15500, named: true },
       { name: 'Cell Library and claims', lines: 11500, named: false },
@@ -106,11 +105,12 @@ export const TALK = {
 
   allTime: {
     kicker: 'Pyr · All time',
-    title: '74,001 edits and 4,626 cells completed',
+    /** No headline: the cards say the same numbers (Ames 2026-12-06). */
+    title: '',
     cards: [
       { tag: 'Edits', n: 74001, label: 'merges and cuts' },
       { tag: 'Cells', n: 4626, label: 'cells marked complete' },
-      { tag: 'Accounts', n: 126, label: 'player accounts' },
+      { tag: 'Testers', n: 126, label: 'beta testers' },
       { tag: 'Editors', n: 59, label: 'accounts with at least one edit' },
     ],
     note: 'All time totals. Edits: merges plus cuts, all accounts. Source: Pyr database, Dec 2, 2026.',
@@ -266,7 +266,7 @@ export const TALK = {
     kicker: 'Neuroglancer · 2D loading',
     title: ['Less fetching,', 'faster 2D'],
     big: 4.5,
-    bigLabel: 'faster to the next slab in the Sandbox',
+    bigLabel: 'faster to the next EM section in the Sandbox',
     bigDetail: '5.8 s → 1.3 s',
     alsoKicker: 'Also live',
     also: [
@@ -279,10 +279,10 @@ export const TALK = {
     /** w: bar length as a share of the row's "before" bar (0 to 1). */
     rows: [
       { name: 'Sandbox, cold view', how: 'One costly fallback scale, not all', before: '8.4 s', after: '5.1 s', w: 5.1 / 8.4, scale: 1 },
-      { name: 'Sandbox, next slab', how: 'Prefetch capped, waits for visible', before: '5.8 s', after: '1.3 s', w: 1.3 / 5.8, scale: 5.8 / 8.4 },
+      { name: 'Sandbox, next EM section', how: 'Prefetch capped, waits for visible', before: '5.8 s', after: '1.3 s', w: 1.3 / 5.8, scale: 5.8 / 8.4 },
       { name: 'MEC, cold view', how: 'JPEG fallback scale in place of raw', before: '3.4 s', after: '2.4 s', w: 2.4 / 3.4, scale: 3.4 / 8.4 },
       { name: 'MEC, black after jump', how: "Cancel the old spot's downloads", before: '1.2 to 1.5 s', after: '0.55 s', w: 0.55 / 1.5, scale: 1.5 / 8.4 },
-      { name: 'Retina, gray flashes', how: 'Keep coarse neighbor slabs loaded', before: '6 per run', after: '0', w: 0, scale: 0.6 },
+      { name: 'Retina, gray flashes', how: 'Keep coarse neighbor sections loaded', before: '6 per run', after: '0', w: 0, scale: 0.6 },
       { name: 'Cut point, big cell', how: '1 worker message, was 100,003', before: '350+ ms', after: '0.3 ms', w: 0.004, scale: 0.35 },
     ],
     legend: ['Before', 'After'],

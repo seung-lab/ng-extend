@@ -101,12 +101,15 @@ function go(i: number) {
 }
 /** The gold note on "what Pyr is" waits for a click (Ames 2026-12-06): ms into the slide when it was stuck on, or null. */
 const stickerAt = ref<number | null>(null);
+/** Slides whose last part waits for a click: the gold note, and the speed numbers under "How Pyr is built". */
+const HAS_BUILD: SceneId[] = ['whatIs', 'infra'];
+const afterBuild = (ms = 0) => stickerAt.value !== null && (reduced || t.value >= stickerAt.value + ms);
 function showSticker() {
   stickerAt.value = t.value;
-  setTimeout(() => { if (stickerAt.value !== null) burstAt('.lm-sticker', 60); }, 600);
+  if (scene.value.id === 'whatIs') setTimeout(() => { if (stickerAt.value !== null) burstAt('.lm-sticker', 60); }, 600);
 }
 const next = () => {
-  if (scene.value.id === 'whatIs' && stickerAt.value === null) showSticker();
+  if (HAS_BUILD.includes(scene.value.id) && stickerAt.value === null) showSticker();
   else if (idx.value >= SCENES.value.length - 1) auto.value = false;
   else go(idx.value + 1);
 };
@@ -377,7 +380,7 @@ let fired = new Set<string>();
 watch([idx, cut], () => { fired = new Set(); });
 watch(t, v => {
   // Playing by itself, nobody clicks: the note comes on its own.
-  if (auto.value && scene.value.id === 'whatIs' && stickerAt.value === null && v >= 4500) showSticker();
+  if (auto.value && HAS_BUILD.includes(scene.value.id) && stickerAt.value === null && v >= 4500) showSticker();
   for (const [at, sel] of scene.value.bursts ?? []) {
     const key = `${at}${sel}`;
     if (v >= at && !fired.has(key)) { fired.add(key); burstAt(sel, 60); }
@@ -505,14 +508,14 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="lm-faster">
-          <div class="lm-faster-k" :class="{ on: after(2600) }">{{ TALK.infra.fasterKicker }}</div>
+          <div class="lm-faster-k" :class="{ on: afterBuild() }">{{ TALK.infra.fasterKicker }}</div>
           <div class="lm-faster-row">
-            <div v-for="(f, i) in TALK.infra.faster" :key="f.label" class="lm-faster-item" :class="{ on: after(2900 + i * 300) }">
+            <div v-for="(f, i) in TALK.infra.faster" :key="f.label" class="lm-faster-item" :class="{ on: afterBuild(300 + i * 300) }">
               <b>{{ f.from }} <i>→</i> {{ f.to }}</b><span>{{ f.label }}</span>
             </div>
           </div>
         </div>
-        <p class="lm-note" :class="{ on: after(4200) }">{{ TALK.infra.note }}</p>
+        <p class="lm-note" :class="{ on: afterBuild(1400) }">{{ TALK.infra.note }}</p>
       </section>
 
       <!-- What it adds to Neuroglancer -->
@@ -533,10 +536,9 @@ onUnmounted(() => {
 
       <!-- Four stat cards: all time, edits a week, chat -->
       <section v-else-if="cardSlide" :key="scene.id" class="lm-scene lm-stack">
-        <div class="lm-head"><div class="lm-kicker on">{{ cardSlide.kicker }}</div><h2 class="lm-h on">{{ cardSlide.title }}</h2></div>
+        <div class="lm-head"><div class="lm-kicker on">{{ cardSlide.kicker }}</div><h2 v-if="cardSlide.title" class="lm-h on">{{ cardSlide.title }}</h2></div>
         <div class="lm-cards">
           <div v-for="(c, i) in cardSlide.cards" :key="c.label" class="lm-card" :class="{ on: after(500 + i * 380) }">
-            <svg class="lm-card-trace" viewBox="0 0 150 46" aria-hidden="true"><path d="M148 38 H96 L80 22 H44 L34 12 H4" pathLength="1" /><circle cx="4" cy="12" r="2.6" /><circle cx="80" cy="22" r="2" /><circle cx="148" cy="38" r="2.6" /></svg>
             <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
             <div class="lm-card-n">{{ count(c.n, 500 + i * 380, 2000) }}</div>
             <div class="lm-card-l">{{ c.label }}</div>
@@ -799,11 +801,6 @@ onUnmounted(() => {
 .lm-card::before { inset: 0; background: var(--edge); opacity: .9; }
 .lm-card::after { inset: 1.5px; background: linear-gradient(160deg, #101d44, #0a1330); }
 .lm-card--gold { --edge: #ffcf4a; }
-.lm-card-trace { position: absolute; right: calc(var(--u) * 1.4); bottom: calc(var(--u) * 1); width: calc(var(--u) * 11); height: auto; overflow: visible; opacity: .7; }
-.lm-card-trace path { fill: none; stroke: #3fd8ff; stroke-width: 1.2; stroke-dasharray: 1; stroke-dashoffset: 1; }
-.lm-card.on .lm-card-trace path { stroke-dashoffset: 0; transition: stroke-dashoffset 1.2s ease .5s; }
-.lm-card-trace circle { fill: #0a1330; stroke: #3fd8ff; stroke-width: 1.2; opacity: 0; transition: opacity .4s 1.5s; }
-.lm-card.on .lm-card-trace circle { opacity: 1; }
 .lm-card-tag { font: 600 max(9px, calc(var(--u) * .85)) Orbitron, Inter, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #3fd8ff; }
 .lm-card--gold .lm-card-tag { color: #ffcf4a; }
 .lm-card-n { margin: .12em 0 .06em; font: 800 calc(var(--u) * 5.2)/1.05 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; text-shadow: 0 0 20px rgba(255, 207, 74, .35); }
@@ -842,7 +839,7 @@ onUnmounted(() => {
 .lm-faster { width: 100%; max-width: calc(var(--u) * 84); }
 .lm-faster-k { font: 700 max(10px, calc(var(--u) * 1)) Orbitron, Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #ffcf4a; opacity: 0; transition: opacity .6s; }
 .lm-faster-k.on { opacity: 1; }
-.lm-faster-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 1.5); margin-top: calc(var(--u) * .6); }
+.lm-faster-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 1.5); margin-top: calc(var(--u) * .6); }
 .lm-faster-item { opacity: 0; transform: translateY(12px); transition: all .6s; }
 .lm-faster-item.on { opacity: 1; transform: none; }
 .lm-faster-item b { display: block; font: 700 calc(var(--u) * 2.1) Orbitron, Inter, sans-serif; color: #eef9ff; white-space: nowrap; }
