@@ -173,6 +173,9 @@ export async function startPlay(k: PlayKind, on?: DatasetEntry, justOpen = false
   const onRetina = k === 'quests' || k === 'fragments';
   const target = on ?? (onRetina ? RETINA() : mappingDataset());
   if (!target) return false;
+  // Just after a page load access is not known yet: wait for it, or Start
+  // playing did nothing at all (Kim Fenley, report 702).
+  if (onRetina && !canQuest()) await settleAccess();
   if (onRetina && !canQuest()) return false;
   if (k === 'fragments' && !retinaHub()) return false;
   // Tutorials still to do come first (Ames 2026-11-12): Play carries on the training.
