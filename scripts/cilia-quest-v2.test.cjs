@@ -182,6 +182,18 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([100.5, 100.5, 100.5]); });
     await one(1).locator('.nge-cc-jump').click();
     check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23867.5,20922.5,856.5]');
+    {
+      // Report 703 (tiikerikani): the hop flips through the slices, with autopilot on.
+      const zs = new Set();
+      for (let k = 0; k < 14; k++) { await page.waitForTimeout(120); zs.add(await page.evaluate(() => window.viewer.navigationState.position.value[2])); }
+      check('Jump flips through the slices around it (report 703)', zs.size >= 4, [...zs].join(','));
+      const step = page.locator('.nge-cc-step[data-step="1"]');
+      await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([100.5, 100.5, 100.5]); });
+      await step.click();
+      const zs2 = new Set();
+      for (let k = 0; k < 14; k++) { await page.waitForTimeout(120); zs2.add(await page.evaluate(() => window.viewer.navigationState.position.value[2])); }
+      check('a click on the C1 mark hops and flips too', zs2.size >= 4, [...zs2].join(','));
+    }
     check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
     check('the run: autopilot and sound switches, and the keys shown on the centriole in hand', await page.locator('.nge-cc-switch').count() === 2 && await one(1).evaluate(e => e.classList.contains('nge-cc-one--now')));
     await page.keyboard.press('1'); await page.waitForTimeout(250);
