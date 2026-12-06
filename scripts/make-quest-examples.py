@@ -201,7 +201,8 @@ export const QUEST_STATUS_GUIDE: Record<string, string> = {
 
 TYPES = '''};
 
-/** The layers as the lab's own views name them, in the lab's order. */
+/** The layers as the lab's own views name them, in the lab's order (its
+ *  "Daugther" spelled right: report 689, Ames 2026-12-06). */
 export const QUEST_EXAMPLE_LAYERS = {
   centerline: @CC@,
   daughterCentriole: @DC@,
@@ -225,7 +226,7 @@ export interface QuestExample {
 }
 
 export const QUEST_EXAMPLES: QuestExample[] = [
-'''.replace('@CC@', ts(names[0])).replace('@DC@', ts(names[1])).replace('@BB@', ts(names[2]))
+'''.replace('@CC@', ts(names[0])).replace('@DC@', ts(re.sub('(?i)daugther', 'Daughter', names[1]))).replace('@BB@', ts(names[2]))
 
 TAIL = '''];
 

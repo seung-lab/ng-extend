@@ -158,7 +158,8 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await take('H1745', 2);
     check('a claim writes only Checked by', cell('H1745', 'Checked by') === 'Test R. Player' && !cell('H1745', 'Cilium status'));
     check('the claim named the row by index and soma', calls.some(c => c.action === 'quest_claim' && c.index === 'H1745' && c.soma === '23889, 20875, 834'));
-    check('the predictions are light blue, the daughter layer red', JSON.stringify([await color('Predicted centrioles'), await color('Daugther centriole')]) === '[[126,202,255],[224,96,96]]', [await color('Predicted centrioles'), await color('Daugther centriole')]);
+    check('the lab layer "Daugther centriole" is renamed Daughter centriole (report 689)', await page.evaluate(() => { const n = window.viewer.layerManager.managedLayers.map(l => l.name); return n.includes('Daughter centriole') && !n.some(x => /daugther/i.test(x)); }));
+    check('the predictions are light blue, the daughter layer red', JSON.stringify([await color('Predicted centrioles'), await color('Daughter centriole')]) === '[[126,202,255],[224,96,96]]', [await color('Predicted centrioles'), await color('Daughter centriole')]);
     check('one centriole at a time: the first, alone', await page.locator('.nge-cc-one').count() === 1 && !await page.locator('.nge-cc-cil').count());
     await shot('2-check');
     await page.click('.nge-cc-diff'); await page.waitForSelector('.nge-cd');
@@ -192,10 +193,10 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     let m = await marks();
     check('Basal body: the point is in that layer', JSON.stringify(m['Basal body']) === JSON.stringify([{ id: 'pyr-centriole-1', p: at(C1) }]), m);
     await say(2, 'Basal body'); m = await marks();
-    check('two basal bodies: the other one switches', m['Basal body'][0].id === 'pyr-centriole-2' && m['Daugther centriole'][0].id === 'pyr-centriole-1' && !/Only one/.test(await page.textContent('.nge-cc')), m);
+    check('two basal bodies: the other one switches', m['Basal body'][0].id === 'pyr-centriole-2' && m['Daughter centriole'][0].id === 'pyr-centriole-1' && !/Only one/.test(await page.textContent('.nge-cc')), m);
     await shot('3b-switch');
     await say(2, 'Daughter'); m = await marks();
-    check('the choice moves the point', m['Basal body'].length === 1 && m['Basal body'][0].id === 'pyr-centriole-1' && m['Daugther centriole'].length === 1 && m['Daugther centriole'][0].id === 'pyr-centriole-2', m);
+    check('the choice moves the point', m['Basal body'].length === 1 && m['Basal body'][0].id === 'pyr-centriole-1' && m['Daughter centriole'].length === 1 && m['Daughter centriole'][0].id === 'pyr-centriole-2', m);
     check('the model\'s own layer is untouched', m['Predicted centrioles'].length === 2);
     // The cilium, measured as it is there: 100 voxels along x at 16 nm is 1.6 µm.
     check('both answered: both marked done in the top bar, and only the cilium shows', await page.locator('.nge-cc-step.done').count() === 2 && !await page.locator('.nge-cc-one').count() && await page.locator('.nge-cc-step--cil.now').count() === 1);
@@ -220,9 +221,9 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.waitForTimeout(1500);
     check('no Swap here: the answers say which is which', !await page.locator('.nge-aq-btn--swap').count());
     await say(2, 'Not a centriole'); m = await marks();
-    check('Not a centriole takes the point out again', m['Daugther centriole'].length === 0 && m['Basal body'].length === 1, m);
+    check('Not a centriole takes the point out again', m['Daughter centriole'].length === 0 && m['Basal body'].length === 1, m);
     check('and says to mark the right one', /Centriole 2: mark the right one in its layer/.test(await page.textContent('.nge-cc')));
-    await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => x.name === 'Daugther centriole').layer.localAnnotations; s.add({ type: 0, id: 'mine', point: Float32Array.from([23950.2, 20970.7, 860.5]), relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
+    await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => x.name === 'Daughter centriole').layer.localAnnotations; s.add({ type: 0, id: 'mine', point: Float32Array.from([23950.2, 20970.7, 860.5]), relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
     // The slim bar: the arrow stays by the row, clear of the box.
     await page.evaluate(() => { const b = [...document.querySelectorAll('.nge-cl-panel .nge-cl-caret, .nge-cl-panel button')].find(x => /slim|collapse|fold|just (this|your) cell/i.test((x.title || '') + (x.getAttribute('aria-label') || '')) && !x.closest('.nge-cc')); if (b) b.click(); });
     await page.waitForTimeout(700);
@@ -259,7 +260,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('the first quest does not take the same cell for its own, nor drop the one in hand', !/Active/.test(await page.textContent('.nge-aq')) && /v2/.test(await page.evaluate(() => localStorage.getItem('nge-quest-active'))));
     await pick('Cilia Quest 2').click(); await page.waitForTimeout(1200);
     await row('H1745').locator('button', { hasText: /^Open$/ }).click(); await page.waitForTimeout(4500); m = await marks();
-    check('reopened, the work is as it was, nothing doubled', m['Basal body'].length === 1 && m['Daugther centriole'].length === 1, m);
+    check('reopened, the work is as it was, nothing doubled', m['Basal body'].length === 1 && m['Daughter centriole'].length === 1, m);
     // Under the crosshairs: a supervoxel of this cell (the root is answered above).
     await page.evaluate(() => { window.viewer.layerManager.managedLayers.find(l => l.name === 'stroeh_mouse_retina').layer.getValueAt = () => '123456789'; });
     await row('H1745').locator('button', { hasText: /^Submit$/ }).click();
