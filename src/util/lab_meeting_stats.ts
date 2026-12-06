@@ -132,14 +132,20 @@ export const TALK = {
 
   chat: {
     kicker: 'Pyr · Community',
-    title: 'Players sent 5,900 chat messages',
+    title: 'Players sent 6,165 chat messages',
     cards: [
       { tag: 'Chat', n: 37, label: 'players have chatted since Sep 28' },
       { tag: 'Chat', n: 1289, label: 'messages in the busiest week, Oct 26' },
-      { tag: 'Chat', n: 18, label: 'players chatted in the week of Nov 9' },
-      { tag: 'Chat', n: 266, label: 'messages this week so far; 226 last week' },
     ],
-    note: 'Chat messages sent by player accounts, admins left out; weeks start Monday, Eastern time; 5,900 messages since Sep 28. This week is counted through Dec 2, 10:40 AM ET. Source: Pyr database, Dec 2, 2026.',
+    /** What players talk about: a keyword tally, so the shares are rough. */
+    topicsTag: 'What players talk about',
+    topics: [
+      { text: 'The cells themselves: mergers, missing branches, glia, where a cell ends.', share: 'About 1 in 5 messages' },
+      { text: 'How-to questions and answers between players.', share: 'About 1 in 8 is a question' },
+      { text: 'Bugs and ideas, talked through in chat before they are reported.', share: 'About 1 in 16' },
+      { text: 'Quests, hunts and events, plus plenty of jokes and hellos.', share: 'About 1 in 3' },
+    ],
+    note: 'Chat messages sent by player accounts since Sep 28, admins left out; weeks start Monday, Eastern time. Topics: a keyword tally of the 6,165 messages, so the shares are rough, and a message can count under more than one. Source: Pyr database, Dec 4, 2026.',
   },
 
   datasets: {
@@ -160,7 +166,9 @@ export const TALK = {
 
   play: {
     kicker: 'Pyr · Ways to play',
-    title: 'One Play button, five kinds of work',
+    title: 'One Play button, many ways to help',
+    /** The big number above the cards. */
+    hero: { tag: 'Cells completed · all modes, all time', n: 4626, label: 'cells marked complete' },
     cards: [
       { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators', coming: false },
       { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players', coming: false },
@@ -168,12 +176,12 @@ export const TALK = {
       { name: 'Cilia Quest 2', when: 'Live Dec 1', n: 28, text: 'cells answered by 7 annotators so far', coming: false },
       { name: 'Glia Quest', when: 'Coming early December', n: 0, text: 'Is it a Muller glia? Then cut fused pairs apart', coming: true },
     ],
-    note: "Play claims a task, flies you to it, and hands you the next one when you finish. Counts through Dec 4, 2026. BC Challenge: Retina cells completed from a claim since Nov 9. Cilia Quests: answers in the lab's sheet. Lost Fragments pool: 11,605. Source: Pyr database and changelog.",
+    note: "Play claims a task, flies you to it, and hands you the next one when you finish. Counts through Dec 4, 2026. Cells completed: all datasets, as of Dec 2. BC Challenge: Retina cells completed from a claim since Nov 9. Cilia Quests: answers in the lab's sheet. Lost Fragments pool: 11,605. Source: Pyr database and changelog.",
   },
 
   triage: {
     kicker: 'Pyr · Triage',
-    title: '483 of 606 reports are done, most in a day',
+    title: '572 of 606 reports are handled, most in a day',
     rows: [
       { name: 'bugs', total: 389, done: 314, dismissed: 66, open: 9 },
       { name: 'ideas', total: 190, done: 152, dismissed: 15, open: 23 },
@@ -185,7 +193,20 @@ export const TALK = {
       { big: '20 players', label: 'sent 496; admins sent 109' },
       { big: '14 fixes', label: 'built start to finish by the robot' },
     ],
-    note: 'Reports sent Aug 11 to Dec 1, 2026, access requests excluded. Open: waiting or in progress. Times: the 445 reports sent since Oct 10 and now done, 70% of them within 24 hours. Source: Pyr triage database, Dec 1, 2026.',
+    note: 'Reports sent Aug 11 to Dec 1, 2026, access requests excluded. Handled: done (483), or reviewed and closed without a change (89). Open: waiting or in progress. Times: the 445 reports sent since Oct 10 and now done, 70% of them within 24 hours. Source: Pyr triage database, Dec 1, 2026.',
+  },
+
+  tutorials: {
+    kicker: 'Pyr · Tutorials',
+    title: '13 tutorials, taught on real cells',
+    /** n: players who finished; a row with no n is a plain line of words. */
+    groups: [
+      { tag: 'Learn the viewer', rows: [{ name: 'Get Started', n: 58, after: 'players finished' }, { name: 'Advanced Interface', n: 19 }, { name: 'Site Tour', n: 6 }] },
+      { tag: 'Learn to edit', rows: [{ name: 'Merge', n: 28 }, { name: 'Cut', n: 24 }, { name: 'Cilia Quest Training', n: 12 }, { name: 'Annotations', n: 9 }] },
+      { tag: 'Practice on real cells', rows: [{ name: 'Merger Sandbox', n: 21 }, { name: 'Extension Sandbox', n: 14 }, { name: 'Since Nov 17 the Sandbox is the scored Training Sim' }] },
+      { tag: 'Meet the cells', rows: [{ name: 'Retina', n: 12 }, { name: 'Fly brain', n: 6 }, { name: 'MEC', n: 5 }, { name: 'CA3', n: 4 }] },
+    ] as { tag: string; rows: { name: string; n?: number; after?: string }[] }[],
+    note: 'Numbers are players who finished each tutorial, through Dec 4, 2026. Every tutorial runs in the live viewer. Merge and Cut hand each player a practice cell that is put back afterward. Admins can reword any step from inside Pyr, and step times are logged: Get Started takes about 3 minutes (sum of the median time per step). The 13th, a Proofreading Test, has no finishers yet. Source: Pyr database.',
   },
 
   highlight: {
