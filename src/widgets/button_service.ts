@@ -596,7 +596,7 @@ export class ButtonService {
     const progressText = () => cachedStatus?.isComplete ? '✓ Proofread'
         : lab?.proofread ? "✓ Proofread, from the lab's sheet"
         : cachedStatus?.unreachable ? "? Couldn't check: the lab's server is busy. Try again in a minute."
-        : '○ In Progress';
+        : '○ Not proofread yet';
     // The title reads as the row does: class and type in place of the ID
     // (which stays in the tooltip and on the row's copy button).
     const showTitle = () => {
@@ -772,7 +772,7 @@ export class ButtonService {
           // Your own completed Cell Library cell: it becomes your claim again.
           const note = await reopenAfterUnmark(segmentIDString).catch(() => '');
           if (note) {
-            statusLine.textContent = '○ In Progress. ' + note;
+            statusLine.textContent = '○ Not proofread yet. ' + note;
             document.dispatchEvent(new CustomEvent('nge:seg-status-changed', { detail: { segmentId: segmentIDString, status: 'reopened' } }));
           }
         }
