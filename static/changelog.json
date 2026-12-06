@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-06T20:37:59.854Z",
+      "title": "Your Lost Fragment keeps your work",
+      "items": [
+        "Opening the Lost Fragment you are working on from My Cells keeps your view, highlights and pieces, even after a refresh.",
+        "Start playing brings your fragment back with its view saving again."
+      ]
+    },
+    {
       "at": "2026-12-06T20:23:33.532Z",
       "title": "Your cell opens where you left it",
       "items": [
