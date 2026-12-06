@@ -154,7 +154,19 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await shot('1-list');
     await page.click('.nge-aq-info:has-text("Instructions")'); await page.waitForSelector('.nge-qi');
     check('the Instructions are this quest\'s own', /How to do a Cilia Quest 2/i.test(await page.textContent('.nge-qi')) && /Predicted centrioles/.test(await page.textContent('.nge-qi')));
-    await shot('1b-help'); await page.click('.nge-qi-close');
+    {
+      // Ames 2026-12-06: Start Playing, not Claim; no dead guide link; a link to the demo of the two centrioles; the quest's own picture.
+      const qi = await page.textContent('.nge-qi');
+      check('the Instructions say Start Playing, with no guide link', /Press Start Playing/.test(qi) && !/this guide/.test(qi) && !await page.locator('.nge-qi a[href*="sharepoint"]').count(), qi.slice(0, 200));
+      check('the picture is the one made for Cilia Quest 2', /cilia-quest2-annotated/.test(await page.getAttribute('.nge-qi img', 'src') || ''), await page.getAttribute('.nge-qi img', 'src'));
+      await page.waitForTimeout(900); await shot('1b-help');
+      await page.click('.nge-qi a[data-nge-action="difference"]'); await page.waitForSelector('.nge-cd');
+      check('See both on a real example opens the demo, one box at a time', !await page.locator('.nge-qi').count());
+      await page.waitForTimeout(700); await shot('1c-demo');
+      await page.keyboard.press('Escape'); await page.waitForSelector('.nge-qi');
+      check('and closing it brings the Instructions back', !await page.locator('.nge-cd').count());
+    }
+    await page.click('.nge-qi-close');
     await take('H1745', 2);
     check('a claim writes only Checked by', cell('H1745', 'Checked by') === 'Test R. Player' && !cell('H1745', 'Cilium status'));
     check('the claim named the row by index and soma', calls.some(c => c.action === 'quest_claim' && c.index === 'H1745' && c.soma === '23889, 20875, 834'));
