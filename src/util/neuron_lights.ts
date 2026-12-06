@@ -252,8 +252,8 @@ function cellOnScreen(): {ml: any, seg: any, tree: HolidayTree} | null {
         painted.add(id);
         try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(tree.colors?.[id] ?? tree.color)); } catch { /* color stays */ }
       }
-      if (tree.colors && !found) { found = {ml, seg: s, tree}; continue; }   // every id of it takes its color
-      return found ?? {ml, seg: s, tree};
+      if (tree.colors) { found ??= {ml, seg: s, tree}; continue; }   // every id of it takes its color
+      return {ml, seg: s, tree};
     }
     if (found) return found;
   }
