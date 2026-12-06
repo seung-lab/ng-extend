@@ -37,7 +37,7 @@ import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
-import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved } from '../util/my_fragments';
+import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView } from '../util/my_fragments';
 import { openStartLink } from '../util/start_link';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { fragmentsDone, fragmentsToDo, nextMilestone, setFragmentsDone, addFragmentDone } from '../util/fragment_milestones';
@@ -440,14 +440,23 @@ async function open(row: OrphanSeg) {
   void flushProgress();
   // Recenter, or the one already open: only fly back to it. Its saved view
   // would throw away what was done since (as a claimed cell, report 325).
-  if ((active.value?.id ?? activeFragment.id) === row.id) {
+  // On screen already, as after a reload or Start playing: it is the one you
+  // are working on, and the screen is newer than its saved view (Kim Fenley,
+  // report 705: My Cells opened it fresh, her highlights and pieces gone).
+  const here = !saves[row.id] && fragmentInView(row.id);
+  if ((active.value?.id ?? activeFragment.id) === row.id || here) {
     if (active.value?.id !== row.id) {   // the tab opened again on the one you are working on
       active.value = row;
+      if (here) shownRoot.value = heldOf(row.id)?.root || localDrafts()[row.id]?.root || row.id;
       resetForm(saves[row.id]);
       if (!saves[row.id]) applyDraft(row.id);
     }
-    history.jumpToCell(shownRoot.value || row.id, row.pt);
+    const wasActive = activeFragment.id === row.id;
+    activeFragment.id = row.id;
+    // Fly back with the cells on screen kept (pieces being cut off, highlights).
+    if (!here) history.jumpToCell(shownRoot.value || row.id, row.pt, { keep: true });
     closeSelectionPanel();
+    if (!wasActive && isMine(row.id)) void autosaveFragmentView(row.id);
     await followRoot(row);
     return;
   }
@@ -920,6 +929,8 @@ async function playResume() {
   const a = active.value;
   if (a && !saves[a.id]) {
     void claimHere(a);
+    // Back on it after a reload: it autosaves again and My Cells says Active (report 705).
+    if (activeFragment.id !== a.id && fragmentInView(a.id)) { activeFragment.id = a.id; firstViewSave(a.id, false); }
     document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title: 'Your Cell', cell: 'Cell ID: ' + idNow(a.id) } }));
     return;
   }
