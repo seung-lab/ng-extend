@@ -2,6 +2,16 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-06T23:54:00Z",
+      "title": "In progress ends when a cell is skipped",
+      "items": [
+        "When the player working on a cell skips it or lets it go, in Play, Quests or the Cell Library, its pink In progress tag goes away for everyone within a minute.",
+        "In progress is off during team sessions, where teammates work on one cell together.",
+        "In the Delta menu, a cell that is not marked proofread now says Not proofread yet, so it is not confused with In progress.",
+        "The legend under the segment list now fits in a narrow panel."
+      ]
+    },
+    {
       "at": "2026-12-06T23:05:00Z",
       "title": "See when someone else is working on a cell",
       "items": [
