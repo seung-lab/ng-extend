@@ -31,7 +31,9 @@ const marks = computed(() => (props.superQuest
   ? SUPER_QUEST_MARKS.map(key => MEC_KINDS.find(k => k.key === key)!).filter(Boolean)
   // Only the AIS is marked on a claim now (Ames 2026-11-12); another kind
   // shows only on a cell that already has marks of it.
-  : MEC_KINDS.filter(k => k !== MEC_SOMA && k.key !== 'mec:checked' && (k.key === 'mec:ais' || (counts.value[k.key] ?? 0) > 0))));
+  // Checked too, once the cell has some (toknow, report 690: 2,585 Checked
+  // marks and no Checked line).
+  : MEC_KINDS.filter(k => k !== MEC_SOMA && (k.key === 'mec:ais' || (counts.value[k.key] ?? 0) > 0))));
 
 // ── Hide the marks (Ames 2026-10-28: zoomed out, "all I see are
 // annotations but I want to see colored cell"). Hides the lab's layers in
@@ -110,7 +112,8 @@ function onSelectedLayer() {
   const name = (window as any).viewer?.selectedLayer?.layer?.name;
   const k = name ? mecKindOfLayer(name) : undefined;
   if (!k) return;
-  open.value = true;
+  // Picks the mark but leaves Marks as it is: placing a mark selects its
+  // layer, and Marks kept opening over the view (toknow, report 690).
   if (armed.value !== k.key) arm(k.key);
 }
 

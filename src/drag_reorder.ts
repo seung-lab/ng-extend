@@ -345,7 +345,11 @@ document.addEventListener('click', (e: MouseEvent) => {
   e.stopPropagation();
   if (e.shiftKey && pickedSegments.anchor) {
     const list = row.closest(LIST_SEL);
-    const ids = list ? rowsInList(list as HTMLElement).map(r => r.getAttribute('data-id') || '') : [];
+    // Every row of the list, not only the ones drawn: the list draws just the
+    // rows near the screen, so after a scroll the first cell clicked was not
+    // found and the Shift+click started a new pick (Nseraf, report 683).
+    const all = (list as any)?.ngeRowIds?.() as string[] | undefined;
+    const ids = all ?? (list ? rowsInList(list as HTMLElement).map(r => r.getAttribute('data-id') || '') : []);
     const a = ids.indexOf(pickedSegments.anchor);
     const b = ids.indexOf(id);
     if (a >= 0 && b >= 0) {

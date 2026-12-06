@@ -74,7 +74,7 @@ import {runPendingDatasetTour} from './dataset_tour';
 import App from 'components/App.vue';
 import TriagePage from 'components/TriagePage.vue';
 import {useIssueTagStore, useLayersStore, useProofreadingBackendStore, useSegmentAnnotationStore, useSplitMergeOverlayStore, useUserPreferencesStore, useVolumesStore} from 'src/store';
-import {exitGrapheneTool, activeGrapheneToolKind} from './widgets/graphene_tool_utils';
+import {exitGrapheneTool, activeGrapheneToolKind, cutToolLayer} from './widgets/graphene_tool_utils';
 import {Viewer} from 'neuroglancer/viewer';
 import {setDefaultInputEventBindings} from 'neuroglancer/ui/default_input_event_bindings';
 import {bindDefaultCopyHandler, bindDefaultPasteHandler} from 'neuroglancer/ui/default_clipboard_handling';
@@ -1260,9 +1260,9 @@ function observeSplitMergeTools() {
       }
 
       // Read point counts from internal multicut state (sinks = red, sources = blue)
-      const viewer: any = (<any>window)['viewer'];
       try {
-        const segLayer = viewer?.selectedLayer?.layer?.layer;
+        // The cut's own layer, not the selected one (reports 694, 695).
+        const segLayer = cutToolLayer();
         const gc = segLayer?.graphConnection?.value;
         // Cut mode just opened: points left on a cell that is not shown would
         // make the tool hide every other cell. Clear them, offering Undo.

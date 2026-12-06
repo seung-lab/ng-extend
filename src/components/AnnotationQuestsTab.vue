@@ -19,6 +19,7 @@ import { StatusMessage } from 'neuroglancer/status';
 import { openStartLink } from '../util/start_link';
 import CrosshairHelp from './CrosshairHelp.vue';
 import CentrioleCheck from './CentrioleCheck.vue';
+import SplitMergedHelp from './SplitMergedHelp.vue';
 import { canSwapCentrioles, hasCentrioleLayers, swapCentrioles } from '../annotation_quests';
 import { questWork, setActiveQuest, markQuestOnScreen, questOnScreen, saveQuestWork, loadQuestWork, readSavedQuestWork, markQuestWorkClean } from '../annotation_quests';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
@@ -234,12 +235,22 @@ async function maybePlayTraining() {
 // claim the next open one. Skipped cells go back to the list for others, and
 // are not handed straight back to you.
 let playWanted = false;
+/** What the two buttons mean, on hover; the (i) beside them opens SplitMergedHelp, with real pictures (tiikerikani, report 688: had to rerun the tutorial to check; Ames 2026-12-06: an (i) rather than a written line). */
+const showSplitMerged = ref(false);
+const SPLIT_MERGED_HINT: Record<string, string> = { Split: 'Split: part of the cilium is cut off into another segment', Merged: 'Merged: the cilium is joined to something that is not this cell' };
 const skippedHere = new Set<string>();
 watch(() => props.playEnter, n => { if (n) { playWanted = true; void playNow(); } }, { immediate: true });
 const nextOpen = () => available.value.find(r => !skippedHere.has(r.segmentId));
 async function playNow() {
   if (!playWanted || loading.value || !hasCells.value || busy.value) return;
   playWanted = false;
+  findingCell.value = true;
+  try { await playStep(); } finally { findingCell.value = false; }
+}
+/** Play is claiming or opening your cell: the slim bar says so, not "no cell
+ *  of yours" (Ames 2026-12-04: "It showed no cells available for quite some time"). */
+const findingCell = ref(false);
+async function playStep() {
   const held = mine.value.find(isActive) ?? mine.value[0];
   if (held) { await openCell(held); message.value = `${label(held)} is open. Mark the cilium, then press Submit. The next cell will be waiting.`; landed('Your quest cell', held); return; }
   const r = nextOpen();
@@ -780,7 +791,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         </template>
         <!-- Yours: taken, not yet submitted -->
         <div v-if="slim && !mineShown.length" class="nge-aq-empty nge-aq-empty--tight nge-aq-empty--slim">
-          <template v-if="skippingQuest">Finding your next cell…</template>
+          <template v-if="skippingQuest || findingCell || loading">Finding your next cell…</template>
           <!-- None left to give (Ames 2026-12-02: Skip "did not give me a new" one, and no way on). -->
           <template v-else-if="noneLeft">{{ noneLeftLine }} <button class="nge-aq-else" @click="choosePlay()">Play something else</button></template>
           <template v-else>No quest cell of yours yet. Open the full view to claim one.</template>
@@ -850,7 +861,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div v-if="statusHint" class="nge-aq-status-hint">{{ statusHint }}</div>
               <div class="nge-aq-form-label">Cilium split or merged?</div>
               <div class="nge-aq-pills">
-                <button v-for="s in QUEST_SPLIT_MERGED" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = form.splitMerged === s ? '' : s">{{ s }}</button>
+                <button v-for="s in QUEST_SPLIT_MERGED" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = form.splitMerged === s ? '' : s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
+                <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
               </div>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
@@ -931,7 +943,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div v-if="statusHint" class="nge-aq-status-hint">{{ statusHint }}</div>
               <div class="nge-aq-form-label">Cilium split or merged?</div>
               <div class="nge-aq-pills">
-                <button v-for="s in QUEST_SPLIT_MERGED" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = form.splitMerged === s ? '' : s">{{ s }}</button>
+                <button v-for="s in QUEST_SPLIT_MERGED" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = form.splitMerged === s ? '' : s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
+                <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
               </div>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
@@ -957,6 +970,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       <QuestInstructions v-if="slim && showHelp" v-bind="helpProps" @close="showHelp = false" @action="onQuestTextAction" />
       <div v-if="message && !slim" class="nge-aq-msg">{{ message }}</div>
     </template>
+    <SplitMergedHelp v-if="showSplitMerged" @close="showSplitMerged = false" />
   </div>
 </template>
 
@@ -1152,7 +1166,9 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-status-hint { font-size: 13px; line-height: 1.45; color: #a9c4dd; padding: 2px 2px 0; }
 .nge-aq-select:hover { border-color: rgba(74, 158, 255, 0.35); }
 .nge-aq-select:focus { outline: none; border-color: rgba(68, 170, 255, 0.5); }
-.nge-aq-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.nge-aq-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.nge-aq-pill-info { flex: 0 0 auto; width: 22px; height: 22px; margin-left: 2px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(126, 202, 255, 0.5); background: rgba(126, 202, 255, 0.08); color: #9fd8ff; font: italic 700 13px Georgia, 'Times New Roman', serif; cursor: pointer; }
+.nge-aq-pill-info:hover { background: rgba(126, 202, 255, 0.25); color: #fff; }
 .nge-aq-pill {
   padding: 5px 12px; border-radius: 999px; cursor: pointer;
   font: 500 13.5px Inter, system-ui, sans-serif; color: #b9c8e0;

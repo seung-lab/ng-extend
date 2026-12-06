@@ -33,10 +33,11 @@ export const QUEST_STATUS_GUIDE: Record<string, string> = {
   "Skipped (low quality)": "Extensive data artifacting, missing slides, no soma etc, make it too difficult to ID cilium or centrioles",
 };
 
-/** The layers as the lab's own views name them, in the lab's order. */
+/** The layers as the lab's own views name them, in the lab's order (its
+ *  "Daugther" spelled right: report 689, Ames 2026-12-06). */
 export const QUEST_EXAMPLE_LAYERS = {
   centerline: "Cilium centerline",
-  daughterCentriole: "Daugther centriole",
+  daughterCentriole: "Daughter centriole",
   basalBody: "Basal body",
 };
 

@@ -2048,6 +2048,9 @@ export class SegmentDisplayTab extends Tab {
                         source, group, folders, sectionActions));
                     grp.element.appendChild(vlist.element);
                     vlist.element.classList.add('neuroglancer-segment-list');
+                    // nge: every row's ID in order, drawn or not, for Shift+click
+                    // ranges (drag_reorder.ts; Nseraf, report 683).
+                    (vlist.element as any).ngeRowIds = () => (source.explicitSegments ?? []).map(id => id.toString());
                     if (typeof mode === 'object') vlist.element.classList.add('nge-seg-list--folder');
                     if (mode === 'pasted') vlist.element.classList.add('nge-seg-list--pasted');
                     owner.registerDisposer(layer.bindSegmentListWidth(vlist.element));

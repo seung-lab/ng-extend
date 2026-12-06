@@ -914,8 +914,12 @@ const savingView = ref<number | null>(null);
 const savedViewAt = ref<Record<number, number>>({});
 /** The MEC claim in view: its lab marks show under its row (MecMarkStatus). */
 const showsMecMarks = (cell: CellRow) => canonicalDataset(cell.dataset) === 'pni_mec' && isWorkingClaim(cell) && cell.status !== 'completed';
+// Only while its cell is on screen: after a reload with nothing loaded, the
+// row said Active and offered Save view, which would have saved the empty
+// view over the claim's own (toknow, report 699). ↗ opens it.
 const isWorkingClaim = (cell: CellRow) =>
-  !!cell.taskId && isMyClaim(cell) && (cell.taskId === workingTaskId || cell.segId === jumpedSegId.value);
+  !!cell.taskId && isMyClaim(cell) && (cell.taskId === workingTaskId || cell.segId === jumpedSegId.value)
+  && (onScreenTick.value, claimInView(cell));
 /** When a claim's view was last saved, for the My Cells row (toknow, report
  *  282). A save (by Save view, or the save made when you leave a claim) is
  *  what stamps the claim's updated time once it has a saved view. */
@@ -998,9 +1002,20 @@ function claimInView(cell: CellRow): boolean {
     const shown = new Set<string>();
     for (const id of currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments ?? []) shown.add(String(id));
     const now = cell.taskId ? backend.currentRoots[cell.taskId] : null;
-    return [cell.segId, cell.liveSegId, cell.finalSegId, now].some(id => !!id && shown.has(String(id)));
+    if ([cell.segId, cell.liveSegId, cell.finalSegId, now].some(id => !!id && shown.has(String(id)))) return true;
+    // The cell after edits, as active time knows it: a claim whose cell was
+    // cut since was taken for missing, and opening its saved view flew to the
+    // soma (toknow, report 699).
+    const t = cell.taskId ? taskById.value.get(cell.taskId) : undefined;
+    if (t) for (const id of shown) if (backend.isTaskCell(t, id)) return true;
+    return false;
   } catch { return true; }
 }
+/** Ticks every 1.5 s, so "Active" and Save view follow whether the claim is
+ *  on screen (claimInView reads the viewer, which Vue does not watch). */
+const onScreenTick = ref(0);
+const onScreenTimer = setInterval(() => { if (!document.hidden) onScreenTick.value++; }, 1500);
+onBeforeUnmount(() => clearInterval(onScreenTimer));
 
 /** Go to one of your claims with its own layers. */
 async function switchToClaim(cell: CellRow) {
@@ -1057,6 +1072,10 @@ async function checkSavedViewShowsClaim(cell: CellRow) {
     if (currentSegLayer()?.layer && claimInView(cell)) return;
   }
   if (!stillHere()) return;
+  // The cell's later IDs may not be known yet in this visit: ask the server
+  // before deciding the view does not show it (report 699).
+  try { await backend.refreshLaterRoots(); } catch { /* lookup failed */ }
+  if (!stillHere() || (currentSegLayer()?.layer && claimInView(cell))) return;
   const here = canonicalDataset(currentSegLayerName());
   const wrongDataset = !!cell.dataset && !!here && here !== canonicalDataset(cell.dataset)
     && DATASETS.some(ds => canonicalDataset(segLayerName(ds)) === here);
@@ -5102,7 +5121,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                 class="nge-cl-btn nge-cl-btn--jump"
                 :class="{ 'nge-cl-btn--jump-active': cell.segId === jumpedSegId }"
                 @click="onRowJump(cell)"
-                :title="cell.segId === jumpedSegId ? 'Currently viewing — jump again' : 'Jump to segment'"
+                :title="isMyClaim(cell) && cell.status !== 'completed' ? 'Open this cell with your saved view' : cell.segId === jumpedSegId ? 'Currently viewing, jump again' : 'Jump to segment'"
               >↗</button>
 
               <button

@@ -37,7 +37,7 @@ import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
-import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved } from '../util/my_fragments';
+import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView } from '../util/my_fragments';
 import { openStartLink } from '../util/start_link';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { fragmentsDone, fragmentsToDo, nextMilestone, setFragmentsDone, addFragmentDone } from '../util/fragment_milestones';
@@ -56,6 +56,7 @@ const VETERAN_AT = 5;
 /** The how-to, admins edit it in the game (EditableText, key howto.lost_fragments). */
 const HOWTO_LINES = [
   'If your cell is a glia, press <b>It\'s a glia</b> and do not proofread it. Each glia is one column rising up, covered in little barb-like projections. Put the crosshairs in a trunk. <a href="#" data-nge-action="see-glia">See a glia</a>, or <a href="#" data-nge-action="see-glia-fused">glia fused together</a>.',
+  '<b>Your fragment is the piece at its start point.</b> The Start line under its name gives the coordinates, and Go to start flies you back there. If other cells are merged into it, cut them off.',
   '<b>Fix splits and merges.</b> Cut off anything that belongs to another cell, and merge in pieces that are missing.',
   '<b>Check every end.</b> Follow each branch to its tip and extend it where it was cut short.',
   '<b>Crosshairs.</b> Put the crosshairs inside the thickest dendrite, or inside the soma if it has one, then press Use crosshairs. Pyr checks the point is inside this fragment.',
@@ -422,18 +423,40 @@ function closeSelectionPanel() {
  *  (Ames 2026-11-19: "when I'm ready to complete it, then I hit complete and
  *  then the rest of it folds down"). */
 const finishing = ref(false);
+/** Back to the lab's start point: the fragment is the piece there (report 663). */
+function goStart() {
+  const a = active.value;
+  if (!a?.pt) return;
+  // Only the view moves: the cells on screen (pieces being cut off) stay.
+  try { (window as any).viewer.navigationState.position.value = Float32Array.from(a.pt); } catch { /* no viewer yet */ }
+}
+const startCopied = ref(false);
+async function copyStart() {
+  const a = active.value;
+  if (!a?.pt) return;
+  try { await navigator.clipboard.writeText(a.pt.join(', ')); startCopied.value = true; setTimeout(() => { startCopied.value = false; }, 1500); } catch { /* no clipboard */ }
+}
 async function open(row: OrphanSeg) {
   void flushProgress();
   // Recenter, or the one already open: only fly back to it. Its saved view
   // would throw away what was done since (as a claimed cell, report 325).
-  if ((active.value?.id ?? activeFragment.id) === row.id) {
+  // On screen already, as after a reload or Start playing: it is the one you
+  // are working on, and the screen is newer than its saved view (Kim Fenley,
+  // report 705: My Cells opened it fresh, her highlights and pieces gone).
+  const here = !saves[row.id] && fragmentInView(row.id);
+  if ((active.value?.id ?? activeFragment.id) === row.id || here) {
     if (active.value?.id !== row.id) {   // the tab opened again on the one you are working on
       active.value = row;
+      if (here) shownRoot.value = heldOf(row.id)?.root || localDrafts()[row.id]?.root || row.id;
       resetForm(saves[row.id]);
       if (!saves[row.id]) applyDraft(row.id);
     }
-    history.jumpToCell(shownRoot.value || row.id, row.pt);
+    const wasActive = activeFragment.id === row.id;
+    activeFragment.id = row.id;
+    // Fly back with the cells on screen kept (pieces being cut off, highlights).
+    if (!here) history.jumpToCell(shownRoot.value || row.id, row.pt, { keep: true });
     closeSelectionPanel();
+    if (!wasActive && isMine(row.id)) void autosaveFragmentView(row.id);
     await followRoot(row);
     return;
   }
@@ -464,11 +487,28 @@ async function open(row: OrphanSeg) {
     // layer once it exists (Ames 2026-11-21: Skip "gives me empty 3D").
     if (fresh) { await freshLayers(); if (active.value?.id !== row.id) return; }
     history.jumpToCell(row.id, row.pt);
+    // Just after fresh layers the viewer ignores a new position for a beat,
+    // and the crosshairs stayed on the last fragment (Nseraf, report 698).
+    if (fresh) await settleAt(row);
   }
   closeSelectionPanel();
   if (isMine(row.id) || saved) firstViewSave(row.id, !!saved);
   else setTimeout(() => { if (activeFragment.id === row.id && isMine(row.id)) firstViewSave(row.id, false); }, 1500);
   await followRoot(row);
+}
+/** Put the crosshairs on the fragment's start point, again until the viewer
+ *  takes it (5 s at most): fresh layers leave it ignoring positions briefly. */
+async function settleAt(row: OrphanSeg) {
+  if (!row.pt) return;
+  const v: any = (window as any).viewer;
+  for (let i = 0; i < 50 && active.value?.id === row.id; i++) {
+    try {
+      const p = v.navigationState.position.value;
+      if (p?.length === 3 && row.pt.every((n, k) => Math.abs(p[k] - n) < 1)) return;
+      v.navigationState.position.value = Float32Array.from(row.pt);
+    } catch { /* viewer busy */ }
+    await new Promise(res => setTimeout(res, 100));
+  }
 }
 /** Skip, Release or Complete: the next fragment starts without this one's marks. */
 let freshNext = false;
@@ -889,6 +929,8 @@ async function playResume() {
   const a = active.value;
   if (a && !saves[a.id]) {
     void claimHere(a);
+    // Back on it after a reload: it autosaves again and My Cells says Active (report 705).
+    if (activeFragment.id !== a.id && fragmentInView(a.id)) { activeFragment.id = a.id; firstViewSave(a.id, false); }
     document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title: 'Your Cell', cell: 'Cell ID: ' + idNow(a.id) } }));
     return;
   }
@@ -1437,6 +1479,13 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
             <template v-else-if="active.rank">{{ fmt(active.um3) }} µm³<template v-if="active.soma">, has a cell body</template>, {{ fmt(active.distUm || 0) }} µm from the center</template>
             <template v-else>{{ fmt(active.um3) }} µm³, lab flag: {{ FLAG_WORDS[active.flag] }}</template>
           </div>
+          <!-- The lab's start point (report 663, Ames 2026-12-04: "the fragment you're
+               proofreading is the one inside the coordinates"). -->
+          <div v-if="active.pt" class="nge-orph-start">
+            <span title="Your fragment is the piece at this point">Start: <b>{{ active.pt.join(', ') }}</b></span>
+            <button class="nge-orph-copy" title="Fly back to the start point, with the crosshairs on your fragment" @click="goStart">Go to start</button>
+            <button class="nge-orph-copy" :title="startCopied ? 'Copied' : 'Copy the coordinates'" @click="copyStart">{{ startCopied ? 'Copied' : 'Copy' }}</button>
+          </div>
           <div v-if="clueOf(active)" class="nge-orph-note nge-orph-clue">{{ clueOf(active) }}</div>
           <div v-if="shownRoot && shownRoot !== active.id" class="nge-orph-note">Merges and cuts gave it this new ID. Pyr follows it for you; it started as {{ active.id }}.</div>
         </div>
@@ -1681,6 +1730,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 .nge-orph-glia { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; padding: 10px 12px; border-radius: 9px;
   border: 1px solid rgba(111, 224, 208, 0.35); background: rgba(111, 224, 208, 0.06); }
 .nge-orph-glia .nge-orph-sub { line-height: 1.4; }
+.nge-orph-start { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font-size: 12px; color: #b9c7e6; }
+.nge-orph-start b { color: #eaf6ff; font-variant-numeric: tabular-nums; }
 .nge-orph-gliacount { max-width: 210px; }
 .nge-orph-gliahead { justify-content: space-between; }
 .nge-orph-piece { gap: 6px; align-items: center; flex-wrap: nowrap; }
