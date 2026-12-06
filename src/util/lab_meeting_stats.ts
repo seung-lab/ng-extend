@@ -254,15 +254,14 @@ export const TALK = {
 
   whoEdits: {
     kicker: 'Pyr · Who edits',
-    title: 'One player made 79% of the edits',
+    /** No single player is called out (Ames 2026-12-06): the top 10 are one row. */
+    title: 'The top 10 players made 98% of the edits',
     rows: [
-      { name: 'Top player', edits: 57493, pct: 79 },
-      { name: 'Players 2 to 10', edits: 13341, pct: 18 },
+      { name: 'Top 10 players', edits: 70834, pct: 98 },
       { name: 'Other 38 players', edits: 1607, pct: 2 },
     ],
     stats: [
       { big: '48 players', label: 'made an edit since Sep 28' },
-      { big: '98%', label: 'of edits came from the top 10' },
       { big: '6 players', label: 'have 1,000 or more edits' },
       { big: '15.5 edits', label: 'median per player' },
     ],
