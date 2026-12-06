@@ -67,7 +67,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'weekly', players: true, glow: 0.3, pose: nurroLaser, say: 'Busy week after busy week!', bursts: [[2600, '.lm-card:nth-child(3)']] },
   { id: 'chat', players: true, glow: 0.3, pose: nurroPopcorn, say: 'Best crew in the galaxy!', bursts: [[2400, '.lm-card:nth-child(2)']] },
   { id: 'datasets', players: true, glow: 0.22, pose: nurroInspect, say: 'So many brains to explore!' },
-  { id: 'play', bursts: [[2700, '.lm-hero-n']], players: true, glow: 0.22, pose: nurroHome, say: "Press Play and I'll find you a task!" },
+  { id: 'play', bursts: [[1300, '.lm-hero-n']], players: true, glow: 0.22, pose: nurroHome, say: "Press Play and I'll find you a task!" },
   { id: 'triage', players: false, glow: 0.2 },
   { id: 'tutorials', players: true, glow: 0.2 },
   { id: 'highlight', players: true, glow: 0.14, pose: nurroScope, say: 'Color a branch with one click!' },
@@ -126,10 +126,12 @@ function toggleCut() {
 
 // ── Easing and counters ────────────────────────────────────────────────────
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-const easeOut = (x: number) => 1 - Math.pow(1 - x, 4);
+const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+/** Counting numbers finish in half the time they are given (Ames 2026-12-06: finish sooner). */
+const COUNT_SPEED = 0.5;
 /** A number counting up to `to` over `dur` ms after `delay`; `dec` decimal places. */
 function count(to: number, delay = 0, dur = 2000, dec = 0) {
-  const q = reduced ? 1 : easeOut(clamp01((t.value - delay) / dur));
+  const q = reduced ? 1 : easeOut(clamp01((t.value - delay) / (dur * COUNT_SPEED)));
   return dec ? (to * q).toFixed(dec) : fmt(to * q);
 }
 const after = (ms: number) => reduced || t.value >= ms;
@@ -301,7 +303,7 @@ function frame(nowMs: number) {
   // The neuron, turning; it spins up with the warp at each scene change.
   if (neuron) {
     neuronIn = Math.min(1, neuronIn + dt / 2.5);
-    if (!reduced) neuronAng += dt * (0.05 + warp * warp * 0.7);
+    if (!reduced) neuronAng += dt * (0.02 + warp * warp * 0.7);
     neuronGlow += (scene.value.glow - neuronGlow) * Math.min(1, dt * 1.2);
     // Always the cool blues of Pyr, never the scene's pinks (Ames: "too creepy").
     neuron.draw(neuronAng, [120, 210, 255], [200, 235, 255], neuronGlow * neuronIn * 0.8, 0);
@@ -505,16 +507,17 @@ onUnmounted(() => {
       <section v-else-if="scene.id === 'infra'" key="infra" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.infra.kicker }}</div><h2 class="lm-h on">{{ TALK.infra.title }}</h2></div>
         <div class="lm-infra">
-          <div class="lm-box lm-box--main" :class="{ on: after(500) }">
+          <div class="lm-box lm-box--main" :class="{ on: after(350) }">
             <div class="lm-box-k">{{ TALK.infra.browser.name }}</div>
             <p v-for="l in TALK.infra.browser.lines" :key="l">{{ l }}</p>
           </div>
-          <svg class="lm-wires" :class="{ on: after(900) }" viewBox="0 0 60 200" preserveAspectRatio="none" aria-hidden="true">
+          <svg class="lm-wires" :class="{ on: after(1100) }" viewBox="0 0 60 200" preserveAspectRatio="none" aria-hidden="true">
             <path d="M2 55 H58" pathLength="1" /><path d="M2 145 H58" pathLength="1" />
+            <path class="lm-wire-pulse" d="M2 55 H58" pathLength="1" /><path class="lm-wire-pulse" d="M2 145 H58" pathLength="1" />
             <circle cx="2" cy="55" r="3" /><circle cx="58" cy="55" r="3" /><circle cx="2" cy="145" r="3" /><circle cx="58" cy="145" r="3" />
           </svg>
           <div class="lm-services">
-            <div v-for="(s, i) in TALK.infra.services" :key="s.name" class="lm-box" :class="{ on: after(1200 + i * 300) }">
+            <div v-for="(s, i) in TALK.infra.services" :key="s.name" class="lm-box" :class="{ on: after(1750 + (i % 2) * 420 + (i >> 1) * 140) }">
               <div class="lm-box-k">{{ s.name }}</div><p>{{ s.text }}</p>
             </div>
           </div>
@@ -526,8 +529,17 @@ onUnmounted(() => {
               <b>{{ f.from }} <i>→</i> {{ f.to }}</b><span>{{ f.label }}</span>
             </div>
           </div>
+          <div class="lm-sizes" :class="{ on: afterBuild(1300) }">
+            <div class="lm-sizes-k">{{ TALK.infra.sizes.lead }}</div>
+            <div class="lm-sizes-row">
+              <div v-for="(z, i) in TALK.infra.sizes.rows" :key="z.name" class="lm-size">
+                <span>{{ z.name }}</span>
+                <div class="lm-size-bar" :class="{ raw: z.raw }" :style="{ width: (afterBuild(1500 + i * 200) ? z.mb / TALK.infra.sizes.max * 100 : 0) + '%' }"></div>
+                <b>{{ z.mb }} MB</b>
+              </div>
+            </div>
+          </div>
         </div>
-        <p class="lm-note" :class="{ on: afterBuild(1400) }">{{ TALK.infra.note }}</p>
       </section>
 
       <!-- What it adds to Neuroglancer -->
@@ -552,7 +564,7 @@ onUnmounted(() => {
         <div class="lm-cards" :class="{ 'lm-cards--3': cardSlide.cards.length === 3 }">
           <div v-for="(c, i) in cardSlide.cards" :key="c.label" class="lm-card" :class="{ on: after(500 + i * 380) }">
             <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
-            <div class="lm-card-n" :class="{ 'lm-card-n--m': cardSlide.cards.length === 3 }">{{ count(c.n, 500 + i * 380, 2000) }}</div>
+            <div class="lm-card-n" :class="{ 'lm-card-n--m': cardSlide.cards.length === 3 }">{{ count(c.n, 400 + i * 200, 2000) }}</div>
             <div class="lm-card-l">{{ c.label }}</div>
           </div>
           <!-- What players talk about, on the chat slide -->
@@ -598,17 +610,21 @@ onUnmounted(() => {
       <!-- Ways to play -->
       <section v-else-if="scene.id === 'play'" key="play" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.play.kicker }}</div><h2 class="lm-h on">{{ TALK.play.title }}</h2></div>
-        <div class="lm-hero" :class="{ on: after(400) }">
-          <div class="lm-card-tag">{{ TALK.play.hero.tag }}</div>
-          <div class="lm-hero-row"><b class="lm-hero-n">{{ count(TALK.play.hero.n, 400, 2400) }}</b><span>{{ TALK.play.hero.label }}</span></div>
+        <div class="lm-hero" :class="{ on: after(300) }">
+          <b class="lm-hero-n">{{ count(TALK.play.hero.n, 300, 2000) }}</b>
+          <div class="lm-hero-l">{{ TALK.play.hero.label }}</div>
+          <div class="lm-hero-tag">{{ TALK.play.hero.tag }}</div>
         </div>
         <div class="lm-plays">
-          <div v-for="(c, i) in TALK.play.cards" :key="c.name" class="lm-card lm-card--line" :class="{ on: after(1500 + i * 380), 'lm-card--gold': c.coming }">
-            <div class="lm-card-tag">{{ c.name }} · {{ c.when }}</div>
-            <div class="lm-play-l"><b v-if="!c.coming">{{ count(c.n, 1500 + i * 380, 1600) }}</b> {{ c.text }}</div>
+          <div v-for="(c, i) in TALK.play.cards.filter(c => !c.coming)" :key="c.name" class="lm-card lm-card--play" :class="{ on: after(900 + i * 160) }">
+            <div class="lm-play-name">{{ c.name }}</div>
+            <div class="lm-play-n">{{ count(c.n, 900 + i * 160, 1400) }}</div>
+            <div class="lm-play-l">{{ c.text }}</div>
+            <div class="lm-play-when">{{ c.when }}</div>
           </div>
         </div>
-        <p class="lm-note" :class="{ on: after(3800) }">{{ TALK.play.note }}</p>
+        <div v-for="c in TALK.play.cards.filter(c => c.coming)" :key="c.name" class="lm-play-next" :class="{ on: after(1900) }"><b>{{ c.when }}: {{ c.name }}</b> {{ c.text }}</div>
+        <p class="lm-note" :class="{ on: after(2400) }">{{ TALK.play.note }}</p>
       </section>
 
       <!-- Tutorials -->
@@ -886,13 +902,21 @@ onUnmounted(() => {
 .lm-card--col li + li { margin-top: .3em; }
 
 /* Ways to play */
-.lm-plays { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.1) calc(var(--u) * 1.5); width: 100%; max-width: calc(var(--u) * 82); }
-.lm-plays .lm-card:last-child { grid-column: 1 / -1; justify-self: center; width: calc(50% - var(--u) * .75); }
-/* The big count above the ways to play */
-.lm-hero { text-align: center; opacity: 0; transform: scale(.9); transition: all .8s cubic-bezier(.2, .9, .2, 1); }
+.lm-plays { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 1.3); width: 100%; max-width: calc(var(--u) * 86); }
+/* The big count above the ways to play: the one gold number on the slide */
+.lm-hero { text-align: center; opacity: 0; transform: scale(.9); transition: all .6s cubic-bezier(.2, .9, .2, 1); }
 .lm-hero.on { opacity: 1; transform: none; }
-.lm-hero-row { display: flex; align-items: baseline; justify-content: center; gap: calc(var(--u) * 1.2); font: 500 max(13px, calc(var(--u) * 1.9)) Inter, sans-serif; color: #eef9ff; }
-.lm-hero-n { font: 800 calc(var(--u) * 5.4)/1.05 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; text-shadow: 0 0 24px rgba(255, 207, 74, .45); }
+.lm-hero-n { display: block; font: 800 calc(var(--u) * 8.4)/1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; text-shadow: 0 0 28px rgba(255, 207, 74, .45); }
+.lm-hero-l { margin-top: calc(var(--u) * .5); font: 600 max(14px, calc(var(--u) * 2.1)) Inter, sans-serif; color: #eef9ff; }
+.lm-hero-tag { margin-top: calc(var(--u) * .3); font: 500 max(9.5px, calc(var(--u) * 1)) Inter, sans-serif; color: #9fb6d8; }
+.lm-card--play { padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5) calc(var(--u) * 1.3); text-align: center; }
+.lm-play-name { font: 700 max(11px, calc(var(--u) * 1.25)) Orbitron, Inter, sans-serif; letter-spacing: .06em; color: #3fd8ff; }
+.lm-play-n { margin-top: calc(var(--u) * .5); font: 800 calc(var(--u) * 3.3)/1.1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #eef9ff; }
+.lm-play-l { margin-top: calc(var(--u) * .3); font: 500 max(10.5px, calc(var(--u) * 1.15))/1.3 Inter, sans-serif; color: #cfe3ff; }
+.lm-play-when { margin-top: calc(var(--u) * .6); font: 500 max(9px, calc(var(--u) * .85)) Inter, sans-serif; color: #9fb6d8; }
+.lm-play-next { font: 500 max(11px, calc(var(--u) * 1.25))/1.35 Inter, sans-serif; color: #cfe3ff; text-align: center; opacity: 0; transition: opacity .6s; }
+.lm-play-next.on { opacity: 1; }
+.lm-play-next b { color: #ffcf4a; font-weight: 700; margin-right: .4em; }
 /* Tutorials */
 .lm-cards--4 { grid-template-columns: repeat(4, 1fr); max-width: calc(var(--u) * 86); }
 .lm-card--tut { padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5) calc(var(--u) * 1.4); }
@@ -902,17 +926,25 @@ onUnmounted(() => {
 .lm-tut b { flex: none; font: 700 max(12px, calc(var(--u) * 1.5)) Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; text-align: right; }
 .lm-tut small { display: block; font: 400 max(9.5px, calc(var(--u) * .85)) Inter, sans-serif; color: #9fb6d8; }
 .lm-tut li.plain { color: #9fb6d8; font-size: max(10.5px, calc(var(--u) * 1.1)); }
-.lm-card--line { padding: calc(var(--u) * 1.1) calc(var(--u) * 2); }
-.lm-card--gold.lm-card--line::after { background: linear-gradient(160deg, #1a1a36, #0f1230); }
-.lm-play-l { margin-top: .25em; font: 500 max(12px, calc(var(--u) * 1.65))/1.3 Inter, sans-serif; color: #eef9ff; }
-.lm-play-l b { font: 800 calc(var(--u) * 2.6) Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; margin-right: .15em; }
 
 /* How Pyr is built */
 .lm-infra { display: grid; grid-template-columns: 30% calc(var(--u) * 5) 1fr; align-items: stretch; width: 100%; max-width: calc(var(--u) * 84); }
 .lm-services { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.2); }
+/* Each box powers on: wipes open from the wire side, flashes, then its words arrive. */
 .lm-box { box-sizing: border-box; padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.4); border: 1px solid rgba(63, 216, 255, .55); background: rgba(16, 29, 68, .82);
-  opacity: 0; transform: translateY(18px); transition: all .7s cubic-bezier(.2, 1.2, .4, 1); }
-.lm-box.on { opacity: 1; transform: none; }
+  opacity: 0; clip-path: inset(0 100% 0 0 round calc(var(--u) * 1.4)); transform: translateX(calc(var(--u) * -1.2)); transition: opacity .25s, clip-path .55s cubic-bezier(.2, .8, .2, 1), transform .55s cubic-bezier(.2, .8, .2, 1); }
+.lm-box.on { opacity: 1; clip-path: inset(calc(var(--u) * -2) calc(var(--u) * -2) calc(var(--u) * -2) calc(var(--u) * -2) round calc(var(--u) * 1.4)); transform: none; animation: lm-box-boot 1.1s ease-out both; }
+.lm-box > * { opacity: 0; transform: translateY(6px); transition: opacity .45s, transform .45s; }
+.lm-box.on > * { opacity: 1; transform: none; }
+.lm-box.on > :nth-child(1) { transition-delay: .3s; }
+.lm-box.on > :nth-child(2) { transition-delay: .5s; }
+.lm-box.on > :nth-child(3) { transition-delay: .75s; }
+.lm-box.on > :nth-child(4) { transition-delay: 1s; }
+@keyframes lm-box-boot {
+  0% { box-shadow: 0 0 0 rgba(63, 216, 255, 0); border-color: rgba(63, 216, 255, .55); }
+  35% { box-shadow: 0 0 26px rgba(63, 216, 255, .75), inset 0 0 22px rgba(63, 216, 255, .28); border-color: #bff3ff; }
+  100% { box-shadow: 0 0 10px rgba(63, 216, 255, .18); border-color: rgba(63, 216, 255, .55); }
+}
 .lm-box--main { border-radius: calc(var(--u) * 2.4); display: flex; flex-direction: column; justify-content: center; }
 .lm-box-k { font: 600 max(9.5px, calc(var(--u) * .95)) Orbitron, Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #3fd8ff; }
 .lm-box p, .lm-also p { margin: .5em 0 0; font: 400 max(11px, calc(var(--u) * 1.25))/1.35 Inter, sans-serif; color: #cfe3ff; }
@@ -921,6 +953,12 @@ onUnmounted(() => {
 .lm-wires.on path { stroke-dashoffset: 0; transition: stroke-dashoffset .9s ease; }
 .lm-wires circle { fill: #3fd8ff; opacity: 0; transition: opacity .4s .8s; }
 .lm-wires.on circle { opacity: 1; }
+/* A bright packet keeps running from the browser to the servers once the wires are drawn. */
+.lm-wires path.lm-wire-pulse { stroke: #eaffff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: .16 .84; stroke-dashoffset: .16; opacity: 0; filter: drop-shadow(0 0 4px #3fd8ff); }
+.lm-wires.on path.lm-wire-pulse { opacity: 1; transition: opacity .3s .7s; animation: lm-wire-run 1.9s linear .7s infinite; }
+.lm-wires.on path.lm-wire-pulse + .lm-wire-pulse { animation-delay: 1.5s; }
+@keyframes lm-wire-run { from { stroke-dashoffset: .16; } to { stroke-dashoffset: -.84; } }
+@media (prefers-reduced-motion: reduce) { .lm-box.on, .lm-wires.on path.lm-wire-pulse { animation: none; } .lm-wires path.lm-wire-pulse { display: none; } }
 .lm-faster { width: 100%; max-width: calc(var(--u) * 84); }
 .lm-faster-k { font: 700 max(10px, calc(var(--u) * 1)) Orbitron, Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #ffcf4a; opacity: 0; transition: opacity .6s; }
 .lm-faster-k.on { opacity: 1; }
@@ -930,6 +968,15 @@ onUnmounted(() => {
 .lm-faster-item b { display: block; font: 700 calc(var(--u) * 2.1) Orbitron, Inter, sans-serif; color: #eef9ff; white-space: nowrap; }
 .lm-faster-item b i { font-style: normal; color: #3fd8ff; }
 .lm-faster-item span { font: 400 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #cfe3ff; }
+/* Why the Sandbox is the slow one: its images are not compressed. One bar per dataset, same view size. */
+.lm-sizes { margin-top: calc(var(--u) * 1.1); opacity: 0; transition: opacity .6s; }
+.lm-sizes.on { opacity: 1; }
+.lm-sizes-k { font: 600 max(11px, calc(var(--u) * 1.25)) Inter, sans-serif; color: #eef9ff; }
+.lm-sizes-row { display: flex; flex-direction: column; gap: calc(var(--u) * .35); margin-top: calc(var(--u) * .5); }
+.lm-size { display: grid; grid-template-columns: calc(var(--u) * 24) 1fr calc(var(--u) * 8); align-items: center; gap: calc(var(--u) * 1); font: 400 max(10.5px, calc(var(--u) * 1.1)) Inter, sans-serif; color: #cfe3ff; }
+.lm-size-bar { height: calc(var(--u) * .9); border-radius: 99px; background: #3fd8ff; transition: width .9s cubic-bezier(.2, .8, .2, 1); min-width: 2px; }
+.lm-size-bar.raw { background: #ffcf4a; }
+.lm-size b { font: 700 max(11px, calc(var(--u) * 1.2)) Orbitron, Inter, sans-serif; color: #eef9ff; white-space: nowrap; }
 
 /* Lines of code by feature */
 .lm-feat { display: grid; grid-template-columns: 1fr 1fr; gap: 0 calc(var(--u) * 3); width: 100%; max-width: calc(var(--u) * 86); }
@@ -1062,7 +1109,7 @@ onUnmounted(() => {
   .lm-title--s { font-size: 15cqw; }
   .lm-trace { display: none; }
   .lm-cards, .lm-cards--3, .lm-cards--4, .lm-plays, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services { grid-template-columns: 1fr; }
-  .lm-plays .lm-card:last-child { width: 100%; }
+  .lm-plays { grid-template-columns: 1fr 1fr; }
   .lm-faster-row, .lm-hl { grid-template-columns: 1fr 1fr; }
   .lm-wires { display: none; }
   .lm-feat-name { white-space: normal; }

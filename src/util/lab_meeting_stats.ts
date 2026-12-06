@@ -70,6 +70,19 @@ export const TALK = {
       { from: '18.5', to: '1.5 s', label: '700 px pan, Sandbox' },
       { from: '100', to: '60 MB', label: 'fetched per cold view, Sandbox' },
     ],
+    /** Ames 2026-12-06: say the Sandbox images are not compressed, and compare sizes for the same view.
+     *  docs/2D-LOADING.md: Sandbox chunks are raw (gzip at rest saves 11%); Retina is JPEG XL and JPEG.
+     *  All three are one cold 1600 x 835 view; the Sandbox figure is after the fix (100 MB before). */
+    sizes: {
+      lead: 'Sandbox images are not compressed. One 1600 x 835 view downloads:',
+      max: 60,
+      rows: [
+        { name: 'Sandbox, not compressed', mb: 60, raw: true },
+        { name: 'Retina at 16 nm, lossless', mb: 24.5, raw: false },
+        { name: 'Retina at 64 nm', mb: 6.5, raw: false },
+      ],
+    },
+    /** Kept for the record; no longer shown on the slide (Ames 2026-12-06: remove this). */
     note: 'Before is stock Neuroglancer loading, which Pyr matched on the same views until these changes to the fork. 1 to 3 runs on a fast desktop and link. Details on the backup slides. Sources: HANDOFF.md, docs/2D-LOADING.md.',
   },
 
@@ -104,7 +117,7 @@ export const TALK = {
   },
 
   allTime: {
-    kicker: 'Pyr · All time',
+    kicker: 'Pyr · So far',
     /** No headline: the cards say the same numbers (Ames 2026-12-06). */
     title: '',
     cards: [
@@ -113,7 +126,7 @@ export const TALK = {
       { tag: 'Testers', n: 126, label: 'beta testers' },
       { tag: 'Editors', n: 59, label: 'accounts with at least one edit' },
     ],
-    note: 'All time totals. Edits: merges plus cuts, all accounts. Source: Pyr database, Dec 2, 2026.',
+    note: 'Totals so far. Edits: merges plus cuts, all accounts. Source: Pyr database, Dec 2, 2026.',
   },
 
   weekly: {
@@ -179,7 +192,7 @@ export const TALK = {
     kicker: 'Pyr · Ways to play',
     title: 'One Play button, many ways to help',
     /** The big number above the cards. */
-    hero: { tag: 'Cells completed · all modes, all time', n: 4626, label: 'cells marked complete' },
+    hero: { tag: 'Cells completed · all modes, so far', n: 4626, label: 'cells marked complete' },
     cards: [
       { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators', coming: false },
       { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players', coming: false },
@@ -187,7 +200,8 @@ export const TALK = {
       { name: 'Cilia Quest 2', when: 'Live Dec 1', n: 28, text: 'cells answered by 7 annotators so far', coming: false },
       { name: 'Glia Quest', when: 'Coming early December', n: 0, text: 'Is it a Muller glia? Then cut fused pairs apart', coming: true },
     ],
-    note: "Play claims a task, flies you to it, and hands you the next one when you finish. Counts through Dec 4, 2026. Cells completed: all datasets, as of Dec 2. BC Challenge: Retina cells completed from a claim since Nov 9. Cilia Quests: answers in the lab's sheet. Lost Fragments pool: 11,605. Source: Pyr database and changelog.",
+    /** Kept short so it does not compete with the cards. Lost Fragments pool: 11,605. */
+    note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
   },
 
   triage: {
