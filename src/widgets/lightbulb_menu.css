@@ -939,6 +939,11 @@ input[type="color"].nge-color-picker-rainbow:hover::-webkit-color-swatch {
 /* The legend's In progress entry shows only where the edit log is read. */
 .nge-seg-legend-item--busy { display: none; cursor: default; }
 body.nge-cip-on .nge-seg-legend-item--busy { display: flex; }
+/* With five entries the legend no longer fits one line in a narrow panel:
+   TODO was cut at the left and IN PROGRESS broke in two (Ames 2026-12-06).
+   Each entry stays whole and the row wraps instead. */
+body.nge-cip-on .nge-seg-legend { flex-wrap: wrap; column-gap: 14px; row-gap: 8px; }
+.nge-seg-legend-item { white-space: nowrap; flex: none; }
 .nge-lb-busy-banner {
   display: flex;
   align-items: center;
