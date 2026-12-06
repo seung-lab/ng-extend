@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-06T20:22:51Z",
+      "title": "Lost Fragments: your work stays after a refresh",
+      "items": [
+        "After a refresh, the Lost Fragment on screen keeps saving your work to itself.",
+        "Opening it from My Cells keeps your highlights and pieces on screen, rather than opening an older saved view over them."
+      ]
+    },
+    {
       "at": "2026-12-06T14:14:37Z",
       "title": "Cilia Quests: Daughter centriole, spelled right",
       "items": [

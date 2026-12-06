@@ -37,7 +37,7 @@ import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
-import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved } from '../util/my_fragments';
+import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView } from '../util/my_fragments';
 import { openStartLink } from '../util/start_link';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { fragmentsDone, fragmentsToDo, nextMilestone, setFragmentsDone, addFragmentDone } from '../util/fragment_milestones';
@@ -441,12 +441,16 @@ async function open(row: OrphanSeg) {
   // Recenter, or the one already open: only fly back to it. Its saved view
   // would throw away what was done since (as a claimed cell, report 325).
   if ((active.value?.id ?? activeFragment.id) === row.id) {
+    let keepScreen = false;
     if (active.value?.id !== row.id) {   // the tab opened again on the one you are working on
       active.value = row;
       resetForm(saves[row.id]);
       if (!saves[row.id]) applyDraft(row.id);
+      if (!shownRoot.value) shownRoot.value = heldOf(row.id)?.root || localDrafts()[row.id]?.root || row.id;
+      // On screen after a reload: the work there stays as it is (report 705).
+      keepScreen = fragmentInView(row.id);
     }
-    history.jumpToCell(shownRoot.value || row.id, row.pt);
+    if (!keepScreen) history.jumpToCell(shownRoot.value || row.id, row.pt);
     closeSelectionPanel();
     await followRoot(row);
     return;
@@ -455,6 +459,23 @@ async function open(row: OrphanSeg) {
   const leftId = active.value?.id ?? activeFragment.id;
   const leftMine = !!leftId && !saves[leftId] && isMine(leftId);
   if (leftId && leftMine) await autosaveFragmentView(leftId);
+  // Already on screen, as after a reload brings back the last view: keep the
+  // work there, not an older saved view over it (Kim Fenley, report 705).
+  if (!saves[row.id] && isMine(row.id) && fragmentInView(row.id)) {
+    freshNext = false;
+    active.value = row;
+    activeFragment.id = row.id;
+    shownRoot.value = heldOf(row.id)?.root || localDrafts()[row.id]?.root || row.id;
+    resetForm(undefined);
+    applyDraft(row.id);
+    finishing.value = false;
+    claimMsg.value = '';
+    progressNote.value = '';
+    closeSelectionPanel();
+    void autosaveFragmentView(row.id);
+    await followRoot(row);
+    return;
+  }
   const fresh = leftMine || freshNext;
   freshNext = false;
   active.value = row;

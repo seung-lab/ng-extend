@@ -186,7 +186,20 @@ export function firstViewSave(id: string, hasView: boolean) {
   if (hasView) { setTimeout(() => { if (activeFragment.id === id) markViewSaved(); }, 4000); return; }
   firstSaveTimer = setTimeout(() => { if (activeFragment.id === id) void autosaveFragmentView(id); }, 5000);
 }
+/** After a reload the last view comes back with no fragment active, so its
+ *  work saved nowhere (Kim Fenley, report 705): one of yours on screen is
+ *  the one you are working on. */
+function adoptFragmentOnScreen() {
+  if (activeFragment.id || !heldFragments.loaded) return;
+  const f = heldFragments.list.find(x => fragmentInView(x.id));
+  if (f) activeFragment.id = f.id;
+}
+{
+  let tries = 0;
+  const t = setInterval(() => { adoptFragmentOnScreen(); if (activeFragment.id || ++tries >= 24) clearInterval(t); }, 5000);
+}
 setInterval(() => {
+  adoptFragmentOnScreen();
   const id = activeFragment.id;
   if (id && !document.hidden) void autosaveFragmentView(id, true);
 }, 120000);
