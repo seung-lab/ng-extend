@@ -19,6 +19,7 @@ import { StatusMessage } from 'neuroglancer/status';
 import { openStartLink } from '../util/start_link';
 import CrosshairHelp from './CrosshairHelp.vue';
 import CentrioleCheck from './CentrioleCheck.vue';
+import SplitMergedHelp from './SplitMergedHelp.vue';
 import { canSwapCentrioles, hasCentrioleLayers, swapCentrioles } from '../annotation_quests';
 import { questWork, setActiveQuest, markQuestOnScreen, questOnScreen, saveQuestWork, loadQuestWork, readSavedQuestWork, markQuestWorkClean } from '../annotation_quests';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
@@ -234,7 +235,8 @@ async function maybePlayTraining() {
 // claim the next open one. Skipped cells go back to the list for others, and
 // are not handed straight back to you.
 let playWanted = false;
-/** What the two buttons mean, beside them and on hover (tiikerikani, report 688: had to rerun the tutorial to check). */
+/** What the two buttons mean, on hover; the (i) beside them opens SplitMergedHelp, with real pictures (tiikerikani, report 688: had to rerun the tutorial to check; Ames 2026-12-06: an (i) rather than a written line). */
+const showSplitMerged = ref(false);
 const SPLIT_MERGED_HINT: Record<string, string> = { Split: 'Split: part of the cilium is cut off into another segment', Merged: 'Merged: the cilium is joined to something that is not this cell' };
 const skippedHere = new Set<string>();
 watch(() => props.playEnter, n => { if (n) { playWanted = true; void playNow(); } }, { immediate: true });
@@ -860,7 +862,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-form-label">Cilium split or merged?</div>
               <div class="nge-aq-pills">
                 <button v-for="s in QUEST_SPLIT_MERGED" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = form.splitMerged === s ? '' : s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
-                <span class="nge-aq-pill-hint"><b>Split</b>: part of the cilium is cut off into another segment. <b>Merged</b>: it is joined to something that is not this cell. Leave both off if neither.</span>
+                <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
               </div>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
@@ -942,7 +944,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div class="nge-aq-form-label">Cilium split or merged?</div>
               <div class="nge-aq-pills">
                 <button v-for="s in QUEST_SPLIT_MERGED" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = form.splitMerged === s ? '' : s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
-                <span class="nge-aq-pill-hint"><b>Split</b>: part of the cilium is cut off into another segment. <b>Merged</b>: it is joined to something that is not this cell. Leave both off if neither.</span>
+                <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
               </div>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
@@ -968,6 +970,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       <QuestInstructions v-if="slim && showHelp" v-bind="helpProps" @close="showHelp = false" @action="onQuestTextAction" />
       <div v-if="message && !slim" class="nge-aq-msg">{{ message }}</div>
     </template>
+    <SplitMergedHelp v-if="showSplitMerged" @close="showSplitMerged = false" />
   </div>
 </template>
 
@@ -1164,9 +1167,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-select:hover { border-color: rgba(74, 158, 255, 0.35); }
 .nge-aq-select:focus { outline: none; border-color: rgba(68, 170, 255, 0.5); }
 .nge-aq-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.nge-aq-pill-hint { flex: 1 1 220px; min-width: 0; color: #9ab; font-size: 12px; line-height: 1.35; margin-left: 4px; }
-.nge-aq-pill-hint b { color: #cfe3f5; font-weight: 600; }
-.nge-aq--slim .nge-aq-pill-hint { display: none; }
+.nge-aq-pill-info { flex: 0 0 auto; width: 22px; height: 22px; margin-left: 2px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(126, 202, 255, 0.5); background: rgba(126, 202, 255, 0.08); color: #9fd8ff; font: italic 700 13px Georgia, 'Times New Roman', serif; cursor: pointer; }
+.nge-aq-pill-info:hover { background: rgba(126, 202, 255, 0.25); color: #fff; }
 .nge-aq-pill {
   padding: 5px 12px; border-radius: 999px; cursor: pointer;
   font: 500 13.5px Inter, system-ui, sans-serif; color: #b9c8e0;

@@ -268,7 +268,11 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await form.locator('select').selectOption('Cilium annotated');
     await page.waitForTimeout(1500);
     check('the marks counted leave out the model\'s', /Annotation points: 2/.test(await form.textContent()), (await form.textContent()).slice(0, 600));
-    await shot('4-submit'); await form.scrollIntoViewIfNeeded().catch(() => {}); await form.screenshot({ path: path.join(OUT, '4c-form.png') }).catch(() => {}); check('the Submit form says what Split and Merged mean', /cut off into another segment/.test(await form.innerText()));
+    await shot('4-submit'); await form.scrollIntoViewIfNeeded().catch(() => {}); await form.screenshot({ path: path.join(OUT, '4c-form.png') }).catch(() => {}); check('the Submit form has an (i) beside Split and Merged, not a written line', await form.locator('.nge-aq-pill-info').count() === 1 && !/cut off into another segment/.test(await form.innerText()));
+    await form.locator('.nge-aq-pill-info').click(); await page.waitForSelector('.nge-sm'); await shot('4d-split-merged');
+    check('the (i) opens Split or Merged?, with both meanings and the real pictures', /cut off into another segment/.test(await page.innerText('.nge-sm')) && /not this cell/.test(await page.innerText('.nge-sm')) && await page.locator('.nge-sm-pic').count() === 2);
+    await page.keyboard.press('Escape'); await page.waitForSelector('.nge-sm', { state: 'detached' });
+    check('Esc closes it and the form is still there', await form.isVisible());
     const send = form.locator('.nge-aq-btn--send');
     await send.click({ timeout: 5000 }).catch(e => console.log('  submit: ' + String(e).slice(0, 120)));
     await page.waitForTimeout(1800);
