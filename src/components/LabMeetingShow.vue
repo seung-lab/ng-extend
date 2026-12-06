@@ -46,7 +46,7 @@ const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgO
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
 type SceneId = 'title' | 'whatIs' | 'infra' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
-  | 'triageIntro' | 'triage' | 'tutorials' | 'highlight' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
+  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'highlight' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
   /** In the player version too. Leave false for anything not meant for players. */
@@ -72,6 +72,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'play', bursts: [[1300, '.lm-hero-n']], players: true, glow: 0.22, pose: nurroHome, say: "Press Play and I'll find you a task!" },
   { id: 'triageIntro', players: false, glow: 0.16 },
   { id: 'triage', players: false, glow: 0.2 },
+  { id: 'onlyInPyr', players: true, glow: 0.6, bursts: [[900, '.lm-title']] },
   { id: 'tutorials', players: true, glow: 0.2 },
   { id: 'highlight', players: true, glow: 0.14, pose: nurroScope, say: 'Color a branch with one click!' },
   { id: 'radio', players: true, glow: 0.24, bursts: [[1200, '.lm-radio .lm-card:nth-child(1)']] },
@@ -639,16 +640,16 @@ onUnmounted(() => {
       <section v-else-if="scene.id === 'tutorials'" key="tutorials" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.tutorials.kicker }}</div><h2 class="lm-h on">{{ TALK.tutorials.title }}</h2></div>
         <div class="lm-cards lm-cards--4">
-          <div v-for="(g, i) in TALK.tutorials.groups" :key="g.tag" class="lm-card lm-card--tut" :class="{ on: after(500 + i * 350) }">
+          <div v-for="(g, i) in TALK.tutorials.groups" :key="g.tag" class="lm-card lm-card--tut" :class="{ on: after(400 + i * 250) }">
             <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ g.tag }}</div>
             <ul class="lm-tut">
-              <li v-for="(r, j) in g.rows" :key="r.name" :class="{ on: after(900 + i * 350 + j * 220), plain: r.n === undefined }">
-                <span>{{ r.name }}</span><b v-if="r.n !== undefined">{{ count(r.n, 900 + i * 350 + j * 220, 1200) }}<small v-if="r.after"> {{ r.after }}</small></b>
+              <li v-for="(r, j) in g.rows" :key="r.name" :class="{ on: after(800 + i * 250 + j * 160) }">
+                <span>{{ r.name }}</span><small v-if="r.text">{{ r.text }}</small>
               </li>
             </ul>
           </div>
         </div>
-        <p class="lm-note" :class="{ on: after(3600) }">{{ TALK.tutorials.note }}</p>
+        <p class="lm-note" :class="{ on: after(2600) }">{{ TALK.tutorials.note }}</p>
       </section>
 
       <!-- Highlight mode -->
@@ -663,6 +664,14 @@ onUnmounted(() => {
       </section>
 
       <!-- Backup -->
+      <section v-else-if="scene.id === 'onlyInPyr'" key="onlyInPyr" class="lm-scene lm-center">
+        <div class="lm-kicker on">{{ TALK.onlyInPyr.kicker }}</div>
+        <h2 class="lm-title lm-title--s" :class="{ on: after(300) }">{{ TALK.onlyInPyr.title }}</h2>
+        <div class="lm-songs lm-only">
+          <span v-for="(n, i) in TALK.onlyInPyr.items" :key="n" :class="{ on: after(1100 + i * 260) }">{{ n }}</span>
+        </div>
+      </section>
+
       <section v-else-if="scene.id === 'backup'" key="backup" class="lm-scene lm-center">
         <h2 class="lm-title lm-title--s" :class="{ on: after(300) }">{{ TALK.backup.title }}</h2>
         <div class="lm-who" :class="{ on: after(1400) }"><span>{{ TALK.backup.sub }}</span></div>
@@ -706,7 +715,7 @@ onUnmounted(() => {
       </section>
 
       <section v-else-if="scene.id === 'gates'" key="gates" class="lm-scene lm-stack">
-        <div class="lm-head"><div class="lm-kicker on">{{ TALK.gates.kicker }}</div><h2 class="lm-h on">{{ TALK.gates.title }}</h2></div>
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.gates.kicker }}</div><h2 v-if="TALK.gates.title" class="lm-h on">{{ TALK.gates.title }}</h2></div>
         <div class="lm-flow">
           <template v-for="(f, i) in TALK.gates.flow" :key="f.step">
             <i v-if="i" :class="{ on: after(400 + i * 320) }">→</i>
@@ -985,11 +994,13 @@ onUnmounted(() => {
 .lm-cards--4 { grid-template-columns: repeat(4, 1fr); max-width: calc(var(--u) * 86); }
 .lm-card--tut { padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5) calc(var(--u) * 1.4); }
 .lm-tut { list-style: none; margin: calc(var(--u) * .8) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * .6); }
-.lm-tut li { display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--u) * .8); font: 500 max(11px, calc(var(--u) * 1.3))/1.3 Inter, sans-serif; color: #cfe3ff; opacity: 0; transform: translateY(8px); transition: all .5s; }
+.lm-tut li { display: block; opacity: 0; transform: translateY(8px); transition: all .5s; }
 .lm-tut li.on { opacity: 1; transform: none; }
-.lm-tut b { flex: none; font: 700 max(12px, calc(var(--u) * 1.5)) Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; text-align: right; }
-.lm-tut small { display: block; font: 400 max(9.5px, calc(var(--u) * .85)) Inter, sans-serif; color: #9fb6d8; }
-.lm-tut li.plain { color: #9fb6d8; font-size: max(10.5px, calc(var(--u) * 1.1)); }
+.lm-tut span { display: block; font: 700 max(11.5px, calc(var(--u) * 1.3))/1.3 Inter, sans-serif; color: #ffcf4a; }
+.lm-tut small { display: block; margin-top: .1em; font: 400 max(10px, calc(var(--u) * 1.02))/1.35 Inter, sans-serif; color: #cfe3ff; }
+/* Only in Pyr: the feature names, large */
+.lm-only { margin-top: calc(var(--u) * 2.4); gap: calc(var(--u) * 1.2); max-width: calc(var(--u) * 70); }
+.lm-only span { font: 700 max(13px, calc(var(--u) * 1.9)) Orbitron, Inter, sans-serif; letter-spacing: .04em; color: #ffcf4a; border-color: rgba(255, 207, 74, .6); padding: .5em 1.1em; }
 
 /* How Pyr is built */
 .lm-infra { display: grid; grid-template-columns: 30% calc(var(--u) * 5) 1fr; align-items: stretch; width: 100%; max-width: calc(var(--u) * 84); }

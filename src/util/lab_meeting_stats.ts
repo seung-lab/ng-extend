@@ -256,17 +256,38 @@ export const TALK = {
     note: 'Reports sent Aug 11 to Dec 6, 2026, access requests left out (820 with them). Handled: done (514), or reviewed and closed without a change (89). Open: waiting or in progress. The four figures on the right were read Dec 1: times are the 445 reports sent since Oct 10 and done by then, 70% within 24 hours. Source: Pyr triage database.',
   },
 
+  /** The turn from triage to features (Ames 2026-12-06: speaking of new features that exist only in Pyr). */
+  onlyInPyr: {
+    kicker: 'Speaking of new features',
+    title: 'Only in Pyr',
+    items: ['Tutorials', 'Highlight mode', 'Lantern mode', 'Pyr Radio', 'and more'],
+  },
+
   tutorials: {
     kicker: 'Pyr · Tutorials',
     title: '13 tutorials, taught on real cells',
-    /** n: players who finished; a row with no n is a plain line of words. */
+    /** What each tutorial teaches, not how many finished it (Ames 2026-12-06). */
     groups: [
-      { tag: 'Learn the viewer', rows: [{ name: 'Get Started', n: 58, after: 'players finished' }, { name: 'Advanced Interface', n: 19 }, { name: 'Site Tour', n: 6 }] },
-      { tag: 'Learn to edit', rows: [{ name: 'Merge', n: 28 }, { name: 'Cut', n: 24 }, { name: 'Cilia Quest Training', n: 12 }, { name: 'Annotations', n: 9 }] },
-      { tag: 'Practice on real cells', rows: [{ name: 'Merger Sandbox', n: 21 }, { name: 'Extension Sandbox', n: 14 }, { name: 'Since Nov 17 the Sandbox is the scored Training Sim' }] },
-      { tag: 'Meet the cells', rows: [{ name: 'Retina', n: 12 }, { name: 'Fly brain', n: 6 }, { name: 'MEC', n: 5 }, { name: 'CA3', n: 4 }] },
-    ] as { tag: string; rows: { name: string; n?: number; after?: string }[] }[],
-    note: 'Numbers are players who finished each tutorial, through Dec 4, 2026. Every tutorial runs in the live viewer. Merge and Cut hand each player a practice cell that is put back afterward. Admins can reword any step from inside Pyr, and step times are logged: Get Started takes about 3 minutes (sum of the median time per step). The 13th, a Proofreading Test, has no finishers yet. Source: Pyr database.',
+      { tag: 'Learn the viewer', rows: [
+        { name: 'Get Started', text: 'Move, zoom and turn a cell in 3D. About 3 minutes.' },
+        { name: 'Advanced Interface', text: 'Find Path, Tags, Highlight and the Lantern.' },
+        { name: 'Site Tour', text: 'Where the menus, panels and chat are.' } ] },
+      { tag: 'Learn to edit', rows: [
+        { name: 'Merge', text: 'Two real merges on a practice cell.' },
+        { name: 'Cut', text: 'Two real cuts, with red and blue points.' },
+        { name: 'Annotations', text: 'Place and label points on a cell.' },
+        { name: 'Cilia Quest Training', text: 'An example cell, with your marks checked.' } ] },
+      { tag: 'Practice on real cells', rows: [
+        { name: 'Merger Sandbox', text: 'Find where two cells are fused and cut them apart.' },
+        { name: 'Extension Sandbox', text: 'Find the missing pieces of a cell and merge them on.' },
+        { name: 'Training Sim', text: 'Since Nov 17 the Sandbox is scored.' } ] },
+      { tag: 'Meet the cells', rows: [
+        { name: 'Retina', text: 'A tour of the cell types in each dataset.' },
+        { name: 'Fly brain', text: '' },
+        { name: 'MEC', text: '' },
+        { name: 'CA3', text: '' } ] },
+    ] as { tag: string; rows: { name: string; text: string }[] }[],
+    note: 'Every tutorial runs in the live viewer. Merge and Cut hand each player a practice cell that is put back afterward. Admins can reword any step from inside Pyr. The 13th, a Proofreading Test, is not open yet.',
   },
 
   highlight: {
@@ -291,7 +312,8 @@ export const TALK = {
 
   gates: {
     kicker: 'Pyr · Bug reports, triage, admin',
-    title: 'Claude builds the fix. A person opens every gate.',
+    /** No headline on this slide (Ames 2026-12-06: remove this). */
+    title: '',
     /** person: a step only a person can take, drawn in gold. */
     flow: [
       { step: 'Report', person: false },
