@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-06T22:14:00Z",
+      "title": "Fold away your colors on MEC",
+      "items": [
+        "On MEC, your own highlight colors sit under a Your colors heading, below the lab marks.",
+        "Click the heading to fold your colors away or open them again. Pyr remembers which in this browser."
+      ]
+    },
+    {
       "at": "2026-12-06T20:23:33.532Z",
       "title": "Your cell opens where you left it",
       "items": [
