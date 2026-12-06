@@ -2,6 +2,16 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-06T23:05:00Z",
+      "title": "See when someone else is working on a cell",
+      "items": [
+        "On Retina, a cell someone else edited in the last 30 minutes now has a pink Delta, and the legend calls it In progress.",
+        "Its Delta menu says who is working on it and how long ago. Pyr players show by name, other tracers as a Princeton tracer.",
+        "It works for edits made anywhere, in Pyr or the lab tools, with no claim needed. Nothing is locked, and your edits still save.",
+        "The Cell Library shows the same In progress tag, and you get a short notice if you start merging or cutting that cell."
+      ]
+    },
+    {
       "at": "2026-12-06T22:51:00Z",
       "title": "Lighting the Neuron Tree",
       "items": [
