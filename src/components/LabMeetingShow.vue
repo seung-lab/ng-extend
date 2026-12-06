@@ -46,7 +46,7 @@ const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgO
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
 type SceneId = 'title' | 'whatIs' | 'infra' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
-  | 'triage' | 'tutorials' | 'highlight' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
+  | 'triageIntro' | 'triage' | 'tutorials' | 'highlight' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
   /** In the player version too. Leave false for anything not meant for players. */
@@ -70,9 +70,11 @@ const ALL_SCENES: Scene[] = [
   { id: 'chat', players: true, glow: 0.3, pose: nurroPopcorn, say: 'Best crew in the galaxy!', bursts: [[2400, '.lm-card:nth-child(2)']] },
   { id: 'datasets', players: true, glow: 0.22, pose: nurroInspect, say: 'So many brains to explore!' },
   { id: 'play', bursts: [[1300, '.lm-hero-n']], players: true, glow: 0.22, pose: nurroHome, say: "Press Play and I'll find you a task!" },
+  { id: 'triageIntro', players: false, glow: 0.16 },
   { id: 'triage', players: false, glow: 0.2 },
   { id: 'tutorials', players: true, glow: 0.2 },
   { id: 'highlight', players: true, glow: 0.14, pose: nurroScope, say: 'Color a branch with one click!' },
+  { id: 'radio', players: true, glow: 0.24, bursts: [[1200, '.lm-radio .lm-card:nth-child(1)']] },
   { id: 'backup', players: false, glow: 0.7 },
   { id: 'gates', players: false, glow: 0.14 },
   { id: 'whoEdits', players: false, glow: 0.2 },
@@ -667,6 +669,42 @@ onUnmounted(() => {
       </section>
 
       <!-- Claude builds the fix. A person opens every gate. -->
+      <!-- Pyr Radio -->
+      <section v-else-if="scene.id === 'radio'" key="radio" class="lm-scene lm-stack">
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.radio.kicker }}</div><h2 class="lm-h on">{{ TALK.radio.title }}</h2></div>
+        <div class="lm-eq" :class="{ on: after(300) }" aria-hidden="true"><i v-for="k in 24" :key="k" :style="{ animationDelay: (-(k * 137) % 900) + 'ms', animationDuration: (700 + (k * 53) % 500) + 'ms' }"></i></div>
+        <div class="lm-cards lm-cards--3 lm-radio">
+          <div v-for="(c, i) in TALK.radio.cards" :key="c.label" class="lm-card" :class="{ on: after(400 + i * 200) }">
+            <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
+            <div class="lm-card-n lm-card-n--m">{{ count(c.n, 400 + i * 200, 1600) }}</div>
+            <div class="lm-card-l">{{ c.label }}</div>
+          </div>
+        </div>
+        <div class="lm-songs">
+          <span v-for="(n, i) in TALK.radio.songs" :key="n" :class="{ on: after(1300 + i * 90) }">{{ n }}</span>
+        </div>
+        <p class="lm-note" :class="{ on: after(3200) }">{{ TALK.radio.note }}</p>
+      </section>
+
+      <!-- What triage is, before its numbers -->
+      <section v-else-if="scene.id === 'triageIntro'" key="triageIntro" class="lm-scene lm-stack">
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.triageIntro.kicker }}</div><h2 class="lm-h on">{{ TALK.triageIntro.title }}</h2></div>
+        <div class="lm-flow">
+          <template v-for="(f, i) in TALK.gates.flow" :key="f.step">
+            <i v-if="i" :class="{ on: after(400 + i * 260) }">→</i>
+            <span :class="{ on: after(500 + i * 260), person: f.person }">{{ f.step }}</span>
+          </template>
+        </div>
+        <div class="lm-cards lm-cards--3">
+          <div v-for="(c, i) in TALK.triageIntro.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(2200 + i * 300) }">
+            <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
+            <div class="lm-card-h">{{ c.head }}</div>
+            <div class="lm-card-l">{{ c.text }}</div>
+          </div>
+        </div>
+        <p class="lm-note" :class="{ on: after(3400) }">{{ TALK.triageIntro.note }}</p>
+      </section>
+
       <section v-else-if="scene.id === 'gates'" key="gates" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.gates.kicker }}</div><h2 class="lm-h on">{{ TALK.gates.title }}</h2></div>
         <div class="lm-flow">
@@ -933,6 +971,16 @@ onUnmounted(() => {
 .lm-play-next { font: 500 max(11px, calc(var(--u) * 1.25))/1.35 Inter, sans-serif; color: #cfe3ff; text-align: center; opacity: 0; transition: opacity .6s; }
 .lm-play-next.on { opacity: 1; }
 .lm-play-next b { color: #ffcf4a; font-weight: 700; margin-right: .4em; }
+/* Pyr Radio: a row of bouncing bars, and the song names as chips */
+.lm-eq { display: flex; align-items: flex-end; justify-content: center; gap: calc(var(--u) * .45); height: calc(var(--u) * 4); opacity: 0; transition: opacity .6s; }
+.lm-eq.on { opacity: 1; }
+.lm-eq i { width: calc(var(--u) * .7); height: 100%; border-radius: 99px 99px 0 0; background: #3fd8ff; transform-origin: bottom; animation: lm-eq-bounce 900ms ease-in-out infinite alternate; }
+.lm-eq i:nth-child(3n) { background: #ffcf4a; }
+@keyframes lm-eq-bounce { from { transform: scaleY(.18); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .lm-eq i { animation: none; transform: scaleY(.6); } }
+.lm-songs { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .7); width: 100%; max-width: calc(var(--u) * 84); }
+.lm-songs span { padding: .35em .9em; border-radius: 99px; border: 1px solid rgba(63, 216, 255, .5); background: rgba(16, 29, 68, .82); font: 500 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #eef9ff; opacity: 0; transform: translateY(8px) scale(.9); transition: all .4s cubic-bezier(.2, 1.4, .4, 1); }
+.lm-songs span.on { opacity: 1; transform: none; }
 /* Tutorials */
 .lm-cards--4 { grid-template-columns: repeat(4, 1fr); max-width: calc(var(--u) * 86); }
 .lm-card--tut { padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5) calc(var(--u) * 1.4); }

@@ -214,13 +214,38 @@ export const TALK = {
     note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
   },
 
+  /** Pyr Radio (Ames 2026-12-06). Songs and minutes from the station's playlist, read Dec 6, 2026. */
+  radio: {
+    kicker: 'Pyr · Radio',
+    title: 'Pyr Radio: music while you play',
+    cards: [
+      { tag: 'Songs', n: 17, label: 'songs on the station' },
+      { tag: 'Minutes', n: 42, label: 'minutes before a song repeats' },
+      { tag: 'Tabs', n: 1, label: 'tab plays at a time, however many are open' },
+    ],
+    songs: ['Sunlit Garden Puzzle', 'Ambient Afternoon', 'Axon Whimsy', 'Bouton Bubbles', 'Curious Discovery', 'Curious Motifs', 'Curious Pulse', 'Fresh Curiosity', 'Gentle Puzzle', 'Happy Mapping', 'Hidden Treasures', 'MEC Mountaintop', 'Magical Discovery', 'Quiet Discovery', 'Quiet Discovery II', 'Treetop Tufts', 'Treetop Twilight'],
+    note: 'Live since October. The speaker sits in the bottom right corner. Music is on unless you turn it off; your choice and volume are saved to your account, and Settings can hide the speaker.',
+  },
+
+  /** What triage is, shown before its numbers (Ames 2026-12-06). The flow row is gates.flow. */
+  triageIntro: {
+    kicker: 'Pyr · Triage',
+    title: 'Triage: how a player report becomes a fix',
+    cards: [
+      { tag: 'What it is', head: 'Every report gets a plan', text: 'Players send bugs and ideas from inside Pyr. Claude reads each one and suggests a reply, a fix, a new feature, or nothing.' },
+      { tag: 'Where', head: 'Its own admin page', text: 'A separate page that only admins can open. Each report waits there with its plan, to approve, edit or dismiss.' },
+      { tag: 'Behind it', head: 'A whole pipeline', text: 'Reports land in the database. Approved fixes are built and tested by a robot loop, and the sender gets a message when it is done.' },
+    ],
+    note: 'Gold marks the steps only a person can take. The safety checks are on a backup slide.',
+  },
+
   triage: {
     kicker: 'Pyr · Triage',
-    title: '606 reports sent from inside Pyr',
+    title: '603 of 646 reports are handled, most in a day',
     rows: [
-      { name: 'bugs', total: 389, done: 314, dismissed: 66, open: 9 },
-      { name: 'ideas', total: 190, done: 152, dismissed: 15, open: 23 },
-      { name: 'other', total: 27, done: 17, dismissed: 8, open: 2 },
+      { name: 'bugs', total: 411, done: 335, dismissed: 66, open: 10 },
+      { name: 'ideas', total: 204, done: 158, dismissed: 15, open: 31 },
+      { name: 'other', total: 31, done: 21, dismissed: 8, open: 2 },
     ],
     stats: [
       { big: '8 hours', label: 'median, report to done' },
@@ -228,7 +253,7 @@ export const TALK = {
       { big: '20 players', label: 'sent 496; admins sent 109' },
       { big: '14 fixes', label: 'built start to finish by the robot' },
     ],
-    note: 'Reports sent Aug 11 to Dec 1, 2026, access requests excluded. Handled: done (483), or reviewed and closed without a change (89). Open: waiting or in progress. Times: the 445 reports sent since Oct 10 and now done, 70% of them within 24 hours. Source: Pyr triage database, Dec 1, 2026.',
+    note: 'Reports sent Aug 11 to Dec 6, 2026, access requests left out (820 with them). Handled: done (514), or reviewed and closed without a change (89). Open: waiting or in progress. The four figures on the right were read Dec 1: times are the 445 reports sent since Oct 10 and done by then, 70% within 24 hours. Source: Pyr triage database.',
   },
 
   tutorials: {
