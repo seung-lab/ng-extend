@@ -4332,7 +4332,11 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       }
       tellScripts('release', taskId);
 
-      await logEdit({ operation: 'release_task', task_id: taskId });
+      // The cell's id goes with it: other players' In progress for this
+      // cell ends when its editor lets it go (Ames 2026-12-06, cell_activity.ts).
+      await logEdit({ operation: 'release_task', task_id: taskId,
+        segment_before: String(mine?.final_segment_id || mine?.segment_id || '') || undefined,
+        dataset: (mine as any)?.dataset || undefined, metadata: { let_go: true } });
 
       activeTaskId.value = null;
       stopHeartbeat();
@@ -4462,7 +4466,8 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
         return;
       }
       const logRow = {
-        task_id: entry.task_id ?? activeTaskId.value,
+        // null on purpose: not about a task (a quest let go), so not the claim in hand.
+        task_id: entry.task_id === null ? null : entry.task_id ?? activeTaskId.value,
         operation: entry.operation,
         segment_before: entry.segment_before ?? null,
         segment_after: entry.segment_after ?? null,

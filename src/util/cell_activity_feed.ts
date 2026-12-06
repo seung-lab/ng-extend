@@ -116,3 +116,13 @@ export function agoText(at: number, now: number): string {
   const min = Math.floor(Math.max(0, now - at) / 60_000);
   return min < 1 ? 'just now' : `${min} min ago`;
 }
+
+/** A Pyr player let a cell go (skipped it, released the claim, handed a quest
+ *  back): `user` is their CAVE id, `ids` the cell's ids they had. */
+export interface LetGo { user: string; at: number; ids: string[] }
+
+/** The cell's editor let it go after their last edit on it, so it is no
+ *  longer in progress (Ames 2026-12-06). An edit after that brings it back. */
+export function letGoSince(rows: LetGo[], user: string, at: number, cellIds: Set<string>): boolean {
+  return rows.some(r => r.user === user && r.at >= at && r.ids.some(id => cellIds.has(id)));
+}

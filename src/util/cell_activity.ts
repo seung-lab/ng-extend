@@ -17,6 +17,12 @@
  * Names: a Pyr player shows by Pyr name. Anyone else is "a Princeton
  * tracer" (Ames 2026-11-30); admins see the lab login's name.
  *
+ * A Pyr player who edits a cell and then lets it go (Skip in Play or Quests,
+ * Release in the Cell Library) ends its In progress: the release is logged
+ * with the cell's ids, and every browser reads those beside the edits
+ * (Ames 2026-12-06). In a team session it is off: teammates edit one cell
+ * together (Ames 2026-12-06).
+ *
  * Retina first; add a table to TABLES to turn another dataset on.
  */
 import { ref } from 'vue';
@@ -27,9 +33,10 @@ import { useProofreadingBackendStore } from '../store';
 import { parseBigJson } from './cell_history_steps';
 import { visibleSegIds } from './cell_link';
 import { takeTurn } from './popup_queue';
+import { team } from './team_session';
 import {
-  readOps, bulkUsers, ancestorsOf, activityByCell, agoText,
-  IN_PROGRESS_MS, KEEP_MS, type FeedOp, type CellActivity,
+  readOps, bulkUsers, ancestorsOf, activityByCell, agoText, letGoSince,
+  IN_PROGRESS_MS, KEEP_MS, type FeedOp, type CellActivity, type LetGo,
 } from './cell_activity_feed';
 
 /** Chunked graph tables this runs on, with an operation number known to
@@ -56,6 +63,8 @@ interface TableState {
   ready: boolean;
   busy: boolean;
   lastPoll: number;
+  /** Cells Pyr players let go in the last few hours. */
+  letGo: LetGo[];
 }
 
 const states = new Map<string, TableState>();
@@ -81,7 +90,7 @@ function currentState(): TableState | null {
   const key = `${pcg.server}|${pcg.table}`;
   let st = states.get(key);
   if (!st) {
-    st = { key, server: pcg.server, table: pcg.table, head: 0, ops: [], earlier: new Map(), byCell: new Map(), ready: false, busy: false, lastPoll: 0 };
+    st = { key, server: pcg.server, table: pcg.table, head: 0, ops: [], earlier: new Map(), byCell: new Map(), ready: false, busy: false, lastPoll: 0, letGo: [] };
     states.set(key, st);
   }
   return st;
@@ -156,6 +165,35 @@ async function addEarlierIds(st: TableState, roots: string[]) {
   }
 }
 
+/** Pyr player id -> CAVE id, for the let go rows. */
+const caveOfPlayer = new Map<string, string>();
+
+/** Cells Pyr players let go lately, read from the activity log (release_task
+ *  rows carry the cell's id, and a quest's the cells on screen). */
+async function readLetGo(st: TableState) {
+  try {
+    const since = new Date(Date.now() - KEEP_MS).toISOString();
+    const { data, error } = await supabase.from('edit_log')
+      .select('user_id,segment_before,metadata,timestamp')
+      .eq('operation', 'release_task').eq('dataset', st.table)
+      .gte('timestamp', since).order('timestamp', { ascending: false }).limit(500);
+    if (error || !data) return;
+    const rows = data as any[];
+    const ask = [...new Set(rows.map(r => String(r.user_id || '')))].filter(u => u && !caveOfPlayer.has(u));
+    if (ask.length) {
+      const { data: users } = await supabase.from('users').select('id, cave_user_id').in('id', ask);
+      for (const u of (users ?? []) as any[]) caveOfPlayer.set(String(u.id), u.cave_user_id == null ? '' : String(u.cave_user_id));
+    }
+    st.letGo = rows.flatMap(r => {
+      const user = caveOfPlayer.get(String(r.user_id || ''));
+      const at = Date.parse(r.timestamp);
+      const ids = [r.segment_before, ...(Array.isArray(r.metadata?.roots) ? r.metadata.roots : [])]
+        .flatMap(x => String(x ?? '').split(/[^0-9]+/)).filter(x => x.length > 5);
+      return user && Number.isFinite(at) && ids.length ? [{ user, at, ids }] : [];
+    });
+  } catch { /* the cells stay as they were */ }
+}
+
 function rebuild(st: TableState) {
   const cutoff = Date.now() - KEEP_MS;
   st.ops = st.ops.filter(op => op.at >= cutoff);
@@ -197,6 +235,7 @@ async function poll(st: TableState) {
       await addEarlierIds(st, fresh.filter(op => !skip.has(op.user)).flatMap(op => op.roots));
       void learnNames(fresh.map(op => op.user));
     }
+    await readLetGo(st);
     rebuild(st);
   } catch (e) {
     console.info('[activity] edits not read:', e);
@@ -272,7 +311,7 @@ export interface InProgress extends CellActivity {
  *  your own, or on a dataset this does not run on. */
 export function inProgress(ids: (string | null | undefined)[]): InProgress | null {
   const st = currentState();
-  if (!st?.ready) return null;
+  if (!st?.ready || team.room) return null;
   let best: CellActivity | null = null;
   for (const id of ids) {
     const a = id ? st.byCell.get(String(id)) : undefined;
@@ -281,6 +320,12 @@ export function inProgress(ids: (string | null | undefined)[]): InProgress | nul
   const now = Date.now();
   if (!best || now - best.at > IN_PROGRESS_MS) return null;
   if (myCaveId && best.user === myCaveId) return null;
+  if (st.letGo.length) {
+    const cell = new Set(ids.filter(Boolean).map(String));
+    const op = st.ops.find(o => o.id === best!.opId);
+    for (const root of op?.roots ?? []) { cell.add(root); for (const e of st.earlier.get(root) ?? []) cell.add(e); }
+    if (letGoSince(st.letGo, best.user, best.at, cell)) return null;
+  }
   const who = editorLabel(best.user);
   const ago = agoText(best.at, now);
   return { ...best, who, ago, text: `In progress · ${who} · ${ago}` };
@@ -381,6 +426,16 @@ export function startCellActivity() {
   };
   window.setInterval(tick, 2500);
   window.setTimeout(tick, 4000);
+  // A quest handed back is logged here, with the cells on screen (a quest's
+  // sheet id can be older than its cell). Cell Library releases log their own.
+  window.addEventListener('eyewire:release', (e: Event) => {
+    const d = (e as CustomEvent).detail ?? {};
+    if (d.kind !== 'quest' || !d.cellId) return;
+    void useProofreadingBackendStore().logEdit({
+      operation: 'release_task', task_id: null, segment_before: String(d.cellId), dataset: String(d.dataset || ''),
+      metadata: { let_go: true, kind: 'quest', roots: visibleSegIds(10) },
+    });
+  });
 }
 
 /** For the test page and the console: what is known now. */
