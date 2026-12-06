@@ -213,7 +213,8 @@ const CT1: HolidayTree = {
 };
 
 /** The menorah (Ames 2026-12-06: "a link like this that lights the menorah"):
- *  nine Mi1 cells of the fly's medulla (FlyWire), each stood upright on a gold
+ *  nine Mi1 cells of the fly's medulla (FlyWire), the nine straightest of 220
+ *  looked at ("pick some straighter cells for the menorah candles"), each stood upright on a gold
  *  stand, the middle one raised as the shamash. A still copy made for it
  *  (static/holidays/menorah, from export_menorah_web.py beside the cards):
  *  id 1 is the nine cells, id 2 the stand. */
@@ -221,9 +222,9 @@ const MENORAH: HolidayTree = {
   key: 'menorah', layerUrl: '/holidays/menorah', layerName: 'holiday_menorah',
   ids: ['1', '2'], edited: false, color: 0x9fd0ff, colors: {'1': 0x9fd0ff, '2': 0xf2c14e},
   strands: [], sag: 0, spacingNm: 5600, bulbNm: 4000, hooks: [], ornamentNm: 0, snow: [],
-  flames: [[86924,19673,64536], [146945,40541,64509], [131882,32891,63905], [116505,28128,64459], [101420,24815,64581], [71710,34303,64280], [56781,30932,65102], [41795,26877,64087], [26738,30367,64339]],
-  top: 20000, bottom: 191528,
-  center: [95224, 105764, 45284], viewNm: 225000,
+  flames: [[87255,19663,31466], [146534,42539,32238], [132021,40460,31848], [116940,39635,31720], [101639,26702,31842], [72009,40074,31675], [57084,36769,31922], [42007,32193,31502], [26908,36559,31729]],
+  top: 20000, bottom: 188279,
+  center: [87050, 104140, 32432], viewNm: 225000,
 };
 
 export const TREES: HolidayTree[] = [SANDBOX, MEC, CT1, MENORAH];

@@ -52,7 +52,8 @@ export function forestFrame(cell: ForestCell | null): {center: V3; viewNm: numbe
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const c of cells) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c.lo[k]); hi[k] = Math.max(hi[k], c.hi[k]); }
   const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
-  const viewNm = Math.max((hi[1] - lo[1]) * 1.5, (hi[0] - lo[0]) / aspect * 1.15);
+  // The 3D view is a close camera: what stands nearer looms larger, so the grove's depth counts toward its width.
+  const viewNm = Math.max((hi[1] - lo[1]) * 1.5, (hi[0] - lo[0] + (cell ? 0 : 0.9 * (hi[2] - lo[2]))) / aspect * 1.15);
   // a little low, so the row of days along the bottom covers none of it
   return {center: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2 + viewNm * 0.07, (lo[2] + hi[2]) / 2], viewNm};
 }
