@@ -2,6 +2,61 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-06T20:23:33.532Z",
+      "title": "Your cell opens where you left it",
+      "items": [
+        "The ↗ button on your claimed cell opens your saved view, and stays there even after your cell was cut.",
+        "A claimed cell says Active, with Save view, only while it is on screen, so an empty view is never saved over your work."
+      ]
+    },
+    {
+      "at": "2026-12-06T20:20:15Z",
+      "title": "Cilia Quests: Split or Merged?",
+      "items": [
+        "On a Cilia Quest Submit form, a small i button now sits beside Split and Merged. It opens Split or Merged?, which says what each one means.",
+        "Split comes with a real example in 3D and in EM, and a button to see that cell yourself. Merged has no picture yet."
+      ]
+    },
+    {
+      "at": "2026-12-06T14:14:37Z",
+      "title": "Cilia Quests: Daughter centriole, spelled right",
+      "items": [
+        "The daughter centriole layer on Cilia Quest cells is now spelled Daughter centriole. It read Daugther before. Your marks in it stay as they are, on new cells and on saved work."
+      ]
+    },
+    {
+      "at": "2026-12-05T14:50:01Z",
+      "title": "Lost Fragments: the start point",
+      "items": [
+        "Each Lost Fragment shows its start point under its name, with Go to start to fly back there and Copy for the coordinates.",
+        "Your fragment is the piece at its start point: if other cells are merged into it, cut them off. The how to says so too.",
+        "Next and Previous always put the crosshairs on the new fragment's start point. They could stay on the last fragment's spot."
+      ]
+    },
+    {
+      "at": "2026-12-05T14:34:00Z",
+      "title": "Point moves to Settings",
+      "items": [
+        "The Point button in the Highlight box is now off unless you turn it on in Settings, in the new Highlight box. On MEC it stays."
+      ]
+    },
+    {
+      "at": "2026-12-05T14:23:56Z",
+      "title": "Cut points count right",
+      "items": [
+        "The cut bar counts your red and blue points even when another layer is selected.",
+        "Clear takes away every cut point, so none stays on screen."
+      ]
+    },
+    {
+      "at": "2026-12-05T13:50:39Z",
+      "title": "Cilia Quest 2: centriole questions and Split, Merged",
+      "items": [
+        "A new Cilia Quest 2 cell now opens with both centriole questions waiting for you. C1 and C2 had been showing as already answered Unsure, which skipped you straight to the cilium.",
+        "The Submit form on Cilia Quests now says what Split and Merged mean, right beside the two buttons. On the slim quest bar, hover over either button to see it."
+      ]
+    },
+    {
       "at": "2026-12-05T13:46:00Z",
       "title": "Each Click button explains itself",
       "digest": "minor",

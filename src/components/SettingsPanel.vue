@@ -128,6 +128,7 @@ const draftLeaves = ref(true);
 const draftSegShowId = ref(false);
 const draftCalm = ref(false);
 const draftParticles = ref(true);
+const draftHighlightPoint = ref(false);
 const draftCursorXL = ref(false);
 const draftAutoTurn = ref(true);
 const draftMeshViewOnly = ref(true);
@@ -217,6 +218,7 @@ onMounted(() => {
   draftSegShowId.value = prefsStore.prefs.segShowId === true;
   draftCalm.value = prefsStore.prefs.calmScreen === true;
   draftParticles.value = prefsStore.prefs.pointParticles !== false;
+  draftHighlightPoint.value = prefsStore.prefs.highlightPoint === true;
   draftCursorXL.value = prefsStore.prefs.cursorXL === true;
   draftAutoTurn.value = prefsStore.prefs.autoTurn !== false;
   draftMeshViewOnly.value = prefsStore.prefs.meshViewOnly !== false;
@@ -298,7 +300,7 @@ async function handleSave() {
   prefsStore.save({
     flag, bio, toolbarIcons: savedToolbar,
     toolbarIconsInjected: markInjected(prefsStore.prefs.toolbarIconsInjected),
-    chatMuted: draftChatMuted.value, helpMuted: draftHelpMuted.value, chatFadeAway: draftChatFade.value, chatMarkMine: draftChatMarkMine.value, showNgControlsButton: draftShowNgControls.value, showXyzCorner: draftShowXyz.value, keepDisplayOnJump: draftKeepDisplay.value, cellCompleteMessage: draftCellCelebration.value ? (savedCellMessage === 'small' ? 'small' : 'full') : 'off', achievementCelebration: draftAchievementCelebration.value, notifCategories: draftNotifCategories.value, showDailyDigest: draftDailyDigest.value, imageDetail: draftImageDetail.value, imageDetailByDataset: detailByDatasetToSave(), imageSource: draftImageSource.value, classicLayerClicks: draftClassicLayers.value, hideRadio: !draftShowRadio.value, hidePlayButton: !draftShowPlay.value, undeleteCounter: draftUndeleteCounter.value, hidePumpkin: !draftPumpkin.value, hideTurkey: !draftTurkey.value, hideLeaves: !draftLeaves.value, hideLights: !draftLights.value, segShowId: draftSegShowId.value, calmScreen: draftCalm.value, pointParticles: draftParticles.value, cursorXL: draftCursorXL.value, autoTurn: draftAutoTurn.value, meshViewOnly: draftMeshViewOnly.value, retinaAnnotationLayers: draftRetinaAnnot.value, layerHideButton: draftLayerHide.value, largeText: draftLargeText.value, hideTopBar: draftHideTopBar.value, imageLayerPanel: draftImageLayerPanel.value, cellLibraryStartTab: draftLibraryTab.value, jumpAddsToView: draftJumpAdds.value, quickMergeKey: draftQuickMerge.value, newLayerKey: draftNewLayerKey.value, offerViewRestore: draftOfferRestore.value, annotationSize: undefined, annotationGems: draftAnnotationGems.value, showAnnotationSetupTabs: draftAnnotationSetupTabs.value, showSegSetupTabs: draftSegSetupTabs.value,
+    chatMuted: draftChatMuted.value, helpMuted: draftHelpMuted.value, chatFadeAway: draftChatFade.value, chatMarkMine: draftChatMarkMine.value, showNgControlsButton: draftShowNgControls.value, showXyzCorner: draftShowXyz.value, keepDisplayOnJump: draftKeepDisplay.value, cellCompleteMessage: draftCellCelebration.value ? (savedCellMessage === 'small' ? 'small' : 'full') : 'off', achievementCelebration: draftAchievementCelebration.value, notifCategories: draftNotifCategories.value, showDailyDigest: draftDailyDigest.value, imageDetail: draftImageDetail.value, imageDetailByDataset: detailByDatasetToSave(), imageSource: draftImageSource.value, classicLayerClicks: draftClassicLayers.value, hideRadio: !draftShowRadio.value, hidePlayButton: !draftShowPlay.value, undeleteCounter: draftUndeleteCounter.value, hidePumpkin: !draftPumpkin.value, hideTurkey: !draftTurkey.value, hideLeaves: !draftLeaves.value, hideLights: !draftLights.value, segShowId: draftSegShowId.value, calmScreen: draftCalm.value, pointParticles: draftParticles.value, highlightPoint: draftHighlightPoint.value, cursorXL: draftCursorXL.value, autoTurn: draftAutoTurn.value, meshViewOnly: draftMeshViewOnly.value, retinaAnnotationLayers: draftRetinaAnnot.value, layerHideButton: draftLayerHide.value, largeText: draftLargeText.value, hideTopBar: draftHideTopBar.value, imageLayerPanel: draftImageLayerPanel.value, cellLibraryStartTab: draftLibraryTab.value, jumpAddsToView: draftJumpAdds.value, quickMergeKey: draftQuickMerge.value, newLayerKey: draftNewLayerKey.value, offerViewRestore: draftOfferRestore.value, annotationSize: undefined, annotationGems: draftAnnotationGems.value, showAnnotationSetupTabs: draftAnnotationSetupTabs.value, showSegSetupTabs: draftSegSetupTabs.value,
     datasetSwitchOpens: draftSwitchOpens.value, datasetBareSwitch: draftSwitchOpens.value === 'bare', datasetStartViews: draftStartViews.value,
     extraDatasets: draftExtra.value,
     hoverStyle: draftHoverStyle.value, hoverStyleAuto: false, pulseColor: draftPulseColor.value, colorFamilies: [...draftColorFamilies.value],
@@ -520,7 +522,7 @@ const changedKeys = computed(() => {
     ['toolbarIcons', (() => { const d = DEFAULT_ORDER.filter(id => iconArrived(id)); return d.length !== draftToolbar.value.length || d.some(id => !draftToolbar.value.includes(id)); })()],
     ['autoTurn', !draftAutoTurn.value], ['meshViewOnly', !draftMeshViewOnly.value], ['pulseColor', draftPulseColor.value !== ''], ['colorFamilies', draftColorFamilies.value.length > 0],
     ['hidePumpkin', !draftPumpkin.value], ['cellCelebration', !draftCellCelebration.value], ['achievementCelebration', !draftAchievementCelebration.value],
-    ['notifCategories', draftNotifCategories.value], ['showDailyDigest', !draftDailyDigest.value], ['pointParticles', !draftParticles.value],
+    ['notifCategories', draftNotifCategories.value], ['showDailyDigest', !draftDailyDigest.value], ['pointParticles', !draftParticles.value], ['highlightPoint', draftHighlightPoint.value],
     ['hideTurkey', !draftTurkey.value], ['hideLeaves', !draftLeaves.value], ['hideLights', !draftLights.value], ['calmScreen', draftCalm.value], ['cursorXL', draftCursorXL.value],
     ['largeText', draftLargeText.value], ['hideTopBar', draftHideTopBar.value], ['segShowId', draftSegShowId.value],
     ['hideRadio', !draftShowRadio.value], ['hidePlayButton', !draftShowPlay.value],
@@ -1004,6 +1006,16 @@ onUnmounted(() => { navObserver?.disconnect(); navObserver = null; });
               <option value="alt">{{ isMacKeys ? 'Option+N' : 'Alt+N' }}</option>
               <option value="off">No key (use the + by the layer tabs)</option>
             </select>
+          </div>
+
+          <!-- Highlight mode's own choices (Ames 2026-12-05: "it's the highlight box"). -->
+          <div class="nge-settings-section nge-set-card--highlight" :class="{ 'nge-set-folded': isFolded('highlight') }">
+            <label class="nge-settings-label nge-set-fold" role="button" tabindex="0" :aria-expanded="!isFolded('highlight')" title="Fold or unfold this box" @click.prevent="toggleFold('highlight')" @keydown.enter.prevent="toggleFold('highlight')" @keydown.space.prevent="toggleFold('highlight')">Highlight<span class="nge-set-fold-chev" aria-hidden="true">▾</span></label>
+            <p class="nge-settings-hint">What the Highlight box offers.</p>
+            <label data-set="highlightPoint" class="nge-settings-toggle" title="On: the Highlight box's Click row has a Point button, and each click drops a point in the color you picked, with no colored stretch. Off: Two points, Chain and One click only. On MEC, Point is always there.">
+              <input type="checkbox" v-model="draftHighlightPoint" />
+              <span class="nge-settings-toggle-label">Point button in the Click row</span>
+            </label>
           </div>
 
           <div class="nge-settings-section nge-set-card--jump" :class="{ 'nge-set-folded': isFolded('jump') }">

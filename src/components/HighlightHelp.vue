@@ -15,6 +15,7 @@ import imgBeyond from '../images/highlight-beyond.jpg';
 import imgDim from '../images/highlight-dim.jpg';
 import imgPoint from '../images/highlight-point.jpg';
 import imgColors from '../images/highlight-colors.jpg';
+import { highlightPointOn } from '../util/highlight';
 const props = defineProps<{ touch?: boolean; color?: string }>();
 const emit = defineEmits({ hide: null });
 const closeEl = ref<HTMLElement | null>(null);
@@ -22,7 +23,7 @@ const closeEl = ref<HTMLElement | null>(null);
 const click = props.touch ? 'Tap' : 'Ctrl + click';
 type Kind = 'two' | 'chain' | 'one' | 'point' | 'colors' | 'soma' | 'beyond' | 'dim';
 const IMG: Record<Kind, string> = { two: imgTwo, chain: imgChain, one: imgOne, point: imgPoint, soma: imgSoma, beyond: imgBeyond, dim: imgDim, colors: imgColors };
-const CARDS: { kind: Kind; title: string; text: string }[] = [
+const ALL_CARDS: { kind: Kind; title: string; text: string }[] = [
   { kind: 'two', title: 'Two points', text: `${click} the start, then the end.` },
   { kind: 'chain', title: 'Chain', text: `${click} point after point. Done or Esc ends it.` },
   { kind: 'one', title: 'One click', text: 'Each click colors the branch around it.' },
@@ -32,6 +33,8 @@ const CARDS: { kind: Kind; title: string; text: string }[] = [
   { kind: 'dim', title: 'Dim', text: 'That color turns gray, so the rest stands out.' },
   { kind: 'colors', title: 'Your colors', text: 'Each one remembers its own Click, reach, Spread, Marks and Dim.' },
 ];
+// Point has a card only when its button is turned on in Settings.
+const CARDS = ALL_CARDS.filter(c => c.kind !== 'point' || highlightPointOn());
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape') return;
   e.preventDefault(); e.stopImmediatePropagation();

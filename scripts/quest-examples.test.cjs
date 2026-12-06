@@ -151,15 +151,15 @@ print(n)
       const state = v.state.toJSON();
       return {
         layers: v.layerManager.managedLayers.map(l => l.name),
-        cc: ann('Cilium centerline'), dc: ann('Daugther centriole'), bb: ann('Basal body'),
-        colours: [colour('Cilium centerline'), colour('Daugther centriole'), colour('Basal body')],
+        cc: ann('Cilium centerline'), dc: ann('Daughter centriole'), bb: ann('Basal body'),
+        colours: [colour('Cilium centerline'), colour('Daughter centriole'), colour('Basal body')],
         segments: (state.layers.find(l => l.type && l.type.startsWith('segmentation')) || {}).segments,
         position: state.position, selected: state.selectedLayer,
-        shaderError: ['Cilium centerline', 'Daugther centriole', 'Basal body'].map(n => String(v.layerManager.managedLayers.find(l => l.name === n).layer.annotationDisplayState.shaderError.value || '')).join(''),
+        shaderError: ['Cilium centerline', 'Daughter centriole', 'Basal body'].map(n => String(v.layerManager.managedLayers.find(l => l.name === n).layer.annotationDisplayState.shaderError.value || '')).join(''),
       };
     });
     console.log('layers: ' + JSON.stringify(info.layers) + ' selected: ' + JSON.stringify(info.selected));
-    check('the three quest layers, named as the lab names them, in its order', JSON.stringify(info.layers.slice(-3)) === JSON.stringify(['Cilium centerline', 'Daugther centriole', 'Basal body']), info.layers);
+    check('the three quest layers, named as the lab names them, in its order', JSON.stringify(info.layers.slice(-3)) === JSON.stringify(['Cilium centerline', 'Daughter centriole', 'Basal body']), info.layers);
     check('the lab\'s centerline is one polyline of nine points', info.cc && info.cc.length === 1 && info.cc[0].type === 'polyline' && info.cc[0].points.length === 9, info.cc && info.cc.map(a => [a.type, a.points && a.points.length]));
     check('its first and last points are the lab\'s', info.cc && JSON.stringify(info.cc[0].points[0]) === JSON.stringify([17404.837890625, 26084.09375, 751.5000610351562]) && JSON.stringify(info.cc[0].points[8]) === JSON.stringify([17548.291015625, 26215.197265625, 737.5]), info.cc && [info.cc[0].points[0], info.cc[0].points[8]]);
     check('three basal bodies and three daughter centrioles, the lab\'s points', info.bb && info.dc && info.bb.length === 3 && info.dc.length === 3 && JSON.stringify(info.bb[0].point) === JSON.stringify([17393.1953125, 26087.73828125, 748.4999389648438]) && JSON.stringify(info.dc[2].point) === JSON.stringify([6681.09716796875, 60326.87109375, 1212.4998779296875]), info.bb && info.bb.map(a => a.point));
@@ -191,7 +191,7 @@ print(n)
     });
     console.log('put away over the views: ' + JSON.stringify(putAway));
     await popup.waitForTimeout(1500);
-    const QUEST = ['Cilium centerline', 'Daugther centriole', 'Basal body'];
+    const QUEST = ['Cilium centerline', 'Daughter centriole', 'Basal body'];
     const rects = () => popup.evaluate(() => [...document.querySelectorAll('.neuroglancer-rendered-data-panel')].map(p => { const r = p.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
     const show = async (on) => {
       const now = await popup.evaluate(([names, on]) => { const out = []; for (const l of window.viewer.layerManager.managedLayers) if (names.includes(l.name)) { l.setVisible(on); out.push(l.visible); } return out; }, [QUEST, on]);

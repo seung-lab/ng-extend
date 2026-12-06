@@ -50,6 +50,8 @@ import FlightMode from "components/FlightMode.vue";
 import PhotoMode from "components/PhotoMode.vue";
 import PyrArcade from "components/PyrArcade.vue";
 import LabMeetingShow from "components/LabMeetingShow.vue";
+import { LAB_MEETING_FOR_PLAYERS } from "../util/lab_meeting_stats";
+import { IS_LIVE_SITE } from "../util/toolbar_staging";
 import {celebrateSpecialDay} from "../util/special_days";
 import { ARCADE_ENABLED } from "../util/arcade";
 import { isShowcaseHash, showcaseOpened } from "../showcase";
@@ -277,7 +279,7 @@ onMounted(() => {
 
   // Tag mode: global hotkey (Shift+T) and the palette command's event.
   document.addEventListener('nge:photo-mode', () => { showPhotoMode.value = true; });
-  document.addEventListener('nge:lab-meeting', () => { if (backendStore.isAdmin) showLabMeeting.value = true; });
+  document.addEventListener('nge:lab-meeting', () => { if (labMeetingInMenu.value) showLabMeeting.value = true; });
   // From the profile's Quests card: the leaderboard, on its Quests tab (it reads the tab from localStorage).
   document.addEventListener('nge:open-leaderboard', () => { showLeaderboard.value = true; });
   document.addEventListener('nge:open-arcade', () => { if (ARCADE_ENABLED) showArcade.value = true; });
@@ -731,8 +733,15 @@ function sprayHighlightIcon() {
 const showFlightMode = ref(false);
 // Photo mode (Ames 2026-10-20): from the Share toast and the palette.
 const showPhotoMode = ref(false);
-// The lab meeting preview (Ames 2026-11-22): admins only, from the menu.
+// Lab meeting (Ames 2026-12-05): her December 7 talk as a show. Held: on the
+// live site only admins have the menu entry, until LAB_MEETING_FOR_PLAYERS is
+// set. Preview sites and a developer's machine show it to anyone, for testing.
+// Only an admin (or a developer's machine) gets the full talk; everyone else
+// gets the player version.
 const showLabMeeting = ref(false);
+const LAB_DEV_HOST = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const labMeetingFull = computed(() => backendStore.isAdmin || LAB_DEV_HOST);
+const labMeetingInMenu = computed(() => backendStore.isAdmin || LAB_MEETING_FOR_PLAYERS || !IS_LIVE_SITE);
 // The Pyr Arcade (Ames 2026-10-20): from the menu and the palette. Held back
 // for now (Ames: "remind me to add it at a later time for like new years"):
 // set ARCADE_ENABLED to true, with a changelog entry, to open it to players.
@@ -1488,7 +1497,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <flight-mode v-if="showFlightMode" @hide="showFlightMode = false" />
   <photo-mode v-if="showPhotoMode" @hide="showPhotoMode = false" />
   <pyr-arcade v-if="showArcade" @hide="showArcade = false" />
-  <lab-meeting-show v-if="showLabMeeting" @hide="showLabMeeting = false" />
+  <lab-meeting-show v-if="showLabMeeting" :full="labMeetingFull" @hide="showLabMeeting = false" />
   <volumes-overlay v-visible="showModal" @hide="showModal = false" />
   <dataset-selector-panel v-if="showDatasetSelector" @hide="showDatasetSelector = false" />
   <TreeDoorPrompt v-if="showTreeDoor" :fly="FLY_TREE_VIEW" @close="showTreeDoor = false" />
@@ -1774,10 +1783,10 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
             <span class="nge-menu-num nge-menu-num--icon">🚀</span><span>Starship Tour</span>
           </div>
         </li>
-        <!-- The lab meeting preview (Ames 2026-11-22), for admins. -->
-        <li v-if="backendStore.isAdmin">
+        <!-- Lab meeting (Ames 2026-12-05): admins only on the live site until it is launched. -->
+        <li v-if="labMeetingInMenu">
           <div class="logoutButton button nge-menu-item" @click="closeHamburger(); showLabMeeting = true">
-            <span class="nge-menu-num nge-menu-num--icon">🎬</span><span>Lab meeting preview</span>
+            <span class="nge-menu-num nge-menu-num--icon">🎬</span><span>Lab meeting</span>
           </div>
         </li>
         <li class="nge-menu-heading" @click.stop>Tutorials</li>
