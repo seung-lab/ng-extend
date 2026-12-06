@@ -21,6 +21,8 @@
  */
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
+import { MENORAH_VIEW } from '../util/neuron_lights';
+import { hanukkahNight, hanukkahNow } from '../util/season';
 
 const props = defineProps<{ fly: boolean }>();
 type Row = [string, string[]];
@@ -40,10 +42,21 @@ const MOUSE: Row[] = [
   ['Function', ["Part of the brain's map of where you are"]],
   ['Mapped by', ['Pyr players']],
 ];
-const rows = props.fly ? FLY : MOUSE;
+// The menorah (Ames 2026-12-06): nine Mi1 cells, and which night it is.
+const night = hanukkahNight();
+const MENORAH: Row[] = [
+  ['Cell type', ['Mi1, nine of them']],
+  ['Species', ['Fruit fly']],
+  ['Brain region', ['Optic lobe: medulla']],
+  ['Function', ['Passes signals from the eye on to the cells that see motion']],
+  ['Neurotransmitter', ['Acetylcholine (excitatory)']],
+  ['Candles lit', [hanukkahNow() || night < 8 ? (night ? `Night ${night} of Hanukkah` : 'The shamash, the helper candle') : 'All eight nights']],
+];
+const rows = MENORAH_VIEW ? MENORAH : props.fly ? FLY : MOUSE;
+const greeting = MENORAH_VIEW ? 'Happy Hanukkah' : 'Happy Holidays';
 
 // Bottom left: who it is from, and where to go next (Ames 2026-12-04).
-const credit = props.fly
+const credit = props.fly || MENORAH_VIEW
   ? { from: 'Amy Sterling, Seung & Murthy Labs, Princeton University', link: 'flywire.ai', href: 'https://flywire.ai' }
   : { from: 'Amy Sterling, Seung Lab, Princeton University', link: 'connectome.quest', href: 'https://connectome.quest' };
 const arrived = ref(false);
@@ -95,7 +108,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
       </dl>
     </section>
     <div v-if="arrived" class="ng-extend nge-tree-credit">
-      <b>Happy Holidays</b>
+      <b>{{ greeting }}</b>
       <span>from {{ credit.from }}</span>
       <a :href="credit.href" target="_blank" rel="noopener">{{ credit.link }}</a>
     </div>

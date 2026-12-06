@@ -18,7 +18,7 @@ import {Uint64} from 'neuroglancer/util/uint64';
 type V3 = [number, number, number];
 
 export interface HolidayTree {
-  key: 'sandbox' | 'mec' | 'ct1';
+  key: 'sandbox' | 'mec' | 'ct1' | 'menorah' | 'forest';
   /** Part of its segmentation layer's address. */
   layerUrl: string;
   /** Its layer's name (datasets.ts). */
@@ -42,6 +42,13 @@ export interface HolidayTree {
   /** The whole of it in view. */
   center: V3;
   viewNm: number;
+  /** The menorah: where each flame burns, the shamash first, then the
+   *  candles right to left (night k lights the first k + 1). */
+  flames?: V3[];
+  /** A color for each id, where the ids are not all one color. */
+  colors?: Record<string, number>;
+  /** Bulbs at these places as they are, with no strings to hang them on. */
+  bulbs?: V3[];
 }
 
 const SANDBOX: HolidayTree = {
@@ -205,7 +212,22 @@ const CT1: HolidayTree = {
   center: [120062, 171108, 118963], viewNm: 452303,
 };
 
-export const TREES: HolidayTree[] = [SANDBOX, MEC, CT1];
+/** The menorah (Ames 2026-12-06: "a link like this that lights the menorah"):
+ *  nine Mi1 cells of the fly's medulla (FlyWire), each stood upright on a gold
+ *  stand, the middle one raised as the shamash. A still copy made for it
+ *  (static/holidays/menorah, from export_menorah_web.py beside the cards):
+ *  id 1 is the nine cells, id 2 the stand. */
+const MENORAH: HolidayTree = {
+  key: 'menorah', layerUrl: '/holidays/menorah', layerName: 'holiday_menorah',
+  ids: ['1', '2'], edited: false, color: 0x9fd0ff, colors: {'1': 0x9fd0ff, '2': 0xf2c14e},
+  strands: [], sag: 0, spacingNm: 5600, bulbNm: 2600, hooks: [], ornamentNm: 0, snow: [],
+  flames: [[86924,19673,64536], [146945,40541,64509], [131882,32891,63905], [116505,28128,64459], [101420,24815,64581], [71710,34303,64280], [56781,30932,65102], [41795,26877,64087], [26738,30367,64339]],
+  top: 20000, bottom: 191528,
+  center: [95224, 100764, 45284], viewNm: 150000,
+};
+
+export const TREES: HolidayTree[] = [SANDBOX, MEC, CT1, MENORAH];
+export const MENORAH_TREE = MENORAH;
 export const SANDBOX_TREE = SANDBOX;
 export const BIG_TREE = MEC;
 export const FLY_TREE = CT1;

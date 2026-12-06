@@ -557,6 +557,28 @@ export const DATASETS: DatasetEntry[] = [
     ],
   },
   {
+    // The neuron menorah (Ames 2026-12-06, util/holiday_trees.ts): a still
+    // copy of nine Mi1 cells of FlyWire stood on a stand. Nothing to edit, and
+    // left out of the dataset switcher: its share link (?tree=menorah) goes there.
+    id: 'holiday_menorah',
+    origin: 'Princeton',
+    section: 'viewonly',
+    hidden: true,
+    exploreOnly: true,
+    label: 'Neuron Menorah',
+    shortLabel: 'Neuron Menorah',
+    abbrev: 'Neuron Menorah',
+    species: 'fly',
+    description: 'Nine Mi1 cells of the fruit fly visual system (FlyWire), stood as the candles of a menorah',
+    layers: [
+      {
+        type: 'segmentation',
+        source: `precomputed://${location.origin}/holidays/menorah`,
+        name: 'holiday_menorah',
+      },
+    ],
+  },
+  {
     // Mouse hippocampus, area CA3 (Zheng et al. 2025; Ames 2026-10-07, from
     // amyleesterling.github.io/ca3). Graph zheng_ca3 on the MICrONS CAVE
     // server, auth dataset zheng-mouse-hc: not public, so players without
