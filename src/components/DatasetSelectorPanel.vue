@@ -15,7 +15,7 @@ import { QUEST_DATASET, questState, questOpenCount } from '../annotation_quests'
 import { useProofreadingBackendStore } from '../store';
 import { skipNextViewRestoreOffer } from '../util/view_autosave';
 import { basicsDone } from '../util/start_playing';
-import { startPlay, openMyCell, savedKind, retinaHub } from '../util/play';
+import { startPlay, openMyCell, savedKind, retinaHub, canQuest, settleAccess } from '../util/play';
 import RequestAccessButton from './RequestAccessButton.vue';
 import lockIcon from '../images/lock-icon.png';
 import { needsRetinaFirst } from '../dataset_access_request';
@@ -59,9 +59,11 @@ const playing = computed(() => basicsDone());
 /** A card's Start playing: mapping here, or on Retina what was played last,
  *  Cilia Quest or Lost Fragments (Ames 2026-11-21: "Even though I was most
  *  recently playing Lost Fragments, it still keeps defaulting me to BC Challenge"). */
-function playOn(ds: DatasetEntry) {
+async function playOn(ds: DatasetEntry) {
   emit('hide');
   const k = savedKind();
+  // Access first, or a Lost Fragments player was sent to BC Challenge just after a load (report 702).
+  if (k && k !== 'cells' && !canQuest()) await settleAccess();
   void startPlay(hasQuests(ds) && (k === 'quests' || (k === 'fragments' && retinaHub())) ? k : 'cells', ds);
 }
 function openActive(ds: DatasetEntry) {

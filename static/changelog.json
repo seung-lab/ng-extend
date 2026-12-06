@@ -6,7 +6,8 @@
       "title": "Lost Fragments: your work stays after a refresh",
       "items": [
         "After a refresh, the Lost Fragment on screen keeps saving your work to itself.",
-        "Opening it from My Cells keeps your highlights and pieces on screen, rather than opening an older saved view over them."
+        "Opening it from My Cells keeps your highlights and pieces on screen, rather than opening an older saved view over them.",
+        "Start playing right after the page loads opens Lost Fragments. It could do nothing, or start BC Challenge, before Pyr knew your access."
       ]
     },
     {
