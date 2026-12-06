@@ -53,6 +53,8 @@ interface Scene {
   players: boolean;
   /** How bright the neuron is behind the slide. */
   glow: number;
+  /** Mirror Nurro so his pointer aims up at the slide, not off the edge (Ames 2026-12-06). */
+  flip?: boolean;
   /** Nurro's picture and words; no words, no Nurro. */
   pose?: string; say?: string;
   /** Sparks: [ms into the slide, element]. */
@@ -60,11 +62,11 @@ interface Scene {
 }
 const ALL_SCENES: Scene[] = [
   { id: 'title', players: true, glow: 0.75, bursts: [[2600, '.lm-title']] },
-  { id: 'whatIs', players: true, glow: 0.5, pose: nurroSuper, say: 'Real cells, real science, real fun!', bursts: [[2300, '.lm-duo-n']] },
+  { id: 'whatIs', players: true, glow: 0.5, pose: nurroSuper, say: 'Real cells, real science!', bursts: [[2300, '.lm-duo-n']] },
   { id: 'infra', players: false, glow: 0.16 },
   { id: 'features', players: false, glow: 0.16 },
   { id: 'allTime', players: true, glow: 0.3, pose: nurroCool, say: 'Look at those numbers go!', bursts: [[2400, '.lm-card:nth-child(1)'], [2800, '.lm-card:nth-child(2)']] },
-  { id: 'weekly', players: true, glow: 0.3, pose: nurroLaser, say: 'Busy week after busy week!', bursts: [[2600, '.lm-card:nth-child(3)']] },
+  { id: 'weekly', players: true, glow: 0.3, pose: nurroLaser, flip: true, say: 'Busy week after busy week!', bursts: [[2600, '.lm-card:nth-child(3)']] },
   { id: 'chat', players: true, glow: 0.3, pose: nurroPopcorn, say: 'Best crew in the galaxy!', bursts: [[2400, '.lm-card:nth-child(2)']] },
   { id: 'datasets', players: true, glow: 0.22, pose: nurroInspect, say: 'So many brains to explore!' },
   { id: 'play', bursts: [[1300, '.lm-hero-n']], players: true, glow: 0.22, pose: nurroHome, say: "Press Play and I'll find you a task!" },
@@ -103,7 +105,7 @@ function go(i: number) {
 /** The gold note on "what Pyr is" waits for a click (Ames 2026-12-06): ms into the slide when it was stuck on, or null. */
 const stickerAt = ref<number | null>(null);
 /** Slides whose last part waits for a click: the gold note, and the speed numbers under "How Pyr is built". */
-const HAS_BUILD: SceneId[] = ['whatIs', 'infra'];
+const HAS_BUILD: SceneId[] = ['whatIs', 'infra', 'play'];
 const afterBuild = (ms = 0) => stickerAt.value !== null && (reduced || t.value >= stickerAt.value + ms);
 function showSticker() {
   stickerAt.value = t.value;
@@ -242,13 +244,7 @@ function sceneEntered(id: SceneId) {
   const arc = (x0: number, y0: number, x1: number, y1: number, lift: number) =>
     (q: number): [number, number] => [x0 + (x1 - x0) * q, y0 + (y1 - y0) * q - Math.sin(q * Math.PI) * lift];
   if (id === 'title') {
-    flights.push({ from: 200, ms: 3600, scale: 1.25, at: q => {
-      // In from the lower left, a loop around the title, away to the upper right.
-      // ...and on out past the edge, never vanishing mid panel (Ames).
-      const a = -Math.PI * 0.9 + q * Math.PI * 2.4;
-      const r = 0.34 + (1 - q) * 0.5 + Math.pow(Math.max(0, q - 0.7) / 0.3, 2) * 1.1;
-      return [W * (0.5 + Math.cos(a) * r * 0.9), H * (0.46 + Math.sin(a) * r * 0.55)];
-    } });
+    // No Starship on the title slide (Ames 2026-12-06).
   } else if (idx.value % 3 === 0) {
     // A quick pass across the screen, on every third slide only (Ames 2026-11-23), alternating sides.
     const path = idx.value % 2 === 1 ? arc(-0.1, 0.85, 1.1, 0.12, 0.1) : arc(1.1, 0.8, -0.1, 0.18, 0.1);
@@ -566,6 +562,7 @@ onUnmounted(() => {
             <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
             <div class="lm-card-n" :class="{ 'lm-card-n--m': cardSlide.cards.length === 3 }">{{ count(c.n, 400 + i * 200, 2000) }}</div>
             <div class="lm-card-l">{{ c.label }}</div>
+            <div v-if="'sub' in c && c.sub" class="lm-card-sub">{{ c.sub }}</div>
           </div>
           <!-- What players talk about, on the chat slide -->
           <div v-if="scene.id === 'chat'" class="lm-card lm-card--topics" :class="{ on: after(1400) }">
@@ -615,16 +612,17 @@ onUnmounted(() => {
           <div class="lm-hero-l">{{ TALK.play.hero.label }}</div>
           <div class="lm-hero-tag">{{ TALK.play.hero.tag }}</div>
         </div>
+        <div class="lm-plays-k" :class="{ on: afterBuild() }">{{ TALK.play.waysTitle }}</div>
         <div class="lm-plays">
-          <div v-for="(c, i) in TALK.play.cards.filter(c => !c.coming)" :key="c.name" class="lm-card lm-card--play" :class="{ on: after(900 + i * 160) }">
+          <div v-for="(c, i) in TALK.play.cards.filter(c => !c.coming)" :key="c.name" class="lm-card lm-card--play" :class="{ on: afterBuild(200 + i * 160) }">
             <div class="lm-play-name">{{ c.name }}</div>
-            <div class="lm-play-n">{{ count(c.n, 900 + i * 160, 1400) }}</div>
+            <div class="lm-play-n">{{ count(c.n, (stickerAt ?? 1e12) + 200 + i * 160, 1400) }}</div>
             <div class="lm-play-l">{{ c.text }}</div>
             <div class="lm-play-when">{{ c.when }}</div>
           </div>
         </div>
-        <div v-for="c in TALK.play.cards.filter(c => c.coming)" :key="c.name" class="lm-play-next" :class="{ on: after(1900) }"><b>{{ c.when }}: {{ c.name }}</b> {{ c.text }}</div>
-        <p class="lm-note" :class="{ on: after(2400) }">{{ TALK.play.note }}</p>
+        <div v-for="c in TALK.play.cards.filter(c => c.coming)" :key="c.name" class="lm-play-next" :class="{ on: afterBuild(1100) }"><b>{{ c.when }}: {{ c.name }}</b> {{ c.text }}</div>
+        <p class="lm-note" :class="{ on: afterBuild(1500) }">{{ TALK.play.note }}</p>
       </section>
 
       <!-- Tutorials -->
@@ -724,7 +722,7 @@ onUnmounted(() => {
 
     <!-- Nurro, the guide -->
     <transition name="lm-nurro" mode="out-in">
-      <div v-if="scene.say" :key="scene.id" class="lm-guide">
+      <div v-if="scene.say" :key="scene.id" class="lm-guide" :class="{ 'lm-guide--flip': scene.flip }">
         <img class="lm-guide-pic" :src="scene.pose" alt="" draggable="false" />
         <div v-if="spoken" class="lm-bubble"><div class="lm-bubble-text">{{ spoken }}</div></div>
       </div>
@@ -896,6 +894,7 @@ onUnmounted(() => {
 .lm-card-l { font: 500 max(11.5px, calc(var(--u) * 1.45))/1.35 Inter, sans-serif; color: #cfe3ff; }
 .lm-card-h { margin: .25em 0 .2em; font: 700 max(13px, calc(var(--u) * 1.9))/1.2 Inter, sans-serif; color: #ffcf4a; }
 .lm-card--text { text-align: center; padding: calc(var(--u) * 1.2) calc(var(--u) * 1.6) calc(var(--u) * 1.5); }
+.lm-card-sub { margin-top: .35em; font: 400 max(10px, calc(var(--u) * 1.1))/1.35 Inter, sans-serif; color: #9fb6d8; }
 .lm-card--text .lm-card-l { font-size: max(11px, calc(var(--u) * 1.3)); }
 .lm-card--col { text-align: left; }
 .lm-card--col ul { margin: calc(var(--u) * .9) 0 0; padding: calc(var(--u) * .8) 0 0 1.1em; border-top: 1px solid rgba(63, 216, 255, .3); font: 400 max(10.5px, calc(var(--u) * 1.15))/1.4 Inter, sans-serif; color: #cfe3ff; }
@@ -903,6 +902,9 @@ onUnmounted(() => {
 
 /* Ways to play */
 .lm-plays { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 1.3); width: 100%; max-width: calc(var(--u) * 86); }
+/* The second title, shown on a click with the mode boxes */
+.lm-plays-k { font: 700 max(15px, calc(var(--u) * 2.3)) Inter, sans-serif; color: #fff; text-align: center; opacity: 0; transform: translateY(10px); transition: all .5s; }
+.lm-plays-k.on { opacity: 1; transform: none; }
 /* The big count above the ways to play: the one gold number on the slide */
 .lm-hero { text-align: center; opacity: 0; transform: scale(.9); transition: all .6s cubic-bezier(.2, .9, .2, 1); }
 .lm-hero.on { opacity: 1; transform: none; }
@@ -1054,6 +1056,8 @@ onUnmounted(() => {
 /* Nurro */
 .lm-guide { position: absolute; left: 1.6cqw; bottom: 1cqw; display: flex; align-items: flex-end; gap: 6px; pointer-events: none; z-index: 2; }
 .lm-guide-pic { width: 6.6cqw; height: auto; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); }
+.lm-guide--flip .lm-guide-pic { transform: scaleX(-1) rotate(16deg); width: 8.4cqw; margin-bottom: 1.4cqw; }
+.lm-guide--flip .lm-bubble { margin-bottom: .4cqw; margin-left: -3.4cqw; border-radius: 14px; }
 .lm-bubble {
   position: relative; margin-bottom: 3.2cqw; padding: .5em .9em .55em; border-radius: 14px 14px 14px 3px;
   background: rgba(10, 22, 58, .88); border: 1px solid rgba(140, 210, 255, .45); backdrop-filter: blur(8px);

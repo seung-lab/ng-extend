@@ -156,10 +156,10 @@ export const TALK = {
 
   chat: {
     kicker: 'Pyr · Community',
-    title: 'Players sent 6,165 chat messages',
+    title: 'Players chat with each other and with admins',
     cards: [
-      { tag: 'Chat', n: 37, label: 'players have chatted since Sep 28' },
-      { tag: 'Chat', n: 1289, label: 'messages in the busiest week, Oct 26' },
+      { tag: 'Messages', n: 6165, label: 'chat messages from players since Sep 28', sub: '1,289 in the busiest week, Oct 26' },
+      { tag: 'Players', n: 37, label: 'players have chatted since Sep 28', sub: '' },
     ],
     /** What players talk about: a keyword tally, so the shares are rough. */
     topicsTag: 'What players talk about',
@@ -169,7 +169,7 @@ export const TALK = {
       { text: 'Bugs and ideas, talked through in chat before they are reported.', share: 'About 1 in 16' },
       { text: 'Quests, hunts and events, plus plenty of jokes and hellos.', share: 'About 1 in 3' },
     ],
-    note: 'Chat messages sent by player accounts since Sep 28, admins left out; weeks start Monday, Eastern time. Topics: a keyword tally of the 6,165 messages, so the shares are rough, and a message can count under more than one. Source: Pyr database, Dec 4, 2026.',
+    note: 'Counts are player messages since Sep 28. 5 admins chat with players too; their messages are not counted here. Weeks start Monday, Eastern time. Topics: a keyword tally of the 6,165 messages, so the shares are rough, and a message can count under more than one. Source: Pyr database, Dec 4, 2026.',
   },
 
   datasets: {
@@ -190,7 +190,9 @@ export const TALK = {
 
   play: {
     kicker: 'Pyr · Ways to play',
-    title: 'One Play button, many ways to help',
+    /** Ames 2026-12-06: no One Play button line; the top is the cells count, a click brings in the ways to play. */
+    title: 'Cells completed in Pyr',
+    waysTitle: 'Many ways to play',
     /** The big number above the cards. */
     hero: { tag: 'Cells completed · all modes, so far', n: 4626, label: 'cells marked complete' },
     cards: [
@@ -279,11 +281,12 @@ export const TALK = {
 
   whoEdits: {
     kicker: 'Pyr · Who edits',
-    /** No single player is called out (Ames 2026-12-06): the top 10 are one row. */
-    title: 'The top 10 players made 98% of the edits',
+    /** No single player is called out; the top 10%, not the top 10 (Ames 2026-12-06). Read by Ames Dec 6:
+     *  48 players, 72,441 edits, top 5 made 65,945 (91.0%), top 10 made 70,834. */
+    title: 'The top 10% of players made 91% of the edits',
     rows: [
-      { name: 'Top 10 players', edits: 70834, pct: 98 },
-      { name: 'Other 38 players', edits: 1607, pct: 2 },
+      { name: 'Top 10% (5 players)', edits: 65945, pct: 91 },
+      { name: 'Other 43 players', edits: 6496, pct: 9 },
     ],
     stats: [
       { big: '48 players', label: 'made an edit since Sep 28' },
