@@ -124,10 +124,21 @@ export const TALK = {
       { tag: 'Edits', n: 47389, label: 'merges, and 25,446 cuts' },
       { tag: 'Edits', n: 12030, label: 'edits in the busiest week, Nov 16' },
     ],
-    /** Edits in each full week, oldest first, for the line that draws itself under the cards.
-     *  Empty until the numbers are read from the database: the line is not drawn without them. */
-    weeks: [] as { label: string; edits: number }[],
-    note: 'Edits: merges plus cuts that succeeded, all accounts; weeks start Monday, Eastern time. Source: Pyr database, read Dec 4, 2026.',
+    /** Edits in each week, oldest first, for the line that draws itself under the cards.
+     *  Read from the database by Ames on Dec 6, 2026 (the week of Nov 30 runs through that day). */
+    weeks: [
+      { label: 'Sep 28', edits: 72 },
+      { label: 'Oct 5', edits: 6674 },
+      { label: 'Oct 12', edits: 5233 },
+      { label: 'Oct 19', edits: 11027 },
+      { label: 'Oct 26', edits: 8517 },
+      { label: 'Nov 2', edits: 9540 },
+      { label: 'Nov 9', edits: 7342 },
+      { label: 'Nov 16', edits: 12030 },
+      { label: 'Nov 23', edits: 8282 },
+      { label: 'Nov 30', edits: 9979 },
+    ] as { label: string; edits: number }[],
+    note: 'Edits: merges plus cuts that succeeded, all accounts; weeks start Monday, Eastern time. Source: Pyr database; totals read Dec 4, weekly line read Dec 6, 2026.',
   },
 
   chat: {
