@@ -178,7 +178,7 @@ function ngeRevealFor(gl: GL, shader: ShaderProgram, key: string) {
 /** The holidays' snow (mesh/nge_snow.ts): on for the one cell it lies on. */
 function ngeSnowFor(gl: GL, shader: ShaderProgram, key: string) {
   const snow = getNgeMeshSnow();
-  if (snow !== null && snow.only === key) gl.uniform3f(shader.uniform('uNgeSnow'), snow.amount, snow.top, snow.bottom);
+  if (snow !== null && (snow.only === key || snow.only === '*')) gl.uniform3f(shader.uniform('uNgeSnow'), snow.amount, snow.top, snow.bottom);
   else gl.uniform3f(shader.uniform('uNgeSnow'), 0, 0, 1);
 }
 const ngeTintMat = mat4.create();

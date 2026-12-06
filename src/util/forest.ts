@@ -1,0 +1,86 @@
+/**
+ * The advent forest (Ames 2026-12-06: "decorate a new cell each day and add
+ * it to a forest"; "put them in false position but at relative size"): a
+ * share link, /?tree=forest, where one more decorated cell arrives each day of
+ * December. /?tree=forest&day=8 opens on that day's cell, and from there the
+ * whole forest (the day's notification is to link there).
+ *
+ * The cells are still copies made for it (static/holidays/forest, one id
+ * each, from export_forest_web.py beside the holiday cards): mouse and fly
+ * cells at their true sizes, stood side by side on one ground line. What each
+ * one is, and where its bulbs, ornaments and snow go, is in forest.json
+ * there, so a new cell is a new mesh and a new entry, with no new code.
+ *
+ * A cell is in the forest from its day of December on, by the clock of
+ * whoever is looking, and all of them are there for the rest of the year.
+ */
+import {ref} from 'vue';
+import type {HolidayTree} from './holiday_trees';
+
+type V3 = [number, number, number];
+export interface ForestCell {
+  id: string; day: number; key: string; name: string;
+  type: string; species: string; region: string; fn: string; by: string;
+  color: number; bulbs: V3[]; hooks: V3[]; snow: V3[]; lo: V3; hi: V3;
+}
+const param = (k: string) => { try { return new URLSearchParams(location.search).get(k); } catch { return null; } };
+export const FOREST_VIEW = (param('tree') || '').toLowerCase() === 'forest';
+/** The first and last days of December a cell arrives. */
+export const FOREST_FIRST = 6, FOREST_LAST = 31;
+
+/** The day of December it is; 99 the rest of the year (every cell is there).
+ *  On the test server ?peek=12 looks ahead. */
+export function forestToday(now = new Date()): number {
+  if (location.hostname.startsWith('claude-christmas-lights-dot-') || location.hostname === 'localhost') {
+    const p = parseInt(param('peek') || '', 10);
+    if (p > 0) return p;
+  }
+  return now.getMonth() === 11 ? now.getDate() : 99;
+}
+
+/** Every cell made so far, and the ones that have arrived. */
+export const forestAll = ref<ForestCell[]>([]);
+export const forestCells = ref<ForestCell[]>([]);
+/** The cell in view; null is the whole forest. */
+export const forestFocus = ref<ForestCell | null>(null);
+/** A day asked for in the address that has not come yet. */
+export const forestNotYet = ref(0);
+
+/** Where to look to see a cell, or (null) all the forest. */
+export function forestFrame(cell: ForestCell | null): {center: V3; viewNm: number} {
+  const cells = cell ? [cell] : forestCells.value;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const c of cells) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c.lo[k]); hi[k] = Math.max(hi[k], c.hi[k]); }
+  const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
+  const viewNm = Math.max((hi[1] - lo[1]) * 1.3, (hi[0] - lo[0]) / aspect * 1.12);
+  return {center: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2], viewNm};
+}
+
+let tree: HolidayTree | null = null;
+/** Read the forest and make it one decorated thing: every arrived cell's
+ *  bulbs, ornaments and snow together. Null if it cannot be read. */
+export async function loadForest(): Promise<HolidayTree | null> {
+  if (tree) return tree;
+  try {
+    const r = await fetch('/holidays/forest/forest.json', {cache: 'no-cache'});
+    const all: ForestCell[] = (await r.json()).cells;
+    const today = forestToday();
+    const here = all.filter(c => c.day <= today);
+    if (!here.length) return null;
+    forestAll.value = all; forestCells.value = here;
+    const day = parseInt(param('day') || '', 10);
+    forestFocus.value = here.find(c => c.day === day) ?? null;
+    if (day && !forestFocus.value && day > today && day <= FOREST_LAST) forestNotYet.value = day;
+    const f = forestFrame(forestFocus.value);
+    tree = {
+      key: 'forest', layerUrl: '/holidays/forest', layerName: 'holiday_forest',
+      ids: here.map(c => c.id), edited: false, color: 0x2f9e5a,
+      colors: Object.fromEntries(here.map(c => [c.id, c.color])),
+      strands: [], bulbs: here.flatMap(c => c.bulbs), sag: 0.18, spacingNm: 5600, bulbNm: 3000,
+      hooks: here.flatMap(c => c.hooks), ornamentNm: 6500, snow: here.flatMap(c => c.snow),
+      top: Math.min(...here.map(c => c.lo[1])), bottom: Math.max(...here.map(c => c.hi[1])),
+      center: f.center, viewNm: f.viewNm,
+    };
+    return tree;
+  } catch (e) { console.warn('[forest] could not be read:', e); return null; }
+}

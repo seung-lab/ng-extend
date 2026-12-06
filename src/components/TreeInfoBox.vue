@@ -19,10 +19,11 @@
  * screen (Ames 2026-12-04: "make sure this will scale to display on a giant
  * screen"): every size is in em, and the em grows with the window's width.
  */
-import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { MENORAH_VIEW } from '../util/neuron_lights';
 import { hanukkahNight, hanukkahNow } from '../util/season';
+import { FOREST_VIEW, forestCells, forestFocus } from '../util/forest';
 
 const props = defineProps<{ fly: boolean }>();
 type Row = [string, string[]];
@@ -52,11 +53,26 @@ const MENORAH: Row[] = [
   ['Neurotransmitter', ['Acetylcholine (excitatory)']],
   ['Candles lit', [hanukkahNow() || night < 8 ? (night ? `Night ${night} of Hanukkah` : 'The shamash, the helper candle') : 'All eight nights']],
 ];
-const rows = MENORAH_VIEW ? MENORAH : props.fly ? FLY : MOUSE;
+// The forest (Ames 2026-12-06): the cell in view, or the forest as a whole.
+const rows = computed<Row[]>(() => {
+  if (!FOREST_VIEW) return MENORAH_VIEW ? MENORAH : props.fly ? FLY : MOUSE;
+  const c = forestFocus.value;
+  if (c) return [['Cell type', [c.type]], ['Species', [c.species]], ['Brain region', [c.region]], ['Function', [c.fn]], ['Thanks to', [c.by.replace(/^Mapped (by|in) /, '')]]];
+  const kinds = [...new Set(forestCells.value.map(x => x.species))];
+  return [
+    ['Cells', [`${forestCells.value.length} so far`]],
+    ['Species', [kinds.join(' and ').replace(/ and (?=.* and )/g, ', ') || 'Mouse and fruit fly']],
+    ['Sizes', ['Every cell at its true size, stood side by side']],
+    ['Next', ['A new cell every day in December']],
+  ];
+});
+const head = computed(() => FOREST_VIEW && !forestFocus.value ? 'Forest scan' : 'Cell scan');
 const greeting = MENORAH_VIEW ? 'Happy Hanukkah' : 'Happy Holidays';
 
 // Bottom left: who it is from, and where to go next (Ames 2026-12-04).
-const credit = props.fly || MENORAH_VIEW
+const credit = FOREST_VIEW
+  ? { from: 'Amy Sterling, Seung & Murthy Labs, Princeton University', link: 'connectome.quest', href: 'https://connectome.quest' }
+  : props.fly || MENORAH_VIEW
   ? { from: 'Amy Sterling, Seung & Murthy Labs, Princeton University', link: 'flywire.ai', href: 'https://flywire.ai' }
   : { from: 'Amy Sterling, Seung Lab, Princeton University', link: 'connectome.quest', href: 'https://connectome.quest' };
 const arrived = ref(false);
@@ -95,13 +111,13 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
   <teleport to="body">
     <section v-if="shown" ref="cardEl" class="ng-extend nge-tree-info nge-intro--in" aria-label="About this cell">
       <span class="nge-intro-plate-bg"></span><span ref="frameEl" class="nge-frame-host"></span><span class="nge-intro-ring"></span><span class="nge-intro-scan"></span>
-      <div class="nge-intro-head"><span class="nge-intro-dot"></span>Cell scan
+      <div class="nge-intro-head"><span class="nge-intro-dot"></span>{{ head }}
         <button class="nge-tree-info-x" type="button" aria-label="Close" @click="shown = false">
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         </button>
       </div>
       <dl class="nge-tree-info-rows">
-        <template v-for="([k, v], n) in rows" :key="k">
+        <template v-for="([k, v], n) in rows" :key="k + v[0]">
           <dt :style="{ '--i': n }">{{ k }}</dt>
           <dd :style="{ '--i': n }"><span v-for="line in v" :key="line">{{ line }}</span></dd>
         </template>

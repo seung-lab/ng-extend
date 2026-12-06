@@ -579,6 +579,28 @@ export const DATASETS: DatasetEntry[] = [
     ],
   },
   {
+    // The advent forest (Ames 2026-12-06, util/forest.ts): still copies of
+    // mouse and fly cells, one more each day of December. Nothing to edit, and
+    // left out of the dataset switcher: its share link (?tree=forest) goes there.
+    id: 'holiday_forest',
+    origin: 'Princeton',
+    section: 'viewonly',
+    hidden: true,
+    exploreOnly: true,
+    label: 'Neuron Forest',
+    shortLabel: 'Neuron Forest',
+    abbrev: 'Neuron Forest',
+    species: 'mouse',
+    description: 'A forest of decorated neurons, mouse and fruit fly, each at its true size',
+    layers: [
+      {
+        type: 'segmentation',
+        source: `precomputed://${location.origin}/holidays/forest`,
+        name: 'holiday_forest',
+      },
+    ],
+  },
+  {
     // Mouse hippocampus, area CA3 (Zheng et al. 2025; Ames 2026-10-07, from
     // amyleesterling.github.io/ca3). Graph zheng_ca3 on the MICrONS CAVE
     // server, auth dataset zheng-mouse-hc: not public, so players without

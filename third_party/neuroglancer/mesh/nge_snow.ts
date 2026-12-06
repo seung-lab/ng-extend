@@ -9,7 +9,7 @@
  * reads.
  */
 export interface NgeMeshSnow {
-  /** The one object it lies on (getObjectKey: `low,high`). */
+  /** The one object it lies on (getObjectKey: `low,high`); '*' is every object. */
   only: string;
   /** 0 bare, 1 fully settled. It settles from the top down. */
   amount: number;

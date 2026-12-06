@@ -27,6 +27,7 @@ import {BIG_TREE, FLY_TREE, MENORAH_TREE, SANDBOX_TREE, segKey, TREES, type Holi
 import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
+import {FOREST_VIEW, forestCells, forestFocus, forestFrame, loadForest, type ForestCell} from './forest';
 
 /** How bright each bulb, its halo and its bloom are (added light).
  *  Ames 2026-11-30: "too bright", "too white": nothing reaches full white,
@@ -90,6 +91,7 @@ if (TREE_VIEW) {
   try {
     document.body?.classList.add('nge-tree-view');
     if (MENORAH_VIEW) document.body?.classList.add('nge-menorah-view');
+    if (FOREST_VIEW) document.body?.classList.add('nge-forest-view');
     const st = document.createElement('style');
     // Also no AI button, no position box, no layout button (Ames 2026-12-02:
     // "remove these buttons"); the spin button a warm pill, "stylize this".
@@ -109,6 +111,8 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-bt
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn::after { content: 'Spin the tree'; }
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on::after { content: 'Stop spinning'; }
 body.nge-menorah-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn::after { content: 'Spin the menorah'; }
+body.nge-forest-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn::after { content: 'Spin the forest'; }
+body.nge-forest-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on::after { content: 'Stop spinning'; }
 body.nge-menorah-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on::after { content: 'Stop spinning'; }
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn:hover {
   color: #fff8e8; transform: translateY(-1px);
@@ -155,7 +159,7 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-bt
       bulbs += `<span class="nge-tc-bulb" style="left:${(t * 100).toFixed(2)}%;top:${y.toFixed(1)}%;--c:${COLORS[k % COLORS.length]};--d:${300 + k * 90}ms"></span>`;
     }
     cur.innerHTML = `<div class="nge-tc-string"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="${wire}" fill="none" stroke="#3a4666" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${bulbs}</div>`
-      + `<div class="nge-tc-title">${MENORAH_VIEW ? 'Lighting the Neuron Menorah' : 'Lighting the Neuron Tree'}</div>`
+      + `<div class="nge-tc-title">${MENORAH_VIEW ? 'Lighting the Neuron Menorah' : FOREST_VIEW ? 'Lighting the Neuron Forest' : 'Lighting the Neuron Tree'}</div>`
       + `<div class="nge-tc-dots">${COLORS.map((c, k) => `<i style="--c:${c};--d:${k * 160}ms"></i>`).join('')}</div>`;
     (document.body ?? document.documentElement).appendChild(cur);
     // Never stuck: up after 20 seconds whatever happened.
@@ -442,7 +446,7 @@ function check() {
   } else {
     seenAt = 0;
   }
-  snowOn(viewer, want && cell && !cell.tree.flames ? {key: segKey(cell.seg), tree: cell.tree, per: nmPerUnit()} : null);
+  snowOn(viewer, want && cell && !cell.tree.flames ? {key: cell.tree.key === 'forest' ? '*' : segKey(cell.seg), tree: cell.tree, per: nmPerUnit()} : null);
   // The color switch: the string changes at once, already lit.
   if (want && showing && cell && builtPer !== `${nmPerUnit()?.join()}|${whiteLights()}|${hanukkahNight()}`) {
     const per = nmPerUnit()!;
@@ -528,6 +532,33 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
   }
   return false;
 }
+/** The forest's link: glide to one of its cells, or (null) out to all of it. */
+let glide = 0;
+export function forestFly(cell: ForestCell | null) {
+  forestFocus.value = cell;
+  const per = nmPerUnit();
+  if (!viewer || !per) return;
+  const to = forestFrame(cell);
+  const p0 = Array.from(viewer.navigationState.position.value as Float32Array).slice(0, 3);
+  const p1 = [0, 1, 2].map(k => to.center[k] / per[k]);
+  const s0 = viewer.projectionScale.value as number, s1 = to.viewNm / Math.min(per[0], per[1], per[2]);
+  const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const t0 = performance.now(), MS = calm ? 1 : 1500, mine = ++glide;
+  // Face on again, as the forest was planted.
+  try { viewer.projectionOrientation.restoreState([0, 0, 0, 1]); } catch { /* as it is */ }
+  const step = () => {
+    if (mine !== glide) return;
+    const u = Math.min(1, (performance.now() - t0) / MS), e = u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+    try {
+      viewer.navigationState.position.value = Float32Array.from([0, 1, 2].map(k => p0[k] + (p1[k] - p0[k]) * e));
+      viewer.projectionScale.value = s0 * Math.pow(s1 / s0, e);
+    } catch { return; }
+    if (u < 1) requestAnimationFrame(step);
+  };
+  step();
+}
+(window as any).__ngeForest = () => ({cells: forestCells.value.length, focus: forestFocus.value?.key ?? null});
+
 /** The big tree: the MEC cell. */
 export const visitBigTree = () => visitLitNeuron(BIG_TREE);
 
@@ -549,7 +580,15 @@ export function startNeuronLights(v: any) {
   try {
     if (holidaySeason() && TREE_VIEW) {
       document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
-      setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitLitNeuron(LINK_TREE()).then(ok => { if (!ok) liftTreeCurtain(); }); }, 1500);
+      setTimeout(async () => {
+        document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
+        let tree = LINK_TREE();
+        if (FOREST_VIEW) {
+          const forest = await loadForest();
+          if (forest) { TREES.push(forest); tree = forest; }
+        }
+        void visitLitNeuron(tree).then(ok => { if (!ok) liftTreeCurtain(); });
+      }, 1500);
       // ?tree stays in the address: a refresh opens the tree again, and
       // the datasets are not reached from here (ExtensionBar.vue sends the
       // Dataset button to the sign up).

@@ -13,6 +13,7 @@
  */
 import { onMounted, onBeforeUnmount } from 'vue';
 import { MENORAH_VIEW } from '../util/neuron_lights';
+import { FOREST_VIEW } from '../util/forest';
 const props = defineProps<{ fly: boolean }>();
 const emit = defineEmits({ close: null });
 const BULBS = ['#ff4d6d', '#ffbe3d', '#3df28c', '#4d9eff', '#ff7f2e', '#bd73ff', '#ff4d6d', '#ffbe3d', '#3df28c'];
@@ -38,9 +39,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
         </div>
 
         <div class="nge-glow-row nge-glow-tag" style="--i: 0">Holiday trees</div>
-        <div class="nge-glow-row nge-glow-title" style="--i: 1">{{ MENORAH_VIEW ? "These are a fly's neurons" : props.fly ? "This is a fly's neuron" : "This is a mouse's neuron" }}</div>
+        <div class="nge-glow-row nge-glow-title" style="--i: 1">{{ FOREST_VIEW ? 'A forest of neurons' : MENORAH_VIEW ? "These are a fly's neurons" : props.fly ? "This is a fly's neuron" : "This is a mouse's neuron" }}</div>
         <p class="nge-glow-row nge-glow-text" style="--i: 2">
-          <template v-if="MENORAH_VIEW">Nine <b>Mi1 cells</b> from a fruit fly's visual system, mapped in FlyWire and stood as the candles of a menorah. There is a mouse tree too.</template>
+          <template v-if="FOREST_VIEW">Cells from a <b>mouse</b> and a <b>fruit fly</b>, each at its true size and dressed for the holidays. A new one arrives every day in December.</template>
+          <template v-else-if="MENORAH_VIEW">Nine <b>Mi1 cells</b> from a fruit fly's visual system, mapped in FlyWire and stood as the candles of a menorah. There is a mouse tree too.</template>
           <template v-else-if="props.fly">A <b>CT1 cell</b> from a fruit fly's visual system, mapped in FlyWire and dressed as a tree. There is a mouse tree too.</template>
           <template v-else>A <b>pyramidal cell</b> from a mouse's brain, mapped by Pyr players and dressed as a tree. There is a fly tree too.</template>
         </p>

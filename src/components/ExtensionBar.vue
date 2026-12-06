@@ -89,6 +89,8 @@ import {loginSession, useLoginStore, useVolumesStore, useUserStatsStore, useSegm
 import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIcon, findDatasetBySegName, findDatasetByCanonical, canonicalDataset} from '../datasets';
 import { transitionDone } from '../util/dataset_transition';
 import {FLY_TREE_VIEW, MENORAH_VIEW, TREE_VIEW} from '../util/neuron_lights';
+import {FOREST_VIEW} from '../util/forest';
+import ForestBar from './ForestBar.vue';
 import TreeDoorPrompt from './TreeDoorPrompt.vue';
 import TreeInfoBox from './TreeInfoBox.vue';
 import {useTutorialStore} from '../store-pyr';
@@ -1502,6 +1504,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <dataset-selector-panel v-if="showDatasetSelector" @hide="showDatasetSelector = false" />
   <TreeDoorPrompt v-if="showTreeDoor" :fly="FLY_TREE_VIEW" @close="showTreeDoor = false" />
   <TreeInfoBox v-if="TREE_VIEW" :fly="FLY_TREE_VIEW" />
+  <ForestBar v-if="FOREST_VIEW" />
   <!-- Invite only for now (Ames 2026-10-24): players not on Pilot testers. -->
   <beta-gate />
   <principles-gate />
@@ -1885,17 +1888,22 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
              our pictures of brains to look at next. -->
         <!-- The two trees, each a link away from the other; the fly's cell
              itself in FlyWire (Ames 2026-12-04). -->
+        <li v-if="TREE_VIEW && !FOREST_VIEW">
+          <a class="logoutButton button nge-menu-item" href="/?tree=forest" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🌲</span><span>See the neuron forest</span>
+          </a>
+        </li>
         <li v-if="TREE_VIEW && !MENORAH_VIEW">
           <a class="logoutButton button nge-menu-item" href="/?tree=menorah" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🕎</span><span>See the neuron menorah</span>
           </a>
         </li>
-        <li v-if="TREE_VIEW && !FLY_TREE_VIEW">
+        <li v-if="TREE_VIEW && (!FLY_TREE_VIEW || FOREST_VIEW)">
           <a class="logoutButton button nge-menu-item" href="/?tree=fly" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🪰</span><span>See the fly's tree</span>
           </a>
         </li>
-        <li v-if="FLY_TREE_VIEW || MENORAH_VIEW">
+        <li v-if="FLY_TREE_VIEW || MENORAH_VIEW || FOREST_VIEW">
           <a class="logoutButton button nge-menu-item" href="/?tree" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🎄</span><span>See the mouse's tree</span>
           </a>
