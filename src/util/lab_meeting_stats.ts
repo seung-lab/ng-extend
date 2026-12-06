@@ -195,12 +195,20 @@ export const TALK = {
     waysTitle: 'Many ways to play',
     /** The big number above the cards. */
     hero: { tag: 'Cells completed · all modes, so far', n: 4626, label: 'cells marked complete' },
-    cards: [
-      { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators', coming: false },
-      { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players', coming: false },
-      { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players', coming: false },
-      { name: 'Cilia Quest 2', when: 'Live Dec 1', n: 28, text: 'cells answered by 7 annotators so far', coming: false },
-      { name: 'Glia Quest', when: 'Coming early December', n: 0, text: 'Is it a Muller glia? Then cut fused pairs apart', coming: true },
+    /** Two ways to play show first; a click splits each into its modes (Ames 2026-12-06). */
+    ways: [
+      { name: 'Cell mapping', text: 'Complete cells and fix what the computer got wrong',
+        modes: [
+          { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players' },
+          { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players' },
+        ],
+        next: null as null | { name: string; when: string; text: string } },
+      { name: 'Quests', text: 'Answer a question about one cell after another',
+        modes: [
+          { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators' },
+          { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'cells answered by 7 annotators so far' },
+        ],
+        next: { name: 'Glia Quest', when: 'Coming early December', text: 'Is it a Muller glia?' } as null | { name: string; when: string; text: string } },
     ],
     /** Kept short so it does not compete with the cards. Lost Fragments pool: 11,605. */
     note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
@@ -208,7 +216,7 @@ export const TALK = {
 
   triage: {
     kicker: 'Pyr · Triage',
-    title: '572 of 606 reports are handled, most in a day',
+    title: '606 reports sent from inside Pyr',
     rows: [
       { name: 'bugs', total: 389, done: 314, dismissed: 66, open: 9 },
       { name: 'ideas', total: 190, done: 152, dismissed: 15, open: 23 },

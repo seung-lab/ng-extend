@@ -612,16 +612,24 @@ onUnmounted(() => {
           <div class="lm-hero-l">{{ TALK.play.hero.label }}</div>
           <div class="lm-hero-tag">{{ TALK.play.hero.tag }}</div>
         </div>
-        <div class="lm-plays-k" :class="{ on: afterBuild() }">{{ TALK.play.waysTitle }}</div>
-        <div class="lm-plays">
-          <div v-for="(c, i) in TALK.play.cards.filter(c => !c.coming)" :key="c.name" class="lm-card lm-card--play" :class="{ on: afterBuild(200 + i * 160) }">
-            <div class="lm-play-name">{{ c.name }}</div>
-            <div class="lm-play-n">{{ count(c.n, (stickerAt ?? 1e12) + 200 + i * 160, 1400) }}</div>
-            <div class="lm-play-l">{{ c.text }}</div>
-            <div class="lm-play-when">{{ c.when }}</div>
+        <div class="lm-plays-k" :class="{ on: after(1300) }">{{ TALK.play.waysTitle }}</div>
+        <div class="lm-ways">
+          <div v-for="(w, k) in TALK.play.ways" :key="w.name" class="lm-way">
+            <div class="lm-card lm-way-head" :class="{ on: after(1600 + k * 300) }">
+              <div class="lm-way-name">{{ w.name }}</div>
+              <div class="lm-way-text">{{ w.text }}</div>
+            </div>
+            <div class="lm-way-modes">
+              <div v-for="(c, i) in w.modes" :key="c.name" class="lm-card lm-card--play" :class="{ on: afterBuild(150 + (k * 2 + i) * 160) }">
+                <div class="lm-play-name">{{ c.name }}</div>
+                <div class="lm-play-n">{{ count(c.n, (stickerAt ?? 1e12) + 150 + (k * 2 + i) * 160, 1400) }}</div>
+                <div class="lm-play-l">{{ c.text }}</div>
+                <div class="lm-play-when">{{ c.when }}</div>
+              </div>
+            </div>
+            <div class="lm-play-next" :class="{ on: afterBuild(1100) }"><template v-if="w.next"><b>{{ w.next.when }}: {{ w.next.name }}</b> {{ w.next.text }}</template>&nbsp;</div>
           </div>
         </div>
-        <div v-for="c in TALK.play.cards.filter(c => c.coming)" :key="c.name" class="lm-play-next" :class="{ on: afterBuild(1100) }"><b>{{ c.when }}: {{ c.name }}</b> {{ c.text }}</div>
         <p class="lm-note" :class="{ on: afterBuild(1500) }">{{ TALK.play.note }}</p>
       </section>
 
@@ -901,19 +909,25 @@ onUnmounted(() => {
 .lm-card--col li + li { margin-top: .3em; }
 
 /* Ways to play */
-.lm-plays { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 1.3); width: 100%; max-width: calc(var(--u) * 86); }
+/* Two ways to play side by side; a click splits each into its modes underneath. */
+.lm-ways { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); width: 100%; max-width: calc(var(--u) * 88); }
+.lm-way { display: flex; flex-direction: column; gap: calc(var(--u) * .9); min-width: 0; }
+.lm-way-head { text-align: center; padding: calc(var(--u) * 1.1) calc(var(--u) * 1.6) calc(var(--u) * 1.2); }
+.lm-way-name { font: 800 calc(var(--u) * 2.2) Orbitron, Inter, sans-serif; letter-spacing: .04em; color: #ffcf4a; }
+.lm-way-text { margin-top: calc(var(--u) * .3); font: 500 max(11px, calc(var(--u) * 1.3))/1.3 Inter, sans-serif; color: #eef9ff; }
+.lm-way-modes { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1); }
 /* The second title, shown on a click with the mode boxes */
-.lm-plays-k { font: 700 max(15px, calc(var(--u) * 2.3)) Inter, sans-serif; color: #fff; text-align: center; opacity: 0; transform: translateY(10px); transition: all .5s; }
+.lm-plays-k { font: 700 max(14px, calc(var(--u) * 1.9)) Inter, sans-serif; color: #fff; text-align: center; opacity: 0; transform: translateY(10px); transition: all .5s; }
 .lm-plays-k.on { opacity: 1; transform: none; }
 /* The big count above the ways to play: the one gold number on the slide */
 .lm-hero { text-align: center; opacity: 0; transform: scale(.9); transition: all .6s cubic-bezier(.2, .9, .2, 1); }
 .lm-hero.on { opacity: 1; transform: none; }
-.lm-hero-n { display: block; font: 800 calc(var(--u) * 8.4)/1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; text-shadow: 0 0 28px rgba(255, 207, 74, .45); }
+.lm-hero-n { display: block; font: 800 calc(var(--u) * 6.6)/1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; text-shadow: 0 0 28px rgba(255, 207, 74, .45); }
 .lm-hero-l { margin-top: calc(var(--u) * .5); font: 600 max(14px, calc(var(--u) * 2.1)) Inter, sans-serif; color: #eef9ff; }
 .lm-hero-tag { margin-top: calc(var(--u) * .3); font: 500 max(9.5px, calc(var(--u) * 1)) Inter, sans-serif; color: #9fb6d8; }
 .lm-card--play { padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5) calc(var(--u) * 1.3); text-align: center; }
 .lm-play-name { font: 700 max(11px, calc(var(--u) * 1.25)) Orbitron, Inter, sans-serif; letter-spacing: .06em; color: #3fd8ff; }
-.lm-play-n { margin-top: calc(var(--u) * .5); font: 800 calc(var(--u) * 3.3)/1.1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #eef9ff; }
+.lm-play-n { margin-top: calc(var(--u) * .4); font: 800 calc(var(--u) * 2.7)/1.1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #eef9ff; }
 .lm-play-l { margin-top: calc(var(--u) * .3); font: 500 max(10.5px, calc(var(--u) * 1.15))/1.3 Inter, sans-serif; color: #cfe3ff; }
 .lm-play-when { margin-top: calc(var(--u) * .6); font: 500 max(9px, calc(var(--u) * .85)) Inter, sans-serif; color: #9fb6d8; }
 .lm-play-next { font: 500 max(11px, calc(var(--u) * 1.25))/1.35 Inter, sans-serif; color: #cfe3ff; text-align: center; opacity: 0; transition: opacity .6s; }
@@ -1112,8 +1126,8 @@ onUnmounted(() => {
   .lm-title { font-size: 24cqw; }
   .lm-title--s { font-size: 15cqw; }
   .lm-trace { display: none; }
-  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-plays, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services { grid-template-columns: 1fr; }
-  .lm-plays { grid-template-columns: 1fr 1fr; }
+  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services { grid-template-columns: 1fr; }
+  .lm-ways { grid-template-columns: 1fr; }
   .lm-faster-row, .lm-hl { grid-template-columns: 1fr 1fr; }
   .lm-wires { display: none; }
   .lm-feat-name { white-space: normal; }
