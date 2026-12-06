@@ -271,6 +271,12 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await shot('4-submit'); await form.scrollIntoViewIfNeeded().catch(() => {}); await form.screenshot({ path: path.join(OUT, '4c-form.png') }).catch(() => {}); check('the Submit form has an (i) beside Split and Merged, not a written line', await form.locator('.nge-aq-pill-info').count() === 1 && !/cut off into another segment/.test(await form.innerText()));
     await form.locator('.nge-aq-pill-info').click(); await page.waitForSelector('.nge-sm'); await shot('4d-split-merged');
     check('the (i) opens Split or Merged?, with both meanings and the real pictures', /cut off into another segment/.test(await page.innerText('.nge-sm')) && /not this cell/.test(await page.innerText('.nge-sm')) && await page.locator('.nge-sm-pic').count() === 2);
+    for (const [w, h] of [[1920, 969], [1366, 600], [390, 780]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(400); await shot('4d-split-merged-' + w);
+      const b = await page.locator('.nge-sm').boundingBox(), x = await page.locator('.nge-sm-x').boundingBox();
+      check(`Split or Merged? fits a ${w} by ${h} screen, with its close button in reach`, !!b && !!x && b.x >= 0 && b.y >= 0 && b.x + b.width <= w + 0.5 && b.y + b.height <= h + 0.5 && x.y >= 0 && x.y + x.height <= h, b);
+    }
+    await page.setViewportSize({ width: 1400, height: 900 }); await page.waitForTimeout(300);
     await page.keyboard.press('Escape'); await page.waitForSelector('.nge-sm', { state: 'detached' });
     check('Esc closes it and the form is still there', await form.isVisible());
     const send = form.locator('.nge-aq-btn--send');
