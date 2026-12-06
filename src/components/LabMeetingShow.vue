@@ -46,7 +46,7 @@ const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgO
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
 type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
-  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'highlight' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
+  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'highlight' | 'inProgress' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
   /** In the player version too. Leave false for anything not meant for players. */
@@ -76,6 +76,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'onlyInPyr', players: true, glow: 0.6, bursts: [[900, '.lm-title']] },
   { id: 'tutorials', players: true, glow: 0.2 },
   { id: 'highlight', players: true, glow: 0.14, pose: nurroScope, say: 'Color a branch with one click!' },
+  { id: 'inProgress', players: false, glow: 0.18 },
   { id: 'radio', players: true, glow: 0.24, bursts: [[1200, '.lm-radio .lm-card:nth-child(1)']] },
   { id: 'backup', players: false, glow: 0.7 },
   { id: 'gates', players: false, glow: 0.14 },
@@ -706,6 +707,20 @@ onUnmounted(() => {
         <p class="lm-note" :class="{ on: after(4200) }">{{ TALK.security.note }}</p>
       </section>
 
+      <!-- In progress cells -->
+      <section v-else-if="scene.id === 'inProgress'" key="inProgress" class="lm-scene lm-stack">
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.inProgress.kicker }}</div><h2 class="lm-h on">{{ TALK.inProgress.title }}</h2></div>
+        <div class="lm-inprog" :class="{ on: after(500) }"><i></i><b>{{ TALK.inProgress.pill }}</b><span>{{ TALK.inProgress.pillWho }}</span></div>
+        <div class="lm-cards lm-cards--3">
+          <div v-for="(c, i) in TALK.inProgress.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(1200 + i * 300) }">
+            <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
+            <div class="lm-card-h">{{ c.head }}</div>
+            <div class="lm-card-l">{{ c.text }}</div>
+          </div>
+        </div>
+        <p class="lm-note" :class="{ on: after(2600) }">{{ TALK.inProgress.note }}</p>
+      </section>
+
       <!-- Pyr Radio -->
       <section v-else-if="scene.id === 'radio'" key="radio" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.radio.kicker }}</div><h2 class="lm-h on">{{ TALK.radio.title }}</h2></div>
@@ -1018,6 +1033,13 @@ onUnmounted(() => {
 .lm-songs { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .7); width: 100%; max-width: calc(var(--u) * 84); }
 .lm-songs span { padding: .35em .9em; border-radius: 99px; border: 1px solid rgba(63, 216, 255, .5); background: rgba(16, 29, 68, .82); font: 500 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #eef9ff; opacity: 0; transform: translateY(8px) scale(.9); transition: all .4s cubic-bezier(.2, 1.4, .4, 1); }
 .lm-songs span.on { opacity: 1; transform: none; }
+/* In progress: the pink tag a cell gets while someone else is editing it */
+.lm-inprog { display: inline-flex; align-items: center; gap: .6em; padding: .5em 1.2em; border-radius: 99px; border: 1px solid #ff8ccf; background: rgba(255, 110, 190, .16); font: 500 max(12px, calc(var(--u) * 1.5)) Inter, sans-serif; color: #ffe3f3; opacity: 0; transform: scale(.85); transition: all .6s cubic-bezier(.2, 1.5, .4, 1); box-shadow: 0 0 22px rgba(255, 110, 190, .35); }
+.lm-inprog.on { opacity: 1; transform: none; }
+.lm-inprog i { width: .7em; height: .7em; border-radius: 50%; background: #ff8ccf; animation: lm-inprog-pulse 1.4s ease-in-out infinite; }
+.lm-inprog b { font-weight: 800; color: #ff9fd6; }
+@keyframes lm-inprog-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 140, 207, .7); } 50% { box-shadow: 0 0 0 .5em rgba(255, 140, 207, 0); } }
+@media (prefers-reduced-motion: reduce) { .lm-inprog i { animation: none; } }
 /* Security */
 .lm-sec { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); width: 100%; max-width: calc(var(--u) * 88); align-items: start; }
 .lm-sec-duo { display: grid; grid-template-columns: 1fr calc(var(--u) * 9) 1fr; align-items: center; opacity: 0; transform: scale(.94); transition: all .6s cubic-bezier(.2, .9, .2, 1); }

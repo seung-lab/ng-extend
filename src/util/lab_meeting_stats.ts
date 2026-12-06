@@ -238,6 +238,20 @@ export const TALK = {
     note: 'Sources: docs/SECURITY-REMEDIATION.md and docs/PILOT-SECURITY.md, Sep 28, 2026; review prompt in docs/SECURITY-REVIEW-PROMPT.md.',
   },
 
+  /** In progress cells (Ames 2026-12-06, content from the session that built it). */
+  inProgress: {
+    kicker: 'Pyr · In progress',
+    title: 'See who is working on a cell, live',
+    pill: 'In progress',
+    pillWho: 'a Princeton tracer, 2 minutes ago',
+    cards: [
+      { tag: 'How', head: 'Read from the lab’s edit log', text: 'Pyr reads the CAVE edit log for Retina about once a minute. No admin rights, no claim and no plug-in needed.' },
+      { tag: 'What you see', head: 'The cell turns pink', text: 'When anyone else saves an edit, in Pyr, plain Neuroglancer or any lab tool, the cell shows In progress, the editor’s name and how long ago, for 30 minutes after their last edit.' },
+      { tag: 'Limits', head: 'It does not lock anything', text: 'Edits still save. It shows only after a first saved edit, not when someone is just looking. Retina first; MEC and Sandbox are one line each.' },
+    ],
+    note: 'Tracers who do not use Pyr show as "a Princeton tracer". The cell’s menu shows a pink banner and grays Completion and Claim (still clickable), and a one-time notice appears if you start merging or cutting that cell. Tested with Nik on Dec 6; it worked.',
+  },
+
   /** Pyr Radio (Ames 2026-12-06). Songs and minutes from the station's playlist, read Dec 6, 2026. */
   radio: {
     kicker: 'Pyr · Radio',
@@ -284,7 +298,7 @@ export const TALK = {
   onlyInPyr: {
     kicker: 'Speaking of new features',
     title: 'Only in Pyr',
-    items: ['Tutorials', 'Highlight mode', 'Lantern mode', 'Pyr Radio', 'and more'],
+    items: ['Tutorials', 'Highlight mode', 'Lantern mode', 'In progress cells', 'Pyr Radio', 'and more'],
   },
 
   tutorials: {
