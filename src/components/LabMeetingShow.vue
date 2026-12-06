@@ -70,7 +70,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'weekly', players: true, glow: 0.3, pose: nurroLaser, flip: true, say: 'Busy week after busy week!', bursts: [[2600, '.lm-card:nth-child(3)']] },
   { id: 'chat', players: true, glow: 0.3, pose: nurroPopcorn, say: 'Best crew in the galaxy!', bursts: [[2400, '.lm-card:nth-child(2)']] },
   { id: 'datasets', players: true, glow: 0.22, pose: nurroInspect, say: 'So many brains to explore!' },
-  { id: 'play', bursts: [[1300, '.lm-hero-n']], players: true, glow: 0.22, pose: nurroHome, say: "Press Play and I'll find you a task!" },
+  { id: 'play', bursts: [[1300, '.lm-hero-n']], players: true, glow: 0.22 },
   { id: 'triageIntro', players: false, glow: 0.16 },
   { id: 'triage', players: false, glow: 0.2 },
   { id: 'onlyInPyr', players: true, glow: 0.6, bursts: [[900, '.lm-title']] },
@@ -711,14 +711,20 @@ onUnmounted(() => {
       <section v-else-if="scene.id === 'inProgress'" key="inProgress" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.inProgress.kicker }}</div><h2 class="lm-h on">{{ TALK.inProgress.title }}</h2></div>
         <div class="lm-inprog" :class="{ on: after(500) }"><i></i><b>{{ TALK.inProgress.pill }}</b><span>{{ TALK.inProgress.pillWho }}</span></div>
-        <div class="lm-cards lm-cards--3">
-          <div v-for="(c, i) in TALK.inProgress.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(1200 + i * 300) }">
+        <div class="lm-flow">
+          <template v-for="(f, i) in TALK.inProgress.flow" :key="f">
+            <i v-if="i" :class="{ on: after(900 + i * 300) }">→</i>
+            <span :class="{ on: after(1000 + i * 300) }">{{ f }}</span>
+          </template>
+        </div>
+        <div class="lm-cards lm-inprog-cards">
+          <div v-for="(c, i) in TALK.inProgress.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(2300 + i * 300) }">
             <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
             <div class="lm-card-h">{{ c.head }}</div>
             <div class="lm-card-l">{{ c.text }}</div>
           </div>
         </div>
-        <p class="lm-note" :class="{ on: after(2600) }">{{ TALK.inProgress.note }}</p>
+        <p class="lm-note" :class="{ on: after(3400) }">{{ TALK.inProgress.note }}</p>
       </section>
 
       <!-- Pyr Radio -->
@@ -1040,6 +1046,7 @@ onUnmounted(() => {
 .lm-inprog b { font-weight: 800; color: #ff9fd6; }
 @keyframes lm-inprog-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 140, 207, .7); } 50% { box-shadow: 0 0 0 .5em rgba(255, 140, 207, 0); } }
 @media (prefers-reduced-motion: reduce) { .lm-inprog i { animation: none; } }
+.lm-inprog-cards { grid-template-columns: 1fr 1fr; max-width: calc(var(--u) * 70); }
 /* Security */
 .lm-sec { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); width: 100%; max-width: calc(var(--u) * 88); align-items: start; }
 .lm-sec-duo { display: grid; grid-template-columns: 1fr calc(var(--u) * 9) 1fr; align-items: center; opacity: 0; transform: scale(.94); transition: all .6s cubic-bezier(.2, .9, .2, 1); }

@@ -202,7 +202,8 @@ export const TALK = {
           { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players' },
           { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players' },
         ],
-        next: null as null | { name: string; when: string; text: string } },
+        /** From Ames's bipolar cell sheet, Dec 6, 2026: 13,227 of 14,100 tasks, 93.81%, 873 left. */
+        next: { name: '13,227 of 14,100 bipolar cell tasks', when: 'Before Pyr', text: '' } as null | { name: string; when: string; text: string } },
       { name: 'Quests', text: 'Answer a question about one cell after another',
         modes: [
           { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators' },
@@ -211,7 +212,7 @@ export const TALK = {
         next: { name: 'Glia Quest', when: 'Coming early December', text: 'Is it a Muller glia?' } as null | { name: string; when: string; text: string } },
     ],
     /** Kept short so it does not compete with the cards. Lost Fragments pool: 11,605. */
-    note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
+    note: "Before Pyr: a small group of citizen scientists finished 94% of the bipolar cell tasks (sheet, Dec 6). Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
   },
 
   /** Security (Ames 2026-12-06): her review protocol in her words, and safeguards from
@@ -244,12 +245,13 @@ export const TALK = {
     title: 'See who is working on a cell, live',
     pill: 'In progress',
     pillWho: 'a Princeton tracer, 2 minutes ago',
+    /** Box 03 (limits) removed, more on how it is built (Ames 2026-12-06). */
+    flow: ['Anyone saves an edit', 'CAVE edit log', 'Pyr reads it each minute', 'Cell turns pink for 30 min'],
     cards: [
-      { tag: 'How', head: 'Read from the lab’s edit log', text: 'Pyr reads the CAVE edit log for Retina about once a minute. No admin rights, no claim and no plug-in needed.' },
-      { tag: 'What you see', head: 'The cell turns pink', text: 'When anyone else saves an edit, in Pyr, plain Neuroglancer or any lab tool, the cell shows In progress, the editor’s name and how long ago, for 30 minutes after their last edit.' },
-      { tag: 'Limits', head: 'It does not lock anything', text: 'Edits still save. It shows only after a first saved edit, not when someone is just looking. Retina first; MEC and Sandbox are one line each.' },
+      { tag: 'How it is built', head: 'Read from the lab’s own edit log', text: 'Pyr asks CAVE for the newest Retina edits by their operation IDs, about once a minute. It needs no admin rights, no claim, no plug-in and no new server.' },
+      { tag: 'What you see', head: 'The cell turns pink', text: 'An edit saved anywhere, in Pyr, plain Neuroglancer or any lab tool, marks the cell In progress with the editor’s name and how long ago.' },
     ],
-    note: 'Tracers who do not use Pyr show as "a Princeton tracer". The cell’s menu shows a pink banner and grays Completion and Claim (still clickable), and a one-time notice appears if you start merging or cutting that cell. Tested with Nik on Dec 6; it worked.',
+    note: 'Tracers who do not use Pyr show as "a Princeton tracer". Nothing is locked: edits still save. Retina first; MEC and Sandbox are one line each. Tested with Nik on Dec 6; it worked.',
   },
 
   /** Pyr Radio (Ames 2026-12-06). Songs and minutes from the station's playlist, read Dec 6, 2026. */
