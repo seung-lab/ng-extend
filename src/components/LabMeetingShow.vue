@@ -60,7 +60,7 @@ interface Scene {
 }
 const ALL_SCENES: Scene[] = [
   { id: 'title', players: true, glow: 0.75, bursts: [[2600, '.lm-title']] },
-  { id: 'whatIs', players: true, glow: 0.5, pose: nurroSuper, say: 'Real cells, real science, real fun!', bursts: [[2300, '.lm-duo-n'], [4300, '.lm-sticker']] },
+  { id: 'whatIs', players: true, glow: 0.5, pose: nurroSuper, say: 'Real cells, real science, real fun!', bursts: [[2300, '.lm-duo-n']] },
   { id: 'infra', players: false, glow: 0.16 },
   { id: 'features', players: false, glow: 0.16 },
   { id: 'allTime', players: true, glow: 0.3, pose: nurroCool, say: 'Look at those numbers go!', bursts: [[2400, '.lm-card:nth-child(1)'], [2800, '.lm-card:nth-child(2)']] },
@@ -95,10 +95,21 @@ function go(i: number) {
   if (i < 0 || i >= SCENES.value.length) return;
   idx.value = i;
   sceneStart.value = performance.now();
+  stickerAt.value = null;
   warp = 1;
   sceneEntered(SCENES.value[i].id);
 }
-const next = () => { if (idx.value >= SCENES.value.length - 1) auto.value = false; else go(idx.value + 1); };
+/** The gold note on "what Pyr is" waits for a click (Ames 2026-12-06): ms into the slide when it was stuck on, or null. */
+const stickerAt = ref<number | null>(null);
+function showSticker() {
+  stickerAt.value = t.value;
+  setTimeout(() => { if (stickerAt.value !== null) burstAt('.lm-sticker', 60); }, 600);
+}
+const next = () => {
+  if (scene.value.id === 'whatIs' && stickerAt.value === null) showSticker();
+  else if (idx.value >= SCENES.value.length - 1) auto.value = false;
+  else go(idx.value + 1);
+};
 const prev = () => go(idx.value - 1);
 function toggleAuto() { auto.value = !auto.value; if (auto.value) sceneStart.value = performance.now() - Math.min(t.value, 6000); }
 function toggleCut() {
@@ -275,7 +286,7 @@ function frame(nowMs: number) {
   // The neuron, turning; it spins up with the warp at each scene change.
   if (neuron) {
     neuronIn = Math.min(1, neuronIn + dt / 2.5);
-    if (!reduced) neuronAng += dt * (0.14 + warp * warp * 2.2);
+    if (!reduced) neuronAng += dt * (0.05 + warp * warp * 0.7);
     neuronGlow += (scene.value.glow - neuronGlow) * Math.min(1, dt * 1.2);
     // Always the cool blues of Pyr, never the scene's pinks (Ames: "too creepy").
     neuron.draw(neuronAng, [120, 210, 255], [200, 235, 255], neuronGlow * neuronIn * 0.8, 0);
@@ -365,6 +376,8 @@ function frame(nowMs: number) {
 let fired = new Set<string>();
 watch([idx, cut], () => { fired = new Set(); });
 watch(t, v => {
+  // Playing by itself, nobody clicks: the note comes on its own.
+  if (auto.value && scene.value.id === 'whatIs' && stickerAt.value === null && v >= 4500) showSticker();
   for (const [at, sel] of scene.value.bursts ?? []) {
     const key = `${at}${sel}`;
     if (v >= at && !fired.has(key)) { fired.add(key); burstAt(sel, 60); }
@@ -469,7 +482,7 @@ onUnmounted(() => {
             <div class="lm-duo-item" :class="{ on: after(900) }"><div class="lm-duo-n">{{ count(TALK.whatIs.commits, 900, 2200) }}</div><div class="lm-duo-l">commits</div></div>
             <div class="lm-duo-item" :class="{ on: after(1300) }"><div class="lm-duo-n">{{ count(TALK.whatIs.deploys, 1300, 2200) }}</div><div class="lm-duo-l">deploys</div></div>
           </div>
-          <div class="lm-sticker" :class="{ on: after(3600) }">+ {{ count(TALK.whatIs.reportsTriaged, 3600, 1400) }} player reports triaged&nbsp; XD</div>
+          <div class="lm-sticker" :class="{ on: stickerAt !== null }">+ {{ count(TALK.whatIs.reportsTriaged, stickerAt ?? 1e12, 1400) }} player reports triaged&nbsp; XD</div>
         </div>
       </section>
 
@@ -752,13 +765,14 @@ onUnmounted(() => {
 .lm-key i { width: .8em; height: .8em; border-radius: 2px; }
 
 /* What Pyr is */
-.lm-copy { flex: 1 1 52%; min-width: 0; }
+/* Fixed widths: the words must not rewrap while the numbers beside them count up. */
+.lm-copy { flex: 0 0 48%; min-width: 0; }
 .lm-bullets { list-style: none; margin: calc(var(--u) * 2.2) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1); }
 .lm-bullets li { position: relative; padding-left: 1.3em; font: 500 max(12px, calc(var(--u) * 1.6))/1.35 Inter, sans-serif; color: #cfe3ff;
   opacity: 0; transform: translateX(-18px); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
 .lm-bullets li::before { content: ''; position: absolute; left: 0; top: .5em; width: .42em; height: .42em; border-radius: 50%; background: #3fd8ff; box-shadow: 0 0 8px #3fd8ff; }
 .lm-bullets li.on { opacity: 1; transform: none; }
-.lm-duo-wrap { flex: 0 1 40%; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); }
+.lm-duo-wrap { flex: 0 0 46%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); }
 .lm-duo { display: flex; gap: calc(var(--u) * 5); }
 .lm-duo-item { opacity: 0; transform: translateY(16px); transition: all .7s; }
 .lm-duo-item.on { opacity: 1; transform: none; }
@@ -973,6 +987,7 @@ onUnmounted(() => {
   .lm-infra, .lm-feat { gap: calc(var(--u) * 1.2); }
   .lm-side { padding: calc(var(--u) * 2) 0 0; border-left: 0; border-top: 1px solid rgba(63, 216, 255, .4); }
   .lm-perf-copy { padding: 0 0 calc(var(--u) * 2); border-right: 0; border-bottom: 1px solid rgba(63, 216, 255, .4); }
+  .lm-copy, .lm-duo-wrap { flex: 0 0 auto; }
   .lm-duo-wrap { align-items: flex-start; }
   .lm-duo { gap: calc(var(--u) * 3); }
   .lm-duo-n { font-size: calc(var(--u) * 4.2); }
