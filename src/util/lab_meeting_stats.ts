@@ -118,14 +118,16 @@ export const TALK = {
 
   weekly: {
     kicker: 'Pyr · Activity',
-    title: 'Players make 5,000 to 12,000 edits a week',
+    title: 'Thousands of edits a week',
     cards: [
       { tag: 'Edits', n: 72835, label: 'edits since alpha opened Sep 28' },
       { tag: 'Edits', n: 47389, label: 'merges, and 25,446 cuts' },
       { tag: 'Edits', n: 12030, label: 'edits in the busiest week, Nov 16' },
-      { tag: 'Edits', n: 4118, label: 'edits this week so far' },
     ],
-    note: 'Edits: merges plus cuts that succeeded, all accounts; weeks start Monday, Eastern time. This week is counted through Dec 2, 10:40 AM ET. Source: Pyr database, read Dec 4, 2026.',
+    /** Edits in each full week, oldest first, for the line that draws itself under the cards.
+     *  Empty until the numbers are read from the database: the line is not drawn without them. */
+    weeks: [] as { label: string; edits: number }[],
+    note: 'Edits: merges plus cuts that succeeded, all accounts; weeks start Monday, Eastern time. Source: Pyr database, read Dec 4, 2026.',
   },
 
   chat: {

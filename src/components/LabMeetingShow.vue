@@ -153,6 +153,16 @@ const cardSlide = computed(() => {
   const id = scene.value.id;
   return id === 'allTime' ? TALK.allTime : id === 'weekly' ? TALK.weekly : id === 'chat' ? TALK.chat : null;
 });
+/** Edits week by week as a line, on the edits a week slide; null when there are no weeks to draw. */
+const LINE_W = 800, LINE_H = 190;
+const weekLine = computed(() => {
+  const w = scene.value.id === 'weekly' ? TALK.weekly.weeks : [];
+  if (w.length < 2) return null;
+  const padX = 46, top = 30, base = LINE_H - 26, max = Math.max(...w.map(r => r.edits));
+  const pts = w.map((r, i) => ({ ...r, x: padX + (LINE_W - padX * 2) * i / (w.length - 1), y: base - (base - top) * r.edits / max, top: r.edits === max }));
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  return { pts, path, area: `${path} L${pts[pts.length - 1].x} ${base} L${pts[0].x} ${base} Z`, grid: [0, 0.5, 1].map(q => ({ y: base - (base - top) * q })) };
+});
 /** Bars with a line of words above each, and a column of numbers beside them. */
 interface Seg { w: number; c: string; }
 interface BarRow { strong: string; gold: string; rest: string; segs: Seg[]; }
@@ -537,13 +547,24 @@ onUnmounted(() => {
       <!-- Four stat cards: all time, edits a week, chat -->
       <section v-else-if="cardSlide" :key="scene.id" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ cardSlide.kicker }}</div><h2 v-if="cardSlide.title" class="lm-h on">{{ cardSlide.title }}</h2></div>
-        <div class="lm-cards">
+        <div class="lm-cards" :class="{ 'lm-cards--3': cardSlide.cards.length === 3 }">
           <div v-for="(c, i) in cardSlide.cards" :key="c.label" class="lm-card" :class="{ on: after(500 + i * 380) }">
             <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
-            <div class="lm-card-n">{{ count(c.n, 500 + i * 380, 2000) }}</div>
+            <div class="lm-card-n" :class="{ 'lm-card-n--m': cardSlide.cards.length === 3 }">{{ count(c.n, 500 + i * 380, 2000) }}</div>
             <div class="lm-card-l">{{ c.label }}</div>
           </div>
         </div>
+        <!-- Edits week by week: the line draws itself, then each week's number lands. -->
+        <svg v-if="weekLine" class="lm-line" :class="{ on: after(1900) }" :viewBox="`0 0 ${LINE_W} ${LINE_H}`" role="img" aria-label="Edits each week">
+          <line v-for="g in weekLine.grid" :key="g.y" class="lm-line-grid" x1="0" :x2="LINE_W" :y1="g.y" :y2="g.y" />
+          <path class="lm-line-area" :d="weekLine.area" />
+          <path class="lm-line-path" :d="weekLine.path" pathLength="1" />
+          <g v-for="(p, i) in weekLine.pts" :key="p.label" class="lm-line-pt" :class="{ on: after(2300 + i * 260), top: p.top }">
+            <circle :cx="p.x" :cy="p.y" r="4.5" />
+            <text class="lm-line-v" :x="p.x" :y="p.y - 12" text-anchor="middle">{{ fmt(p.edits) }}</text>
+            <text class="lm-line-x" :x="p.x" :y="LINE_H - 4" text-anchor="middle">{{ p.label }}</text>
+          </g>
+        </svg>
         <p class="lm-note" :class="{ on: after(2600) }">{{ cardSlide.note }}</p>
       </section>
 
@@ -805,6 +826,21 @@ onUnmounted(() => {
 .lm-card--gold .lm-card-tag { color: #ffcf4a; }
 .lm-card-n { margin: .12em 0 .06em; font: 800 calc(var(--u) * 5.2)/1.05 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; text-shadow: 0 0 20px rgba(255, 207, 74, .35); }
 .lm-card-n--s { font-size: calc(var(--u) * 3.4); }
+.lm-card-n--m { font-size: calc(var(--u) * 3.9); }
+/* Edits week by week */
+.lm-line { width: 100%; max-width: calc(var(--u) * 80); height: auto; overflow: visible; }
+.lm-line-grid { stroke: rgba(126, 224, 255, .14); stroke-width: 1; }
+.lm-line-area { fill: rgba(63, 216, 255, .1); opacity: 0; transition: opacity 1.2s ease 1.6s; }
+.lm-line-path { fill: none; stroke: #3fd8ff; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 6px rgba(63, 216, 255, .8)); }
+.lm-line.on .lm-line-path { stroke-dashoffset: 0; transition: stroke-dashoffset 2.6s cubic-bezier(.4, 0, .2, 1); }
+.lm-line.on .lm-line-area { opacity: 1; }
+.lm-line-pt { opacity: 0; transition: opacity .5s; }
+.lm-line-pt.on { opacity: 1; }
+.lm-line-pt circle { fill: #0a1330; stroke: #9fe9ff; stroke-width: 2.5; }
+.lm-line-v { font: 600 12px Orbitron, Inter, sans-serif; fill: #cfe3ff; }
+.lm-line-x { font: 500 12px Inter, sans-serif; fill: #9fb6d8; }
+.lm-line-pt.top circle { fill: #ffcf4a; stroke: #ffcf4a; }
+.lm-line-pt.top .lm-line-v { fill: #ffcf4a; }
 .lm-card-n small { font: 500 max(11px, calc(var(--u) * 1.2)) Inter, sans-serif; color: #9fb6d8; text-shadow: none; }
 .lm-card-l { font: 500 max(11.5px, calc(var(--u) * 1.45))/1.35 Inter, sans-serif; color: #cfe3ff; }
 .lm-card-h { margin: .25em 0 .2em; font: 700 max(13px, calc(var(--u) * 1.9))/1.2 Inter, sans-serif; color: #ffcf4a; }
