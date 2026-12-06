@@ -2,6 +2,17 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-06T22:51:00Z",
+      "title": "Lighting the Neuron Tree",
+      "items": [
+        "The tree links (/?tree and /?tree=fly) have a new loading screen, Lighting the Neuron Tree, with a string of lights that comes on bulb by bulb.",
+        "The Cell scan card on a tree link now tells you what the cell does. The fruit fly's card also shows its neurotransmitter, its exact input and output synapse counts, and its length.",
+        "A Happy Holidays line with a link sits in the bottom left of each tree link, and the card grows with the window on a very large screen.",
+        "A tree link always opens on the tree now, even if your browser kept a view from an earlier visit.",
+        "Once snow has settled on a tree, a big wind blows by now and then and clears it off. The snow settles again afterward."
+      ]
+    },
+    {
       "at": "2026-12-06T22:15:00Z",
       "title": "Fold away your colors on MEC",
       "items": [
