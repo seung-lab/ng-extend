@@ -214,6 +214,30 @@ export const TALK = {
     note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
   },
 
+  /** Security (Ames 2026-12-06): her review protocol in her words, and safeguards from
+   *  docs/SECURITY-REMEDIATION.md and docs/PILOT-SECURITY.md (Sep 28, 2026). */
+  security: {
+    kicker: 'Pyr · Security',
+    title: "Two AIs attack each other's work",
+    protocol: [
+      'Pyr is built by Claude.',
+      'I ask Claude to write a prompt for ChatGPT: act as an adversary, hunt for vulnerabilities, write a security report.',
+      'ChatGPT runs it, writes the report and implements the fixes.',
+      'Then ChatGPT writes the adversary prompt, and Claude attacks and fixes.',
+      'Back and forth until both find no major security issues.',
+    ],
+    safeKicker: 'Some of the safeguards',
+    safeguards: [
+      { head: 'Identity is checked on the server.', text: 'Private reads and protected writes go through a gateway that verifies the CAVE sign-in.' },
+      { head: 'Nobody can promote themselves.', text: 'The server decides who is an admin, who sent a chat message and who owns a report.' },
+      { head: 'Uploads are checked.', text: 'Real image files only, with size and rate limits.' },
+      { head: 'Player text cannot run code.', text: 'Guide and notification text is cleaned of scripts and tracking images.' },
+      { head: 'The fix robot holds no keys.', text: 'It cannot reach the database, Slack, cloud or the code repository, and an admin approves each exact build.' },
+      { head: 'AI use is capped.', text: 'Paid model requests have size limits and quotas.' },
+    ],
+    note: 'Sources: docs/SECURITY-REMEDIATION.md and docs/PILOT-SECURITY.md, Sep 28, 2026; review prompt in docs/SECURITY-REVIEW-PROMPT.md.',
+  },
+
   /** Pyr Radio (Ames 2026-12-06). Songs and minutes from the station's playlist, read Dec 6, 2026. */
   radio: {
     kicker: 'Pyr · Radio',
