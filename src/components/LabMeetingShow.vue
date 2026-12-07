@@ -30,6 +30,8 @@ import nurroBuild from '../../static/nurro/nurro-construction.png';
 import reportArt from '../images/report-form.jpg';
 import replyArt from '../images/report-reply.jpg';
 import teamArt from '../images/team-play.jpg';
+import accessRequestArt from '../images/access-request.jpg';
+import accessDatasetsArt from '../images/access-datasets.jpg';
 import simReviewArt from '../images/sim-review.jpg';
 import simCellArt from '../images/sim-cell.jpg';
 import nurroPopcorn from '../../static/nurro/nurro-popcorn-card.png';
@@ -54,7 +56,7 @@ const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced
 const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgOne, point: imgPoint, soma: imgSoma, beyond: imgBeyond, dim: imgDim, colors: imgColors };
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
-type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
+type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'access' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
   | 'triageIntro' | 'triage' | 'triageFun' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'trainingSim' | 'highlight' | 'inProgress' | 'teamPlay' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
@@ -79,6 +81,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'whatIs', players: true, glow: 0.5, pose: nurroSuper, say: 'Real cells, real science!', bursts: [[2300, '.lm-duo-n']] },
   { id: 'infra', players: false, glow: 0.16 },
   { id: 'security', players: false, glow: 0.16, pose: nurroSly, say: 'Go on, try to break in!' },
+  { id: 'access', players: false, glow: 0.16 },
   { id: 'features', players: false, glow: 0.16, pose: nurroBuild, wide: true, say: 'Under construction, always!' },
   { id: 'allTime', players: true, glow: 0.3, pose: nurroCool, say: 'Look at those numbers go!', bursts: [[2400, '.lm-card:nth-child(1)'], [2800, '.lm-card:nth-child(2)']] },
   { id: 'weekly', players: true, glow: 0.3, pose: nurroLaser, flip: true, say: 'Busy week after busy week!', bursts: [[2600, '.lm-card:nth-child(3)']] },
@@ -814,6 +817,20 @@ onUnmounted(() => {
 
       <!-- In progress cells -->
       <!-- Team play: three players on one cell -->
+      <section v-else-if="scene.id === 'access'" key="access" class="lm-scene lm-stack">
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.access.kicker }}</div><h2 class="lm-h on">{{ TALK.access.title }}</h2></div>
+        <div class="lm-acc-pics">
+          <figure v-for="(p, i) in TALK.access.pics" :key="p.cap" :class="{ on: after(300 + i * 450) }">
+            <img :src="i === 0 ? accessRequestArt : accessDatasetsArt" :alt="p.cap" draggable="false" />
+            <figcaption>{{ p.cap }}</figcaption>
+          </figure>
+        </div>
+        <ol class="lm-acc-steps">
+          <li v-for="(st, i) in TALK.access.steps" :key="st.head" :class="{ on: after(1400 + i * 400) }"><b>{{ i + 1 }}</b><div><strong>{{ st.head }}</strong><span>{{ st.text }}</span></div></li>
+        </ol>
+        <p class="lm-note" :class="{ on: after(3200) }">{{ TALK.access.note }}</p>
+      </section>
+
       <section v-else-if="scene.id === 'teamPlay'" key="teamPlay" class="lm-scene lm-stack">
         <div class="lm-team">
           <img class="lm-sim-art lm-team-art" :class="{ on: after(300) }" :src="teamArt" :alt="TALK.teamPlay.artAlt" draggable="false" />
@@ -1391,7 +1408,19 @@ onUnmounted(() => {
 .lm-row-track { display: flex; gap: 2px; height: calc(var(--u) * 2); margin-top: calc(var(--u) * .6); }
 .lm-row-fill { display: block; height: 100%; width: 0; min-width: 0; transition: width 1.3s cubic-bezier(.2, .9, .2, 1); }
 .lm-row-fill:first-child { box-shadow: 0 0 14px rgba(63, 216, 255, .5); }
-.lm-rows-wrap--solo { grid-template-columns: 1fr; max-width: calc(var(--u) * 66); }
+.lm-rows-wrap--solo { grid-template-columns: 1fr; max-width: calc(var(--u) * 66); margin-top: calc(var(--u) * 3.4); }
+/* Access control: two pictures, then the four steps */
+.lm-acc-pics { display: grid; grid-template-columns: auto auto; justify-content: center; gap: calc(var(--u) * 2.4); width: 100%; max-width: calc(var(--u) * 88); }
+.lm-acc-pics figure { margin: 0; opacity: 0; transform: scale(.95); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
+.lm-acc-pics figure.on { opacity: 1; transform: none; }
+.lm-acc-pics img { display: block; height: calc(var(--u) * 22); width: auto; max-width: 100%; border-radius: calc(var(--u) * 1.1); border: 1px solid rgba(63, 216, 255, .55); box-shadow: 0 0 26px rgba(63, 216, 255, .25); }
+.lm-acc-pics figcaption { margin-top: calc(var(--u) * .6); font: 600 max(10px, calc(var(--u) * 1.05)) Orbitron, Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #3fd8ff; text-align: center; }
+.lm-acc-steps { list-style: none; margin: calc(var(--u) * .6) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 1.6); width: 100%; max-width: calc(var(--u) * 88); }
+.lm-acc-steps li { display: flex; gap: calc(var(--u) * .8); align-items: flex-start; text-align: left; opacity: 0; transform: translateY(8px); transition: all .5s; }
+.lm-acc-steps li.on { opacity: 1; transform: none; }
+.lm-acc-steps b { flex: none; width: 1.7em; height: 1.7em; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid #ffcf4a; font: 700 max(10px, calc(var(--u) * 1.05)) Orbitron, Inter, sans-serif; color: #ffcf4a; }
+.lm-acc-steps strong { display: block; font: 700 max(11px, calc(var(--u) * 1.3))/1.25 Inter, sans-serif; color: #ffcf4a; }
+.lm-acc-steps span { display: block; margin-top: .25em; font: 400 max(10.5px, calc(var(--u) * 1.12))/1.38 Inter, sans-serif; color: #cfe3ff; }
 .lm-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.5); padding-left: calc(var(--u) * 2.4); border-left: 1px solid rgba(63, 216, 255, .4); }
 .lm-side-item { opacity: 0; transform: translateY(12px); transition: all .6s; }
 .lm-side-item.on { opacity: 1; transform: none; }
@@ -1507,7 +1536,7 @@ onUnmounted(() => {
   .lm-title { font-size: 24cqw; }
   .lm-title--s { font-size: 15cqw; }
   .lm-trace { display: none; }
-  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top, .lm-tri, .lm-team, .lm-fun { grid-template-columns: 1fr; }
+  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top, .lm-tri, .lm-team, .lm-fun, .lm-acc-pics, .lm-acc-steps { grid-template-columns: 1fr; }
   .lm-team-art { height: calc(var(--u) * 46); justify-self: center; }
   .lm-tri-art { height: calc(var(--u) * 20); justify-self: center; }
   .lm-ways { grid-template-columns: 1fr; }
