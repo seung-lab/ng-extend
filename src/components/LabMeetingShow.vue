@@ -1042,6 +1042,7 @@ onUnmounted(() => {
 /* Fixed widths: the words must not rewrap while the numbers beside them count up. */
 .lm-copy { flex: 0 0 48%; min-width: 0; }
 .lm-bullets { list-style: none; margin: calc(var(--u) * 2.2) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1); }
+.lm-copy .lm-bullets { margin-top: calc(var(--u) * 4.2); }
 .lm-bullets li { position: relative; padding-left: 1.3em; font: 500 max(12px, calc(var(--u) * 1.6))/1.35 Inter, sans-serif; color: #cfe3ff;
   opacity: 0; transform: translateX(-18px); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
 .lm-bullets li::before { content: ''; position: absolute; left: 0; top: .5em; width: .42em; height: .42em; border-radius: 50%; background: #3fd8ff; box-shadow: 0 0 8px #3fd8ff; }
