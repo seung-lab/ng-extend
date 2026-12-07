@@ -25,6 +25,7 @@ import nurroScope from '../../static/nurro/nurro-microscope.png';
 import nurroInspect from '../../static/nurro/nurro-inspector.png';
 import sandboxArt from '../images/sandbox-complete.jpg';
 import reportArt from '../images/report-form.jpg';
+import replyArt from '../images/report-reply.jpg';
 import nurroPopcorn from '../../static/nurro/nurro-popcorn-card.png';
 import imgTwo from '../images/highlight-two.jpg';
 import imgChain from '../images/highlight-chain.jpg';
@@ -805,12 +806,15 @@ onUnmounted(() => {
         </div>
         <div class="lm-tri">
           <img class="lm-sim-art lm-tri-art" :class="{ on: after(1400) }" :src="reportArt" alt="The Submit an issue form in Pyr: Bug, Idea or Other, a description, a screenshot and a video" draggable="false" />
+        <div class="lm-tri-right">
         <div class="lm-cards lm-tri-cards">
           <div v-for="(c, i) in TALK.triageIntro.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(2200 + i * 300) }">
             <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
             <div class="lm-card-h">{{ c.head }}</div>
             <div class="lm-card-l">{{ c.text }}</div>
           </div>
+        </div>
+        <img class="lm-sim-art lm-tri-reply" :class="{ on: after(3200) }" :src="replyArt" alt="An example of the notification a player gets back: An update on your report" draggable="false" />
         </div>
         </div>
         <p class="lm-note" :class="{ on: after(3400) }">{{ TALK.triageIntro.note }}</p>
@@ -1125,8 +1129,14 @@ onUnmounted(() => {
 .lm-sim-art { width: 100%; height: calc(var(--u) * 15); object-fit: cover; border-radius: calc(var(--u) * 1.2); border: 1px solid rgba(63, 216, 255, .55); box-shadow: 0 0 26px rgba(63, 216, 255, .25); opacity: 0; transform: scale(.94); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
 .lm-sim-art.on { opacity: 1; transform: none; }
 .lm-tri { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u) * 2.4); align-items: center; width: 100%; max-width: calc(var(--u) * 84); }
-.lm-tri-art { width: auto; height: calc(var(--u) * 27); object-fit: contain; }
-.lm-tri-cards { grid-template-columns: 1fr; gap: calc(var(--u) * 1); }
+.lm-tri-art { width: auto; height: calc(var(--u) * 25); object-fit: contain; }
+.lm-tri-right { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1); min-width: 0; }
+.lm-tri-reply { width: calc(var(--u) * 44); max-width: 100%; height: auto; object-fit: contain; }
+.lm-tri-cards { grid-template-columns: 1fr; gap: calc(var(--u) * .7); }
+.lm-tri-cards .lm-card--text { padding: calc(var(--u) * .7) calc(var(--u) * 1.6) calc(var(--u) * .8); }
+.lm-tri-cards .lm-card-tag { display: none; }
+.lm-tri-cards .lm-card-h { margin: 0 0 .1em; font-size: max(12px, calc(var(--u) * 1.6)); }
+.lm-tri-cards .lm-card-l { font-size: max(10.5px, calc(var(--u) * 1.2)); }
 .lm-sim-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); min-width: 0; }
 .lm-sim-side .lm-score { max-width: none; }
 .lm-sim-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * .55); }

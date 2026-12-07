@@ -274,7 +274,7 @@ export const TALK = {
       { tag: 'Where', head: 'Its own admin page', text: 'A separate page that only admins can open. Each report waits there with its plan, to approve, edit or dismiss.' },
       { tag: 'Behind it', head: 'A whole pipeline', text: 'Reports land in the database. Approved fixes are built and tested by a robot loop, and the sender gets a message when it is done.' },
     ],
-    note: 'Gold marks the steps only a person can take. The safety checks are on a backup slide.',
+    note: 'The reply shown is an example. Gold marks the steps only a person can take. The safety checks are on a backup slide.',
   },
 
   triage: {
