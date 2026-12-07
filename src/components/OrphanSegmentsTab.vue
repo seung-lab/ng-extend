@@ -1698,6 +1698,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 .nge-orph--slim .nge-orph-task { margin-top: 8px; }
 .nge-orph-slim-empty { padding: 10px 12px; }
 .nge-orph--slim .nge-orph-task { margin: 4px 6px 6px; padding: 7px 9px; gap: 5px; }
+/* The checklist runs under the open caret too, no empty strip beside it (Ames 2026-12-06: "this is wasted space"). */
+.nge-orph--slim .nge-orph-task { margin-left: -40px; }
 .nge-orph--slim .nge-orph-task-name { font-size: 14px; }
 .nge-orph--slim .nge-orph-task-id { font-size: 13px; }
 .nge-orph--slim .nge-orph-task-meta { font-size: 12px; }
