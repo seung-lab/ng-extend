@@ -11,7 +11,10 @@
  * friendly"): a soft night-sky card with a string of lights draped across
  * its top edge, lighting up one after another as it opens.
  *
- *  - See the big tree: off to the decked MEC cell (util/holiday_trees.ts).
+ *  - Today's door and The Magical Forest (once the forest is open), The
+ *    Neuron Menorah, The Fly Tree: each a share link in a new tab (Ames
+ *    2026-12-06: the popup with a tile for each place).
+ *  - The Big Tree: off to the decked MEC cell (util/holiday_trees.ts).
  *  - The Sandbox neuron: off to the lit cell there.
  *  - Share the tree: copies a link (?tree) that opens anyone straight on it.
  *  - Top bar lights: a switch for the string along the top bar alone.
@@ -23,10 +26,12 @@
  * outside closes it (no close button: Ames 2026-11-30).
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { FOREST_FIRST, FOREST_LAST, FOREST_OPEN, forestToday } from '../util/forest';
+import { hanukkahNight, hanukkahNow } from '../util/season';
 
 const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null; white: boolean }>();
 const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, rainbow: null, snow: null, close: null });
-const goEl = ref<HTMLButtonElement | null>(null);
+const goEl = ref<HTMLElement | null>(null);
 /** A link that opens anyone straight on the big tree (Ames 2026-12-01). */
 const copied = ref(false);
 function copyLink() {
@@ -34,15 +39,12 @@ function copyLink() {
   const done = () => { copied.value = true; setTimeout(() => { copied.value = false; }, 2000); };
   try { navigator.clipboard.writeText(url).then(done, () => { window.prompt('Copy this link', url); }); } catch { window.prompt('Copy this link', url); }
 }
-/** A ring of light from where the button is pressed. */
-const popping = ref(false);
-const popAt = ref<Record<string, string>>({});
-function pop(e: PointerEvent) {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  popAt.value = { '--px': `${e.clientX - r.left}px`, '--py': `${e.clientY - r.top}px` };
-  popping.value = false;
-  requestAnimationFrame(() => { popping.value = true; });
-}
+/** Today's door in the forest: the day of December, while its cells are arriving. */
+const today = forestToday();
+const doorDay = FOREST_OPEN && today >= FOREST_FIRST && today <= FOREST_LAST ? today : 0;
+/** The menorah's tile: the night it is. */
+const night = hanukkahNight();
+const menorahLine = hanukkahNow() && night ? `Night ${night}. Light a candle` : 'Light all eight candles';
 /** The bulbs on the card's string: clear Christmas colors (Ames 2026-11-30). */
 const BULBS = ['#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#ff9440', '#c98bff', '#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#c98bff', '#ff9440', '#ffcf5c'];
 /** Each bulb's place along the wire's dip, 0..1 across the card. */
@@ -67,15 +69,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
         </div>
 
         <div class="nge-glow-row nge-glow-tag" style="--i: 0">Holiday lights</div>
-        <div class="nge-glow-row nge-glow-title" style="--i: 1">A neuron is all lit up!</div>
+        <div class="nge-glow-row nge-glow-title" style="--i: 1">The neurons are all lit up!</div>
         <p class="nge-glow-row nge-glow-text" style="--i: 2">
-          A big <b>pyramidal cell</b> is dressed as a holiday tree, and one in the Sandbox wears lights too. Only in December.
+          {{ FOREST_OPEN ? 'Four places to visit this December. A new cell arrives in the forest every day.' : 'Three places to visit this December.' }}
         </p>
 
-        <div class="nge-glow-row nge-glow-btns" style="--i: 3">
-          <button ref="goEl" class="nge-glow-go" :class="{ 'nge-glow-go--pop': popping }" :style="popAt" @pointerdown="pop" @click="emit('tree')">
-            <span class="nge-glow-go-label">See the big tree</span>
+        <!-- The places (Ames 2026-12-06: "build ... the lightbulb popup"): today's door on top, then a tile each. -->
+        <div class="nge-glow-row nge-glow-tiles" style="--i: 3">
+          <a v-if="doorDay" class="nge-glow-tile nge-glow-today" :href="`/?tree=forest&day=${doorDay}`" target="_blank" rel="noopener" @click="emit('close')">
+            <span class="nge-glow-num">{{ doorDay }}</span>
+            <span><b>Open today's door</b><span>A new neuron joined the Magical Forest</span></span>
+          </a>
+          <a v-if="FOREST_OPEN" class="nge-glow-tile" href="/?tree=forest" target="_blank" rel="noopener" @click="emit('close')">
+            <i class="nge-glow-new">New</i><span class="nge-glow-em" aria-hidden="true">🌲</span>
+            <b>The Magical Forest</b><span>Every cell so far, at its true size</span>
+          </a>
+          <a class="nge-glow-tile" href="/?tree=menorah" target="_blank" rel="noopener" @click="emit('close')">
+            <i class="nge-glow-new">New</i><span class="nge-glow-em" aria-hidden="true">🕎</span>
+            <b>The Neuron Menorah</b><span>{{ menorahLine }}</span>
+          </a>
+          <button ref="goEl" class="nge-glow-tile" @click="emit('tree')">
+            <span class="nge-glow-em" aria-hidden="true">🎄</span>
+            <b>The Big Tree</b><span>A mouse pyramidal cell</span>
           </button>
+          <a class="nge-glow-tile" href="/?tree=fly" target="_blank" rel="noopener" @click="emit('close')">
+            <span class="nge-glow-em" aria-hidden="true">🪰</span>
+            <b>The Fly Tree</b><span>CT1 from FlyWire</span>
+          </a>
         </div>
 
         <div class="nge-glow-row nge-glow-opts" style="--i: 4">
@@ -122,7 +142,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 @keyframes nge-glow-fade { from { opacity: 0; } to { opacity: 1; } }
 
 .nge-glow {
-  position: relative; width: 380px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 44px 24px 20px;
+  position: relative; width: 440px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box; padding: 44px 24px 20px;
   border-radius: 18px;
   /* a clear winter night: deep blue, a soft warm light from the string above */
   background:
@@ -207,6 +227,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 }
 .nge-glow-go--pop::after { animation: nge-glow-pop 0.6s cubic-bezier(.2, .8, .3, 1) both; }
 @keyframes nge-glow-pop { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(40); } }
+
+/* the places: a tile each, today's door across the top */
+.nge-glow-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nge-glow .nge-glow-tile { position: relative; display: block; box-sizing: border-box; min-width: 0; padding: 13px 12px 12px; border-radius: 14px; text-align: left; text-decoration: none; cursor: pointer;
+  font: inherit; color: #dfe7f5; background: rgba(255, 255, 255, 0.05); border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  transition: background 0.15s, box-shadow 0.15s, transform 0.2s cubic-bezier(.3, 1.6, .5, 1); }
+.nge-glow .nge-glow-tile:hover { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55); transform: translateY(-1px); }
+.nge-glow .nge-glow-tile:active { transform: scale(0.98); }
+.nge-glow-tile:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
+.nge-glow-em { display: block; font-size: 25px; line-height: 1; }
+.nge-glow-tile b { display: block; margin-top: 8px; font-size: 15px; font-weight: 700; color: #fff; }
+.nge-glow-tile b + span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: #9fb0cf; }
+.nge-glow-new { position: absolute; right: 10px; top: 10px; padding: 2px 8px; border-radius: 999px; background: #3ee89a; color: #04210f; font: 800 10.5px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
+.nge-glow .nge-glow-today { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; background: #ffd27a; box-shadow: inset 0 0 0 1px #ffe6b3, 0 0 24px rgba(255, 196, 90, 0.35); }
+.nge-glow .nge-glow-today:hover { background: #ffdc94; box-shadow: inset 0 0 0 1px #fff3cf, 0 0 32px rgba(255, 196, 90, 0.6); }
+.nge-glow-today b { margin: 0; font-size: 16px; color: #1a1002; }
+.nge-glow-today b + span { color: #4a3208; }
+.nge-glow-num { flex: 0 0 auto; width: 50px; height: 50px; border-radius: 14px; background: #1a1002; color: #ffd27a; font: 800 24px/50px 'Inter', sans-serif; text-align: center; }
+.nge-glow--dark .nge-glow-today { background: #cfae6a; }
+@media (max-width: 380px) { .nge-glow-tiles { grid-template-columns: 1fr; } }
 
 /* the quieter controls below it */
 .nge-glow-opts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
