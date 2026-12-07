@@ -1360,7 +1360,7 @@ function padRank(rank: number): string {
   <Teleport to="body">
   <div v-show="visible" ref="panelRef" class="nge-notif-panel">
     <div class="nge-notif-topbar">
-      <span class="nge-notif-title">🔔 Notifications</span>
+      <span class="nge-notif-title">Notifications</span>
       <!-- Close: in the panel's top right corner, apart from the two feed
            buttons, with a tooltip (Ames 2026-11-20: "What is this X ... It
            doesn't have a tooltip"; beside Delete all it read as part of it). -->
@@ -1919,8 +1919,10 @@ function padRank(rank: number): string {
 .nge-notif-topbar-actions { display: flex; align-items: center; gap: 6px; }
 .nge-notif-topbar { flex-wrap: wrap; row-gap: 6px; }
 .nge-notif-mark-all, .nge-notif-delete-all { white-space: nowrap; }
-.nge-notif-digest { white-space: nowrap; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(127, 190, 255, 0.35); background: rgba(74, 158, 255, 0.1);
-  color: #a9c3e0; font: 500 12px Inter, sans-serif; cursor: pointer; }
+/* The same shape as Mark all read and Delete all beside it (Ames 2026-12-07:
+   "these buttons have different styling"). */
+.nge-notif-digest { white-space: nowrap; padding: 7px 10px; min-height: 30px; border-radius: 8px; border: 1px solid rgba(74, 158, 255, 0.45); background: rgba(74, 158, 255, 0.08);
+  color: #8cc4ff; font-size: 12.5px; font-weight: 600; line-height: 1; cursor: pointer; }
 .nge-notif-digest:hover { color: #fff; border-color: rgba(143, 214, 255, 0.7); }
 .nge-notif-digest--off { color: #ffd35a; border-color: rgba(255, 211, 90, 0.5); background: rgba(255, 211, 90, 0.08); }
 
