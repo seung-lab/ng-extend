@@ -16,7 +16,8 @@
  *    2026-12-06: the popup with a tile for each place).
  *  - The Big Tree: off to the decked MEC cell (util/holiday_trees.ts).
  *  - The Sandbox neuron: off to the lit cell there.
- *  - Share the tree: copies a link (?tree) that opens anyone straight on it.
+ *  - Send it to friends and family: copies a link (?tree) that opens anyone
+ *    straight on the tree, with no account; the one public way in to Pyr.
  *  - Top bar lights: a switch for the string along the top bar alone.
  *  - Rainbow lights: the neuron's string in rainbow colors, or warm white.
  *  - Snow: in the last week of December, a switch for the snow at the neuron.
@@ -122,9 +123,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
           </a>
         </div>
 
-        <div class="nge-glow-row nge-glow-opts" style="--i: 4">
+        <!-- The share link (Ames 2026-12-06: "make it clearer that this is the ONLY public viewable neuron link
+             from Pyr? Send to friends and family"). -->
+        <div class="nge-glow-row nge-glow-share" style="--i: 4">
+          <span class="nge-glow-share-words"><b>Send it to friends and family</b><span>The tree link is the one part of Pyr anyone can open, with no account.</span></span>
+          <button class="nge-glow-share-btn" @click="copyLink">{{ copied ? 'Link copied!' : 'Copy the link' }}</button>
+        </div>
+
+        <div class="nge-glow-row nge-glow-opts" style="--i: 5">
           <button class="nge-glow-out" @click="emit('visit')">Visit the Sandbox neuron</button>
-          <button class="nge-glow-out" @click="copyLink">{{ copied ? 'Link copied!' : 'Share the tree' }}</button>
           <button class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.barOff"
                   :disabled="props.lightsOff" @click="emit('bar')"
                   :title="props.lightsOff ? 'Turn the lights on first' : (props.barOff ? 'Hang the lights along the top bar' : 'Take down the top bar lights')">
@@ -261,13 +268,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 /* the places: a tile each, today's door across the top */
 .nge-glow-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .nge-glow .nge-glow-tile { position: relative; display: block; box-sizing: border-box; min-width: 0; padding: 13px 12px 12px; border-radius: 14px; text-align: left; text-decoration: none; cursor: pointer;
-  font: inherit; color: #dfe7f5; background: rgba(255, 255, 255, 0.05); border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  font: inherit; color: #dfe7f5; background-color: rgba(255, 255, 255, 0.05); border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
   transition: background 0.15s, box-shadow 0.15s, transform 0.2s cubic-bezier(.3, 1.6, .5, 1); }
-.nge-glow .nge-glow-tile:hover { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55); transform: translateY(-1px); }
+.nge-glow .nge-glow-tile:hover { background-color: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55); transform: translateY(-1px); }
 .nge-glow .nge-glow-tile:active { transform: scale(0.98); }
 .nge-glow-tile:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
 .nge-glow-em { display: block; font-size: 25px; line-height: 32px; height: 32px; }
-.nge-glow-thumb { display: block; width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.35)); }
+.nge-glow-thumb { display: block; width: 44px; height: 44px; object-fit: contain; }   /* no glow (Ames 2026-12-06) */
 .nge-glow-tile b { display: block; margin-top: 8px; font-size: 15px; font-weight: 700; color: #fff; }
 .nge-glow-tile b + span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: #9fb0cf; }
 /* the forest: a picture of it behind its name; the menorah: its picture beside its name */
@@ -312,6 +319,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 body.nge-calm .nge-glow-door-light { animation: none; }
 @media (prefers-reduced-motion: reduce) { .nge-glow-door-light { animation: none; } .nge-glow-door-leaf { transition: none; } }
 @media (max-width: 380px) { .nge-glow-tiles { grid-template-columns: 1fr; } }
+
+/* the share strip: the one public way in */
+.nge-glow-share { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 11px 12px 11px 14px; border-radius: 14px; text-align: left;
+  background: rgba(126, 202, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(126, 202, 255, 0.3); }
+.nge-glow-share-words { flex: 1; min-width: 0; }
+.nge-glow-share-words b { display: block; font-size: 14.5px; font-weight: 700; color: #fff; }
+.nge-glow-share-words b + span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: #a9bddc; }
+.nge-glow .nge-glow-share-btn { flex: 0 0 auto; font: inherit; font-size: 13.5px; font-weight: 700; padding: 9px 14px; border-radius: 999px; border: 0; cursor: pointer; white-space: nowrap;
+  color: #06101f; background: #7ecaff; box-shadow: 0 0 14px rgba(126, 202, 255, 0.35); transition: background 0.15s, transform 0.2s; }
+.nge-glow .nge-glow-share-btn:hover { background: #a6dbff; transform: translateY(-1px); }
+.nge-glow-share-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* the quieter controls below it */
 .nge-glow-opts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
