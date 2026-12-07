@@ -478,6 +478,7 @@ function growStop() {
   if (growRaf) cancelAnimationFrame(growRaf);
   if (growEnd) clearTimeout(growEnd);
   growRaf = 0; growEnd = null; growId = '';
+  try { document.body.classList.remove('nge-tree-growing'); } catch { /* fine */ }
   if (growLight) { growLight = null; setNgeLantern(null); }
 }
 /** Before the cell is shown: it starts unseen, so it never flashes whole. */
@@ -487,6 +488,8 @@ function growHide(cell: ForestCell | null) {
   const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (!cell?.soma || !per || calm) return;
   growId = cell.id;
+  // The Cell scan card waits for it (TreeInfoBox.vue).
+  try { document.body.classList.add('nge-tree-growing'); } catch { /* fine */ }
   growLight = {center: Float32Array.from(cell.soma.map((x, k) => x / per[k])), scaleNm: Float32Array.from(per), radiusNm: 1, heightNm: 0, intensity: 1, shadow: 0, mask: null};
   setNgeLantern(growLight);
 }
