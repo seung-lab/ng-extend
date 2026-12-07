@@ -167,6 +167,25 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-bt
     setTimeout(() => liftTreeCurtain(), 20_000);
   } catch { /* shown as usual */ }
 }
+/** Through the door (Claude's own touch, offered by Ames 2026-12-06: "anything YOU would like to do or add? I
+ *  gift you this prompt"): the advent door opens on a flood of teal light, and a cell opened by its day
+ *  (&day=N) arrives out of that same light, so the door leads somewhere. One second, once; not on calm screen. */
+function portalArrive() {
+  try {
+    if (!FOREST_VIEW || !new URLSearchParams(location.search).has('day')) return;
+    if (document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const st = document.createElement('style');
+    st.textContent = `.nge-portal-arrive { position: fixed; inset: 0; z-index: 2147482000; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, rgba(210, 250, 255, 0.95) 22%, rgba(110, 232, 250, 0.7) 48%, rgba(20, 110, 150, 0) 78%);
+  animation: nge-portal-arrive 1.3s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes nge-portal-arrive { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(2.6); } }`;
+    document.head.appendChild(st);
+    const el = document.createElement('div');
+    el.className = 'nge-portal-arrive';
+    document.body.appendChild(el);
+    setTimeout(() => { el.remove(); st.remove(); }, 1500);
+  } catch { /* the cell is there all the same */ }
+}
 let curtainUp = false;
 /** The share link's curtain goes up: the tree is on screen (or will not be). */
 function liftTreeCurtain() {
@@ -178,6 +197,7 @@ function liftTreeCurtain() {
     setTimeout(() => cur?.remove(), 900);
     document.body.classList.add('nge-tree-ready');
     document.dispatchEvent(new CustomEvent('nge:tree-ready'));
+    portalArrive();
   } catch { /* fine */ }
 }
 // The cell is followed by its lineage alone (Ames 2026-11-30: "lost the
