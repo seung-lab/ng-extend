@@ -24,8 +24,8 @@ export interface ForestCell {
   color: number; bulbs: V3[]; hooks: V3[]; snow: V3[]; lo: V3; hi: V3;
 }
 const param = (k: string) => { try { return new URLSearchParams(location.search).get(k); } catch { return null; } };
-/** The forest is held on the test server until Ames opens it (2026-12-06: "deploy the menorah"). */
-export const FOREST_OPEN = location.hostname.startsWith('claude-christmas-lights-dot-') || location.hostname === 'localhost';
+/** The forest is open (Ames 2026-12-06: "deploy the forest and popup"). */
+export const FOREST_OPEN = true;
 export const FOREST_VIEW = FOREST_OPEN && (param('tree') || '').toLowerCase() === 'forest';
 /** The first and last days of December a cell arrives. */
 export const FOREST_FIRST = 1, FOREST_LAST = 31;   // Ames 2026-12-06: "we need to add cells for days 1-6 too"

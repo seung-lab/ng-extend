@@ -2,6 +2,16 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T02:08:00Z",
+      "title": "The Magical Neuron Forest",
+      "items": [
+        "A new share link, /?tree=forest, opens the Magical Neuron Forest: an advent calendar where one more decorated neuron arrives every day of December, mouse and fruit fly cells each at its true size.",
+        "The row of days along the bottom glides to each cell, which stands alone with its own card. The whole forest pulls back out to all of them.",
+        "The green bulb button beside the chat box opens a new card with a tile for each place: today's door, the Magical Forest, the Neuron Menorah, the Big Tree and the Fly Tree.",
+        "The same card has a new Snow flurries switch, which sends snow drifting across the game at once and again every few minutes while it is on."
+      ]
+    },
+    {
       "at": "2026-12-07T01:26:12.698Z",
       "title": "Back to your fragment",
       "items": [
