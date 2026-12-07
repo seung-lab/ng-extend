@@ -1,10 +1,11 @@
 {
-  "about": "The Quest Achievements ceremony (Ames 2026-12-07: \"we want a pile of achievements in chat that is fun!\"). Nurro runs it in chat at 'at' (UTC), on its own clock (scripts/post-due-chat-announcements.mjs): tier by tier, every Quest Achievement each player had already earned on launch day, each line once. Each line is the same chat row the game writes for that Achievement (achievement:quests:<id>), so a player's own catch up on their next visit does not post it again. Roll call: ew_player_quests on 2026-12-07.",
+  "about": "The Quest Achievements ceremony (Ames 2026-12-07: \"we want a pile of achievements in chat that is fun!\"). Nurro runs it in chat at 'at' (UTC), on its own clock (scripts/post-due-chat-announcements.mjs): tier by tier, the top three Quest Achievements each player had already earned on launch day, each line once. Each line is the same chat row the game writes for that Achievement (achievement:quests:<id>), so a player's own catch up on their next visit does not post it again. Roll call: ew_player_quests on 2026-12-07.",
   "at": "2026-12-07T15:30:00Z",
+  "perPlayer": 3,
   "pauseMs": { "afterNurro": 4000, "betweenPlayers": 1200, "betweenTiers": 5000 },
   "intro": "Welcome to the Quest Achievements version of Pyr! Every Quest you finish now earns Achievements, and you have already earned a pile of them. Let's hand them out!",
   "tiers": [
-    { "id": 301, "at": 1, "name": "Power Bar", "intro": "First up, the Power Bar, for everyone who has finished a Quest. Snacks for all!" },
+    { "id": 301, "at": 1, "name": "Power Bar", "intro": "First up, the Power Bar, for finishing a first Quest. Snacks for all!" },
     { "id": 302, "at": 5, "name": "Walking Stick", "intro": "Five Quests earns the Walking Stick. Those axons are steep." },
     { "id": 303, "at": 10, "name": "Lantern", "intro": "Ten Quests lights the Lantern." },
     { "id": 304, "at": 25, "name": "Case File", "intro": "25 Quests! These detectives cracked the Case File." },

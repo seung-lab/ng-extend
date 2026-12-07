@@ -228,7 +228,9 @@ async function postQuestCeremony() {
   let first = true;
   for (const t of c.tiers) {
     // Fewest Quests first within a tier, so the top questers close each tier.
-    const list = c.rollCall.filter(p => p.quests >= t.at).sort((a, b) => a.quests - b.quests);
+    // Each player's top few only (Ames: "just top 3 achievements per player").
+    const top = c.perPlayer || 3;
+    const list = c.rollCall.filter(p => p.quests >= t.at && c.tiers.filter(x => x.at > t.at && p.quests >= x.at).length < top).sort((a, b) => a.quests - b.quests);
     if (!list.length) continue;
     if (!first) await wait(pause.betweenTiers);
     first = false;
