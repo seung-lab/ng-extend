@@ -200,15 +200,15 @@ export const TALK = {
     ways: [
       { name: 'Cell mapping', text: 'Proofreading',
         modes: [
-          { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players' },
-          { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players' },
+          { name: 'BC Challenge', when: 'Launched Nov 9', n: 567, text: 'bipolar cells, 14 players' },
+          { name: 'Lost Fragments', when: 'Launched Nov 20', n: 97, text: 'lost fragments, 13 players' },
         ],
         /** The Before Pyr bipolar line was tried and omitted (Ames 2026-12-06). */
         next: null as null | { name: string; when: string; text: string } },
       { name: 'Quests', text: 'All other activities, such as annotation',
         modes: [
-          { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators' },
-          { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'cells answered by 7 annotators so far' },
+          { name: 'Cilia Quest 1', when: 'Launched Oct 13', n: 2582, text: 'cells, 16 players' },
+          { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'cells, 7 players' },
         ],
         next: { name: 'Glia Quest', when: 'Coming early December', text: '' } as null | { name: string; when: string; text: string } },
     ],
