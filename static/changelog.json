@@ -2,7 +2,7 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
-      "at": "2026-12-05T15:22:00Z",
+      "at": "2026-12-07T14:53:00Z",
       "title": "Quest Achievements",
       "items": [
         "Quests have their own Achievements now: 42 of them, from the Power Bar at your first Quest to The Grail at 10,000.",
@@ -12,7 +12,17 @@
         "Labeling glia in Lost Fragments gets confetti, like any other Quest.",
         "Weekly Champions counts glia Quests too, and the podium is now Top Questers.",
         "My Week in Science shows your Quests and Lost Fragments.",
-        "Moving a Trophy Case section up or down is saved again."
+        "Moving a Trophy Case section up or down is saved again.",
+        "Nurro hosts an awards ceremony in chat, handing out everyone’s Quest Achievements."
+      ]
+    },
+    {
+      "at": "2026-12-07T14:49:00Z",
+      "title": "Holiday links open faster when you are signed in",
+      "items": [
+        "The Magical Neuron Forest and the tree links no longer reload themselves before they open when you are signed in to Pyr.",
+        "On a short screen, the forest's row of days keeps its round day buttons in rows instead of one squashed sliding line.",
+        "The forest has a share address of its own, the game's address with /advent.html on the end, which shows its picture where you paste it. Copy link gives you that address."
       ]
     },
     {

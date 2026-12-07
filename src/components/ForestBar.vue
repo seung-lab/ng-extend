@@ -43,7 +43,8 @@ const sub = computed(() => {
 const copied = ref(false);
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 async function copyLink() {
-  const url = `${location.origin}/?tree=forest${forestFocus.value ? `&day=${forestFocus.value.day}` : ''}`;
+  // By way of the share page (static/advent.html), which gives the link its own picture and title where it is pasted.
+  const url = `${location.origin}/advent.html${forestFocus.value ? `?day=${forestFocus.value.day}` : ''}`;
   try { await navigator.clipboard.writeText(url); }
   catch {
     const t = document.createElement('textarea'); t.value = url; t.style.position = 'fixed'; t.style.opacity = '0';
@@ -149,8 +150,9 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
   .nge-forest-bar .nge-forest-sub, .nge-forest-bar .nge-forest-gap { display: none; }
   .nge-forest-head { margin-bottom: 0.5em; }
   .nge-forest-bar--folded .nge-forest-head { margin-bottom: 0; }
-  .nge-forest-bar .nge-forest-days { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 2px; scrollbar-width: thin; }
-  .nge-forest-bar .nge-forest-days button { flex: 0 0 auto; min-width: 2em; height: 2em; font-size: 0.88em; }
+  /* the days stay whole and in rows, only smaller: one sliding line squashed them behind a scrollbar (report 716's picture; Ames 2026-12-07: "that bottom bar is NO GOOD") */
+  .nge-forest-bar .nge-forest-days { gap: 0.3em; }
+  .nge-forest-bar .nge-forest-days button { min-width: 2.2em; height: 2.2em; font-size: 0.86em; }
   .nge-forest-bar { max-width: min(64em, calc(100vw - 24px)); }
 }
 .nge-forest-title { font: 700 1.15em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #fff; text-shadow: 0 0 1em rgba(126, 210, 255, 0.65); }
@@ -162,6 +164,9 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
 .nge-forest-bar button.nge-forest-all { padding: 0 1.1em; margin-right: 0.5em; color: #dff3ff; background: radial-gradient(120% 140% at 50% 120%, rgba(90, 190, 255, 0.34), rgba(14, 22, 50, 0.85) 75%);
   box-shadow: inset 0 0 0 1px rgba(140, 215, 255, 0.7), 0 0 1.2em rgba(80, 170, 255, 0.28); }
 .nge-forest-bar button.nge-forest-on { color: #04101f; background: linear-gradient(180deg, #c9f1ff, #6fc8ff); box-shadow: 0 0 1.1em rgba(110, 200, 255, 0.75); }
+/* hover keeps each button's own look and only lifts its light: the plain hover swapped the lit button's fill for a dim one (Ames 2026-12-07: "hover state here is jarring") */
+.nge-forest-bar button.nge-forest-all:hover:not(:disabled) { color: #fff; background: radial-gradient(120% 140% at 50% 120%, rgba(110, 205, 255, 0.46), rgba(14, 22, 50, 0.85) 75%); box-shadow: inset 0 0 0 1px rgba(170, 228, 255, 0.9), 0 0 1.4em rgba(90, 180, 255, 0.4); transform: none; }
+.nge-forest-bar button.nge-forest-on:hover:not(:disabled) { color: #04101f; background: linear-gradient(180deg, #dcf6ff, #86d2ff); box-shadow: 0 0 1.3em rgba(120, 205, 255, 0.85); transform: none; }
 .nge-forest-bar button.nge-forest-later { cursor: default; opacity: 0.32; box-shadow: inset 0 0 0 1px rgba(126, 202, 255, 0.25); background: transparent; }
 /* The forest's credit moves up out of the bar's way on a narrow window; the spin button too. */
 body.nge-forest-view .nge-tree-credit { bottom: auto; top: 60px; }
