@@ -19,7 +19,10 @@
  *   title: "Lab meeting"
  *   item:  "Watch the story of Pyr so far, as told at the Seung Lab meeting: open the menu at the top right and choose Lab meeting."
  */
-export const LAB_MEETING_FOR_PLAYERS = false;
+// Launched 2026-12-07 (Ames: "open them to everyone and I want the players to
+// see the full talk"): everyone has the menu entry and the two demo links,
+// and everyone gets the full talk, not the shorter player version.
+export const LAB_MEETING_FOR_PLAYERS = true;
 
 export const TALK = {
   /** The day these numbers were last copied from the deck. */

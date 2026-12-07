@@ -1141,8 +1141,14 @@ async function prepareJump(segId: string): Promise<{ ok: boolean; keep: boolean 
   if (t && String(t.segment_id) === segId) return { ok: true, keep: true };
   // As in switchToClaim: the quest goes before the working claim is saved.
   document.dispatchEvent(new CustomEvent('nge:leaving-for-cell', { detail: { segId } }));
+  const onScreen = myOpenClaims.value.filter(c => c.taskId != null && !endedClaims.has(c.taskId) && claimInView(c));
+  const leaving = workingTaskId ?? (onScreen.length === 1 ? onScreen[0].taskId as number : null);
   if (!(await leaveCurrentWork(null))) return { ok: false, keep: false };
   setWorkingTask(null);
+  // The claim's marks were saved with its view, and go with it: they stayed
+  // on screen over the next cell, and into the next claim (toknow, reports
+  // 713 and 714). Its ↗ brings them back.
+  if (leaving) { rememberLeftMarks(leaving); clearRememberedMarks(null); }
   return { ok: true, keep: false };
 }
 /** keep: add the cell to the view instead of replacing it (your own working claim). */
@@ -1243,7 +1249,7 @@ async function claimCellNow(cell: typeof cells.value[0]) {
     const leftOther = !!leftId && leftId !== claimed?.id;
     const opened = openStartLink(cell.startLink);
     if (opened) { openLight(claimed?.id, cell); jumpedSegId.value = cell.segId; if (claimed) void freshenClaimView(claimed.id, backend); }
-    if (!opened && !leftId) clearRememberedMarks(claimed?.id);
+    if (!opened) clearRememberedMarks(claimed?.id);
     if (!opened && (cell.quest || ((isHuntCandidate(cell) || leftOther || !claimInView(cell)) && (cell.nucCoords || cell.somaCoords)))) {
       if (leftOther) freshLayersForClaim();
       jumpToCell(cell.segId, cell.nucCoords || cell.somaCoords, cell.nucleusId, false, cell.liveSegId);

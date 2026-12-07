@@ -10,7 +10,7 @@ import { makeLayer } from 'neuroglancer/layer';
 import { SegmentationUserLayer } from 'neuroglancer/segmentation_user_layer';
 import { ngeGrapheneSelectionUnderMouse, ngeGrapheneFindPath, ngeGrapheneBranchGraph, ngeGraphenePieceOf, ngeGrapheneThickness, ngeGrapheneBoxesOf, SegmentSelection } from 'neuroglancer/datasource/graphene/frontend';
 import { branchSegments, nearestPiece, piecesBeyond, edgeEnds, stretchAround, type BranchGraph, type BranchWay } from './branch_tree';
-import { MEC_KINDS, MEC_AIS, MEC_EDGE, MEC_SOMA, startXyz, isMec, meshEdgeSpots, maskEdgeSpots, cellMeshLoad, dataBoundsNm, AXON_LAYER, mecKindOfLayer, mecLayers, segBoundsNm, EDGE_NM, type MecKind } from './mec_marks';
+import { MEC_KINDS, MEC_AIS, MEC_EDGE, MEC_SOMA, startXyz, isMec, meshEdgeSpots, maskEdgeSpots, cellMeshLoad, dataBoundsNm, AXON_LAYER, mecKindOfLayer, mecLayers, segBoundsNm, EDGE_NM, layerKey, type MecKind } from './mec_marks';
 import { currentSegLayer, currentSegLayerName, findDatasetBySegName, findDatasetByCanonical, canonicalDataset } from '../datasets';
 import { useUserPreferencesStore, useProofreadingBackendStore } from '../store';
 import { setNgeMeshTint, getNgeMeshTint, type NgeMeshTint } from 'neuroglancer/mesh/nge_tint';
@@ -1401,8 +1401,7 @@ export function tintRadiusNm(): number {
  *  on each layer's tab, for all of them at once. Off hides the strokes in 2D
  *  and the colour on the cell in 3D, and nothing is deleted. */
 export function highlightsShown(): boolean {
-  // The lab's MEC layers are switched from their own tabs, not from here.
-  const layers = highlightLayers().filter(l => !l.style.lab);
+  const layers = switchedLayers();
   return !layers.length || layers.some(l => l.managed.visible !== false);
 }
 /** Calls back whenever a layer is added, removed, shown or hidden. */
@@ -1412,9 +1411,16 @@ export function onLayersChanged(cb: () => void): () => void {
   signal.add(cb);
   return () => { signal.remove(cb); };
 }
+/** The layers Show / Hide switches: the player's own colors. A lab layer
+ *  counts too when one of the player's colors paints into it, as Checked does
+ *  on MEC (toknow, report 709: Hide left Checked showing). The lab's other
+ *  layers are switched from their own tabs. */
+function switchedLayers() {
+  const mine = new Set(highlightStyles().filter(st => !st.lab).map(st => layerKey(st.layer)));
+  return highlightLayers().filter(l => !l.style.lab || mine.has(layerKey(l.managed.name)));
+}
 export function setHighlightsShown(on: boolean) {
-  for (const { managed, style } of highlightLayers()) {
-    if (style.lab) continue;
+  for (const { managed } of switchedLayers()) {
     if ((managed.visible !== false) !== on) managed.setVisible(on);
   }
   scheduleTint();

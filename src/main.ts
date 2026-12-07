@@ -75,7 +75,7 @@ import {runPendingDatasetTour} from './dataset_tour';
 import App from 'components/App.vue';
 import TriagePage from 'components/TriagePage.vue';
 import {useIssueTagStore, useLayersStore, useProofreadingBackendStore, useSegmentAnnotationStore, useSplitMergeOverlayStore, useUserPreferencesStore, useVolumesStore} from 'src/store';
-import {exitGrapheneTool, activeGrapheneToolKind, cutToolLayer} from './widgets/graphene_tool_utils';
+import {exitGrapheneTool, activeGrapheneToolKind, cutToolLayer, restoreLayerAfterTool} from './widgets/graphene_tool_utils';
 import {Viewer} from 'neuroglancer/viewer';
 import {setDefaultInputEventBindings} from 'neuroglancer/ui/default_input_event_bindings';
 import {bindDefaultCopyHandler, bindDefaultPasteHandler} from 'neuroglancer/ui/default_clipboard_handling';
@@ -1395,6 +1395,7 @@ function observeSplitMergeTools() {
 
     } else {
       // Tool DOM disappeared
+      if (wasMulticutActive || wasMergeActive) restoreLayerAfterTool();
       if (wasMulticutActive) {
         const recentError = store.resultFlash === 'error';
         if (splitSubmitted && !recentError) {
