@@ -603,7 +603,7 @@ onUnmounted(() => {
       <!-- Bars and side numbers: datasets, triage, who edits, retention -->
       <section v-else-if="rowSlide" :key="scene.id" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ rowSlide.kicker }}</div><h2 class="lm-h on">{{ rowSlide.title }}</h2></div>
-        <div class="lm-rows-wrap">
+        <div class="lm-rows-wrap" :class="{ 'lm-rows-wrap--solo': !rowSlide.stats.length }">
           <div class="lm-rows">
             <div v-for="(r, i) in rowSlide.rows" :key="r.strong" class="lm-row" :class="{ on: after(500 + i * 450) }">
               <div class="lm-row-l"><b>{{ r.strong }}</b> <em>{{ r.gold }}</em><template v-if="!r.rest.startsWith(',')">&nbsp;</template>{{ r.rest }}</div>
@@ -611,7 +611,7 @@ onUnmounted(() => {
             </div>
             <div v-if="rowSlide.key.length" class="lm-key" :class="{ on: after(2200) }"><span v-for="k in rowSlide.key" :key="k.label"><i :style="{ background: k.c }" />{{ k.label }}</span></div>
           </div>
-          <div class="lm-side">
+          <div v-if="rowSlide.stats.length" class="lm-side">
             <div v-for="(s, i) in rowSlide.stats" :key="s.label" class="lm-side-item" :class="{ on: after(1500 + i * 350) }"><b>{{ s.big }}</b><span>{{ s.label }}</span></div>
           </div>
         </div>
@@ -1327,6 +1327,7 @@ onUnmounted(() => {
 .lm-row-track { display: flex; gap: 2px; height: calc(var(--u) * 2); margin-top: calc(var(--u) * .6); }
 .lm-row-fill { display: block; height: 100%; width: 0; min-width: 0; transition: width 1.3s cubic-bezier(.2, .9, .2, 1); }
 .lm-row-fill:first-child { box-shadow: 0 0 14px rgba(63, 216, 255, .5); }
+.lm-rows-wrap--solo { grid-template-columns: 1fr; max-width: calc(var(--u) * 66); }
 .lm-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.5); padding-left: calc(var(--u) * 2.4); border-left: 1px solid rgba(63, 216, 255, .4); }
 .lm-side-item { opacity: 0; transform: translateY(12px); transition: all .6s; }
 .lm-side-item.on { opacity: 1; transform: none; }

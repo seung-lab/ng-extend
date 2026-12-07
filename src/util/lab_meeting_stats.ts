@@ -180,12 +180,9 @@ export const TALK = {
       { name: 'MEC', edits: 7790, players: 8 },
       { name: 'Pinky sandbox', edits: 2874, players: 47 },
     ],
-    stats: [
-      { big: '97', label: 'Lost Fragments fixed since Nov 20' },
-      { big: '12 players', label: 'have sent Lost Fragments' },
-      { big: '11,605', label: 'fragments in the Lost Fragments pool' },
-    ],
-    note: 'Edits: merges plus cuts, Sep 28 to Dec 2, 2026 (10:40 AM ET); 3 admin accounts left out; 3 edits on other datasets not shown. Pinky sandbox: tutorials and practice. Lost Fragments fixed: through Dec 4. Source: Pyr database, Dec 2, 2026.',
+    /** The three Lost Fragments figures were dropped (Ames 2026-12-06). */
+    stats: [] as { big: string; label: string }[],
+    note: 'Edits: merges plus cuts, Sep 28 to Dec 2, 2026 (10:40 AM ET); 3 admin accounts left out; 3 edits on other datasets not shown. Pinky sandbox: tutorials and practice. Source: Pyr database, Dec 2, 2026.',
   },
 
   play: {
