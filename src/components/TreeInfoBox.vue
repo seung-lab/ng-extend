@@ -31,7 +31,7 @@ const FLY: Row[] = [
   ['Cell type', ['CT1']],
   ['Species', ['Fruit fly']],
   ['Brain region', ['Optic lobe: medulla and lobula']],
-  ['Function', ['Helps the fly see motion']],
+  ['Function', ["Helps the fly's motion detectors work out which way things are moving"]],
   ['Neurotransmitter', ['GABA (inhibitory)']],
   ['Synapses', ['69,948 inputs', '98,624 outputs']],
   ['Length', ['About 10 cm of branches']],
@@ -40,7 +40,7 @@ const MOUSE: Row[] = [
   ['Cell type', ['Pyramidal cell']],
   ['Species', ['Mouse']],
   ['Brain region', ['Medial entorhinal cortex']],
-  ['Function', ["Part of the brain's map of where you are"]],
+  ['Function', ['A neuron in a brain region that helps the mouse keep track of where it is']],
   ['Mapped by', ['Pyr players']],
 ];
 // The menorah (Ames 2026-12-06): nine Mi1 cells, and which night it is.
@@ -49,7 +49,7 @@ const MENORAH: Row[] = [
   ['Cell type', ['Mi1, nine of them']],
   ['Species', ['Fruit fly']],
   ['Brain region', ['Optic lobe: medulla']],
-  ['Function', ['Passes signals from the eye on to the cells that see motion']],
+  ['Function', ["Passes signals about brightening to the fly's motion detectors"]],
   ['Neurotransmitter', ['Acetylcholine (excitatory)']],
   ['Candles lit', [hanukkahNow() || night < 8 ? (night ? `Night ${night} of Hanukkah` : 'The shamash, the helper candle') : 'All eight nights']],
 ];
@@ -102,7 +102,10 @@ function arrive() {
     await nextTick();
     drawFrame();
     try { obs = new ResizeObserver(drawFrame); if (cardEl.value) obs.observe(cardEl.value); } catch { /* drawn once */ }
-  }, 900);
+    // After the cell and every animation on it: the string lights itself bottom to top (2.6 s), then the ornaments
+    // pop on (Ames 2026-12-06: "wait to load the [card] in until AFTER ... ALL the animations on the cell load").
+    // The menorah has no string; calm screen has no animations.
+  }, MENORAH_VIEW || document.body.classList.contains('nge-calm') ? 900 : 5200);
 }
 onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); document.removeEventListener('nge:tree-ready', arrive); });
 </script>
