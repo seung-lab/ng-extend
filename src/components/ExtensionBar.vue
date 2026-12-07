@@ -91,6 +91,7 @@ import { transitionDone } from '../util/dataset_transition';
 import {FLY_TREE_VIEW, MENORAH_VIEW, TREE_VIEW} from '../util/neuron_lights';
 import {FOREST_VIEW} from '../util/forest';
 import ForestBar from './ForestBar.vue';
+import MenorahBar from './MenorahBar.vue';
 import TreeDoorPrompt from './TreeDoorPrompt.vue';
 import TreeInfoBox from './TreeInfoBox.vue';
 import {useTutorialStore} from '../store-pyr';
@@ -1505,6 +1506,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <TreeDoorPrompt v-if="showTreeDoor" :fly="FLY_TREE_VIEW" @close="showTreeDoor = false" />
   <TreeInfoBox v-if="TREE_VIEW" :fly="FLY_TREE_VIEW" />
   <ForestBar v-if="FOREST_VIEW" />
+  <MenorahBar v-if="MENORAH_VIEW" />
   <!-- Invite only for now (Ames 2026-10-24): players not on Pilot testers. -->
   <beta-gate />
   <principles-gate />

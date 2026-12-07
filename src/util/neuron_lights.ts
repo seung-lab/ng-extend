@@ -27,6 +27,7 @@ import {BIG_TREE, FLY_TREE, MENORAH_TREE, SANDBOX_TREE, segKey, TREES, type Holi
 import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
+import {ref} from 'vue';
 import {FOREST_VIEW, forestCells, forestFocus, forestFrame, loadForest, type ForestCell} from './forest';
 
 /** How bright each bulb, its halo and its bloom are (added light).
@@ -339,10 +340,25 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
 
 /** The menorah's flames: the shamash and tonight's candles, each a tall
  *  warm flame with a pale heart and a soft glow round it. They are made in
- *  the order they are lit: the shamash, then the newest candle first. */
+ *  the order they are lit: the shamash, then the newest candle first.
+ *
+ *  The shamash lights itself. Tonight's candles are lit by the viewer, one a
+ *  press of "Light a candle" (components/MenorahBar.vue; Ames 2026-12-06). */
 let flameCount = 0;
+/** How many of tonight's candles the viewer has lit. */
+export const candlesLit = ref(0);
+/** When each flame was lit (by its place in the lighting order); none: unlit. */
+let litAt: (number | undefined)[] = [], litNight = -1;
+export function lightCandle() {
+  if (candlesLit.value >= flameCount - 1) return;
+  litAt[++candlesLit.value] = performance.now();
+  if (showing && !flameRaf) flameRaf = requestAnimationFrame(flameFrame);
+}
+/** Every candle but the shamash goes out, to be lit again. */
+export function snuffCandles() { litAt = []; candlesLit.value = 0; }
 function buildFlames(per: [number, number, number], tree: HolidayTree) {
   const night = hanukkahNight();
+  if (night !== litNight) { litNight = night; snuffCandles(); }
   const all = tree.flames!;
   const order = [0];
   for (let k = Math.min(night, all.length - 1); k >= 1; k--) order.push(k);
@@ -369,7 +385,6 @@ function buildFlames(per: [number, number, number], tree: HolidayTree) {
   haloGlow = {positions: hp, colors: new Float32Array(hc), sizesNm: hs, count: n * 2, nmRight: right};
 }
 /** The candles are lit one at a time, then every flame flickers on its own. */
-const FLAME_EACH_MS = 650;
 let flameRaf = 0, flameLast = 0;
 function flameFrame(now: number) {
   flameRaf = 0;
@@ -381,7 +396,8 @@ function flameFrame(now: number) {
   const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   for (let i = 0; i < flameCount; i++) {
     // catching: a quick flare as the candle takes, then its steady flame
-    const u = (t - 500 - i * FLAME_EACH_MS) / 450;
+    const at = litAt[i];
+    const u = i === 0 ? (t - 500) / 450 : at === undefined ? 0 : calm ? 1 : (now - at) / 450;
     const lit = u <= 0 ? 0 : u < 1 ? u * (1.5 - 0.5 * u) : 1;
     const fl = calm ? 1 : 0.86 + 0.09 * Math.sin(s * 7.3 + i * 2.1) + 0.06 * Math.sin(s * 13.7 + i * 5.3) + 0.04 * Math.sin(s * 23.1 + i);
     const f = lit * fl, g = lit * (0.92 + 0.5 * (fl - 0.86));
