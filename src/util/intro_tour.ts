@@ -1676,6 +1676,10 @@ export async function startIntroTour() {
     // the partner cells are there from their beat on, and gone if we step back
     if (i < SYN) hideCell(t.synapsePartner);
     if (i < SYN2) hideCell(t.syn2Partner);
+    // Started part way in (the Lab meeting's demo link opens the action potential step): the cells
+    // an earlier beat brings in are shown too, so the orange next cell is there (Ames 2026-12-07).
+    if (i > SYN) showCell(t.synapsePartner, PARTNER_COLOR);
+    if (i > SYN2) showCell(t.syn2Partner, SYN2_COLOR);
     // what happens in this beat
     // out to the edge of the cell for its stats card, home for the soma,
     // out by the dendrite tips, down the axon, over the synapse
