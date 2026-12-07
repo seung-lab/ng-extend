@@ -2824,7 +2824,8 @@ span.nge-notif-reply-part { cursor: default; }
    container measured by its inline size has no width at all (the card came up empty, Ames 2026-12-06). */
 .nge-advent-card { position: relative; display: block; margin: 0 auto; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 8px; overflow: hidden;
   width: min(100%, 1500px, calc((88 * var(--nge-vh, 1vh) - 110px) * 1.6667)); aspect-ratio: 5 / 3; container-type: inline-size; }
-.nge-advent-card .nge-advent-img { width: 100%; height: 100%; max-height: none; margin: 0; border: 0; object-fit: cover; }
+/* The picture fills its card exactly. The picture-only rule further down is as specific and comes later, so it won: the picture sat 17 px in from each side and the snow in front of the door showed past it (seen on live 2026-12-07). */
+.nge-notif-detail-layout .nge-advent-card .nge-advent-img { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; object-fit: cover; }
 .nge-advent-words { position: absolute; left: 0; right: 0; top: 5.2%; text-align: center; pointer-events: none; font: 800 1.9cqw/1.2 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.34em; text-transform: uppercase;
   color: #ffe6b3; text-shadow: 0 0 1em rgba(255, 179, 71, 0.66), 0 2px 10px #000; }
 .nge-advent-words b { display: block; margin-top: 0.25em; font: 900 4.4cqw/1.1 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.14em; color: #fff7dc; text-shadow: 0 0 0.6em rgba(95, 233, 255, 0.8), 0 2px 12px #000; }
