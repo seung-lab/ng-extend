@@ -220,6 +220,8 @@ const PRACTICE: Record<string, Practice> = {
     ],
     after: 'Both checked.',
   },
+  // The box to try freely on the last step: nothing is marked right or wrong.
+  tour: { cell: DEMO, want: [], right: [], hint: [], after: '' },
 };
 const note = (kind: 'ok' | 'warn' | '', html: string) => `<div class="nge-hud-note${kind ? ' nge-hud-note--' + kind : ''}">${html}</div>`;
 const rowOf = (c: Cell): QuestRow => ({
@@ -252,6 +254,7 @@ function openBox(id: keyof typeof PRACTICE, tries = 0) {
   const onChanged = () => {
     const now = checksFor(row).map(pickOf);
     let said = '';
+    if (!p.want.length) { try { placeConfirmed(row); } catch { /* the layers are still loading */ } return; }
     p.cell.predictions.forEach((_, i) => {
       if (now[i] === seen[i]) return;
       if (now[i] && now[i] !== p.want[i]) {
@@ -409,18 +412,21 @@ ${practice('deep')}`,
   {
     part: 'When the model is wrong',
     title: 'Handy to know',
-    position: MIDDLE,
-    modal: true,
-    width: '560px',
-    html: `In a real Cilia Quest 2:
+    state: cellState(DEMO, 0),
+    position: OVER_3D,
+    width: BOX_W,
+    html: `Here is the quest box once more, on the first practice cell. Try each part:
+${practice('tour')}
 <ul>
-<li>Click <strong>C1</strong>, <strong>C2</strong> or <strong>Cilium</strong> in the box to go back and change an answer.</li>
-<li><strong>Autopilot</strong> turns the flying and slice flipping off, and the <strong>speaker</strong> turns the sounds off.</li>
-<li>After the cilium, press <strong>Submit</strong> and choose the <strong>cilium status</strong>.</li>
+<li><strong>C1</strong>, <strong>C2</strong> and <strong>Cilium</strong> get a green tick as each is done. Click one to go back and change your answer.</li>
+<li>The <strong>arrow</strong> takes you back to the point. <strong>Autopilot</strong> turns the flying and slice flipping off, and the <strong>speaker</strong> turns the sounds off.</li>
+<li>If you give both the same name, the other one switches for you.</li>
+<li>In a quest, <strong>Submit</strong> comes after the cilium: you choose the <strong>cilium status</strong> there.</li>
 </ul>
 <p>You can hold three cells at a time, and <strong>Release</strong> sends one back. Ready for a real one?</p>`,
     nextLabel: 'Open Cilia Quest 2',
     notNowLabel: 'Not now',
+    onEnter() { setTimeout(() => openBox('tour'), 300); },
   },
 ];
 /** Every box over the viewer opens with the EM beside the 3D view. */

@@ -205,6 +205,10 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.waitForTimeout(1200); await shot('t7-one');
     await next();
     check('the last box offers Open Cilia Quest 2 and Not now', (await page.textContent('.introductionStep button.next')).trim() === 'Open Cilia Quest 2' && /Not now/.test(await box()));
+    await page.waitForTimeout(1500);
+    check('the last box shows the real quest box to try', await page.locator('.introductionStep .nge-cc .nge-cc-step').count() === 3 && await page.locator('.introductionStep .nge-cc .nge-cc-pill').count() >= 4);
+    await page.keyboard.press('1'); await page.waitForTimeout(400);
+    check('any answer is taken there, with no right or wrong', !/Not this one|Right!/.test(await box()) && await layerPoints('Basal body') === 1);
     await shot('t8-last');
     { const t = await page.evaluate(() => [...document.querySelectorAll('.introductionStep')].map(e => e.innerText).join(' ')); check('no dashes in the words', !/[\u2013\u2014]/.test(t)); }
     await page.click('.introductionStep button.next'); await page.waitForTimeout(2500);
