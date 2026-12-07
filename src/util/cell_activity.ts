@@ -23,7 +23,8 @@
  * (Ames 2026-12-06). In a team session it is off: teammates edit one cell
  * together (Ames 2026-12-06).
  *
- * Retina first; add a table to TABLES to turn another dataset on.
+ * Retina, and MEC since 2026-12-06 (Ames); add a table to TABLES to turn
+ * another dataset on.
  */
 import { ref } from 'vue';
 import { authHeaders, getPcgInfo } from '../widgets/pcg_service';
@@ -44,6 +45,8 @@ import {
  *  time a browser looks. */
 const TABLES: Record<string, number> = {
   stroeh_mouse_retina: 3_216_000,
+  // MEC (hc.himc-cave.com), newest edit 8_582_468 on 2026-12-07.
+  pni_mec: 8_580_000,
 };
 const POLL_MS = 60_000;
 const BLOCK = 200;
