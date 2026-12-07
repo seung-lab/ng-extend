@@ -11,6 +11,7 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import { FOREST_FIRST, FOREST_LAST, forestAll, forestCells, forestFocus, forestNotYet } from '../util/forest';
 import { forestFly } from '../util/neuron_lights';
+import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
 
 const arrived = ref(false);
 /** Folded to its title alone (Ames 2026-12-06: "how much screen space it will take up ... a way to collapse to just
@@ -49,6 +50,11 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); document.removeEventList
     <nav v-if="arrived && forestAll.length" class="ng-extend nge-forest-bar" :class="{ 'nge-forest-bar--folded': folded }" aria-label="The forest, day by day">
       <div class="nge-forest-head">
         <div class="nge-forest-title">{{ title }}</div>
+        <!-- the forest's song on and off (Ames 2026-12-07) -->
+        <button type="button" class="nge-forest-fold nge-forest-music" :class="{ 'nge-forest-music--off': !forestMusicOn }" :aria-pressed="forestMusicOn"
+                :title="forestMusicOn ? 'Music on: Microscopic Frost. Press to turn it off' : 'Music off. Press to turn it on'" :aria-label="forestMusicOn ? 'Turn the music off' : 'Turn the music on'" @click="toggleForestMusic">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><circle cx="4.2" cy="12.2" r="1.9" fill="currentColor" /><circle cx="11.2" cy="10.4" r="1.9" fill="currentColor" /></svg>
+        </button>
         <button type="button" class="nge-forest-fold" :aria-expanded="!folded" :title="folded ? 'Show the days' : 'Fold this away'" :aria-label="folded ? 'Show the days' : 'Fold this away'" @click="fold">
           <svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
@@ -84,6 +90,9 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); document.removeEventList
 .nge-forest-head { display: flex; align-items: center; justify-content: center; gap: 0.8em; }
 .nge-forest-bar .nge-forest-fold { min-width: 0; width: 2em; height: 2em; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #9fd0ff; background: rgba(126, 202, 255, 0.1); }
 .nge-forest-fold svg { transition: transform 0.25s; }
+.nge-forest-bar .nge-forest-music { color: #ffe6b3; margin-right: -0.4em; }
+.nge-forest-bar .nge-forest-music--off { color: rgba(159, 208, 255, 0.45); }
+.nge-forest-bar--folded .nge-forest-music svg { transform: none; }
 .nge-forest-bar--folded .nge-forest-fold svg { transform: rotate(180deg); }
 .nge-forest-bar--folded { padding: 0.5em 0.7em 0.5em 1.2em; border-radius: 999px; }
 /* a slim bar where the screen is short (a laptop): smaller days, on one line that scrolls sideways */

@@ -28,6 +28,7 @@ import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
 import {ref} from 'vue';
+import {startForestMusic} from './forest_music';
 import {FOREST_VIEW, forestCells, forestDress, forestFocus, forestFrame, loadForest, type ForestCell} from './forest';
 
 /** How bright each bulb, its halo and its bloom are (added light).
@@ -198,6 +199,7 @@ function liftTreeCurtain() {
     document.body.classList.add('nge-tree-ready');
     document.dispatchEvent(new CustomEvent('nge:tree-ready'));
     portalArrive();
+    if (FOREST_VIEW) startForestMusic();
   } catch { /* fine */ }
 }
 // The cell is followed by its lineage alone (Ames 2026-11-30: "lost the
