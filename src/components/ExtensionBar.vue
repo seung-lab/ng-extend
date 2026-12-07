@@ -1892,9 +1892,10 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         </template>
         <li class="nge-menu-heading" @click.stop>Just for fun</li>
         <!-- Mind Control, the mini game (Ames 2026-11-13: "can we put this game
-             as a link in the Pyr hamburger menu too?"): for everybody on a test
-             site, for admins on the live site until it is launched (SIGNAL_OPEN). -->
-        <li v-if="SIGNAL_OPEN || backendStore.showAdminUi">
+             as a link in the Pyr hamburger menu too?"), for every player since
+             2026-12-07 ("link up browser experience in Pyr"): the game opens
+             here in Pyr, over the page (SIGNAL_OPEN is its one switch). -->
+        <li v-if="SIGNAL_OPEN">
           <div class="logoutButton button nge-menu-item" @click="playSignalController(); closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>Mind Control</span>
           </div>

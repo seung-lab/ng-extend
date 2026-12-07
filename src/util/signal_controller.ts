@@ -40,8 +40,11 @@ import {loadGlbModel} from './glb';
 import {cameraAxes} from './starship';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
 import {setStatedColor} from '../widgets/widget_utils';
-import {IS_LIVE_SITE} from './toolbar_staging';
 import {hideMobileWelcomeRef} from './mobile';
+import {introPending} from './intro_tour';
+import {openViewHere} from './local_view';
+import {addPopupHold} from './popup_queue';
+import {StatusMessage} from 'neuroglancer/status';
 import {supabase} from '../supabase';
 
 declare const NGE_BUILD: string | undefined;
@@ -1442,7 +1445,7 @@ function buildPanel() {
   document.body.appendChild(footEl);
   els = {};
   panel.querySelectorAll<HTMLElement>('[data-el]').forEach(el => { els[el.dataset.el!] = el; });
-  els.x.onclick = () => stopSignalController();
+  els.x.onclick = () => stopSignalController(true);
   els.mute.onclick = () => {
     muted = !muted; els.mute.textContent = muted ? '♪̸' : '♪'; els.mute.style.opacity = muted ? '0.5' : '1';
     if (music) music.muted = muted;
@@ -3256,10 +3259,20 @@ function closeSidePanel() {
   if (!active) return;
   try { const v = viewerNow(); if (v?.selectedLayer?.visible) v.selectedLayer.visible = false; } catch { /* panel stays */ }
 }
+/** The view the player had when the game changed the data under them: where
+ *  leaving the game takes them back to (returnToPyr). Null when the page was
+ *  already on the circuit. */
+let cameFrom: string | null = null;
 async function openCircuit(): Promise<any> {
   if (!circuitLayer()) {
     const ds = findDatasetBySegName('microns_signal');
+    try { const json = JSON.stringify(viewerNow().state.toJSON()); cameFrom = json.includes('"layers"') ? json : null; } catch { cameFrom = null; }
+    // The dataset Pyr opens on next time stays the player's own (as the
+    // holiday tree keeps it, util/neuron_lights.ts).
+    let keep: string | null = null;
+    try { keep = localStorage.getItem('nge_dataset_preference'); } catch { /* fine */ }
     if (!ds || !(await switchToDataset(ds, {forJump: true}))) throw new Error('the circuit did not open');
+    try { if (keep) localStorage.setItem('nge_dataset_preference', keep); else localStorage.removeItem('nge_dataset_preference'); } catch { /* fine */ }
   }
   for (let tries = 0; tries < 60; tries++) {
     const ml = circuitLayer();
@@ -4930,7 +4943,7 @@ function onKey(e: KeyboardEvent) {
   if (!active) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  if (e.key === 'Escape') { e.stopPropagation(); stopSignalController(); return; }
+  if (e.key === 'Escape') { e.stopPropagation(); stopSignalController(true); return; }
   if (e.key === 'Enter' && (phase === 'brief' || phase === 'done') && t?.tagName !== 'BUTTON') {
     const go = els.body?.querySelector('.nge-sig-go') as HTMLButtonElement | null;
     if (go) { e.preventDefault(); e.stopPropagation(); go.click(); }
@@ -5067,6 +5080,13 @@ async function runCountdown() {
 /** Open the game (admins on the palette, the Intro test panel, ?signal). */
 export async function playSignalController(levelAt = 0) {
   if (active) return;
+  // A new player's Starship tour comes first and plays once: the game opens
+  // neither under it nor over it. (A visitor who came by a Mind Control link
+  // came for the game, and the tour is not started on that visit: main.ts.)
+  if (document.body.classList.contains('nge-intro-on') || (!signalLinkAsked() && introPending())) {
+    StatusMessage.showTemporaryMessage('Mind Control opens once the Starship tour has finished.', 5000);
+    return;
+  }
   active = true;
   try {
     buildPanel();
@@ -5114,7 +5134,9 @@ export async function playSignalController(levelAt = 0) {
 }
 
 /** Put the controls away. The cells stay on screen to look at. */
-export function stopSignalController() {
+/** leave: the player is leaving the game (the X, Esc), so Pyr comes back
+ *  where they were (returnToPyr). Without it the game only stops. */
+export function stopSignalController(leave = false) {
   if (!active) return;
   active = false;
   cancelAnimationFrame(raf);
@@ -5156,19 +5178,54 @@ export function stopSignalController() {
   if (panel) { const p = panel; p.classList.add('nge-sig--out'); setTimeout(() => p.remove(), 400); panel = null; }
   footEl?.remove(); footEl = null;
   try { viewerNow()?.display?.scheduleRedraw(); } catch { /* nothing to redraw */ }
+  if (leave) void returnToPyr();
 }
 
-/** Who may open the game. Everybody on a test site. On the live site it is
- *  held back until Ames launches it (admins have it on the palette and in the
- *  menu meanwhile): set this to true, with a changelog entry and Nurro's
- *  lines, and the menu entry and the ?mind link open to every player. */
-export const SIGNAL_OPEN = !IS_LIVE_SITE;
+/** Leaving the game: back to where the player was (Ames 2026-11-13: "close
+ *  the game and return to Pyr"). The game changed the data under them, so
+ *  the view they had comes back by the road a dataset switch takes, a reload
+ *  into the kept view (util/local_view.ts). The game's ?mind is taken out of
+ *  the address first, or the reload would open the game again. With no view
+ *  to go back to (the page opened on the circuit), Pyr opens as it does on a
+ *  plain visit. */
+async function returnToPyr() {
+  const before = cameFrom;
+  cameFrom = null;
+  let search = location.search;
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete('mind'); u.searchParams.delete('signal');
+    search = u.search;
+    history.replaceState(history.state, '', u.pathname + search + u.hash);
+  } catch { /* the address stays as it is */ }
+  if (before) {
+    try { await openViewHere(before); return; } catch { /* Pyr's own start, below */ }
+  }
+  location.assign(location.pathname + search);
+}
+
+/** Who may open the game: every player, on the live site too (Ames
+ *  2026-12-07: "Mind control is primarily a browser experience not a VR one -
+ *  link up browser experience in Pyr"). Until then it was held back on the
+ *  live site. This is the one switch for the menu entry, the command palette
+ *  and the ?mind link. */
+export const SIGNAL_OPEN = true;
+
+/** Does the address ask for the game (?mind, or ?signal, its first name)? */
+const SIGNAL_LINK = /[?&](?:signal|mind)(?:=(\d+))?\b/;
+export function signalLinkAsked(): boolean {
+  try { return SIGNAL_OPEN && SIGNAL_LINK.test(location.search); } catch { return false; }
+}
+
+// One popup at a time (util/popup_queue.ts): while the game is open, Pyr's own
+// popups wait their turn; the game has the whole screen.
+addPopupHold(() => active);
 
 /** ?mind in the address (or ?signal, the game's first name) opens the game
  *  once the viewer is up, and ?mind=3 opens at level 3. */
 export function startSignalController() {
   if (!SIGNAL_OPEN) return;
-  const m = /[?&](?:signal|mind)(?:=(\d+))?\b/.exec(location.search);
+  const m = SIGNAL_LINK.exec(location.search);
   if (!m) return;
   const at = m[1] ? clamp(Number(m[1]) - 1, 0, LEVELS.length - 1) : 0;
   const go = async () => {
@@ -5178,7 +5235,7 @@ export function startSignalController() {
   setTimeout(go, 1500);
 }
 
-(window as any).pyrSignal = {play: playSignalController, stop: stopSignalController, levels: LEVELS, music: () => music,
+(window as any).pyrSignal = {play: playSignalController, stop: (leave?: boolean) => stopSignalController(leave === true), levels: LEVELS, music: () => music,
   state: () => ({phase, now, visit, view, demo, tourAt, showing, gliding: !!glide, parts: [...parts.keys()], waves: waves.length, ship: {at: shipAt, fwd: shipFwd, homing, cam: shipCam, dbg: shipDbg, len: shipLenNm, nose: toScreen(shipNose()), off: Number(shipOff.toFixed(2)), due: shipDue(), away: shipAwayMove}, pin: scanPin,
     hold: [...cells.values()].filter(c => c.shown).map(c => [c.key, Number(holdOn(c).toFixed(2))]),
     spikes: [...cells.values()].filter(c => c.shown).map(c => [c.key, c.spikes]), progress, weights: conns.filter(k => (k.w ?? 1) !== 1).map(k => [k.pre, k.post, Number((k.w ?? 1).toFixed(2))])}),
