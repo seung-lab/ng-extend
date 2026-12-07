@@ -90,11 +90,12 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); document.removeEventList
 @media (max-height: 860px) {
   .nge-forest-bar { padding: 0.6em 1em 0.7em; }
   .nge-forest-bar--folded { padding: 0.4em 0.6em 0.4em 1.1em; }
-  .nge-forest-sub { display: none; }
+  .nge-forest-bar .nge-forest-sub { display: none; }
   .nge-forest-head { margin-bottom: 0.5em; }
   .nge-forest-bar--folded .nge-forest-head { margin-bottom: 0; }
-  .nge-forest-days { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 2px; scrollbar-width: thin; }
-  .nge-forest-bar button { flex: 0 0 auto; min-width: 2em; height: 2em; font-size: 0.88em; }
+  .nge-forest-bar .nge-forest-days { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 2px; scrollbar-width: thin; }
+  .nge-forest-bar .nge-forest-days button { flex: 0 0 auto; min-width: 2em; height: 2em; font-size: 0.88em; }
+  .nge-forest-bar { max-width: min(64em, calc(100vw - 24px)); }
 }
 .nge-forest-title { font: 700 1.15em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #ffe6b3; text-shadow: 0 0 1em rgba(255, 190, 80, 0.5); }
 .nge-forest-sub { margin: 0.25em 0 0.75em; color: #cfe0ff; }
