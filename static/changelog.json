@@ -2,6 +2,17 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T05:14:00Z",
+      "title": "Pyr Advent Calendar",
+      "items": [
+        "The holiday lights card has a Pyr Advent Calendar: a door that opens on today's neuron in a new tab, and a row of the week's doors to see earlier days again.",
+        "In the Magical Neuron Forest a cell you open now stands alone, and every cell is drawn at one true scale, with a scale bar in the corner.",
+        "The forest's row of days folds down to its title, and starts folded on a small screen.",
+        "The card's Snow switch sends snow flurries across the game. Snow on the decorated neurons is always on.",
+        "The cell cards on the trees, the menorah and the forest have new, science-checked lines about what each cell does."
+      ]
+    },
+    {
       "at": "2026-12-07T04:51:00Z",
       "title": "In progress cells on MEC",
       "items": [
