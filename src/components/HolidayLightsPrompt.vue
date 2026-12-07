@@ -34,13 +34,17 @@ import thumbMec from '../images/datasets/mec.png';
 import thumbFlywire from '../images/datasets/flywire.png';
 // The forest and the menorah wear pictures of themselves (Ames 2026-12-06).
 import forestArt from '../../static/images/holidays/forest-tile.jpg';
-import doorArt from '../../static/images/advent-door/door.png';
+import frameArt from '../../static/images/advent-door/frame.png';
+import leafL from '../../static/images/advent-door/leaf-left.png';
+import leafR from '../../static/images/advent-door/leaf-right.png';
 import menorahArt from '../../static/images/holidays/menorah-tile.jpg';
 import { flurriesOn, setFlurries } from '../util/flurry';
 
 const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null; white: boolean }>();
 const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, rainbow: null, snow: null, close: null });
 const goEl = ref<HTMLElement | null>(null);
+/** The card takes the focus as it opens, so no tile wears a ring it was not given (Ames 2026-12-06: "why is there gold around the big tree"). */
+const cardEl = ref<HTMLElement | null>(null);
 /** A link that opens anyone straight on the big tree (Ames 2026-12-01). */
 const copied = ref(false);
 function copyLink() {
@@ -51,6 +55,21 @@ function copyLink() {
 /** Today's door in the forest: the day of December, while its cells are arriving. */
 const today = forestToday();
 const doorDay = FOREST_OPEN && today >= FOREST_FIRST && today <= FOREST_LAST ? today : 0;
+/** A press on today's door (Ames 2026-12-06: "think of a great click animation"): the doors fly open, light and
+ *  sparks burst out across the tile, and then the day's cell opens in a new tab. */
+const doorOpening = ref(false);
+function openDoor(e: MouseEvent) {
+  const calm = document.body.classList.contains('nge-calm') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (calm || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { emit('close'); return; }   // the link as it is
+  e.preventDefault();
+  if (doorOpening.value) return;
+  doorOpening.value = true;
+  const url = `${location.origin}/?tree=forest&day=${doorDay}`;
+  setTimeout(() => {
+    if (!window.open(url, '_blank', 'noopener')) location.assign(url);
+    emit('close');
+  }, 820);
+}
 /** The week of little doors on the calendar's tile, today's in the middle where the month allows. */
 const calDays = (() => {
   const C = ['#ff4f74', '#ffcf5c', '#3ee89a', '#4fb0ff', '#c98bff', '#ff9440'];
@@ -66,14 +85,14 @@ const BULBS = ['#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#ff9440', '#c98bff',
 const at = (n: number) => n / (BULBS.length - 1);
 const dip = (t: number) => { const u = (t * 2) % 1; return 4 + 56 * u * (1 - u); };   // on the wire's two swags
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); emit('close'); } };
-onMounted(() => { goEl.value?.focus(); window.addEventListener('keydown', onKey, true); });
+onMounted(() => { cardEl.value?.focus(); window.addEventListener('keydown', onKey, true); });
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 </script>
 
 <template>
   <teleport to="body">
     <div class="nge-glow-backdrop" @click.self="emit('close')">
-      <div class="nge-glow" :class="{ 'nge-glow--dark': props.lightsOff }" role="dialog" aria-modal="true" aria-label="Holiday lights">
+      <div ref="cardEl" tabindex="-1" class="nge-glow" :class="{ 'nge-glow--dark': props.lightsOff }" role="dialog" aria-modal="true" aria-label="Holiday lights">
         <!-- the string across the card's top edge -->
         <div class="nge-glow-string" aria-hidden="true">
           <svg class="nge-glow-wire" viewBox="0 0 100 24" preserveAspectRatio="none">
@@ -92,8 +111,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
           <!-- The Pyr Advent Calendar (Ames 2026-12-06: "this needs more STYLE"): her door, glowing; the week's doors
                along the bottom, each opened one a way back to its cell, today's the bright one. -->
           <div v-if="doorDay" class="nge-glow-tile nge-glow-today">
-            <a class="nge-glow-cal-head" :href="`/?tree=forest&day=${doorDay}`" target="_blank" rel="noopener" @click="emit('close')">
-              <img class="nge-glow-cal-door" :src="doorArt" alt="">
+            <a class="nge-glow-cal-head" :class="{ 'nge-glow-cal-head--open': doorOpening }" :href="`/?tree=forest&day=${doorDay}`" target="_blank" rel="noopener" @click="openDoor">
+              <!-- her door in layers: the light behind (only once the doors part), the two leaves, the frame over them, and the sparks of a press -->
+              <span class="nge-glow-cal-door" aria-hidden="true">
+                <span class="nge-glow-cal-light"></span>
+                <img class="nge-glow-cal-leaf nge-glow-cal-leaf--l" :src="leafL" alt="">
+                <img class="nge-glow-cal-leaf nge-glow-cal-leaf--r" :src="leafR" alt="">
+                <img class="nge-glow-cal-frame" :src="frameArt" alt="">
+                <i v-for="n in 12" :key="n" class="nge-glow-cal-spark" :style="{ '--a': `${n * 30 + (n % 2) * 11}deg`, '--r': `${46 + (n * 37) % 34}px`, '--d': `${(n % 4) * 40}ms` }"></i>
+              </span>
               <span class="nge-glow-today-words"><span class="nge-glow-cal-kicker">December {{ doorDay }}</span><b>Pyr Advent Calendar</b><span>Today's neuron is waiting behind the door</span></span>
               <span class="nge-glow-cal-go">Open<i aria-hidden="true">→</i></span>
             </a>
@@ -275,7 +301,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 .nge-glow .nge-glow-tile::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 3; opacity: 0; transition: opacity 0.3s;
   background: conic-gradient(from var(--glow-run), transparent 0 60%, rgba(var(--edge, 255, 220, 150), 0.3) 74%, rgb(var(--edge, 255, 220, 150)) 92%, #fff 97%, transparent 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-.nge-glow .nge-glow-tile:hover::before { opacity: 1; animation: nge-glow-run 2.4s linear infinite; }
+.nge-glow .nge-glow-tile:hover::before { opacity: 1; animation: nge-glow-run 1.1s linear infinite; }
+.nge-glow:focus { outline: none; }
 body.nge-calm .nge-glow .nge-glow-tile:hover::before { animation: none; }
 @media (prefers-reduced-motion: reduce) { .nge-glow .nge-glow-tile:hover::before { animation: none; } }
 .nge-glow-tile:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
@@ -301,8 +328,30 @@ body.nge-calm .nge-glow .nge-glow-tile:hover::before { animation: none; }
   box-shadow: inset 0 0 0 1px rgba(140, 235, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 26px rgba(60, 220, 240, 0.12); }
 .nge-glow .nge-glow-today:hover { background-color: #0a1430; transform: none; box-shadow: inset 0 0 0 1px rgba(140, 235, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 12px 34px rgba(0, 0, 0, 0.4), 0 0 34px rgba(60, 220, 240, 0.22); }
 .nge-glow-cal-head { display: flex; align-items: center; gap: 14px; padding: 12px 14px 4px 10px; text-decoration: none; color: inherit; }
-.nge-glow-cal-door { flex: 0 0 auto; width: 62px; height: 74px; object-fit: contain; filter: drop-shadow(0 0 10px rgba(80, 230, 250, 0.55)); transition: transform 0.45s cubic-bezier(.3, 1.5, .5, 1), filter 0.3s; }
-.nge-glow-cal-head:hover .nge-glow-cal-door { transform: translateY(-2px) scale(1.08) rotate(-2deg); filter: drop-shadow(0 0 16px rgba(120, 240, 255, 0.9)); }
+/* the door: shut and unlit at rest; under the pointer its leaves part on a teal light; a press flings them wide,
+   and light and sparks burst across the tile. It neither grows nor tilts (Ames 2026-12-06). */
+.nge-glow-cal-door { position: relative; flex: 0 0 auto; width: 62px; aspect-ratio: 1096 / 1435; perspective: 260px; }
+.nge-glow-cal-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nge-glow-cal-light { position: absolute; left: 22.628%; top: 27.875%; width: 54.745%; height: 66.341%; border-radius: 50% 50% 0 0 / 16.8% 16.8% 0 0; opacity: 0;
+  background: radial-gradient(60% 50% at 50% 55%, #ffffff 0%, #c9fbff 25%, #4fe3f5 60%, #1291b8 100%); transition: opacity 0.3s; }
+.nge-glow-cal-leaf { position: absolute; top: 27.875%; height: 66.341%; width: 27.372%; backface-visibility: hidden; transition: transform 0.45s cubic-bezier(.3, 1.3, .5, 1); }
+.nge-glow-cal-leaf--l { left: 22.628%; transform-origin: 0 50%; }
+.nge-glow-cal-leaf--r { left: 50%; transform-origin: 100% 50%; }
+.nge-glow-cal-head:hover .nge-glow-cal-light { opacity: 1; }
+.nge-glow-cal-head:hover .nge-glow-cal-leaf--l { transform: rotateY(-32deg); }
+.nge-glow-cal-head:hover .nge-glow-cal-leaf--r { transform: rotateY(32deg); }
+/* the press */
+.nge-glow-cal-head--open .nge-glow-cal-light { opacity: 1; animation: nge-glow-cal-burst 0.8s cubic-bezier(.2, .7, .2, 1) both; }
+.nge-glow-cal-head--open .nge-glow-cal-leaf--l, .nge-glow-cal-head--open:hover .nge-glow-cal-leaf--l { transform: rotateY(-112deg); transition: transform 0.38s cubic-bezier(.3, 1.5, .5, 1); }
+.nge-glow-cal-head--open .nge-glow-cal-leaf--r, .nge-glow-cal-head--open:hover .nge-glow-cal-leaf--r { transform: rotateY(112deg); transition: transform 0.38s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes nge-glow-cal-burst { 0% { box-shadow: 0 0 0 0 rgba(200, 250, 255, 0.9), 0 0 0 0 rgba(120, 235, 255, 0.5); }
+  45% { box-shadow: 0 0 30px 60px rgba(210, 252, 255, 0.85), 0 0 60px 150px rgba(120, 235, 255, 0.45); }
+  100% { box-shadow: 0 0 60px 420px rgba(235, 254, 255, 0.96), 0 0 80px 520px rgba(160, 242, 255, 0.6); } }
+.nge-glow-cal-spark { position: absolute; left: 50%; top: 62%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; opacity: 0; pointer-events: none; z-index: 4;
+  background: #fff; box-shadow: 0 0 6px 2px #9ff3ff, 0 0 12px 4px rgba(255, 220, 150, 0.6); }
+.nge-glow-cal-head--open .nge-glow-cal-spark { animation: nge-glow-cal-spark 0.7s cubic-bezier(.15, .7, .3, 1) var(--d) both; }
+@keyframes nge-glow-cal-spark { 0% { opacity: 0; transform: rotate(var(--a)) translateX(0) scale(0.4); } 15% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(calc(var(--r) * 2.6)) scale(1.3); } }
 .nge-glow-today-words { flex: 1; min-width: 0; }
 .nge-glow-cal-kicker { display: block; font: 700 10.5px 'Inter', sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #7feaf7; }
 .nge-glow-today b { margin: 2px 0 0; font-size: 18px; font-weight: 800; letter-spacing: -0.01em;
@@ -327,7 +376,7 @@ body.nge-calm .nge-glow .nge-glow-tile:hover::before { animation: none; }
 .nge-glow-cal a.nge-glow-cal--today:hover { transform: translateY(-2px) scale(1.06); }
 .nge-glow-cal a:focus-visible, .nge-glow-cal-head:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; border-radius: 10px; }
 body.nge-calm .nge-glow-cal--today { animation: none; }
-@media (prefers-reduced-motion: reduce) { .nge-glow-cal--today { animation: none; } .nge-glow-cal a, .nge-glow-cal-door { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nge-glow-cal--today { animation: none; } .nge-glow-cal a, .nge-glow-cal-leaf { transition: none; } }
 @media (max-width: 380px) { .nge-glow-tiles { grid-template-columns: 1fr; } }
 
 /* the share strip: the one public way in */

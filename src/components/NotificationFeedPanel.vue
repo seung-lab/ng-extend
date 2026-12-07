@@ -2797,17 +2797,20 @@ span.nge-notif-reply-part { cursor: default; }
 /* The advent door: the forest, and Ames's door standing in it in layers (a light, two leaves, the frame over
    them), so the leaves can swing. Places are shares of the door's own picture (1096 x 1435). */
 .nge-advent { width: 100%; text-align: center; }
-.nge-advent-card { position: relative; display: inline-block; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 8px; max-width: 100%; container-type: inline-size; overflow: hidden; }
-.nge-advent-card .nge-advent-img { width: auto; max-width: 100%; max-height: min(900px, calc(88 * var(--nge-vh, 1vh) - 110px)); margin: 0; }
+/* A width of its own (the picture is 5 wide to 3 high), so the sizes inside can follow it: left to its content, a
+   container measured by its inline size has no width at all (the card came up empty, Ames 2026-12-06). */
+.nge-advent-card { position: relative; display: block; margin: 0 auto; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 8px; overflow: hidden;
+  width: min(100%, 1500px, calc((88 * var(--nge-vh, 1vh) - 110px) * 1.6667)); aspect-ratio: 5 / 3; container-type: inline-size; }
+.nge-advent-card .nge-advent-img { width: 100%; height: 100%; max-height: none; margin: 0; border: 0; object-fit: cover; }
 .nge-advent-words { position: absolute; left: 0; right: 0; top: 5.2%; text-align: center; pointer-events: none; font: 800 1.9cqw/1.2 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.34em; text-transform: uppercase;
   color: #ffe6b3; text-shadow: 0 0 1em rgba(255, 179, 71, 0.66), 0 2px 10px #000; }
 .nge-advent-words b { display: block; margin-top: 0.25em; font: 900 4.4cqw/1.1 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.14em; color: #fff7dc; text-shadow: 0 0 0.6em rgba(95, 233, 255, 0.8), 0 2px 12px #000; }
 .nge-advent-door { position: absolute; left: 35.49%; top: 33.67%; width: 29.03%; aspect-ratio: 1096 / 1435; perspective: 110cqw; pointer-events: none; transition: transform 0.4s cubic-bezier(.3, 1.4, .5, 1); transform-origin: 50% 100%; }
-.nge-advent-card:hover .nge-advent-door { transform: scale(1.03); }
 .nge-advent-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* the light in the doorway: a pool of teal that turns to white as the leaves part */
 .nge-advent-light { position: absolute; left: 22.628%; top: 27.875%; width: 54.745%; height: 66.341%; border-radius: 50% 50% 0 0 / 16.807% 16.807% 0 0;
-  background: radial-gradient(60% 50% at 50% 55%, #ffffff 0%, #c9fbff 22%, #4fe3f5 55%, #1291b8 100%); transition: filter 0.9s, box-shadow 0.9s; }
+  background: radial-gradient(60% 50% at 50% 55%, #ffffff 0%, #c9fbff 22%, #4fe3f5 55%, #1291b8 100%); opacity: 0; transition: opacity 0.3s, filter 0.9s, box-shadow 0.9s; }
+.nge-advent-card:hover .nge-advent-light, .nge-advent-card--open .nge-advent-light { opacity: 1; }
 .nge-advent-leaf { position: absolute; top: 27.875%; height: 66.341%; transition: transform 0.95s cubic-bezier(.55, 0, .2, 1), filter 0.95s; backface-visibility: hidden; }
 .nge-advent-leaf--l { left: 22.628%; width: 27.372%; transform-origin: 0 50%; }
 .nge-advent-leaf--r { left: 50.000%; width: 27.372%; transform-origin: 100% 50%; }
