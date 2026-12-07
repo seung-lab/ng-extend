@@ -167,7 +167,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
           </button>
           <!-- Snow flurries across the game, now and then (Ames 2026-12-06). -->
           <button class="nge-glow-switch nge-glow-switch--snow" role="switch" :aria-checked="flurriesOn" @click="setFlurries(!flurriesOn)"
-                  :title="flurriesOn ? 'Weather report in Pyr: a high chance of snow all day' : 'Weather report in Pyr: clear skies. Flip for snow flurries'">
+                  :title="flurriesOn ? 'Weather report in Pyr: periodic flurries' : 'Weather report in Pyr: clear skies. Flip for snow flurries'">
             <span class="nge-glow-switch-label"><span aria-hidden="true">❄</span> Snow</span>
             <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
           </button>
