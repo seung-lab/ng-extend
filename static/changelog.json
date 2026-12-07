@@ -2,6 +2,13 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T01:33:00Z",
+      "title": "In progress cells on MEC",
+      "items": [
+        "MEC now shows when someone else is working on a cell, the same way as Retina: an In progress tag in the Cell Library and the Delta menu, and a pink Delta next to the segment ID."
+      ]
+    },
+    {
       "at": "2026-12-07T01:26:12.698Z",
       "title": "Back to your fragment",
       "items": [
