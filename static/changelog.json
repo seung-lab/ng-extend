@@ -2,6 +2,13 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T15:16:00Z",
+      "title": "Go to Quests from the Quest Achievements card",
+      "items": [
+        "The Quest Achievements notification now has a Go to Quests button under its picture that opens Cilia Quests."
+      ]
+    },
+    {
       "at": "2026-12-07T15:03:00Z",
       "title": "Monthly Quest trophies",
       "items": [
