@@ -1394,6 +1394,15 @@ async function openPending() {
 }
 watch(() => [pendingFragment.id, STASHED.length], () => void openPending(), { immediate: true });
 // The cell type CAVE already has, when the checklist is on screen for a fragment.
+// Opening the full view from the slim box goes to your fragment, not the top
+// of the tab (Ames 2026-12-06: "scroll to my view vs the whole lost fragments thing").
+const rootEl = ref<HTMLElement | null>(null);
+watch(() => props.slim, (now, was) => {
+  if (!was || now || !active.value) return;
+  void nextTick(() => requestAnimationFrame(() => {
+    rootEl.value?.querySelector('.nge-orph-task')?.scrollIntoView({ block: 'start' });
+  }));
+});
 watch(() => [active.value?.id, shownRoot.value, finishing.value || !props.slim] as const, ([id, , shown]) => {
   if (id && shown) void prefillType();
 }, { immediate: true });
@@ -1403,7 +1412,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 </script>
 
 <template>
-  <div class="nge-orph" :class="{ 'nge-orph--slim': slim }">
+  <div ref="rootEl" class="nge-orph" :class="{ 'nge-orph--slim': slim }">
     <QuestInstructions v-if="helpOpen" kicker="Lost Fragments" title="How to rescue a Lost Fragment"
       :lead="name.lead" lead-key="howto.lost_fragments.lead" :steps="HOWTO_LINES" steps-key="howto.lost_fragments"
       image-key="howto.lost_fragments.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"
@@ -1416,7 +1425,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       </div>
       <!-- How many are open, in the lead for everyone (Ames 2026-11-20: keep
            saying about 150 of 13,000, "add that to the text up at the top"). -->
-      <div class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
+      <div v-if="!active" class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
       <div v-if="fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
       <div v-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
     </div>
@@ -1689,6 +1698,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 .nge-orph--slim .nge-orph-task { margin-top: 8px; }
 .nge-orph-slim-empty { padding: 10px 12px; }
 .nge-orph--slim .nge-orph-task { margin: 4px 6px 6px; padding: 7px 9px; gap: 5px; }
+/* The checklist runs under the open caret too, no empty strip beside it (Ames 2026-12-06: "this is wasted space"). */
+.nge-orph--slim .nge-orph-task { margin-left: -40px; }
 .nge-orph--slim .nge-orph-task-name { font-size: 14px; }
 .nge-orph--slim .nge-orph-task-id { font-size: 13px; }
 .nge-orph--slim .nge-orph-task-meta { font-size: 12px; }

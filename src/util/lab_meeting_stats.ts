@@ -158,8 +158,8 @@ export const TALK = {
     kicker: 'Pyr · Community',
     title: 'Players chat with each other and with admins',
     cards: [
-      { tag: 'Messages', n: 6165, label: 'chat messages from players since Sep 28', sub: '1,289 in the busiest week, Oct 26' },
-      { tag: 'Players', n: 37, label: 'players have chatted since Sep 28', sub: '' },
+      { tag: 'Messages', n: 9158, label: 'chat messages since Sep 28', sub: '6,236 from players and 2,922 from admins. Busiest week: 1,715, Oct 26' },
+      { tag: 'People', n: 44, label: 'people have chatted since Sep 28', sub: '5 of them are admins' },
     ],
     /** What players talk about: a keyword tally, so the shares are rough. */
     topicsTag: 'What players talk about',
@@ -169,7 +169,7 @@ export const TALK = {
       { text: 'Bugs and ideas, talked through in chat before they are reported.', share: 'About 1 in 16' },
       { text: 'Quests, hunts and events, plus plenty of jokes and hellos.', share: 'About 1 in 3' },
     ],
-    note: 'Counts are player messages since Sep 28. 5 admins chat with players too; their messages are not counted here. Weeks start Monday, Eastern time. Topics: a keyword tally of the 6,165 messages, so the shares are rough, and a message can count under more than one. Source: Pyr database, Dec 4, 2026.',
+    note: 'Admins are counted: talking with players is part of building the game (Ames). Automatic messages (Achievements, the bot, pins) are left out. Weeks start Monday, Eastern time. Topics: a keyword tally of the 6,165 player messages through Dec 4, so the shares are rough, and a message can count under more than one. Source: Pyr database, Dec 6, 2026.',
   },
 
   datasets: {
@@ -194,17 +194,17 @@ export const TALK = {
     title: 'Cells completed in Pyr',
     waysTitle: 'Many ways to play',
     /** The big number above the cards. */
-    hero: { tag: 'Cells completed · all modes, so far', n: 4626, label: 'cells marked complete' },
+    hero: { tag: 'all modes, so far', n: 4626, label: '' },
     /** Two ways to play show first; a click splits each into its modes (Ames 2026-12-06). */
     ways: [
-      { name: 'Cell mapping', text: 'Complete cells and fix what the computer got wrong',
+      { name: 'Cell mapping', text: 'Proofreading',
         modes: [
           { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players' },
           { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players' },
         ],
-        /** From Ames's bipolar cell sheet, Dec 6, 2026: 13,227 of 14,100 tasks, 93.81%, 873 left. */
-        next: { name: '13,227 of 14,100 bipolar cell tasks', when: 'Before Pyr', text: '' } as null | { name: string; when: string; text: string } },
-      { name: 'Quests', text: 'Answer a question about one cell after another',
+        /** The Before Pyr bipolar line was tried and omitted (Ames 2026-12-06). */
+        next: null as null | { name: string; when: string; text: string } },
+      { name: 'Quests', text: 'All other activities, such as annotation',
         modes: [
           { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators' },
           { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'cells answered by 7 annotators so far' },
@@ -212,7 +212,7 @@ export const TALK = {
         next: { name: 'Glia Quest', when: 'Coming early December', text: 'Is it a Muller glia?' } as null | { name: string; when: string; text: string } },
     ],
     /** Kept short so it does not compete with the cards. Lost Fragments pool: 11,605. */
-    note: "Before Pyr: a small group of citizen scientists finished 94% of the bipolar cell tasks (sheet, Dec 6). Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
+    note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
   },
 
   /** Security (Ames 2026-12-06): her review protocol in her words, and safeguards from
@@ -280,8 +280,9 @@ export const TALK = {
   },
 
   triage: {
-    kicker: 'Pyr · Triage',
-    title: '603 of 646 reports are handled, most in a day',
+    kicker: 'Pyr · Triage · Collaborative community development',
+    /** Her words (Ames 2026-12-06). */
+    title: '646 reports: excellent source of new features',
     rows: [
       { name: 'bugs', total: 411, done: 335, dismissed: 66, open: 10 },
       { name: 'ideas', total: 204, done: 158, dismissed: 15, open: 31 },
@@ -296,6 +297,53 @@ export const TALK = {
     note: 'Reports sent Aug 11 to Dec 6, 2026, access requests left out (820 with them). Handled: done (514), or reviewed and closed without a change (89). Open: waiting or in progress. The four figures on the right were read Dec 1: times are the 445 reports sent since Oct 10 and done by then, 70% within 24 hours. Source: Pyr triage database.',
   },
 
+  /** How far players get through the tutorials (Ames 2026-12-06). Read by Ames from
+   *  tutorial_completions on Dec 6, 2026: players who finished, and finishes with repeats.
+   *  Bars are scaled to max; the Merger Sandbox's 189 finishes run off the end of its bar. */
+  tutProgress: {
+    kicker: 'Pyr · Tutorials',
+    title: '64 players have finished a tutorial, 496 times in all',
+    /** Read by Ames from access_requests on Dec 6, 2026: 9 invited and granted (Oct 19 to Nov 30), 7 drafts. */
+    access: { head: '9 players have earned Retina edit access through Pyr.', text: '7 more are collecting their ten examples.' },
+    max: 72,
+    groups: [
+      { tag: 'Training, in order', rows: [
+        { name: 'Get Started', players: 58, runs: 72 },
+        { name: 'Merge', players: 28, runs: 30 },
+        { name: 'Cut', players: 24, runs: 38 },
+        { name: 'Annotations', players: 9, runs: 9 },
+        { name: 'Advanced Interface', players: 19, runs: 27 },
+        { name: 'Merger Sandbox', players: 21, runs: 189 },
+        { name: 'Extension Sandbox', players: 14, runs: 62 } ] },
+      { tag: 'Optional', rows: [
+        { name: 'Cilia Quest Training', players: 12, runs: 17 },
+        { name: 'Site Tour', players: 6, runs: 10 },
+        { name: 'Meet the cells: Retina', players: 12, runs: 25 },
+        { name: 'Meet the cells: Fly brain', players: 6, runs: 6 },
+        { name: 'Meet the cells: MEC', players: 6, runs: 7 },
+        { name: 'Meet the cells: CA3', players: 4, runs: 4 },
+        { name: 'Proofreading Test', players: 0, runs: 0 } ] },
+    ],
+    note: '6 players have finished all five training tutorials (Get Started, Merge, Cut, Annotations, Advanced Interface). Players: accounts that finished the tutorial at least once. Finishes count every time, repeats included: the Merger Sandbox was finished 189 times by 21 players, 19 of whom came back. Source: Pyr database, Dec 6, 2026.',
+  },
+
+  /** Training Sim, its own slide (Ames 2026-12-06). How it works is from the game's help text
+   *  and release notes; the finish counts are Ames's Dec 6 read of tutorial_completions. */
+  trainingSim: {
+    kicker: 'Pyr · Training Sim',
+    title: 'Training Sim: practice proofreading with a live score',
+    artAlt: 'Cells of the Sandbox in 3D, with one spot to fix shown in a magnifying ring',
+    scoreLabel: 'Match score, an example',
+    scoreExample: 86,
+    flow: ['Press Play on the Sandbox', 'Fix a real cell', 'Score updates', 'Jump to the next spot', 'Complete and Review'],
+    cards: [
+      { tag: 'The score', head: 'Checked against a finished cell', text: 'Match score is Merge and Cut averaged. Merge: the share of missing pieces merged in, by size. Cut: the share of wrong parts cut off.' },
+      { tag: 'The coach', head: 'Jump finds the next spot', text: 'A pin lands on the cell: blue for look near here, gold for merge this piece in, red for cut here. A light bulb holds a hint and Show me.' },
+      { tag: 'The numbers', head: 'Replayed again and again', text: 'Sandbox cells have been finished 251 times: 189 in the Merger Sandbox by 21 players, 62 in the Extension Sandbox by 14.' },
+    ],
+    note: 'The Sandbox has been scored as the Training Sim since Nov 17, 2026. Finish counts: all time, read Dec 6, 2026, so some are from before the score. The 86% is an example, not a measured average.',
+  },
+
   /** The turn from triage to features (Ames 2026-12-06: speaking of new features that exist only in Pyr). */
   onlyInPyr: {
     kicker: 'Speaking of new features',
@@ -305,7 +353,8 @@ export const TALK = {
 
   tutorials: {
     kicker: 'Pyr · Tutorials',
-    title: '13 tutorials, taught on real cells',
+    /** Ames 2026-12-06: the most important thing is that Merge and Cut are resettable. */
+    title: '13 tutorials',
     /** What each tutorial teaches, not how many finished it (Ames 2026-12-06). */
     groups: [
       { tag: 'Learn the viewer', rows: [
@@ -313,21 +362,20 @@ export const TALK = {
         { name: 'Advanced Interface', text: 'Find Path, Tags, Highlight and the Lantern.' },
         { name: 'Site Tour', text: 'Where the menus, panels and chat are.' } ] },
       { tag: 'Learn to edit', rows: [
-        { name: 'Merge', text: 'Two real merges on a practice cell.' },
-        { name: 'Cut', text: 'Two real cuts, with red and blue points.' },
+        { name: 'Merge', text: 'Two real merges. The practice cell resets itself afterward.' },
+        { name: 'Cut', text: 'Two real cuts. The practice cell resets itself afterward.' },
         { name: 'Annotations', text: 'Place and label points on a cell.' },
         { name: 'Cilia Quest Training', text: 'An example cell, with your marks checked.' } ] },
       { tag: 'Practice on real cells', rows: [
         { name: 'Merger Sandbox', text: 'Find where two cells are fused and cut them apart.' },
-        { name: 'Extension Sandbox', text: 'Find the missing pieces of a cell and merge them on.' },
-        { name: 'Training Sim', text: 'Since Nov 17 the Sandbox is scored.' } ] },
+        { name: 'Extension Sandbox', text: 'Find the missing pieces of a cell and merge them on.' } ] },
       { tag: 'Meet the cells', rows: [
         { name: 'Retina', text: 'A tour of the cell types in each dataset.' },
         { name: 'Fly brain', text: '' },
         { name: 'MEC', text: '' },
         { name: 'CA3', text: '' } ] },
     ] as { tag: string; rows: { name: string; text: string }[] }[],
-    note: 'Every tutorial runs in the live viewer. Merge and Cut hand each player a practice cell that is put back afterward. Admins can reword any step from inside Pyr. The 13th, a Proofreading Test, is not open yet.',
+    note: 'Merge and Cut are real edits on the real segmentation: each player gets a practice cell, and it is put back the way it was for the next learner. Every tutorial runs in the live viewer. Admins can reword any step from inside Pyr. The 13th, a Proofreading Test, is not open yet.',
   },
 
   highlight: {

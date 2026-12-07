@@ -23,6 +23,7 @@ import nurroLaser from '../../static/nurro/nurro-laser-teach.png';
 import nurroCool from '../../static/nurro/nurro-success.png';
 import nurroScope from '../../static/nurro/nurro-microscope.png';
 import nurroInspect from '../../static/nurro/nurro-inspector.png';
+import sandboxArt from '../images/sandbox-complete.jpg';
 import nurroPopcorn from '../../static/nurro/nurro-popcorn-card.png';
 import imgTwo from '../images/highlight-two.jpg';
 import imgChain from '../images/highlight-chain.jpg';
@@ -46,7 +47,7 @@ const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgO
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
 type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
-  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'highlight' | 'inProgress' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
+  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'trainingSim' | 'highlight' | 'inProgress' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
   /** In the player version too. Leave false for anything not meant for players. */
@@ -75,6 +76,8 @@ const ALL_SCENES: Scene[] = [
   { id: 'triage', players: false, glow: 0.2 },
   { id: 'onlyInPyr', players: true, glow: 0.6, bursts: [[900, '.lm-title']] },
   { id: 'tutorials', players: true, glow: 0.2 },
+  { id: 'tutProgress', players: false, glow: 0.2 },
+  { id: 'trainingSim', players: true, glow: 0.2 },
   { id: 'highlight', players: true, glow: 0.14, pose: nurroScope, say: 'Color a branch with one click!' },
   { id: 'inProgress', players: false, glow: 0.18 },
   { id: 'radio', players: true, glow: 0.24, bursts: [[1200, '.lm-radio .lm-card:nth-child(1)']] },
@@ -250,7 +253,7 @@ function sceneEntered(id: SceneId) {
     (q: number): [number, number] => [x0 + (x1 - x0) * q, y0 + (y1 - y0) * q - Math.sin(q * Math.PI) * lift];
   if (id === 'title') {
     // No Starship on the title slide (Ames 2026-12-06).
-  } else if (idx.value % 3 === 0) {
+  } else if (idx.value % 3 === 0 && id !== 'play') {   // not over the cells count (Ames 2026-12-06)
     // A quick pass across the screen, on every third slide only (Ames 2026-11-23), alternating sides.
     const path = idx.value % 2 === 1 ? arc(-0.1, 0.85, 1.1, 0.12, 0.1) : arc(1.1, 0.8, -0.1, 0.18, 0.1);
     flights.push({ from: 150, ms: 2300, scale: 0.75, at: q => { const [x, y] = path(q); return [x * W, y * H]; } });
@@ -611,13 +614,17 @@ onUnmounted(() => {
 
       <!-- Ways to play -->
       <section v-else-if="scene.id === 'play'" key="play" class="lm-scene lm-stack">
-        <div class="lm-head"><div class="lm-kicker on">{{ TALK.play.kicker }}</div><h2 class="lm-h on">{{ TALK.play.title }}</h2></div>
-        <div class="lm-hero" :class="{ on: after(300) }">
-          <b class="lm-hero-n">{{ count(TALK.play.hero.n, 300, 2000) }}</b>
-          <div class="lm-hero-l">{{ TALK.play.hero.label }}</div>
-          <div class="lm-hero-tag">{{ TALK.play.hero.tag }}</div>
+        <div class="lm-kicker on">{{ TALK.play.kicker }}</div>
+        <!-- The cells count is the opening header; a click folds it away and the two boxes rise to the top. -->
+        <div class="lm-play-top" :class="{ gone: stickerAt !== null }">
+          <h2 class="lm-h on">{{ TALK.play.title }}</h2>
+          <div class="lm-hero" :class="{ on: after(300) }">
+            <b class="lm-hero-n">{{ count(TALK.play.hero.n, 300, 2000) }}</b>
+            <div v-if="TALK.play.hero.label" class="lm-hero-l">{{ TALK.play.hero.label }}</div>
+            <div class="lm-hero-tag">{{ TALK.play.hero.tag }}</div>
+          </div>
+          <div class="lm-plays-k" :class="{ on: after(1300) }">{{ TALK.play.waysTitle }}</div>
         </div>
-        <div class="lm-plays-k" :class="{ on: after(1300) }">{{ TALK.play.waysTitle }}</div>
         <div class="lm-ways">
           <div v-for="(w, k) in TALK.play.ways" :key="w.name" class="lm-way">
             <div class="lm-card lm-way-head" :class="{ on: after(1600 + k * 300) }">
@@ -652,6 +659,48 @@ onUnmounted(() => {
           </div>
         </div>
         <p class="lm-note" :class="{ on: after(2600) }">{{ TALK.tutorials.note }}</p>
+      </section>
+
+      <!-- How far players get through the tutorials -->
+      <section v-else-if="scene.id === 'tutProgress'" key="tutProgress" class="lm-scene lm-stack">
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.tutProgress.kicker }}</div><h2 class="lm-h on">{{ TALK.tutProgress.title }}</h2></div>
+        <div class="lm-prog">
+          <div v-for="(g, k) in TALK.tutProgress.groups" :key="g.tag" class="lm-prog-col">
+            <div class="lm-card-tag">{{ g.tag }}</div>
+            <div v-for="(r, i) in g.rows" :key="r.name" class="lm-prog-row" :class="{ on: after(400 + (k * 5 + i) * 130) }">
+              <div class="lm-prog-t"><b>{{ r.name }}</b><span><em>{{ count(r.players, 400 + (k * 5 + i) * 130, 1200) }}</em> players<template v-if="r.runs > r.players">, {{ r.runs }} finishes</template></span></div>
+              <div class="lm-prog-bar"><i :style="{ width: (after(500 + (k * 5 + i) * 130) ? r.players / TALK.tutProgress.max * 100 : 0) + '%' }"></i><u v-if="r.runs > r.players" :style="{ width: (after(900 + (k * 5 + i) * 130) ? Math.min(100, r.runs / TALK.tutProgress.max * 100) : 0) + '%' }"></u></div>
+            </div>
+          </div>
+        </div>
+        <div class="lm-play-next" :class="{ on: after(2500) }"><b>{{ TALK.tutProgress.access.head }}</b> {{ TALK.tutProgress.access.text }}</div>
+        <div class="lm-key" :class="{ on: after(2200) }"><span><i style="background:#3fd8ff"></i>Players who finished</span><span><i style="background:rgba(255,207,74,.55)"></i>Finishes, repeats included</span></div>
+        <p class="lm-note" :class="{ on: after(2800) }">{{ TALK.tutProgress.note }}</p>
+      </section>
+
+      <!-- Training Sim -->
+      <section v-else-if="scene.id === 'trainingSim'" key="trainingSim" class="lm-scene lm-stack">
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.trainingSim.kicker }}</div><h2 class="lm-h on">{{ TALK.trainingSim.title }}</h2></div>
+        <div class="lm-sim-top">
+          <img class="lm-sim-art" :class="{ on: after(300) }" :src="sandboxArt" :alt="TALK.trainingSim.artAlt" draggable="false" />
+          <div class="lm-sim-side">
+            <div class="lm-score" :class="{ on: after(400) }">
+              <div class="lm-score-t"><span>{{ TALK.trainingSim.scoreLabel }}</span><b>{{ count(TALK.trainingSim.scoreExample, 700, 3000) }}%</b></div>
+              <div class="lm-score-bar"><i :style="{ width: (after(700) ? TALK.trainingSim.scoreExample : 0) + '%' }"></i></div>
+            </div>
+            <ol class="lm-sim-steps">
+              <li v-for="(f, i) in TALK.trainingSim.flow" :key="f" :class="{ on: after(1400 + i * 260) }"><b>{{ i + 1 }}</b>{{ f }}</li>
+            </ol>
+          </div>
+        </div>
+        <div class="lm-cards lm-cards--3">
+          <div v-for="(c, i) in TALK.trainingSim.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(2700 + i * 300) }">
+            <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
+            <div class="lm-card-h">{{ c.head }}</div>
+            <div class="lm-card-l">{{ c.text }}</div>
+          </div>
+        </div>
+        <p class="lm-note" :class="{ on: after(3900) }">{{ TALK.trainingSim.note }}</p>
       </section>
 
       <!-- Highlight mode -->
@@ -1012,6 +1061,8 @@ onUnmounted(() => {
 .lm-way-name { font: 800 calc(var(--u) * 2.2) Orbitron, Inter, sans-serif; letter-spacing: .04em; color: #ffcf4a; }
 .lm-way-text { margin-top: calc(var(--u) * .3); font: 500 max(11px, calc(var(--u) * 1.3))/1.3 Inter, sans-serif; color: #eef9ff; }
 .lm-way-modes { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1); }
+.lm-play-top { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.3); max-height: calc(var(--u) * 26); overflow: hidden; transition: max-height .8s cubic-bezier(.5, 0, .2, 1), opacity .45s, margin .8s cubic-bezier(.5, 0, .2, 1); }
+.lm-play-top.gone { max-height: 0; opacity: 0; margin-bottom: calc(var(--u) * -1.5); }
 /* The second title, shown on a click with the mode boxes */
 .lm-plays-k { font: 700 max(14px, calc(var(--u) * 1.9)) Inter, sans-serif; color: #fff; text-align: center; opacity: 0; transform: translateY(10px); transition: all .5s; }
 .lm-plays-k.on { opacity: 1; transform: none; }
@@ -1047,6 +1098,34 @@ onUnmounted(() => {
 @keyframes lm-inprog-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 140, 207, .7); } 50% { box-shadow: 0 0 0 .5em rgba(255, 140, 207, 0); } }
 @media (prefers-reduced-motion: reduce) { .lm-inprog i { animation: none; } }
 .lm-inprog-cards { grid-template-columns: 1fr 1fr; max-width: calc(var(--u) * 70); }
+/* Tutorial progress: one bar per tutorial, players in cyan over finishes in gold */
+.lm-prog { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * .4) calc(var(--u) * 4); width: 100%; max-width: calc(var(--u) * 86); }
+.lm-prog-col { display: flex; flex-direction: column; gap: calc(var(--u) * .7); min-width: 0; }
+.lm-prog-row { opacity: 0; transform: translateX(calc(var(--u) * -1)); transition: all .45s; }
+.lm-prog-row.on { opacity: 1; transform: none; }
+.lm-prog-t { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; font: 400 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #cfe3ff; }
+.lm-prog-t b { font-weight: 700; color: #eef9ff; font-size: max(11.5px, calc(var(--u) * 1.3)); }
+.lm-prog-t em { font: 700 max(11.5px, calc(var(--u) * 1.3)) Orbitron, Inter, sans-serif; font-style: normal; color: #ffcf4a; }
+.lm-prog-bar { position: relative; height: calc(var(--u) * .8); margin-top: calc(var(--u) * .25); border-radius: 99px; background: rgba(63, 216, 255, .1); overflow: hidden; }
+.lm-prog-bar i, .lm-prog-bar u { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+.lm-prog-bar u { background: rgba(255, 207, 74, .55); }
+.lm-prog-bar i { background: #3fd8ff; z-index: 1; }
+/* Training Sim: the score bar filling, as it does in the game */
+.lm-score { width: 100%; max-width: calc(var(--u) * 46); opacity: 0; transition: opacity .5s; }
+.lm-score.on { opacity: 1; }
+.lm-score-t { display: flex; justify-content: space-between; align-items: baseline; font: 500 max(11px, calc(var(--u) * 1.2)) Inter, sans-serif; color: #cfe3ff; }
+.lm-score-t b { font: 800 calc(var(--u) * 2.4) Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; }
+.lm-score-bar { height: calc(var(--u) * 1.1); margin-top: calc(var(--u) * .3); border-radius: 99px; background: rgba(63, 216, 255, .12); border: 1px solid rgba(63, 216, 255, .45); overflow: hidden; }
+.lm-score-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: #3fd8ff; box-shadow: 0 0 14px rgba(63, 216, 255, .7); transition: width 1.5s cubic-bezier(.2, .8, .2, 1); }
+.lm-sim-top { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); align-items: center; width: 100%; max-width: calc(var(--u) * 84); }
+.lm-sim-art { width: 100%; height: calc(var(--u) * 15); object-fit: cover; border-radius: calc(var(--u) * 1.2); border: 1px solid rgba(63, 216, 255, .55); box-shadow: 0 0 26px rgba(63, 216, 255, .25); opacity: 0; transform: scale(.94); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
+.lm-sim-art.on { opacity: 1; transform: none; }
+.lm-sim-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); min-width: 0; }
+.lm-sim-side .lm-score { max-width: none; }
+.lm-sim-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * .55); }
+.lm-sim-steps li { display: flex; align-items: center; gap: calc(var(--u) * .9); font: 600 max(11px, calc(var(--u) * 1.3)) Inter, sans-serif; color: #eef9ff; opacity: 0; transform: translateX(calc(var(--u) * 1.2)); transition: all .45s; }
+.lm-sim-steps li.on { opacity: 1; transform: none; }
+.lm-sim-steps b { flex: none; width: 1.7em; height: 1.7em; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid #3fd8ff; font: 700 max(10px, calc(var(--u) * 1.05)) Orbitron, Inter, sans-serif; color: #3fd8ff; }
 /* Security */
 .lm-sec { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); width: 100%; max-width: calc(var(--u) * 88); align-items: start; }
 .lm-sec-duo { display: grid; grid-template-columns: 1fr calc(var(--u) * 9) 1fr; align-items: center; opacity: 0; transform: scale(.94); transition: all .6s cubic-bezier(.2, .9, .2, 1); }
@@ -1258,7 +1337,7 @@ onUnmounted(() => {
   .lm-title { font-size: 24cqw; }
   .lm-title--s { font-size: 15cqw; }
   .lm-trace { display: none; }
-  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec { grid-template-columns: 1fr; }
+  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top { grid-template-columns: 1fr; }
   .lm-ways { grid-template-columns: 1fr; }
   .lm-faster-row, .lm-hl { grid-template-columns: 1fr 1fr; }
   .lm-wires { display: none; }
