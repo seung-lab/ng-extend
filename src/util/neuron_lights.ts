@@ -532,7 +532,9 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
         // The forest opened on one day: that cell alone.
         const shown = tree.key === 'forest' && forestFocus.value ? [forestFocus.value.id] : tree.edited && current.length ? current : tree.ids;
         for (const id of shown) g.visibleSegments.add(Uint64.parseString(id));
-        viewer.layout.restoreState('3d');
+        // The forest is seen without perspective, so nearer cells do not loom: every cell at one scale,
+        // and the view's own scale bar shows (Ames 2026-12-06: "are these really drawn to scale?").
+        viewer.layout.restoreState(tree.key === 'forest' ? {type: '3d', orthographicProjection: true} : '3d');
         // No axis lines across the decked cell (Ames 2026-12-01: "turn the axis lines off").
         try { viewer.showAxisLines.value = false; } catch { /* drawn as they were */ }
         viewer.projectionOrientation.restoreState([0, 0, 0, 1]);
