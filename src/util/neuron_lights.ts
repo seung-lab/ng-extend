@@ -677,6 +677,44 @@ export function forestFly(cell: ForestCell | null) {
   };
   step();
 }
+/** In the whole forest, a click on a cell opens it: the view glides to that cell and its card follows (Ames
+ *  2026-12-07: "click a mesh to load its info card and center view on that cell"). A drag still turns the forest. */
+function forestCellUnderMouse(): ForestCell | null {
+  const forest = TREES.find(t => t.key === 'forest');
+  if (!forest || !viewer?.mouseState?.active) return null;
+  for (const ml of treeLayers(forest)) {
+    try {
+      const picked = viewer.mouseState.pickedRenderLayer;
+      if (picked && !ml.layer.renderLayers.includes(picked)) continue;
+      const sel = ml.layer.displayState.segmentSelectionState;
+      if (!sel?.hasSelectedSegment) continue;
+      const id = String(sel.selectedSegment);
+      const cell = forestCells.value.find(c => c.id === id);
+      if (cell) return cell;
+    } catch { /* nothing under the mouse */ }
+  }
+  return null;
+}
+function startForestClicks() {
+  let down: {x: number; y: number; t: number} | null = null;
+  const inView = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.('.neuroglancer-rendered-data-panel');
+  window.addEventListener('pointerdown', e => { down = e.button === 0 && inView(e) ? {x: e.clientX, y: e.clientY, t: Date.now()} : null; }, true);
+  window.addEventListener('pointerup', e => {
+    const d = down; down = null;
+    if (!d || forestFocus.value || !inView(e)) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || Date.now() - d.t > 600) return;   // a drag, or a long press
+    const cell = forestCellUnderMouse();
+    if (cell) forestFly(cell);
+  }, true);
+  // a hand over a cell that can be opened
+  let last = 0;
+  window.addEventListener('pointermove', e => {
+    if (e.buttons || Date.now() - last < 120) return;
+    last = Date.now();
+    const panel = (e.target as HTMLElement | null)?.closest?.('.neuroglancer-rendered-data-panel') as HTMLElement | null;
+    if (panel) panel.style.cursor = !forestFocus.value && forestCellUnderMouse() ? 'pointer' : '';
+  }, true);
+}
 (window as any).__ngeForest = () => ({cells: forestCells.value.length, focus: forestFocus.value?.key ?? null});
 
 /** The big tree: the MEC cell. */
@@ -705,7 +743,7 @@ export function startNeuronLights(v: any) {
         let tree = LINK_TREE();
         if (FOREST_VIEW) {
           const forest = await loadForest();
-          if (forest) { TREES.push(forest); tree = forest; }
+          if (forest) { TREES.push(forest); tree = forest; startForestClicks(); }
         }
         void visitLitNeuron(tree).then(ok => { if (!ok) liftTreeCurtain(); });
       }, 1500);
