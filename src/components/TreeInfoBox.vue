@@ -67,6 +67,8 @@ const rows = computed<Row[]>(() => {
     ['Next', ['A new cell every day in December']],
   ];
 });
+/** The forest cell's source, from the science-reviewed list (Ames 2026-12-07). */
+const source = computed(() => FOREST_VIEW ? forestFocus.value?.src ?? null : null);
 const head = computed(() => FOREST_VIEW && !forestFocus.value ? 'Forest scan' : 'Cell scan');
 const greeting = MENORAH_VIEW ? 'Happy Hanukkah' : 'Happy Holidays';
 
@@ -126,6 +128,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
           <dd :style="{ '--i': n }"><span v-for="line in v" :key="line">{{ line }}</span></dd>
         </template>
       </dl>
+      <a v-if="source" class="nge-tree-info-src" :href="source[1]" target="_blank" rel="noopener" :title="source[0]">Source: {{ source[0] }}</a>
     </section>
     <div v-if="arrived" class="ng-extend nge-tree-credit">
       <b>{{ greeting }}</b>
@@ -143,6 +146,8 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
 </template>
 
 <style>
+.nge-tree-info .nge-tree-info-src { position: relative; z-index: 1; display: block; margin-top: 0.9em; padding-top: 0.7em; border-top: 1px solid rgba(126, 202, 255, 0.22); font-size: 0.82em; line-height: 1.35; color: #9fd0ff; text-decoration: underline; text-decoration-color: rgba(126, 202, 255, 0.5); text-underline-offset: 2px; }
+.nge-tree-info .nge-tree-info-src:hover { color: #fff; }
 /* Top right, under the top bar; below every popup. Every size is in em and
    the em follows the window's width, so it reads the same on a giant screen. */
 .nge-tree-info {

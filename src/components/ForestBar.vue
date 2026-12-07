@@ -34,8 +34,24 @@ const title = computed(() => forestFocus.value ? `December ${forestFocus.value.d
 const sub = computed(() => {
   if (forestNotYet.value && !forestFocus.value) return `The cell for December ${forestNotYet.value} has not arrived yet. Come back that day.`;
   const n = forestCells.value.length;
-  return forestFocus.value ? `${forestFocus.value.type}, ${forestFocus.value.species.toLowerCase()}` : `${n} decorated ${n === 1 ? 'cell' : 'cells'} so far, each at its true size. A new one arrives every day in December.`;
+  // One cell: its type and species are on the Cell scan card, top right (Ames 2026-12-07: "we don't need this").
+  return forestFocus.value ? '' : `${n} decorated ${n === 1 ? 'cell' : 'cells'} so far, each at its true size. A new one arrives every day in December.`;
 });
+/** The link to what is on screen, the day's cell or the whole forest, with this row of days (Ames 2026-12-07:
+ *  "how do I share link? ... to this view with the advent UI"). It opens for anyone, with no account. */
+const copied = ref(false);
+let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+async function copyLink() {
+  const url = `${location.origin}/?tree=forest${forestFocus.value ? `&day=${forestFocus.value.day}` : ''}`;
+  try { await navigator.clipboard.writeText(url); }
+  catch {
+    const t = document.createElement('textarea'); t.value = url; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch { /* shown in the address bar all the same */ } t.remove();
+  }
+  copied.value = true;
+  if (copiedTimer) clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => { copied.value = false; }, 2200);
+}
 let timer: ReturnType<typeof setTimeout> | null = null;
 const arrive = () => { timer = setTimeout(() => { arrived.value = true; }, 900); };
 onMounted(() => {
@@ -55,12 +71,17 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); document.removeEventList
                 :title="forestMusicOn ? 'Music on: Microscopic Frost. Press to turn it off' : 'Music off. Press to turn it on'" :aria-label="forestMusicOn ? 'Turn the music off' : 'Turn the music on'" @click="toggleForestMusic">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><circle cx="4.2" cy="12.2" r="1.9" fill="currentColor" /><circle cx="11.2" cy="10.4" r="1.9" fill="currentColor" /></svg>
         </button>
+        <button type="button" class="nge-forest-share" :title="forestFocus ? `Copy a link to December ${forestFocus.day}. Anyone can open it, with no account` : 'Copy a link to the forest. Anyone can open it, with no account'" @click="copyLink">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6.6 9.4a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-.9.9M9.4 6.6a3 3 0 0 0-4.2 0L2.9 8.9a3 3 0 0 0 4.2 4.2l.9-.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+          {{ copied ? 'Link copied' : 'Copy link' }}
+        </button>
         <button type="button" class="nge-forest-fold" :aria-expanded="!folded" :title="folded ? 'Show the days' : 'Fold this away'" :aria-label="folded ? 'Show the days' : 'Fold this away'" @click="fold">
           <svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
       </div>
       <template v-if="!folded">
-        <div class="nge-forest-sub">{{ sub }}</div>
+        <div v-if="sub" class="nge-forest-sub">{{ sub }}</div>
+        <div v-else class="nge-forest-gap"></div>
         <div class="nge-forest-days">
           <button class="nge-forest-all" type="button" :class="{ 'nge-forest-on': !forestFocus }" @click="forestFly(null)">
             {{ forestFocus ? 'Open the magical forest' : 'The whole forest' }}
@@ -90,6 +111,8 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); document.removeEventList
 .nge-forest-head { display: flex; align-items: center; justify-content: center; gap: 0.8em; }
 .nge-forest-bar .nge-forest-fold { min-width: 0; width: 2em; height: 2em; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #9fd0ff; background: rgba(126, 202, 255, 0.1); }
 .nge-forest-fold svg { transition: transform 0.25s; }
+.nge-forest-bar .nge-forest-share { display: inline-flex; align-items: center; gap: 0.45em; height: 2em; padding: 0 0.85em; font-size: 0.85em; color: #9fd0ff; background: rgba(126, 202, 255, 0.1); white-space: nowrap; }
+.nge-forest-gap { height: 0.7em; }
 .nge-forest-bar .nge-forest-music { color: #ffe6b3; margin-right: -0.4em; }
 .nge-forest-bar .nge-forest-music--off { color: rgba(159, 208, 255, 0.45); }
 .nge-forest-bar--folded .nge-forest-music svg { transform: none; }
@@ -99,7 +122,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); document.removeEventList
 @media (max-height: 860px) {
   .nge-forest-bar { padding: 0.6em 1em 0.7em; }
   .nge-forest-bar--folded { padding: 0.4em 0.6em 0.4em 1.1em; }
-  .nge-forest-bar .nge-forest-sub { display: none; }
+  .nge-forest-bar .nge-forest-sub, .nge-forest-bar .nge-forest-gap { display: none; }
   .nge-forest-head { margin-bottom: 0.5em; }
   .nge-forest-bar--folded .nge-forest-head { margin-bottom: 0; }
   .nge-forest-bar .nge-forest-days { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 2px; scrollbar-width: thin; }

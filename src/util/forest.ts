@@ -22,6 +22,10 @@ export interface ForestCell {
   id: string; day: number; key: string; name: string;
   type: string; species: string; region: string; fn: string; by: string;
   color: number; bulbs: V3[]; hooks: V3[]; snow: V3[]; lo: V3; hi: V3;
+  /** Its cell body (for more than one cell, the middle of them): where it grows from as it arrives. */
+  soma?: V3;
+  /** What its line rests on: a title and an address (the science-reviewed list). */
+  src?: [string, string];
 }
 const param = (k: string) => { try { return new URLSearchParams(location.search).get(k); } catch { return null; } };
 /** The forest is open (Ames 2026-12-06: "deploy the forest and popup"). */
