@@ -280,8 +280,9 @@ export const TALK = {
   },
 
   triage: {
-    kicker: 'Pyr · Triage',
-    title: '603 of 646 reports are handled, most in a day',
+    kicker: 'Pyr · Triage · Collaborative community development',
+    /** Her words (Ames 2026-12-06). */
+    title: '646 reports: excellent source of new features',
     rows: [
       { name: 'bugs', total: 411, done: 335, dismissed: 66, open: 10 },
       { name: 'ideas', total: 204, done: 158, dismissed: 15, open: 31 },
