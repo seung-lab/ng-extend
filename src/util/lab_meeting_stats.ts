@@ -158,8 +158,8 @@ export const TALK = {
     kicker: 'Pyr · Community',
     title: 'Players chat with each other and with admins',
     cards: [
-      { tag: 'Messages', n: 6165, label: 'chat messages from players since Sep 28', sub: '1,289 in the busiest week, Oct 26' },
-      { tag: 'Players', n: 37, label: 'players have chatted since Sep 28', sub: '' },
+      { tag: 'Messages', n: 9158, label: 'chat messages since Sep 28', sub: '6,236 from players and 2,922 from admins. Busiest week: 1,715, Oct 26' },
+      { tag: 'People', n: 44, label: 'people have chatted since Sep 28', sub: '5 of them are admins' },
     ],
     /** What players talk about: a keyword tally, so the shares are rough. */
     topicsTag: 'What players talk about',
@@ -169,7 +169,7 @@ export const TALK = {
       { text: 'Bugs and ideas, talked through in chat before they are reported.', share: 'About 1 in 16' },
       { text: 'Quests, hunts and events, plus plenty of jokes and hellos.', share: 'About 1 in 3' },
     ],
-    note: 'Counts are player messages since Sep 28. 5 admins chat with players too; their messages are not counted here. Weeks start Monday, Eastern time. Topics: a keyword tally of the 6,165 messages, so the shares are rough, and a message can count under more than one. Source: Pyr database, Dec 4, 2026.',
+    note: 'Admins are counted: talking with players is part of building the game (Ames). Automatic messages (Achievements, the bot, pins) are left out. Weeks start Monday, Eastern time. Topics: a keyword tally of the 6,165 player messages through Dec 4, so the shares are rough, and a message can count under more than one. Source: Pyr database, Dec 6, 2026.',
   },
 
   datasets: {
