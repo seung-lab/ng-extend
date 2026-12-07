@@ -68,7 +68,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const BASE = `http://localhost:${server.address().port}/`;
-  const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const browser = await chromium.launch({ headless: true, executablePath: CHROME, ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   await context.addInitScript(() => {
     const apps = [];

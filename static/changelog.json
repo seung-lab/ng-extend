@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T00:52:21Z",
+      "title": "Cilia Quest 2: shorter Instructions",
+      "items": [
+        "The Cilia Quest 2 Instructions are now six short steps, with a picture of their own that shows the light blue predicted centrioles on a real cell.",
+        "A new link in them, See both on a real example, opens the basal body and daughter centriole example. The old guide link that no longer worked is gone.",
+        "Quest Instructions now show a scroll bar when they are longer than the box."
+      ]
+    },
+    {
       "at": "2026-12-06T23:54:00Z",
       "title": "In progress ends when a cell is skipped",
       "items": [
