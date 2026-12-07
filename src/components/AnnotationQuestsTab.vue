@@ -13,7 +13,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { play, startPlay, choosePlay } from '../util/play';
 import { useProofreadingBackendStore } from '../store';
 import { onTextEditAsked } from '../text_edit_links';
-import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, type QuestKey, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
+import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, type QuestKey, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
 import { questNickname } from '../util/quest_nickname';
 import { StatusMessage } from 'neuroglancer/status';
 import { openStartLink } from '../util/start_link';
@@ -326,8 +326,7 @@ const V2_LEGEND = [
 const QUEST_STEPS: string[] = [
   '<b>Claim</b> a cell. Its view opens with three annotation layers: <b>Basal body, Daughter centriole, and Cilium centerline.</b>',
   `New to Cilia Quests? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a>: it walks you through a real example and checks your marks. ` +
-    `Use <a href="${QUEST_GUIDE_URL}" target="_blank" rel="noopener">this guide</a> to learn how to locate and annotate cilia.` +
-    (QUEST_VIDEO_URL ? ` Check out this <a href="${QUEST_VIDEO_URL}" target="_blank" rel="noopener">training video</a> as well!` : ''),
+    (QUEST_VIDEO_URL ? `Watch this <a href="${QUEST_VIDEO_URL}" target="_blank" rel="noopener">training video</a> to learn how to locate and annotate cilia.` : ''),
   `Find the cilium, an appendage that projects from the cell's soma. Annotate its centerline, basal body, and daughter centriole in each of their respective layers. For the centerline, hold <b>Ctrl</b> and click along the cilium, then press <b>Enter</b>.`,
   `Some cells will not have a visible cilium. You may still be able to find their internal basal body and daughter centriole. <a href="#" data-nge-action="examples">Here's a reference</a> for a variety of cilia states you may encounter.`,
   'Press <b>Submit</b>, and choose a cilium status from the list. The lab will receive your view as a share link.',
