@@ -102,7 +102,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
           <a v-if="FOREST_OPEN" class="nge-glow-tile nge-glow-scene" href="/?tree=forest" target="_blank" rel="noopener" @click="emit('close')"
              :style="{ backgroundImage: `linear-gradient(180deg, rgba(8, 14, 34, 0) 30%, rgba(8, 14, 34, 0.9) 100%), url(${forestArt})` }">
             <i class="nge-glow-new">New</i>
-            <b>The Magical Forest</b><span>Every cell so far, at its true size</span>
+            <b>The Magical Forest</b><span>Every cell in Pyr's advent calendar</span>
           </a>
           <a class="nge-glow-tile nge-glow-wide" href="/?tree=menorah" target="_blank" rel="noopener" @click="emit('close')">
             <i class="nge-glow-new">New</i>
@@ -269,6 +269,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
   transition: background 0.15s, box-shadow 0.15s, transform 0.2s cubic-bezier(.3, 1.6, .5, 1); }
 .nge-glow .nge-glow-tile:hover { background-color: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55); transform: translateY(-1px); }
 .nge-glow .nge-glow-tile:active { transform: scale(0.98); }
+/* a sweep of light across a tile as the pointer comes over it (Ames 2026-12-06: "light sweep hover animation") */
+.nge-glow .nge-glow-tile { overflow: hidden; }
+.nge-glow .nge-glow-tile::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; pointer-events: none; z-index: 2;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.05) 30%, rgba(255, 244, 214, 0.32) 50%, rgba(255, 255, 255, 0.05) 70%, transparent 100%);
+  transform: translateX(-130%) skewX(-12deg); }
+.nge-glow .nge-glow-tile:hover::before { animation: nge-glow-sweep 0.85s cubic-bezier(.3, .6, .3, 1) both; }
+@keyframes nge-glow-sweep { from { transform: translateX(-130%) skewX(-12deg); } to { transform: translateX(340%) skewX(-12deg); } }
+body.nge-calm .nge-glow .nge-glow-tile:hover::before { animation: none; }
+@media (prefers-reduced-motion: reduce) { .nge-glow .nge-glow-tile:hover::before { animation: none; } }
 .nge-glow-tile:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
 .nge-glow-em { display: block; font-size: 25px; line-height: 32px; height: 32px; }
 .nge-glow-thumb { display: block; width: 44px; height: 44px; object-fit: contain; }   /* no glow (Ames 2026-12-06) */
