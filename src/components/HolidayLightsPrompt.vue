@@ -66,7 +66,9 @@ function openDoor(e: MouseEvent) {
   doorOpening.value = true;
   const url = `${location.origin}/?tree=forest&day=${doorDay}`;
   setTimeout(() => {
-    if (!window.open(url, '_blank', 'noopener')) location.assign(url);
+    // a new tab only: the game stays as it is behind the card (Ames 2026-12-06)
+    const w = window.open(url, '_blank');
+    if (w) { try { w.opener = null; } catch { /* its own business */ } }
     emit('close');
   }, 820);
 }
@@ -113,13 +115,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
           <div v-if="doorDay" class="nge-glow-tile nge-glow-today">
             <a class="nge-glow-cal-head" :class="{ 'nge-glow-cal-head--open': doorOpening }" :href="`/?tree=forest&day=${doorDay}`" target="_blank" rel="noopener" @click="openDoor">
               <!-- her door in layers: the light behind (only once the doors part), the two leaves, the frame over them, and the sparks of a press -->
-              <span class="nge-glow-cal-door" aria-hidden="true">
+              <span class="nge-glow-cal-place" aria-hidden="true"><span class="nge-glow-cal-door">
                 <span class="nge-glow-cal-light"></span>
                 <img class="nge-glow-cal-leaf nge-glow-cal-leaf--l" :src="leafL" alt="">
                 <img class="nge-glow-cal-leaf nge-glow-cal-leaf--r" :src="leafR" alt="">
                 <img class="nge-glow-cal-frame" :src="frameArt" alt="">
                 <i v-for="n in 12" :key="n" class="nge-glow-cal-spark" :style="{ '--a': `${n * 30 + (n % 2) * 11}deg`, '--r': `${30 + (n * 37) % 26}px`, '--d': `${(n % 4) * 40}ms` }"></i>
-              </span>
+              </span></span>
               <span class="nge-glow-today-words"><span class="nge-glow-cal-kicker">December {{ doorDay }}</span><b>Pyr Advent Calendar</b><span>Today's neuron is waiting behind the door</span></span>
             </a>
             <span class="nge-glow-cal">
@@ -326,13 +328,35 @@ body.nge-calm .nge-glow .nge-glow-tile:hover::before { animation: none; }
     linear-gradient(135deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 40%);
   box-shadow: inset 0 0 0 1px rgba(140, 235, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 26px rgba(60, 220, 240, 0.12); }
 .nge-glow .nge-glow-today:hover { background-color: #0a1430; transform: none; box-shadow: inset 0 0 0 1px rgba(140, 235, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 12px 34px rgba(0, 0, 0, 0.4), 0 0 34px rgba(60, 220, 240, 0.22); }
-.nge-glow-cal-head { display: flex; align-items: center; gap: 14px; padding: 12px 14px 4px 10px; text-decoration: none; color: inherit; }
+.nge-glow-cal-head { position: relative; display: flex; align-items: center; gap: 16px; padding: 12px 14px 6px 14px; text-decoration: none; color: inherit; }
+/* the door's little place: a snowy night, stars over it, a drift of snow under its feet */
+.nge-glow-cal-place { position: relative; flex: 0 0 auto; width: 92px; height: 92px; border-radius: 14px; overflow: hidden; display: flex; align-items: flex-end; justify-content: center;
+  background:
+    radial-gradient(1.4px 1.4px at 16% 18%, #fff 50%, transparent 52%), radial-gradient(1.2px 1.2px at 82% 12%, #cfe6ff 50%, transparent 52%), radial-gradient(1.5px 1.5px at 90% 44%, #ffe9b0 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 8% 52%, #fff 50%, transparent 52%), radial-gradient(1.2px 1.2px at 30% 8%, #fff 50%, transparent 52%),
+    radial-gradient(80% 50% at 70% -10%, rgba(70, 255, 190, 0.3), transparent 70%), radial-gradient(70% 50% at 20% -10%, rgba(150, 120, 255, 0.32), transparent 70%),
+    linear-gradient(180deg, #050a22 0%, #0b1d4c 62%, #17407a 100%);
+  box-shadow: inset 0 0 0 1px rgba(160, 220, 255, 0.28); }
+.nge-glow-cal-place::after { content: ''; position: absolute; left: -20%; right: -20%; bottom: -22px; height: 36px; border-radius: 50%; background: radial-gradient(ellipse at 50% 0%, #ffffff 0%, #e3f0ff 45%, #a9c9ef 100%); }
+.nge-glow-cal-place .nge-glow-cal-door { z-index: 1; margin-bottom: 7px; }
 /* the door: shut and unlit at rest; under the pointer its leaves part on a teal light; a press flings them wide,
    and light and sparks burst across the tile. It neither grows nor tilts (Ames 2026-12-06). */
-.nge-glow-cal-door { position: relative; flex: 0 0 auto; width: 62px; aspect-ratio: 1096 / 1435; perspective: 260px; }
+.nge-glow-cal-door { position: relative; flex: 0 0 auto; width: 58px; aspect-ratio: 1096 / 1435; perspective: 260px; }
 .nge-glow-cal-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 .nge-glow-cal-light { position: absolute; left: 22.628%; top: 27.875%; width: 54.745%; height: 66.341%; border-radius: 50% 50% 0 0 / 16.8% 16.8% 0 0; opacity: 0;
-  background: radial-gradient(60% 50% at 50% 55%, #ffffff 0%, #c9fbff 25%, #4fe3f5 60%, #1291b8 100%); transition: opacity 0.3s; }
+  transition: opacity 0.3s; }
+/* inside the door: a slow swirl of teal, violet and gold light with a bright heart and a few stars (Ames 2026-12-06:
+   "the inside of the door needs to look more magical") */
+.nge-glow-cal-light { overflow: hidden; background: #04142e; }
+.nge-glow-cal-light::before { content: ''; position: absolute; inset: -45%; filter: blur(2.5px); animation: nge-portal-swirl 7s linear infinite;
+  background: conic-gradient(from 0deg at 50% 52%, #0a2a78, #19e3ff, #7b5cff, #ff9de6, #19e3ff, #fff3c4, #2ad0ff, #6a4cff, #19e3ff, #0a2a78); }
+.nge-glow-cal-light::after { content: ''; position: absolute; inset: 0; animation: nge-portal-stars 2.4s ease-in-out infinite alternate;
+  background: radial-gradient(circle at 50% 56%, #ffffff 0%, rgba(255, 255, 255, 0.9) 7%, rgba(170, 246, 255, 0.55) 20%, transparent 52%),
+    radial-gradient(2.2% 1.3% at 24% 30%, #fff 45%, transparent 55%), radial-gradient(1.8% 1.1% at 72% 22%, #fff 45%, transparent 55%), radial-gradient(2% 1.2% at 64% 74%, #fff6c9 45%, transparent 55%),
+    radial-gradient(1.6% 1% at 30% 80%, #fff 45%, transparent 55%), radial-gradient(1.8% 1.1% at 82% 52%, #c9fbff 45%, transparent 55%), radial-gradient(1.6% 1% at 16% 56%, #fff6c9 45%, transparent 55%); }
+@keyframes nge-portal-swirl { to { transform: rotate(360deg); } }
+@keyframes nge-portal-stars { from { opacity: 0.75; } to { opacity: 1; } }
+body.nge-calm .nge-glow-cal-light::before, body.nge-calm .nge-glow-cal-light::after { animation: none; }
 .nge-glow-cal-leaf { position: absolute; top: 27.875%; height: 66.341%; width: 27.372%; backface-visibility: hidden; transition: transform 0.45s cubic-bezier(.3, 1.3, .5, 1); }
 .nge-glow-cal-leaf--l { left: 22.628%; transform-origin: 0 50%; }
 .nge-glow-cal-leaf--r { left: 50%; transform-origin: 100% 50%; }

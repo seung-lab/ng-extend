@@ -1041,7 +1041,10 @@ function openAdventDoor() {
   adventOpening.value = true;
   setTimeout(() => {
     // Still inside the press's allowance for a new tab; if the browser refuses, the cell opens here.
-    if (!window.open(url, '_blank', 'noopener')) window.location.assign(url);
+    // A new tab only (Ames 2026-12-06: it also replaced the game's own view; asked for with 'noopener', a new
+    // tab reports nothing back, and the fallback took that for a refusal).
+    const w = window.open(url, '_blank');
+    if (w) { try { w.opener = null; } catch { /* its own business */ } }
     setTimeout(() => { adventOpening.value = false; }, 900);
   }, calm ? 0 : 950);
 }
@@ -2809,7 +2812,18 @@ span.nge-notif-reply-part { cursor: default; }
 .nge-advent-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* the light in the doorway: a pool of teal that turns to white as the leaves part */
 .nge-advent-light { position: absolute; left: 22.628%; top: 27.875%; width: 54.745%; height: 66.341%; border-radius: 50% 50% 0 0 / 16.807% 16.807% 0 0;
-  background: radial-gradient(60% 50% at 50% 55%, #ffffff 0%, #c9fbff 22%, #4fe3f5 55%, #1291b8 100%); opacity: 0; transition: opacity 0.3s, filter 0.9s, box-shadow 0.9s; }
+  opacity: 0; transition: opacity 0.3s, filter 0.9s, box-shadow 0.9s; }
+/* inside the door: a slow swirl of teal, violet and gold light with a bright heart and a few stars (Ames 2026-12-06:
+   "the inside of the door needs to look more magical") */
+.nge-advent-light { overflow: hidden; background: #04142e; }
+.nge-advent-light::before { content: ''; position: absolute; inset: -45%; filter: blur(1.6cqw); animation: nge-portal-swirl 7s linear infinite;
+  background: conic-gradient(from 0deg at 50% 52%, #0a2a78, #19e3ff, #7b5cff, #ff9de6, #19e3ff, #fff3c4, #2ad0ff, #6a4cff, #19e3ff, #0a2a78); }
+.nge-advent-light::after { content: ''; position: absolute; inset: 0; animation: nge-portal-stars 2.4s ease-in-out infinite alternate;
+  background: radial-gradient(circle at 50% 56%, #ffffff 0%, rgba(255, 255, 255, 0.9) 7%, rgba(170, 246, 255, 0.55) 20%, transparent 52%),
+    radial-gradient(2.2% 1.3% at 24% 30%, #fff 45%, transparent 55%), radial-gradient(1.8% 1.1% at 72% 22%, #fff 45%, transparent 55%), radial-gradient(2% 1.2% at 64% 74%, #fff6c9 45%, transparent 55%),
+    radial-gradient(1.6% 1% at 30% 80%, #fff 45%, transparent 55%), radial-gradient(1.8% 1.1% at 82% 52%, #c9fbff 45%, transparent 55%), radial-gradient(1.6% 1% at 16% 56%, #fff6c9 45%, transparent 55%); }
+@keyframes nge-portal-swirl { to { transform: rotate(360deg); } }
+@keyframes nge-portal-stars { from { opacity: 0.75; } to { opacity: 1; } }
 .nge-advent-card:hover .nge-advent-light, .nge-advent-card--open .nge-advent-light { opacity: 1; }
 .nge-advent-leaf { position: absolute; top: 27.875%; height: 66.341%; transition: transform 0.95s cubic-bezier(.55, 0, .2, 1), filter 0.95s; backface-visibility: hidden; }
 .nge-advent-leaf--l { left: 22.628%; width: 27.372%; transform-origin: 0 50%; }
@@ -2823,7 +2837,8 @@ span.nge-notif-reply-part { cursor: default; }
   background: radial-gradient(circle at 50% 68%, #ffffff 0%, rgba(210, 250, 255, 0.9) 18%, rgba(120, 235, 255, 0) 60%); transition: opacity 0.5s ease-in 0.5s; }
 .nge-advent-card--open::after { opacity: 1; }
 .nge-advent-card:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .nge-advent-leaf, .nge-advent-door, .nge-advent-card::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nge-advent-leaf, .nge-advent-door, .nge-advent-card::after { transition: none; } .nge-advent-light::before, .nge-advent-light::after { animation: none; } }
+body.nge-calm .nge-advent-light::before, body.nge-calm .nge-advent-light::after { animation: none; }
 
 /* Title and picture only: the title first, the picture across the card. */
 .nge-notif-detail-layout--picture-only .nge-notif-detail-text { order: -1; }
