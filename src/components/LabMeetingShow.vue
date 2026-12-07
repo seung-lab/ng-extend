@@ -71,7 +71,8 @@ interface Scene {
   bursts?: [number, string][];
 }
 /** The only slides the Starship crosses. */
-const SHIP_SCENES: SceneId[] = ['onlyInPyr', 'radio', 'backup'];
+/* None now: the Starship was taken out of the show (Ames 2026-12-06). */
+const SHIP_SCENES: SceneId[] = [];
 const ALL_SCENES: Scene[] = [
   { id: 'title', players: true, glow: 0.75, bursts: [[2600, '.lm-title']] },
   { id: 'whatIs', players: true, glow: 0.5, pose: nurroSuper, say: 'Real cells, real science!', bursts: [[2300, '.lm-duo-n']] },
@@ -699,19 +700,19 @@ onUnmounted(() => {
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.trainingSim.kicker }}</div><h2 class="lm-h on">{{ TALK.trainingSim.title }}</h2></div>
         <div class="lm-sim-top">
           <img class="lm-sim-art" :class="{ on: after(300) }" :src="simCellArt" :alt="TALK.trainingSim.artAlt" draggable="false" />
-          <div class="lm-sim-side lm-sim-side--row">
-            <img class="lm-sim-art lm-sim-review" :class="{ on: after(700) }" :src="simReviewArt" :alt="TALK.trainingSim.reviewAlt" draggable="false" />
-            <ol class="lm-sim-steps">
-              <li v-for="(f, i) in TALK.trainingSim.flow" :key="f" :class="{ on: after(1400 + i * 260) }"><b>{{ i + 1 }}</b>{{ f }}</li>
-            </ol>
+          <img class="lm-sim-art lm-sim-review" :class="{ on: after(700) }" :src="simReviewArt" :alt="TALK.trainingSim.reviewAlt" draggable="false" />
+          <ol class="lm-sim-steps">
+            <li v-for="(f, i) in TALK.trainingSim.flow" :key="f" :class="{ on: after(1400 + i * 260) }"><b>{{ i + 1 }}</b>{{ f }}</li>
+          </ol>
+        </div>
+        <div class="lm-cards lm-cards--3 lm-sim-cards">
+          <div v-for="(c, i) in TALK.trainingSim.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(2700 + i * 300) }">
+            <div class="lm-card-h">{{ c.head }}</div>
           </div>
         </div>
-        <div class="lm-cards lm-cards--3">
-          <div v-for="(c, i) in TALK.trainingSim.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(2700 + i * 300) }">
-            <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
-            <div class="lm-card-h">{{ c.head }}</div>
-            <div class="lm-card-l">{{ c.text }}</div>
-          </div>
+        <div class="lm-sim-how" :class="{ on: after(3600) }">
+          <b>{{ TALK.trainingSim.how.head }}</b>
+          <span v-for="l in TALK.trainingSim.how.lines" :key="l.k"><em>{{ l.k }}</em> {{ l.t }}</span>
         </div>
         <p class="lm-note" :class="{ on: after(3900) }">{{ TALK.trainingSim.note }}</p>
       </section>
@@ -938,6 +939,8 @@ onUnmounted(() => {
     </transition>
 
     <!-- Nurro, the guide -->
+    <!-- Title slide: Nurro flies across, comes back and lands in the corner where he guides from (Ames 2026-12-06). -->
+    <img v-if="scene.id === 'title'" class="lm-flyby" :src="nurroSuper" alt="" draggable="false" />
     <transition name="lm-nurro" mode="out-in">
       <div v-if="scene.say" :key="scene.id" class="lm-guide" :class="{ 'lm-guide--flip': scene.flip, 'lm-guide--wide': scene.wide }">
         <img class="lm-guide-pic" :src="scene.pose" alt="" draggable="false" />
@@ -1009,7 +1012,7 @@ onUnmounted(() => {
 .lm-kicker.on { opacity: 1; transform: none; }
 .lm-title {
   margin: calc(var(--u) * .6) 0 0; font: 900 calc(var(--u) * 15)/1 Orbitron, Inter, sans-serif; letter-spacing: .12em;
-  color: #f4fbff; -webkit-text-stroke: 1px rgba(160, 230, 255, .9);
+  color: #f4fbff; -webkit-text-stroke: 1px rgba(160, 230, 255, .9); paint-order: stroke fill;   /* fill over the stroke: no outline where the R's leg crosses its bowl */
   text-shadow: 0 0 18px rgba(120, 215, 255, .85), 0 0 60px rgba(60, 150, 255, .55), 5px 5px 0 rgba(60, 150, 255, .35);
   opacity: 0; transform: scale(.6); transition: opacity 1s, transform 1.4s cubic-bezier(.2, 1.4, .3, 1);
 }
@@ -1231,7 +1234,14 @@ onUnmounted(() => {
 .lm-score-t b { font: 800 calc(var(--u) * 2.4) Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; }
 .lm-score-bar { height: calc(var(--u) * 1.1); margin-top: calc(var(--u) * .3); border-radius: 99px; background: rgba(63, 216, 255, .12); border: 1px solid rgba(63, 216, 255, .45); overflow: hidden; }
 .lm-score-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: #3fd8ff; box-shadow: 0 0 14px rgba(63, 216, 255, .7); transition: width 1.5s cubic-bezier(.2, .8, .2, 1); }
-.lm-sim-top { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); align-items: center; width: 100%; max-width: calc(var(--u) * 84); }
+.lm-sim-top { display: grid; grid-template-columns: auto auto 1fr; gap: calc(var(--u) * 2); align-items: center; width: 100%; max-width: calc(var(--u) * 84); }
+.lm-sim-top .lm-sim-art { width: auto; height: calc(var(--u) * 21); object-fit: contain; }
+.lm-sim-cards .lm-card--text { padding: calc(var(--u) * .9) calc(var(--u) * 1.4); }
+.lm-sim-cards .lm-card-h { margin: 0; font-size: max(12px, calc(var(--u) * 1.6)); }
+.lm-sim-how { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .35) calc(var(--u) * 1.6); width: 100%; max-width: calc(var(--u) * 84); font: 500 max(10.5px, calc(var(--u) * 1.2))/1.4 Inter, sans-serif; color: #cfe3ff; text-align: center; opacity: 0; transition: opacity .6s; }
+.lm-sim-how.on { opacity: 1; }
+.lm-sim-how b { flex-basis: 100%; font: 600 max(9px, calc(var(--u) * .9)) Orbitron, Inter, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #3fd8ff; }
+.lm-sim-how em { font-style: normal; font-weight: 700; color: #ffcf4a; }
 .lm-sim-art { width: 100%; height: calc(var(--u) * 15); object-fit: cover; border-radius: calc(var(--u) * 1.2); border: 1px solid rgba(63, 216, 255, .55); box-shadow: 0 0 26px rgba(63, 216, 255, .25); opacity: 0; transform: scale(.94); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
 .lm-sim-art.on { opacity: 1; transform: none; }
 .lm-tri { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u) * 2.4); align-items: center; width: 100%; max-width: calc(var(--u) * 84); }
@@ -1418,6 +1428,16 @@ onUnmounted(() => {
 /* Nurro */
 .lm-guide { position: absolute; left: 1.6cqw; bottom: 1cqw; display: flex; align-items: flex-end; gap: 6px; pointer-events: none; z-index: 2; }
 .lm-guide-pic { width: 6.6cqw; height: auto; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); }
+.lm-flyby { position: absolute; left: 1.6cqw; bottom: 1cqw; width: 6.6cqw; height: auto; z-index: 2; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); animation: lm-flyby 5.2s cubic-bezier(.45, 0, .3, 1) 2.4s both; }
+@keyframes lm-flyby {
+  0% { left: -14%; bottom: 76%; scale: 1.7 1.7; rotate: -6deg; }
+  36% { left: 108%; bottom: 66%; scale: 1.7 1.7; rotate: 4deg; }
+  37% { left: 108%; bottom: 46%; scale: -1.5 1.5; rotate: 8deg; }
+  84% { left: 5%; bottom: 7%; scale: -1.1 1.1; rotate: 10deg; }
+  93% { left: 1.6cqw; bottom: 1cqw; scale: -1 1; rotate: 0deg; }
+  100% { left: 1.6cqw; bottom: 1cqw; scale: 1 1; rotate: 0deg; }
+}
+@media (prefers-reduced-motion: reduce) { .lm-flyby { animation: none; } }
 .lm-guide--wide .lm-guide-pic { width: 11cqw; }
 .lm-guide--flip .lm-guide-pic { transform: scaleX(-1) rotate(16deg); width: 8.4cqw; margin-bottom: 1.4cqw; }
 .lm-guide--flip .lm-bubble { margin-bottom: .4cqw; margin-left: -3.4cqw; border-radius: 14px; }
@@ -1491,7 +1511,7 @@ onUnmounted(() => {
   .lm-duo { gap: calc(var(--u) * 3); }
   .lm-duo-n { font-size: calc(var(--u) * 4.2); }
   .lm-sticker { white-space: normal; }
-  .lm-guide { display: none; }
+  .lm-guide, .lm-flyby { display: none; }
   .lm-hud { left: 10px; right: 10px; bottom: 12px; justify-content: center; flex-wrap: wrap; gap: 8px; opacity: 1; }
   .lm-dots { display: none; }
 }

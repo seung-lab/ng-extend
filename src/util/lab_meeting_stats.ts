@@ -351,6 +351,17 @@ export const TALK = {
     title: 'Training Sim: practice proofreading with a live score',
     artAlt: 'A finished Sandbox cell in Review: the parts found in green and blue, the 23 missed pieces in gold',
     reviewAlt: 'The Review box: Missing 58%, 11 of 34 pieces found. Mergers 98%, 6 of 6 cut off. 23 missed pieces to step through',
+    /** From functions/sandbox-match.js: sizes are counted in supervoxels; SMALL_PIECE is 500. */
+    how: {
+      head: 'How the score is worked out',
+      lines: [
+        { k: 'Compared by size', t: 'with the same cell already finished by the lab, counted in supervoxels.' },
+        { k: 'Missing:', t: 'the share of the missing volume you merged in.' },
+        { k: 'Mergers:', t: 'the share of the wrong volume you cut off.' },
+        { k: 'Match score:', t: 'the volume the two cells share, out of everything in either.' },
+        { k: 'Tiny missing pieces', t: '(under 500 supervoxels) are optional. A wrong part counts at any size.' },
+      ],
+    },
     flow: ['Press Play on the Sandbox', 'Fix a real cell', 'Score updates', 'Jump to the next spot', 'Complete and Review'],
     cards: [
       { tag: 'The score', head: 'Checked against a finished cell', text: 'Match score is Merge and Cut averaged. Merge: the share of missing pieces merged in, by size. Cut: the share of wrong parts cut off.' },
@@ -362,8 +373,8 @@ export const TALK = {
 
   /** Team play (Ames 2026-12-06): her screenshot, a player from Greece, one from the USA and one from China on one cell. Two names are blurred. */
   teamPlay: {
-    kicker: 'Pyr · Team play',
-    title: 'Three players, three countries, one cell',
+    kicker: 'Pyr · Only in Pyr',
+    title: 'Team play',
     places: ['Greece', 'USA', 'China'],
     bullets: [
       'A team shares one cell, live',
