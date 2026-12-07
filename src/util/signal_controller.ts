@@ -5078,12 +5078,26 @@ async function runCountdown() {
 }
 
 /** Open the game (admins on the palette, the Intro test panel, ?signal). */
+/** Is a Pyr account signed in on this browser (the token the sign-in keeps)? */
+function signedInHere(): boolean {
+  try { return !!JSON.parse(localStorage.getItem('auth_token_v2_https://global.daf-apis.com/sticky_auth') || '{}').accessToken; } catch { return false; }
+}
+/** The Starship tour is playing, or about to: it plays by itself for a new
+ *  player who is signed in, within seconds of the page opening. A visitor who
+ *  is not signed in gets no tour until they sign in, so the game is theirs to
+ *  open; so it is on a visit that came by a Mind Control link, where the tour
+ *  was not started (main.ts). */
+function tourComesFirst(): boolean {
+  if (document.body.classList.contains('nge-intro-on')) return true;
+  if (signalLinkAsked()) return false;
+  try { return introPending() && signedInHere(); } catch { return false; }
+}
 export async function playSignalController(levelAt = 0) {
   if (active) return;
   // A new player's Starship tour comes first and plays once: the game opens
   // neither under it nor over it. (A visitor who came by a Mind Control link
   // came for the game, and the tour is not started on that visit: main.ts.)
-  if (document.body.classList.contains('nge-intro-on') || (!signalLinkAsked() && introPending())) {
+  if (tourComesFirst()) {
     StatusMessage.showTemporaryMessage('Mind Control opens once the Starship tour has finished.', 5000);
     return;
   }
@@ -5094,9 +5108,7 @@ export async function playSignalController(levelAt = 0) {
     els.body.innerHTML = '<div class="nge-sig-card"><p>Receiving the circuit…</p></div>';
     document.body.classList.add('nge-signal-on');
     // No account is needed to play: the circuit's data is public. A visitor who is not signed in gets no chat dock over the game, and Pyr's sign-in box is put away as its own Bypass does (frameBody, once a second, since the box comes up when the login check completes).
-    { let signedIn = false;
-      try { signedIn = !!JSON.parse(localStorage.getItem('auth_token_v2_https://global.daf-apis.com/sticky_auth') || '{}').accessToken; } catch { /* a guest */ }
-      document.body.classList.toggle('nge-signal-guest', !signedIn); }
+    document.body.classList.toggle('nge-signal-guest', !signedInHere());
     setTimeout(() => window.dispatchEvent(new Event('resize')), 0);   // the viewer takes the window
     // On a phone, Pyr's welcome sheet would cover the game.
     if (phone()) hideMobileWelcomeRef.value++;
