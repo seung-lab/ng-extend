@@ -518,7 +518,11 @@ onUnmounted(() => {
           </span>
           <svg class="lm-trace lm-trace--r" viewBox="0 0 220 24" aria-hidden="true"><path d="M2 12 H100 L116 4 H214" pathLength="1" /><circle cx="214" cy="4" r="3.2" /><circle cx="2" cy="12" r="2.4" /></svg>
         </div>
-        <div class="lm-who" :class="{ on: after(4800) }"><b>{{ TALK.title.who }}</b><i aria-hidden="true"></i><span>{{ TALK.title.where }}</span></div>
+        <!-- the name arrives letter by letter, the gold rule draws out from its middle, then the line under it settles in (Ames 2026-12-07) -->
+        <div class="lm-who lm-who--in" :class="{ on: after(4800) }">
+          <b :aria-label="TALK.title.who"><span v-for="(ch, i) in TALK.title.who.split('')" :key="i" class="lm-who-l" aria-hidden="true" :style="{ transitionDelay: `${i * 55}ms` }">{{ ch === ' ' ? ' ' : ch }}</span></b>
+          <i aria-hidden="true"></i><span class="lm-who-where">{{ TALK.title.where }}</span>
+        </div>
       </section>
 
       <!-- What Pyr is -->
@@ -532,8 +536,8 @@ onUnmounted(() => {
         </div>
         <div class="lm-duo-wrap">
           <div class="lm-duo">
-            <div class="lm-duo-item" :class="{ on: after(900) }"><div class="lm-duo-n">{{ count(TALK.whatIs.commits, 900, 2200) }}</div><div class="lm-duo-l">commits</div></div>
-            <div class="lm-duo-item" :class="{ on: after(1300) }"><div class="lm-duo-n">{{ count(TALK.whatIs.deploys, 1300, 2200) }}</div><div class="lm-duo-l">deploys</div></div>
+            <div class="lm-duo-item" :class="{ on: after(900) }"><div class="lm-duo-n lm-hold"><span class="lm-hold-size" aria-hidden="true">{{ fmt(TALK.whatIs.commits) }}</span><span>{{ count(TALK.whatIs.commits, 900, 2200) }}</span></div><div class="lm-duo-l">commits</div></div>
+            <div class="lm-duo-item" :class="{ on: after(1300) }"><div class="lm-duo-n lm-hold"><span class="lm-hold-size" aria-hidden="true">{{ fmt(TALK.whatIs.deploys) }}</span><span>{{ count(TALK.whatIs.deploys, 1300, 2200) }}</span></div><div class="lm-duo-l">deploys</div></div>
           </div>
           <div class="lm-sticker" :class="{ on: stickerAt !== null }">+ {{ count(TALK.whatIs.reportsTriaged, stickerAt ?? 1e12, 1400) }} player reports triaged&nbsp; XD</div>
         </div>
@@ -1067,6 +1071,15 @@ onUnmounted(() => {
 .lm-who i { display: block; width: calc(var(--u) * 7); height: 2px; border-radius: 2px; background: #ffcf4a; box-shadow: 0 0 10px rgba(255, 207, 74, .7); }
 .lm-who span { padding-left: .26em; }
 .lm-who.on { opacity: 1; transform: none; }
+.lm-who--in { opacity: 1; transform: none; }
+.lm-who--in .lm-who-l { display: inline-block; padding: 0; opacity: 0; transform: translateY(.55em) scale(1.25); filter: blur(8px); transition: opacity .45s, transform .7s cubic-bezier(.2, 1.4, .4, 1), filter .5s; }
+.lm-who--in.on .lm-who-l { opacity: 1; transform: none; filter: none; }
+.lm-who--in.on b { animation: lm-who-shine 1.6s ease-out 1.1s both; }
+@keyframes lm-who-shine { 0% { text-shadow: 0 0 18px rgba(126, 224, 255, .45); } 35% { text-shadow: 0 0 26px rgba(255, 255, 255, .95), 0 0 60px rgba(126, 224, 255, .9); } 100% { text-shadow: 0 0 18px rgba(126, 224, 255, .45); } }
+.lm-who--in i { transform: scaleX(0); transition: transform .8s cubic-bezier(.3, 0, .2, 1) .85s; }
+.lm-who--in.on i { transform: none; }
+.lm-who--in .lm-who-where { opacity: 0; letter-spacing: .6em; transition: opacity .9s ease 1.4s, letter-spacing 1.2s cubic-bezier(.2, .8, .2, 1) 1.4s; }
+.lm-who--in.on .lm-who-where { opacity: 1; letter-spacing: .26em; }
 
 /* A slide's heading, centered on the panel. */
 .lm-head { text-align: center; }
@@ -1099,6 +1112,10 @@ onUnmounted(() => {
 .lm-duo-item.on { opacity: 1; transform: none; }
 .lm-duo-n { font: 800 calc(var(--u) * 6)/1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #eef9ff;
   text-shadow: 0 0 22px rgba(110, 210, 255, .75), 0 0 60px rgba(60, 150, 255, .4); }
+/* A number that counts up keeps the room of its final value, so nothing beside it shifts while it runs (Ames 2026-12-07). */
+.lm-hold { display: grid; justify-items: start; }
+.lm-hold > * { grid-area: 1 / 1; white-space: nowrap; }
+.lm-hold-size { visibility: hidden; }
 .lm-duo-l { margin-top: .3em; font: 500 max(12px, calc(var(--u) * 1.8)) Inter, sans-serif; color: #9fdcff; }
 /* The gold note, stuck on at a tilt: it drops in, overshoots and settles. */
 .lm-sticker { padding: .65em 1.3em; border-radius: calc(var(--u) * .7); background: #ffcf4a; color: #060c22;
