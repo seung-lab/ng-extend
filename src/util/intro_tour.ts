@@ -882,6 +882,8 @@ function ensureStyle() {
   35% { opacity: 1; transform: translate(0, 6px) scaleY(1.02); filter: blur(3px) brightness(1.6) drop-shadow(0 0 30px rgba(80, 180, 255, 0.6)); }
   100% { opacity: 1; transform: translate(0, 0) scaleY(1); filter: blur(0) brightness(1) drop-shadow(0 0 18px rgba(80, 180, 255, 0.28)); } }
 .nge-intro--out { animation: nge-holo-out 420ms ease-in both; }
+.nge-intro-head { cursor: grab; touch-action: none; }
+.nge-intro--drag, .nge-intro--drag .nge-intro-head { cursor: grabbing; user-select: none; }
 @keyframes nge-holo-out { to { opacity: 0; transform: translate(0, 10px) scaleY(0.04); filter: blur(6px) brightness(2); } }
 /* the plate */
 .nge-intro-plate-bg { position: absolute; inset: 0; z-index: -2; pointer-events: none;
@@ -1685,6 +1687,60 @@ function keepOnScreen(el: HTMLElement) {
 }
 
 /* ── running the tour ── */
+/* ── the card can be moved (Ames 2026-12-07: "make this box so I can drag /
+   move it around") ── Drag it by its header or anywhere on it that is not a
+   button; it stays on screen, and keeps its place from step to step and the
+   next time the tour opens in this visit. A touch drags by the header only,
+   so the words can still be scrolled. */
+const cardShift = {x: 0, y: 0};
+function makeCardDraggable(card: HTMLElement) {
+  const apply = () => { card.style.translate = cardShift.x || cardShift.y ? `${cardShift.x}px ${cardShift.y}px` : ''; };
+  /** Keep the whole card inside the window. */
+  const clamp = () => {
+    const r = card.getBoundingClientRect(), pad = 6;
+    if (r.left < pad) cardShift.x += pad - r.left;
+    else if (r.right > window.innerWidth - pad) cardShift.x -= r.right - (window.innerWidth - pad);
+    if (r.top < pad) cardShift.y += pad - r.top;
+    else if (r.bottom > window.innerHeight - pad) cardShift.y -= r.bottom - (window.innerHeight - pad);
+    apply();
+  };
+  apply();
+  requestAnimationFrame(clamp);
+  let drag: {id: number; x: number; y: number; sx: number; sy: number; moved: boolean} | null = null;
+  card.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const el = e.target as HTMLElement | null;
+    if (!el || el.closest('button, a, input, textarea, select, .nge-intro-confirm')) return;
+    if (e.pointerType !== 'mouse' && !el.closest('.nge-intro-head')) return;
+    drag = {id: e.pointerId, x: e.clientX, y: e.clientY, sx: cardShift.x, sy: cardShift.y, moved: false};
+    // no text selection starting under a mouse drag (a click still works)
+    if (e.pointerType === 'mouse') e.preventDefault();
+  });
+  card.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      try { card.setPointerCapture(drag.id); } catch { /* still follows while over the card */ }
+      card.classList.add('nge-intro--drag');
+    }
+    cardShift.x = drag.sx + dx; cardShift.y = drag.sy + dy;
+    apply(); clamp();
+    e.preventDefault();
+  });
+  const end = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) { try { card.releasePointerCapture(drag.id); } catch { /* already released */ } }
+    drag = null;
+    card.classList.remove('nge-intro--drag');
+  };
+  card.addEventListener('pointerup', end);
+  card.addEventListener('pointercancel', end);
+  const onResize = () => { if (card.isConnected) clamp(); else window.removeEventListener('resize', onResize); };
+  window.addEventListener('resize', onResize);
+}
+
 let active = false;
 let savedTint: NgeMeshTint | null = null;
 
@@ -1736,6 +1792,7 @@ export async function startIntroTour() {
     <div class="nge-intro-confirm" role="alertdialog" aria-label="Leave the introduction?"><p>Leave the introduction?</p><small>You can start mapping right away.</small>
       <div class="nge-intro-row"><span style="flex:1"></span><button class="nge-go nge-go--alt nge-intro-leave" type="button"><span class="nge-go-label">Leave</span></button><button class="nge-go nge-intro-stay" type="button"><span class="nge-go-label">Keep going</span><span class="nge-go-chevs" aria-hidden="true"><i></i><i></i><i></i></span></button></div></div>`;
   document.body.appendChild(panel);
+  makeCardDraggable(panel);
   document.body.classList.add('nge-intro-on');
   keepOnScreen(panel);
   {
