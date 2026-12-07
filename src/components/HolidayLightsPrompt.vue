@@ -34,6 +34,7 @@ import thumbMec from '../images/datasets/mec.png';
 import thumbFlywire from '../images/datasets/flywire.png';
 // The forest and the menorah wear pictures of themselves (Ames 2026-12-06).
 import forestArt from '../../static/images/holidays/forest-tile.jpg';
+import doorArt from '../../static/images/advent-door/door.png';
 import menorahArt from '../../static/images/holidays/menorah-tile.jpg';
 import { flurriesOn, setFlurries } from '../util/flurry';
 
@@ -88,17 +89,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 
         <!-- The places (Ames 2026-12-06: "build ... the lightbulb popup"): today's door on top, then a tile each. -->
         <div class="nge-glow-row nge-glow-tiles" style="--i: 3">
-          <a v-if="doorDay" class="nge-glow-tile nge-glow-today" :href="`/?tree=forest&day=${doorDay}`" target="_blank" rel="noopener" @click="emit('close')">
-            <!-- The Pyr Advent Calendar (Ames 2026-12-06): a week of its little doors, the opened ones lit,
-                 today's glowing, the ones to come still shut. -->
-            <span class="nge-glow-cal-head">
-              <span class="nge-glow-today-words"><b>Pyr Advent Calendar</b><span>A new neuron joins the Magical Forest every day</span></span>
-              <span class="nge-glow-cal-go">Open door {{ doorDay }}</span>
+          <!-- The Pyr Advent Calendar (Ames 2026-12-06: "this needs more STYLE"): her door, glowing; the week's doors
+               along the bottom, each opened one a way back to its cell, today's the bright one. -->
+          <div v-if="doorDay" class="nge-glow-tile nge-glow-today">
+            <a class="nge-glow-cal-head" :href="`/?tree=forest&day=${doorDay}`" target="_blank" rel="noopener" @click="emit('close')">
+              <img class="nge-glow-cal-door" :src="doorArt" alt="">
+              <span class="nge-glow-today-words"><span class="nge-glow-cal-kicker">December {{ doorDay }}</span><b>Pyr Advent Calendar</b><span>Today's neuron is waiting behind the door</span></span>
+              <span class="nge-glow-cal-go">Open<i aria-hidden="true">→</i></span>
+            </a>
+            <span class="nge-glow-cal">
+              <template v-for="d in calDays" :key="d.day">
+                <a v-if="d.day <= doorDay" :href="`/?tree=forest&day=${d.day}`" target="_blank" rel="noopener" @click="emit('close')"
+                   :class="{ 'nge-glow-cal--open': d.day < doorDay, 'nge-glow-cal--today': d.day === doorDay }"
+                   :title="d.day === doorDay ? `Open today's door` : `See December ${d.day}'s neuron again`">{{ d.day }}</a>
+                <i v-else :title="`December ${d.day}: not yet`">{{ d.day }}</i>
+              </template>
             </span>
-            <span class="nge-glow-cal" aria-hidden="true">
-              <i v-for="d in calDays" :key="d.day" :class="{ 'nge-glow-cal--open': d.day < doorDay, 'nge-glow-cal--today': d.day === doorDay }" :style="{ '--c': d.c }">{{ d.day }}</i>
-            </span>
-          </a>
+          </div>
           <a v-if="FOREST_OPEN" class="nge-glow-tile nge-glow-scene" href="/?tree=forest" target="_blank" rel="noopener" @click="emit('close')"
              :style="{ backgroundImage: `linear-gradient(180deg, rgba(8, 14, 34, 0) 30%, rgba(8, 14, 34, 0.9) 100%), url(${forestArt})` }">
             <i class="nge-glow-new">New</i>
@@ -140,16 +147,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
             <span class="nge-glow-switch-label">Rainbow lights</span>
             <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
           </button>
-          <button v-if="props.snowOff !== null" class="nge-glow-switch" role="switch" :aria-checked="!props.lightsOff && !props.snowOff"
-                  :disabled="props.lightsOff" @click="emit('snow')"
-                  :title="props.lightsOff ? 'Turn the lights on first' : (props.snowOff ? 'Let it snow at the decked neuron' : 'Clear the snow')">
-            <span class="nge-glow-switch-label">Snow</span>
-            <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
-          </button>
           <!-- Snow flurries across the game, now and then (Ames 2026-12-06). -->
-          <button class="nge-glow-switch" role="switch" :aria-checked="flurriesOn" @click="setFlurries(!flurriesOn)"
-                  :title="flurriesOn ? 'Stop the snow flurries' : 'A snow flurry now, and another every few minutes'">
-            <span class="nge-glow-switch-label"><span aria-hidden="true">❄</span> Snow flurries</span>
+          <button class="nge-glow-switch nge-glow-switch--snow" role="switch" :aria-checked="flurriesOn" @click="setFlurries(!flurriesOn)"
+                  :title="flurriesOn ? 'Weather report in Pyr: a high chance of snow all day' : 'Weather report in Pyr: clear skies. Flip for snow flurries'">
+            <span class="nge-glow-switch-label"><span aria-hidden="true">❄</span> Snow</span>
             <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
           </button>
           <button class="nge-glow-out" @click="emit('toggle')">
@@ -269,13 +270,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
   transition: background 0.15s, box-shadow 0.15s, transform 0.2s cubic-bezier(.3, 1.6, .5, 1); }
 .nge-glow .nge-glow-tile:hover { background-color: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55); transform: translateY(-1px); }
 .nge-glow .nge-glow-tile:active { transform: scale(0.98); }
-/* a sweep of light across a tile as the pointer comes over it (Ames 2026-12-06: "light sweep hover animation") */
+/* a bead of light runs round a tile's edge under the pointer, as on the Race the Lab card (Ames 2026-12-06) */
 .nge-glow .nge-glow-tile { overflow: hidden; }
-.nge-glow .nge-glow-tile::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; pointer-events: none; z-index: 2;
-  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.05) 30%, rgba(255, 244, 214, 0.32) 50%, rgba(255, 255, 255, 0.05) 70%, transparent 100%);
-  transform: translateX(-130%) skewX(-12deg); }
-.nge-glow .nge-glow-tile:hover::before { animation: nge-glow-sweep 0.85s cubic-bezier(.3, .6, .3, 1) both; }
-@keyframes nge-glow-sweep { from { transform: translateX(-130%) skewX(-12deg); } to { transform: translateX(340%) skewX(-12deg); } }
+.nge-glow .nge-glow-tile::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 3; opacity: 0; transition: opacity 0.3s;
+  background: conic-gradient(from var(--glow-run), transparent 0 60%, rgba(var(--edge, 255, 220, 150), 0.3) 74%, rgb(var(--edge, 255, 220, 150)) 92%, #fff 97%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.nge-glow .nge-glow-tile:hover::before { opacity: 1; animation: nge-glow-run 2.4s linear infinite; }
 body.nge-calm .nge-glow .nge-glow-tile:hover::before { animation: none; }
 @media (prefers-reduced-motion: reduce) { .nge-glow .nge-glow-tile:hover::before { animation: none; } }
 .nge-glow-tile:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
@@ -292,32 +292,42 @@ body.nge-calm .nge-glow .nge-glow-tile:hover::before { animation: none; }
 .nge-glow-wide b { margin: 0; }
 .nge-glow-pic { flex: 0 0 auto; width: 92px; height: 80px; object-fit: cover; border-radius: 10px; background: #000; box-shadow: 0 0 0 1px rgba(255, 210, 130, 0.3); }
 .nge-glow-new { position: absolute; right: 10px; top: 10px; padding: 2px 8px; border-radius: 999px; background: #3ee89a; color: #04210f; font: 800 10.5px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
-/* the Pyr Advent Calendar (Ames 2026-12-06: no yellow bar; "not cute cool or on par with our aesthetic" of the
-   little door in the snow): the card's own calm tile, a warm rim, and a week of small doors under its name. */
-.nge-glow .nge-glow-today { grid-column: 1 / -1; display: block; padding: 14px 14px 13px;
-  background-image: radial-gradient(120% 140% at 50% 130%, rgba(255, 190, 80, 0.16), transparent 70%);
-  box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.5), 0 0 22px rgba(255, 185, 70, 0.12); }
-.nge-glow .nge-glow-today:hover { box-shadow: inset 0 0 0 1px rgba(255, 224, 160, 0.9), 0 0 30px rgba(255, 190, 80, 0.3); }
-.nge-glow-cal-head { display: flex; align-items: center; gap: 12px; }
+/* the Pyr Advent Calendar (Ames 2026-12-06: no yellow bar; "not cute cool or on par with our aesthetic"; "more STYLE"):
+   dark glass in the door's own colors, teal light and warm gold, her door glowing at its left, and a rail of the week's doors. */
+.nge-glow .nge-glow-today { grid-column: 1 / -1; display: block; padding: 0; cursor: default; --edge: 127, 240, 255;
+  background-color: #0a1430;
+  background-image: radial-gradient(70% 120% at 0% 40%, rgba(60, 220, 240, 0.26), transparent 62%), radial-gradient(60% 100% at 100% 0%, rgba(255, 196, 110, 0.16), transparent 60%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 40%);
+  box-shadow: inset 0 0 0 1px rgba(140, 235, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 26px rgba(60, 220, 240, 0.12); }
+.nge-glow .nge-glow-today:hover { background-color: #0a1430; transform: none; box-shadow: inset 0 0 0 1px rgba(140, 235, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 12px 34px rgba(0, 0, 0, 0.4), 0 0 34px rgba(60, 220, 240, 0.22); }
+.nge-glow-cal-head { display: flex; align-items: center; gap: 14px; padding: 12px 14px 4px 10px; text-decoration: none; color: inherit; }
+.nge-glow-cal-door { flex: 0 0 auto; width: 62px; height: 74px; object-fit: contain; filter: drop-shadow(0 0 10px rgba(80, 230, 250, 0.55)); transition: transform 0.45s cubic-bezier(.3, 1.5, .5, 1), filter 0.3s; }
+.nge-glow-cal-head:hover .nge-glow-cal-door { transform: translateY(-2px) scale(1.08) rotate(-2deg); filter: drop-shadow(0 0 16px rgba(120, 240, 255, 0.9)); }
 .nge-glow-today-words { flex: 1; min-width: 0; }
-.nge-glow-today b { margin: 0; font-size: 16px; color: #ffe6b3; }
-.nge-glow-today b + span { color: #b9c6dc; }
-.nge-glow-cal-go { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; white-space: nowrap; font-size: 13.5px; font-weight: 700; color: #ffe6b3;
-  background: rgba(255, 190, 80, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55); transition: background 0.2s, color 0.2s; }
-.nge-glow-today:hover .nge-glow-cal-go { background: #ffd27a; color: #1a1002; }
-.nge-glow-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; margin-top: 12px; }
-.nge-glow-cal i { position: relative; height: 38px; border-radius: 10px; font: 700 14px/38px 'Inter', sans-serif; font-style: normal; text-align: center;
-  color: rgba(223, 231, 245, 0.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); transition: transform 0.25s cubic-bezier(.3, 1.6, .5, 1); }
-/* a door already opened: its light is on */
-.nge-glow-cal i.nge-glow-cal--open { color: #fff; background: color-mix(in srgb, var(--c) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent); }
-.nge-glow-cal i.nge-glow-cal--open::after { content: ''; position: absolute; left: 50%; top: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px 1px var(--c); }
-/* today's: warm and glowing */
-.nge-glow-cal i.nge-glow-cal--today { color: #2a1403; font-weight: 800; font-size: 16px; background: radial-gradient(circle at 50% 35%, #fff6d6, #ffd27a 60%, #ffb347);
-  box-shadow: 0 0 0 1px #ffe6b3, 0 0 16px rgba(255, 190, 80, 0.6); animation: nge-glow-cal-today 2.6s ease-in-out infinite; }
-@keyframes nge-glow-cal-today { 50% { box-shadow: 0 0 0 1px #fff3cf, 0 0 24px rgba(255, 200, 100, 0.9); } }
-.nge-glow-today:hover .nge-glow-cal--today { transform: translateY(-2px) scale(1.06); }
+.nge-glow-cal-kicker { display: block; font: 700 10.5px 'Inter', sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #7feaf7; }
+.nge-glow-today b { margin: 2px 0 0; font-size: 18px; font-weight: 800; letter-spacing: -0.01em;
+  background: linear-gradient(90deg, #ffffff 0%, #fff0c9 55%, #ffd27a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.nge-glow-today b + span { margin-top: 1px; color: #a9bddc; }
+.nge-glow-cal-go { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 999px; white-space: nowrap; font-size: 13.5px; font-weight: 800; color: #062029;
+  background: linear-gradient(180deg, #b6f6ff, #5fe3f2); box-shadow: 0 0 18px rgba(95, 227, 242, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.7); transition: transform 0.25s cubic-bezier(.3, 1.6, .5, 1), box-shadow 0.25s; }
+.nge-glow-cal-go i { font-style: normal; transition: transform 0.25s; }
+.nge-glow-cal-head:hover .nge-glow-cal-go { transform: translateY(-1px); box-shadow: 0 0 26px rgba(95, 227, 242, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.8); }
+.nge-glow-cal-head:hover .nge-glow-cal-go i { transform: translateX(3px); }
+/* the rail of doors */
+.nge-glow-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 8px 12px 12px; }
+.nge-glow-cal a, .nge-glow-cal i { height: 34px; border-radius: 10px; font: 700 13.5px/34px 'Inter', sans-serif; font-style: normal; text-align: center; text-decoration: none; font-variant-numeric: tabular-nums;
+  color: rgba(223, 231, 245, 0.32); background: rgba(255, 255, 255, 0.025); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); transition: transform 0.25s cubic-bezier(.3, 1.6, .5, 1), background 0.2s, box-shadow 0.2s, color 0.2s; }
+/* a door already opened: lit teal glass, and a way back to its cell */
+.nge-glow-cal a.nge-glow-cal--open { color: #c9f7ff; background: rgba(95, 227, 242, 0.12); box-shadow: inset 0 0 0 1px rgba(127, 240, 255, 0.4); cursor: pointer; }
+.nge-glow-cal a.nge-glow-cal--open:hover { transform: translateY(-2px); color: #fff; background: rgba(95, 227, 242, 0.26); box-shadow: inset 0 0 0 1px rgba(160, 245, 255, 0.85), 0 0 14px rgba(95, 227, 242, 0.4); }
+/* today's: warm gold, glowing */
+.nge-glow-cal a.nge-glow-cal--today { color: #2a1403; font-weight: 800; font-size: 15px; cursor: pointer; background: linear-gradient(180deg, #fff3cf, #ffd27a 55%, #ffb347);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 0 0 1px #ffe6b3, 0 0 16px rgba(255, 190, 80, 0.55); animation: nge-glow-cal-today 2.6s ease-in-out infinite; }
+@keyframes nge-glow-cal-today { 50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 0 0 1px #fff3cf, 0 0 26px rgba(255, 200, 100, 0.95); } }
+.nge-glow-cal a.nge-glow-cal--today:hover { transform: translateY(-2px) scale(1.06); }
+.nge-glow-cal a:focus-visible, .nge-glow-cal-head:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; border-radius: 10px; }
 body.nge-calm .nge-glow-cal--today { animation: none; }
-@media (prefers-reduced-motion: reduce) { .nge-glow-cal--today { animation: none; } .nge-glow-cal i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nge-glow-cal--today { animation: none; } .nge-glow-cal a, .nge-glow-cal-door { transition: none; } }
 @media (max-width: 380px) { .nge-glow-tiles { grid-template-columns: 1fr; } }
 
 /* the share strip: the one public way in */
@@ -352,6 +362,8 @@ body.nge-calm .nge-glow-cal--today { animation: none; }
 }
 .nge-glow-switch[aria-checked="true"] .nge-glow-switch-track { background: #ffc94d; box-shadow: 0 0 10px rgba(255, 201, 77, 0.5); }
 .nge-glow-switch[aria-checked="true"] .nge-glow-switch-knob { transform: translateX(14px); }
+/* the snow switch is ice blue (Ames 2026-12-06) */
+.nge-glow-switch--snow[aria-checked="true"] .nge-glow-switch-track { background: #6ecbff; box-shadow: 0 0 10px rgba(110, 203, 255, 0.6); }
 .nge-glow-go:focus-visible { outline: 2px solid #fff3cf; outline-offset: 3px; }
 .nge-glow-switch:focus-visible, .nge-glow-out:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
 

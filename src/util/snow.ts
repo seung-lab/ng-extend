@@ -44,7 +44,9 @@ let raf = 0;
 let last = 0, lastScene = 0, time = 0;
 
 export function snowHidden(): boolean {
-  try { return useUserPreferencesStore().prefs.hideSnow === true; } catch { return false; }
+  // The decorated neurons always have their snow (Ames 2026-12-06: "you shouldn't be able to turn off snow in
+  // the decorated neurons"); an old choice to hide it no longer counts. Lights out still clears everything.
+  return false;
 }
 const calm = () => document.body.classList.contains('nge-calm') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 

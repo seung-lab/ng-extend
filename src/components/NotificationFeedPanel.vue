@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+// The advent door (Ames's art, 2026-12-06) and the forest it stands in.
+import adventScene from '../../static/images/advent-door/scene.jpg';
+import adventFrame from '../../static/images/advent-door/frame.png';
+import adventLeafL from '../../static/images/advent-door/leaf-left.png';
+import adventLeafR from '../../static/images/advent-door/leaf-right.png';
 import { huntState, phaseNow } from '../hunt';
 import { renderSafeMarkdown } from '../util/safe_markdown';
 import { startPlay, canQuest, settleAccess } from '../util/play';
@@ -1038,7 +1043,7 @@ function openAdventDoor() {
     // Still inside the press's allowance for a new tab; if the browser refuses, the cell opens here.
     if (!window.open(url, '_blank', 'noopener')) window.location.assign(url);
     setTimeout(() => { adventOpening.value = false; }, 900);
-  }, calm ? 0 : 750);
+  }, calm ? 0 : 950);
 }
 const pictureOnly = computed(() => {
   const n = openNotif.value;
@@ -1547,10 +1552,15 @@ function padRank(rank: number): string {
               <div v-if="adventDay" class="nge-notif-detail-image nge-advent">
                 <button type="button" class="nge-advent-card" :class="{ 'nge-advent-card--open': adventOpening }"
                         :aria-label="`Open the door for December ${adventDay}`" @click="openAdventDoor">
-                  <img :src="openNotif.image_url" class="nge-notif-detail-img nge-advent-img" alt="" @load="onPictureLoad" />
-                  <!-- the light behind the door, and the door itself: the picture's own door, cut out to swing -->
-                  <span class="nge-advent-light" aria-hidden="true"></span>
-                  <span class="nge-advent-leaf" aria-hidden="true" :style="{ backgroundImage: `url(${openNotif.image_url})` }"></span>
+                  <img :src="adventScene" class="nge-notif-detail-img nge-advent-img" alt="" @load="onPictureLoad" />
+                  <span class="nge-advent-words" aria-hidden="true">The Magical Neuron Forest<b>December {{ adventDay }}</b></span>
+                  <!-- Ames's door (2026-12-06), in layers: the light behind it, its two leaves, its frame over them -->
+                  <span class="nge-advent-door" aria-hidden="true">
+                    <span class="nge-advent-light"></span>
+                    <img class="nge-advent-leaf nge-advent-leaf--l" :src="adventLeafL" alt="">
+                    <img class="nge-advent-leaf nge-advent-leaf--r" :src="adventLeafR" alt="">
+                    <img class="nge-advent-frame" :src="adventFrame" alt="">
+                  </span>
                 </button>
               </div>
               <div v-else-if="openNotif.image_url || openNotif.thumbnail_url" class="nge-notif-detail-image">
@@ -2784,20 +2794,33 @@ span.nge-notif-reply-part { cursor: default; }
   flex: 1;
   min-width: 0;
 }
-/* The advent door: the picture alone. Its door (19% of the width, from 40.5% across and 46% down) is the
-   picture again, cut to the door, so it can swing on its left edge over a warm light. */
+/* The advent door: the forest, and Ames's door standing in it in layers (a light, two leaves, the frame over
+   them), so the leaves can swing. Places are shares of the door's own picture (1145 x 1374). */
 .nge-advent { width: 100%; text-align: center; }
-.nge-advent-card { position: relative; display: inline-block; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 8px; max-width: 100%; perspective: 900px; }
+.nge-advent-card { position: relative; display: inline-block; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 8px; max-width: 100%; container-type: inline-size; overflow: hidden; }
 .nge-advent-card .nge-advent-img { width: auto; max-width: 100%; max-height: min(900px, calc(88 * var(--nge-vh, 1vh) - 110px)); margin: 0; }
-.nge-advent-light, .nge-advent-leaf { position: absolute; left: 40.5%; top: 46%; width: 19%; height: 46.67%; border-radius: 50% 50% 0 0 / 34% 34% 0 0; pointer-events: none; }
-.nge-advent-light { background: radial-gradient(circle at 50% 60%, #ffffff 0%, #fff3c4 35%, #ffd27a 75%, #ffb347 100%); opacity: 0; transition: opacity 0.25s; }
-.nge-advent-leaf { background-size: 526.32% auto; background-position: 50% 86.26%; transform-origin: 0 50%; transition: transform 0.75s cubic-bezier(.5, 0, .2, 1), filter 0.75s; backface-visibility: hidden; }
-.nge-advent-card:hover .nge-advent-leaf { transform: rotateY(-16deg); }
-.nge-advent-card:hover .nge-advent-light, .nge-advent-card--open .nge-advent-light { opacity: 1; }
-.nge-advent-card--open .nge-advent-leaf, .nge-advent-card--open:hover .nge-advent-leaf { transform: rotateY(-100deg); filter: brightness(0.75); }
-.nge-advent-card--open .nge-advent-light { box-shadow: 0 0 60px 30px rgba(255, 220, 140, 0.75); }
+.nge-advent-words { position: absolute; left: 0; right: 0; top: 5.2%; text-align: center; pointer-events: none; font: 800 1.9cqw/1.2 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.34em; text-transform: uppercase;
+  color: #ffe6b3; text-shadow: 0 0 1em rgba(255, 179, 71, 0.66), 0 2px 10px #000; }
+.nge-advent-words b { display: block; margin-top: 0.25em; font: 900 4.4cqw/1.1 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.14em; color: #fff7dc; text-shadow: 0 0 0.6em rgba(95, 233, 255, 0.8), 0 2px 12px #000; }
+.nge-advent-door { position: absolute; left: 34.17%; top: 33.67%; width: 31.67%; aspect-ratio: 1145 / 1374; perspective: 110cqw; pointer-events: none; transition: transform 0.4s cubic-bezier(.3, 1.4, .5, 1); transform-origin: 50% 100%; }
+.nge-advent-card:hover .nge-advent-door { transform: scale(1.03); }
+.nge-advent-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the light in the doorway: a pool of teal that turns to white as the leaves part */
+.nge-advent-light { position: absolute; left: 23.755%; top: 23.435%; width: 52.576%; height: 71.179%; border-radius: 50% 50% 0 0 / 25.9% 25.9% 0 0;
+  background: radial-gradient(60% 50% at 50% 55%, #ffffff 0%, #c9fbff 22%, #4fe3f5 55%, #1291b8 100%); transition: filter 0.9s, box-shadow 0.9s; }
+.nge-advent-leaf { position: absolute; top: 23.435%; height: 71.179%; transition: transform 0.95s cubic-bezier(.55, 0, .2, 1), filter 0.95s; backface-visibility: hidden; }
+.nge-advent-leaf--l { left: 23.755%; width: 22.707%; transform-origin: 0 50%; }
+.nge-advent-leaf--r { left: 53.799%; width: 22.533%; transform-origin: 100% 50%; }
+.nge-advent-card:hover .nge-advent-leaf--l { transform: rotateY(-22deg); }
+.nge-advent-card:hover .nge-advent-leaf--r { transform: rotateY(22deg); }
+.nge-advent-card--open .nge-advent-leaf--l, .nge-advent-card--open:hover .nge-advent-leaf--l { transform: rotateY(-108deg); filter: brightness(0.8); }
+.nge-advent-card--open .nge-advent-leaf--r, .nge-advent-card--open:hover .nge-advent-leaf--r { transform: rotateY(108deg); filter: brightness(0.8); }
+.nge-advent-card--open .nge-advent-light { filter: brightness(1.5) saturate(0.6); box-shadow: 0 0 9cqw 4cqw rgba(190, 250, 255, 0.85); }
+.nge-advent-card::after { /* the light floods the picture as the door stands open */ content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at 50% 68%, #ffffff 0%, rgba(210, 250, 255, 0.9) 18%, rgba(120, 235, 255, 0) 60%); transition: opacity 0.5s ease-in 0.5s; }
+.nge-advent-card--open::after { opacity: 1; }
 .nge-advent-card:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .nge-advent-leaf { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nge-advent-leaf, .nge-advent-door, .nge-advent-card::after { transition: none; } }
 
 /* Title and picture only: the title first, the picture across the card. */
 .nge-notif-detail-layout--picture-only .nge-notif-detail-text { order: -1; }
