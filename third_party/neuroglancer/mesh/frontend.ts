@@ -16,7 +16,7 @@
 
 import {NgeShell} from 'neuroglancer/mesh/nge_hover';
 import {bindNgeMeshTint, getNgeMeshTint, bindNgeMeshTintFine, getNgeMeshTintFine, getNgeReveal} from 'neuroglancer/mesh/nge_tint';
-import {bindNgeLanternMask, ngeLanternLights, getNgeLantern, getNgeLanternSecond, ngeLanternNmFromModel, ngeLanternPositionNm} from 'neuroglancer/mesh/nge_lantern';
+import {bindNgeLanternMask, ngeLanternLights, ngeLanternPer, getNgeLantern, getNgeLanternSecond, ngeLanternNmFromModel, ngeLanternPositionNm} from 'neuroglancer/mesh/nge_lantern';
 import {getNgeMeshEdge} from 'neuroglancer/mesh/nge_edge';
 import {getNgeMeshSnow} from 'neuroglancer/mesh/nge_snow';
 import {ChunkState} from 'neuroglancer/chunk_manager/base';
@@ -1042,6 +1042,7 @@ export class MeshLayer extends
         (objectId, color, pickIndex) => {
           const key = getObjectKey(objectId);
           if (renderContext.emitColor) gl.uniform1f(shader.uniform('uNgeLanternMine'), ngeLanternLights(key) ? 1 : 0);
+          if (renderContext.emitColor) { const own = ngeLanternPer(key); if (own !== undefined) gl.uniform4f(shader.uniform('uNgeLantern'), own[0], own[1], own[2], own[3]); }
           const manifestChunk = manifestChunks.get(key);
           ++totalChunks;
           if (manifestChunk === undefined) return;
@@ -1340,6 +1341,7 @@ export class MultiscaleMeshLayer extends
         (objectId, color, pickIndex) => {
           const key = getObjectKey(objectId);
           if (renderContext.emitColor) gl.uniform1f(shader.uniform('uNgeLanternMine'), ngeLanternLights(key) ? 1 : 0);
+          if (renderContext.emitColor) { const own = ngeLanternPer(key); if (own !== undefined) gl.uniform4f(shader.uniform('uNgeLantern'), own[0], own[1], own[2], own[3]); }
           const manifestChunk = chunks.get(key);
           ++totalManifestChunks;
           if (manifestChunk === undefined) return;

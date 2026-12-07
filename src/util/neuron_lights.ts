@@ -473,45 +473,57 @@ let growId = '';
 let growRaf = 0;
 let growEnd: ReturnType<typeof setTimeout> | null = null;
 let growLight: NgeLantern | null = null;
-const GROW_MS = 2800;
+let growCells: ForestCell[] = [];
+const GROW_MS = 2800, GROW_GAP_MS = 320;
+/** What is to grow: one day's cell, or every cell of the whole forest, each from its own cell body, one after
+ *  another (Ames 2026-12-07: "I want the cells in the forest to build in with the cool animation"). */
+const growKey = () => forestFocus.value ? forestFocus.value.id : 'all';
 function growStop() {
   if (growRaf) cancelAnimationFrame(growRaf);
   if (growEnd) clearTimeout(growEnd);
-  growRaf = 0; growEnd = null; growId = '';
+  growRaf = 0; growEnd = null; growId = ''; growCells = [];
   try { document.body.classList.remove('nge-tree-growing'); } catch { /* fine */ }
   if (growLight) { growLight = null; setNgeLantern(null); }
 }
-/** Before the cell is shown: it starts unseen, so it never flashes whole. */
+/** Before the cells are shown: they start unseen, so none flashes whole. */
 function growHide(cell: ForestCell | null) {
   growStop();
   const per = nmPerUnit();
   const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (!cell?.soma || !per || calm) return;
-  growId = cell.id;
+  const cells = (cell ? [cell] : forestCells.value).filter(c => c.soma);
+  if (!cells.length || !per || calm) return;
+  growId = growKey(); growCells = cells;
   // The Cell scan card waits for it (TreeInfoBox.vue).
   try { document.body.classList.add('nge-tree-growing'); } catch { /* fine */ }
-  growLight = {center: Float32Array.from(cell.soma.map((x, k) => x / per[k])), scaleNm: Float32Array.from(per), radiusNm: 1, heightNm: 0, intensity: 1, shadow: 0, mask: null};
+  // each cell has its own light, at its cell body (mesh/nge_lantern.ts `per`: where, nm, and how far it reaches)
+  const each = new Map<string, Float32Array>();
+  for (const c of cells) each.set(`${c.id},0`, Float32Array.from([c.soma![0], c.soma![1], c.soma![2], 1]));
+  growLight = {center: Float32Array.from(cells[0].soma!.map((x, k) => x / per[k])), scaleNm: Float32Array.from(per), radiusNm: 1, heightNm: 0, intensity: 1, shadow: 0, mask: null, per: each};
   setNgeLantern(growLight);
 }
-/** The cell has drawn: the light spreads out, then the cell is as it always is and its lights go on. */
-function growStart(cell: ForestCell) {
-  if (growRaf || growEnd || !growLight || !cell.soma) return;
-  const far = Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(cell.lo[k] - cell.soma![k]), Math.abs(cell.hi[k] - cell.soma![k]))));
+/** The cells have drawn: each light spreads out, then the cells are as they always are and their lights go on. */
+function growStart() {
+  if (growRaf || growEnd || !growLight?.per) return;
+  const cells = growCells, each = growLight.per, id = growId;
+  const far = cells.map(c => Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(c.lo[k] - c.soma![k]), Math.abs(c.hi[k] - c.soma![k])))));
   // On arrival the curtain is still fading away: the growth waits for it, so its start is seen.
   const wait = TREE_VIEW && !curtainUp ? 800 : 0;
-  const t0 = performance.now() + wait, id = cell.id;
+  const t0 = performance.now() + wait, total = GROW_MS + GROW_GAP_MS * (cells.length - 1);
   const done = () => { if (growId !== id) return; growStop(); check(); };
   const step = () => {
     if (growId !== id || !growLight) return;
-    const u = Math.max(0, Math.min(1, (performance.now() - t0) / GROW_MS));
-    // the light fades out between 0.8 and 1.2 of its reach: all of the cell is inside 0.8 at the end
-    growLight.radiusNm = 1 + (far / 0.8) * u * u * (3 - 2 * u);
+    const t = performance.now() - t0;
+    cells.forEach((c, n) => {
+      const u = Math.max(0, Math.min(1, (t - n * GROW_GAP_MS) / GROW_MS));
+      // the light fades out between 0.8 and 1.2 of its reach: all of the cell is inside 0.8 at the end
+      each.get(`${c.id},0`)![3] = 1 + (far[n] / 0.8) * u * u * (3 - 2 * u);
+    });
     try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
-    if (u < 1) growRaf = requestAnimationFrame(step); else done();
+    if (t < total) growRaf = requestAnimationFrame(step); else done();
   };
   growRaf = requestAnimationFrame(step);
-  // a page that draws no frames (a tab in the background) still ends with the whole cell
-  growEnd = setTimeout(done, GROW_MS + wait + 1200);
+  // a page that draws no frames (a tab in the background) still ends with the whole cells
+  growEnd = setTimeout(done, total + wait + 1200);
 }
 let shownTree: HolidayTree | null = null;
 function takeDown() {
@@ -533,7 +545,7 @@ function check() {
     want = showing || meshDrawn(cell.ml, cell.seg) || Date.now() - seenAt > (cell.tree.edited ? MESH_WAIT_MS : 2500);
     // A forest cell grows out from its cell body first; the curtain is up for it, and its lights follow.
     if (want && growId) {
-      if (forestFocus.value?.id === growId) { growStart(forestFocus.value); liftTreeCurtain(); want = false; }
+      if (growKey() === growId) { growStart(); liftTreeCurtain(); want = false; }
       else growStop();
     }
     if (!want) { if (!soon) soon = setTimeout(() => { soon = null; check(); }, 400); return; }
@@ -696,14 +708,15 @@ function forestCellUnderMouse(): ForestCell | null {
   return null;
 }
 function startForestClicks() {
-  let down: {x: number; y: number; t: number} | null = null;
+  let down: {x: number; y: number; t: number; cell: ForestCell | null} | null = null;
   const inView = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.('.neuroglancer-rendered-data-panel');
-  window.addEventListener('pointerdown', e => { down = e.button === 0 && inView(e) ? {x: e.clientX, y: e.clientY, t: Date.now()} : null; }, true);
+  window.addEventListener('pointerdown', e => { down = e.button === 0 && inView(e) ? {x: e.clientX, y: e.clientY, t: Date.now(), cell: forestCellUnderMouse()} : null; }, true);
   window.addEventListener('pointerup', e => {
     const d = down; down = null;
     if (!d || forestFocus.value || !inView(e)) return;
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || Date.now() - d.t > 600) return;   // a drag, or a long press
-    const cell = forestCellUnderMouse();
+    // read as the button went down: the view lets go of what is under the mouse while it is pressed
+    const cell = d.cell ?? forestCellUnderMouse();
     if (cell) forestFly(cell);
   }, true);
   // a hand over a cell that can be opened

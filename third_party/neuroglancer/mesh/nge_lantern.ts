@@ -32,6 +32,10 @@ export interface NgeLantern {
   /** "Clicked branch": only what this map marks is lit, and the reach
    *  (centre and radiusNm) spreads the light out along it from the click. */
   mask?: NgeLanternMask|null;
+  /** A light of its own for each cell (object key, "low,high"): where it is and how far it reaches, nm
+   *  (x, y, z, reach). A cell not listed is fully lit. With this set, centre and radiusNm are unused. The
+   *  holiday forest grows each cell out from its own cell body with it (src/util/neuron_lights.ts). */
+  per?: Map<string, Float32Array>|null;
 }
 
 /** A map of the lit branch: one byte a cell, 255 lit, 0 not, x fastest. */
@@ -49,6 +53,14 @@ export interface NgeLanternMask {
 export function ngeLanternLights(objectKey: string) {
   const key = current?.mask?.objectKey;
   return key === undefined || key === objectKey;
+}
+
+const NGE_LIT_EVERYWHERE = Float32Array.from([0, 0, 0, 1e15]);
+/** This cell's own light, when the lantern gives each cell one; undefined when it does not. */
+export function ngeLanternPer(objectKey: string): Float32Array|undefined {
+  const per = current?.per;
+  if (!per) return undefined;
+  return per.get(objectKey) ?? NGE_LIT_EVERYWHERE;
 }
 
 const maskTextures = new WeakMap<GL, {texture: WebGLTexture|null, mask: NgeLanternMask|null}>();
