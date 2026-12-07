@@ -118,10 +118,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
                 <img class="nge-glow-cal-leaf nge-glow-cal-leaf--l" :src="leafL" alt="">
                 <img class="nge-glow-cal-leaf nge-glow-cal-leaf--r" :src="leafR" alt="">
                 <img class="nge-glow-cal-frame" :src="frameArt" alt="">
-                <i v-for="n in 12" :key="n" class="nge-glow-cal-spark" :style="{ '--a': `${n * 30 + (n % 2) * 11}deg`, '--r': `${46 + (n * 37) % 34}px`, '--d': `${(n % 4) * 40}ms` }"></i>
+                <i v-for="n in 12" :key="n" class="nge-glow-cal-spark" :style="{ '--a': `${n * 30 + (n % 2) * 11}deg`, '--r': `${30 + (n * 37) % 26}px`, '--d': `${(n % 4) * 40}ms` }"></i>
               </span>
               <span class="nge-glow-today-words"><span class="nge-glow-cal-kicker">December {{ doorDay }}</span><b>Pyr Advent Calendar</b><span>Today's neuron is waiting behind the door</span></span>
-              <span class="nge-glow-cal-go">Open<i aria-hidden="true">→</i></span>
             </a>
             <span class="nge-glow-cal">
               <template v-for="d in calDays" :key="d.day">
@@ -344,14 +343,16 @@ body.nge-calm .nge-glow .nge-glow-tile:hover::before { animation: none; }
 .nge-glow-cal-head--open .nge-glow-cal-light { opacity: 1; animation: nge-glow-cal-burst 0.8s cubic-bezier(.2, .7, .2, 1) both; }
 .nge-glow-cal-head--open .nge-glow-cal-leaf--l, .nge-glow-cal-head--open:hover .nge-glow-cal-leaf--l { transform: rotateY(-112deg); transition: transform 0.38s cubic-bezier(.3, 1.5, .5, 1); }
 .nge-glow-cal-head--open .nge-glow-cal-leaf--r, .nge-glow-cal-head--open:hover .nge-glow-cal-leaf--r { transform: rotateY(112deg); transition: transform 0.38s cubic-bezier(.3, 1.5, .5, 1); }
-@keyframes nge-glow-cal-burst { 0% { box-shadow: 0 0 0 0 rgba(200, 250, 255, 0.9), 0 0 0 0 rgba(120, 235, 255, 0.5); }
-  45% { box-shadow: 0 0 30px 60px rgba(210, 252, 255, 0.85), 0 0 60px 150px rgba(120, 235, 255, 0.45); }
-  100% { box-shadow: 0 0 60px 420px rgba(235, 254, 255, 0.96), 0 0 80px 520px rgba(160, 242, 255, 0.6); } }
+/* the light stays at the door: a soft halo that swells and settles, never a wash over the tile (Ames 2026-12-06:
+   "I don't like how the whole bar gets white") */
+@keyframes nge-glow-cal-burst { 0% { box-shadow: 0 0 0 0 rgba(200, 250, 255, 0.9); }
+  40% { box-shadow: 0 0 16px 9px rgba(200, 250, 255, 0.75), 0 0 34px 18px rgba(95, 227, 242, 0.4); }
+  100% { box-shadow: 0 0 12px 5px rgba(200, 250, 255, 0.55), 0 0 26px 12px rgba(95, 227, 242, 0.28); } }
 .nge-glow-cal-spark { position: absolute; left: 50%; top: 62%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; opacity: 0; pointer-events: none; z-index: 4;
   background: #fff; box-shadow: 0 0 6px 2px #9ff3ff, 0 0 12px 4px rgba(255, 220, 150, 0.6); }
 .nge-glow-cal-head--open .nge-glow-cal-spark { animation: nge-glow-cal-spark 0.7s cubic-bezier(.15, .7, .3, 1) var(--d) both; }
 @keyframes nge-glow-cal-spark { 0% { opacity: 0; transform: rotate(var(--a)) translateX(0) scale(0.4); } 15% { opacity: 1; }
-  100% { opacity: 0; transform: rotate(var(--a)) translateX(calc(var(--r) * 2.6)) scale(1.3); } }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--r)) scale(1.1); } }
 .nge-glow-today-words { flex: 1; min-width: 0; }
 .nge-glow-cal-kicker { display: block; font: 700 10.5px 'Inter', sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #7feaf7; }
 .nge-glow-today b { margin: 2px 0 0; font-size: 18px; font-weight: 800; letter-spacing: -0.01em;
