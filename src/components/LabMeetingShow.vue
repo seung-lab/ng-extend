@@ -721,13 +721,13 @@ onUnmounted(() => {
       <section v-else-if="scene.id === 'triageFun'" key="triageFun" class="lm-scene lm-stack">
         <div v-if="TALK.triageFun.pin" class="lm-fun-pin" :class="{ on: after(300) }"><b>{{ TALK.triageFun.pinWho }}</b> {{ TALK.triageFun.pin }} <strong>{{ TALK.triageFun.pinEnd }}</strong></div>
         <h2 class="lm-h lm-fun-h" :class="{ on: after(500) }">{{ TALK.triageFun.title }}</h2>
-        <div class="lm-fun">
+        <div class="lm-fun" :class="{ 'lm-fun--solo': !TALK.triageFun.kinds.length }">
           <div class="lm-fun-big" :class="{ on: after(2300) }">
             <span class="lm-hero-n">{{ count(TALK.triageFun.perWeek, 2400, 2400) }}</span>
             <b>{{ TALK.triageFun.perWeekLabel }}</b>
             <small>{{ TALK.triageFun.perWeekSub }}</small>
           </div>
-          <div class="lm-fun-side">
+          <div v-if="TALK.triageFun.kinds.length" class="lm-fun-side">
             <div class="lm-fun-kinds">
               <div v-for="(k, i) in TALK.triageFun.kinds" :key="k.label" :class="{ on: after(3300 + i * 250) }"><b :style="{ color: k.color }">{{ count(k.n, 3300 + i * 250, 1400) }}</b><span>{{ k.label }}</span></div>
             </div>
@@ -1145,6 +1145,9 @@ onUnmounted(() => {
 .lm-songs { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .7); width: 100%; max-width: calc(var(--u) * 84); }
 .lm-songs span { padding: .35em .9em; border-radius: 99px; border: 1px solid rgba(63, 216, 255, .5); background: rgba(16, 29, 68, .82); font: 500 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #eef9ff; opacity: 0; transform: translateY(8px) scale(.9); transition: all .4s cubic-bezier(.2, 1.4, .4, 1); }
 .lm-songs span.on { opacity: 1; transform: none; }
+.lm-fun--solo { grid-template-columns: 1fr; max-width: calc(var(--u) * 44); }
+.lm-fun--solo .lm-fun-big { align-items: center; text-align: center; padding: calc(var(--u) * 2.4) calc(var(--u) * 3); }
+.lm-fun--solo .lm-fun-big .lm-hero-n { font-size: calc(var(--u) * 13); }
 .lm-fun-pin { padding: .5em 1.1em; border-radius: calc(var(--u) * .9); border: 1px solid rgba(63, 216, 255, .5); background: rgba(16, 29, 68, .82); font: 500 max(11px, calc(var(--u) * 1.35)) Inter, sans-serif; color: #cfe3ff; opacity: 0; transform: translateY(-8px); transition: all .6s; }
 .lm-fun-pin.on { opacity: 1; transform: none; }
 .lm-fun-pin b { color: #7fe0ff; }

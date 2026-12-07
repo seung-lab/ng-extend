@@ -300,11 +300,8 @@ export const TALK = {
     perWeek: 63,
     perWeekLabel: 'reports a week, on average',
     perWeekSub: 'That is 9 a day, weekends included. Busiest week: 87, the week of Oct 19.',
-    kinds: [
-      { n: 632, label: 'reports since Sep 28', color: '#ffcf4a' },
-      { n: 402, label: 'bugs', color: '#ff6f91' },
-      { n: 201, label: 'ideas', color: '#ffcf4a' },
-    ],
+    /** The three count boxes were dropped: just the joke (Ames 2026-12-06). */
+    kinds: [] as { n: number; label: string; color: string }[],
     rates: [] as { label: string; rate: string; pct: number; color: string }[],
     drop: '', dropLabel: '',
     note: 'Average: 632 bug, idea and other reports sent in the 10 weeks from Sep 28 to Dec 6, 2026, access requests left out. Source: Pyr database, Dec 6, 2026.',
