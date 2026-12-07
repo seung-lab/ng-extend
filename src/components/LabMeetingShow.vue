@@ -30,6 +30,8 @@ import nurroBuild from '../../static/nurro/nurro-construction.png';
 import reportArt from '../images/report-form.jpg';
 import replyArt from '../images/report-reply.jpg';
 import teamArt from '../images/team-play.jpg';
+import accessRequestArt from '../images/access-request.jpg';
+import accessDatasetsArt from '../images/access-datasets.jpg';
 import simReviewArt from '../images/sim-review.jpg';
 import simCellArt from '../images/sim-cell.jpg';
 import nurroPopcorn from '../../static/nurro/nurro-popcorn-card.png';
@@ -54,7 +56,7 @@ const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced
 const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgOne, point: imgPoint, soma: imgSoma, beyond: imgBeyond, dim: imgDim, colors: imgColors };
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
-type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
+type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'access' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
   | 'triageIntro' | 'triage' | 'triageFun' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'trainingSim' | 'highlight' | 'inProgress' | 'teamPlay' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
@@ -79,6 +81,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'whatIs', players: true, glow: 0.5, pose: nurroSuper, say: 'Real cells, real science!', bursts: [[2300, '.lm-duo-n']] },
   { id: 'infra', players: false, glow: 0.16 },
   { id: 'security', players: false, glow: 0.16, pose: nurroSly, say: 'Go on, try to break in!' },
+  { id: 'access', players: false, glow: 0.16 },
   { id: 'features', players: false, glow: 0.16, pose: nurroBuild, wide: true, say: 'Under construction, always!' },
   { id: 'allTime', players: true, glow: 0.3, pose: nurroCool, say: 'Look at those numbers go!', bursts: [[2400, '.lm-card:nth-child(1)'], [2800, '.lm-card:nth-child(2)']] },
   { id: 'weekly', players: true, glow: 0.3, pose: nurroLaser, flip: true, say: 'Busy week after busy week!', bursts: [[2600, '.lm-card:nth-child(3)']] },
@@ -515,7 +518,11 @@ onUnmounted(() => {
           </span>
           <svg class="lm-trace lm-trace--r" viewBox="0 0 220 24" aria-hidden="true"><path d="M2 12 H100 L116 4 H214" pathLength="1" /><circle cx="214" cy="4" r="3.2" /><circle cx="2" cy="12" r="2.4" /></svg>
         </div>
-        <div class="lm-who" :class="{ on: after(4800) }"><b>{{ TALK.title.who }}</b><i aria-hidden="true"></i><span>{{ TALK.title.where }}</span></div>
+        <!-- the name arrives letter by letter, the gold rule draws out from its middle, then the line under it settles in (Ames 2026-12-07) -->
+        <div class="lm-who lm-who--in" :class="{ on: after(4800) }">
+          <b :aria-label="TALK.title.who"><span v-for="(ch, i) in TALK.title.who.split('')" :key="i" class="lm-who-l" aria-hidden="true" :style="{ transitionDelay: `${i * 55}ms` }">{{ ch === ' ' ? ' ' : ch }}</span></b>
+          <i aria-hidden="true"></i><span class="lm-who-where">{{ TALK.title.where }}</span>
+        </div>
       </section>
 
       <!-- What Pyr is -->
@@ -529,8 +536,8 @@ onUnmounted(() => {
         </div>
         <div class="lm-duo-wrap">
           <div class="lm-duo">
-            <div class="lm-duo-item" :class="{ on: after(900) }"><div class="lm-duo-n">{{ count(TALK.whatIs.commits, 900, 2200) }}</div><div class="lm-duo-l">commits</div></div>
-            <div class="lm-duo-item" :class="{ on: after(1300) }"><div class="lm-duo-n">{{ count(TALK.whatIs.deploys, 1300, 2200) }}</div><div class="lm-duo-l">deploys</div></div>
+            <div class="lm-duo-item" :class="{ on: after(900) }"><div class="lm-duo-n lm-hold"><span class="lm-hold-size" aria-hidden="true">{{ fmt(TALK.whatIs.commits) }}</span><span>{{ count(TALK.whatIs.commits, 900, 2200) }}</span></div><div class="lm-duo-l">commits</div></div>
+            <div class="lm-duo-item" :class="{ on: after(1300) }"><div class="lm-duo-n lm-hold"><span class="lm-hold-size" aria-hidden="true">{{ fmt(TALK.whatIs.deploys) }}</span><span>{{ count(TALK.whatIs.deploys, 1300, 2200) }}</span></div><div class="lm-duo-l">deploys</div></div>
           </div>
           <div class="lm-sticker" :class="{ on: stickerAt !== null }">+ {{ count(TALK.whatIs.reportsTriaged, stickerAt ?? 1e12, 1400) }} player reports triaged&nbsp; XD</div>
         </div>
@@ -814,6 +821,20 @@ onUnmounted(() => {
 
       <!-- In progress cells -->
       <!-- Team play: three players on one cell -->
+      <section v-else-if="scene.id === 'access'" key="access" class="lm-scene lm-stack">
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.access.kicker }}</div><h2 class="lm-h on">{{ TALK.access.title }}</h2></div>
+        <div class="lm-acc-pics">
+          <figure v-for="(p, i) in TALK.access.pics" :key="p.cap" :class="{ on: after(300 + i * 450) }">
+            <img :src="i === 0 ? accessRequestArt : accessDatasetsArt" :alt="p.cap" draggable="false" />
+            <figcaption>{{ p.cap }}</figcaption>
+          </figure>
+        </div>
+        <ol class="lm-acc-steps">
+          <li v-for="(st, i) in TALK.access.steps" :key="st.head" :class="{ on: after(1400 + i * 400) }"><b>{{ i + 1 }}</b><div><strong>{{ st.head }}</strong><span>{{ st.text }}</span></div></li>
+        </ol>
+        <p class="lm-note" :class="{ on: after(3200) }">{{ TALK.access.note }}</p>
+      </section>
+
       <section v-else-if="scene.id === 'teamPlay'" key="teamPlay" class="lm-scene lm-stack">
         <div class="lm-team">
           <img class="lm-sim-art lm-team-art" :class="{ on: after(300) }" :src="teamArt" :alt="TALK.teamPlay.artAlt" draggable="false" />
@@ -1050,6 +1071,15 @@ onUnmounted(() => {
 .lm-who i { display: block; width: calc(var(--u) * 7); height: 2px; border-radius: 2px; background: #ffcf4a; box-shadow: 0 0 10px rgba(255, 207, 74, .7); }
 .lm-who span { padding-left: .26em; }
 .lm-who.on { opacity: 1; transform: none; }
+.lm-who--in { opacity: 1; transform: none; }
+.lm-who--in .lm-who-l { display: inline-block; padding: 0; opacity: 0; transform: translateY(.55em) scale(1.25); filter: blur(8px); transition: opacity .45s, transform .7s cubic-bezier(.2, 1.4, .4, 1), filter .5s; }
+.lm-who--in.on .lm-who-l { opacity: 1; transform: none; filter: none; }
+.lm-who--in.on b { animation: lm-who-shine 1.6s ease-out 1.1s both; }
+@keyframes lm-who-shine { 0% { text-shadow: 0 0 18px rgba(126, 224, 255, .45); } 35% { text-shadow: 0 0 26px rgba(255, 255, 255, .95), 0 0 60px rgba(126, 224, 255, .9); } 100% { text-shadow: 0 0 18px rgba(126, 224, 255, .45); } }
+.lm-who--in i { transform: scaleX(0); transition: transform .8s cubic-bezier(.3, 0, .2, 1) .85s; }
+.lm-who--in.on i { transform: none; }
+.lm-who--in .lm-who-where { opacity: 0; letter-spacing: .6em; transition: opacity .9s ease 1.4s, letter-spacing 1.2s cubic-bezier(.2, .8, .2, 1) 1.4s; }
+.lm-who--in.on .lm-who-where { opacity: 1; letter-spacing: .26em; }
 
 /* A slide's heading, centered on the panel. */
 .lm-head { text-align: center; }
@@ -1082,6 +1112,10 @@ onUnmounted(() => {
 .lm-duo-item.on { opacity: 1; transform: none; }
 .lm-duo-n { font: 800 calc(var(--u) * 6)/1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #eef9ff;
   text-shadow: 0 0 22px rgba(110, 210, 255, .75), 0 0 60px rgba(60, 150, 255, .4); }
+/* A number that counts up keeps the room of its final value, so nothing beside it shifts while it runs (Ames 2026-12-07). */
+.lm-hold { display: grid; justify-items: start; }
+.lm-hold > * { grid-area: 1 / 1; white-space: nowrap; }
+.lm-hold-size { visibility: hidden; }
 .lm-duo-l { margin-top: .3em; font: 500 max(12px, calc(var(--u) * 1.8)) Inter, sans-serif; color: #9fdcff; }
 /* The gold note, stuck on at a tilt: it drops in, overshoots and settles. */
 .lm-sticker { padding: .65em 1.3em; border-radius: calc(var(--u) * .7); background: #ffcf4a; color: #060c22;
@@ -1391,7 +1425,19 @@ onUnmounted(() => {
 .lm-row-track { display: flex; gap: 2px; height: calc(var(--u) * 2); margin-top: calc(var(--u) * .6); }
 .lm-row-fill { display: block; height: 100%; width: 0; min-width: 0; transition: width 1.3s cubic-bezier(.2, .9, .2, 1); }
 .lm-row-fill:first-child { box-shadow: 0 0 14px rgba(63, 216, 255, .5); }
-.lm-rows-wrap--solo { grid-template-columns: 1fr; max-width: calc(var(--u) * 66); }
+.lm-rows-wrap--solo { grid-template-columns: 1fr; max-width: calc(var(--u) * 66); margin-top: calc(var(--u) * 3.4); }
+/* Access control: two pictures, then the four steps */
+.lm-acc-pics { display: grid; grid-template-columns: auto auto; justify-content: center; gap: calc(var(--u) * 2.4); width: 100%; max-width: calc(var(--u) * 88); }
+.lm-acc-pics figure { margin: 0; opacity: 0; transform: scale(.95); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
+.lm-acc-pics figure.on { opacity: 1; transform: none; }
+.lm-acc-pics img { display: block; height: calc(var(--u) * 22); width: auto; max-width: 100%; border-radius: calc(var(--u) * 1.1); border: 1px solid rgba(63, 216, 255, .55); box-shadow: 0 0 26px rgba(63, 216, 255, .25); }
+.lm-acc-pics figcaption { margin-top: calc(var(--u) * .6); font: 600 max(10px, calc(var(--u) * 1.05)) Orbitron, Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #3fd8ff; text-align: center; }
+.lm-acc-steps { list-style: none; margin: calc(var(--u) * .6) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 1.6); width: 100%; max-width: calc(var(--u) * 88); }
+.lm-acc-steps li { display: flex; gap: calc(var(--u) * .8); align-items: flex-start; text-align: left; opacity: 0; transform: translateY(8px); transition: all .5s; }
+.lm-acc-steps li.on { opacity: 1; transform: none; }
+.lm-acc-steps b { flex: none; width: 1.7em; height: 1.7em; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid #ffcf4a; font: 700 max(10px, calc(var(--u) * 1.05)) Orbitron, Inter, sans-serif; color: #ffcf4a; }
+.lm-acc-steps strong { display: block; font: 700 max(11px, calc(var(--u) * 1.3))/1.25 Inter, sans-serif; color: #ffcf4a; }
+.lm-acc-steps span { display: block; margin-top: .25em; font: 400 max(10.5px, calc(var(--u) * 1.12))/1.38 Inter, sans-serif; color: #cfe3ff; }
 .lm-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.5); padding-left: calc(var(--u) * 2.4); border-left: 1px solid rgba(63, 216, 255, .4); }
 .lm-side-item { opacity: 0; transform: translateY(12px); transition: all .6s; }
 .lm-side-item.on { opacity: 1; transform: none; }
@@ -1507,7 +1553,7 @@ onUnmounted(() => {
   .lm-title { font-size: 24cqw; }
   .lm-title--s { font-size: 15cqw; }
   .lm-trace { display: none; }
-  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top, .lm-tri, .lm-team, .lm-fun { grid-template-columns: 1fr; }
+  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top, .lm-tri, .lm-team, .lm-fun, .lm-acc-pics, .lm-acc-steps { grid-template-columns: 1fr; }
   .lm-team-art { height: calc(var(--u) * 46); justify-self: center; }
   .lm-tri-art { height: calc(var(--u) * 20); justify-self: center; }
   .lm-ways { grid-template-columns: 1fr; }

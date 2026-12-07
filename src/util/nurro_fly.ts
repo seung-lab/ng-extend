@@ -73,10 +73,10 @@ export function flyNurroFrom(box: { left: number; top: number; width: number; he
     const canvas = document.createElement('canvas');
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = W * dpr; canvas.height = H * dpr;
-    Object.assign(canvas.style, { position: 'fixed', inset: '0', width: W + 'px', height: H + 'px', zIndex: '99998', pointerEvents: 'none' });
+    Object.assign(canvas.style, { position: 'fixed', inset: '0', width: W + 'px', height: H + 'px', zIndex: '2147483646', pointerEvents: 'none' });
     const img = document.createElement('img');
     img.src = src; img.alt = ''; img.setAttribute('aria-hidden', 'true');
-    Object.assign(img.style, { position: 'fixed', left: '0', top: '0', width: size + 'px', height: size + 'px', zIndex: '99999', pointerEvents: 'none',
+    Object.assign(img.style, { position: 'fixed', left: '0', top: '0', width: size + 'px', height: size + 'px', zIndex: '2147483647', pointerEvents: 'none',
       transform: `translate(${x0}px, ${y0}px) scale(0.2)`, opacity: '0', filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.45))' });
     document.body.appendChild(canvas);
     document.body.appendChild(img);

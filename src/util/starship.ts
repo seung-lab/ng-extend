@@ -651,6 +651,7 @@ export async function flyStarship(onLanded?: () => void, skip = false, cameo = 0
     // in to park (Ames: "it needed its portal")
     const cameoT0 = performance.now();
     let cameoPortal: V3 | null = null;
+    let cameoPortalView: [number, number] | null = null;   // its spot on screen, in view heights from the center
     let cameoPortalGone = false;
     if (cameo) { cameraHeld = true; onPad = false; dockMs = 3800; dock = {fx: 0.62, fy: -0.3, start: cameoT0 + PORTAL_S * 1000, from: null}; }
     let flightAngle = 0;
@@ -778,7 +779,18 @@ export async function flyStarship(onLanded?: () => void, skip = false, cameo = 0
           const ctr0 = Array.from(v.navigationState.position.value as Float32Array).map((x, i) => x * nm[i]) as V3;
           const H0 = v.projectionScale.value * Math.min(nm[0], nm[1], nm[2]), W0 = H0 * viewAspect();
           cameoPortal = add(ctr0, add(mul(cam.right, W0 * 0.36), mul(cam.up, H0 * 0.3)));
+          cameoPortalView = [W0 * 0.36 / H0, 0.3];
           dock.from = cameoPortal;
+        } else if (cameoPortal && cameoPortalView) {
+          // The portal keeps its place on screen, as the ship's path does (it
+          // is drawn in the view's units): left where it opened in the world,
+          // the camera's move to frame the cell (MICrONS) carried it off small
+          // and to one side, and the ship came out of empty space above it
+          // (Ames 2026-12-07: "the starship doesn't come out of the portal
+          // correctly")
+          const ctrN = Array.from(v.navigationState.position.value as Float32Array).map((x, i) => x * nm[i]) as V3;
+          const HN = v.projectionScale.value * Math.min(nm[0], nm[1], nm[2]);
+          cameoPortal = add(ctrN, add(mul(cam.right, cameoPortalView[0] * HN), mul(cam.up, cameoPortalView[1] * HN)));
         }
         if (cameo) grow = 0.25 + 0.75 * smooth(Math.max(0, tc - PORTAL_S) / 0.8);
         // riding along with a camera move counts as moving: its hologram waits

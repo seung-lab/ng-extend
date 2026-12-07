@@ -55,12 +55,10 @@ export const TALK = {
     title: 'How Pyr is built',
     browser: {
       name: 'Browser',
-      /** One row per line on the slide (Ames 2026-12-07). */
-      rows: [
-        [{ k: 'Compared by size', t: 'with the same cell already finished by the lab, counted in supervoxels.' }],
-        [{ k: 'Missing:', t: 'the share of the missing volume you merged in.' }, { k: 'Mergers:', t: 'the share of the wrong volume you cut off.' }],
-        [{ k: 'Match score:', t: 'the volume the two cells share, out of everything in either.' }],
-        [{ k: 'Tiny missing pieces', t: '(under 500 supervoxels) are optional. A wrong part counts at any size.' }],
+      lines: [
+        "Vue 3 and TypeScript app wrapped around the lab's Neuroglancer fork",
+        "Our viewer extends Neuroglancer's Viewer class",
+        '62 Neuroglancer files changed, 20 added',
       ],
     },
     services: [
@@ -180,7 +178,7 @@ export const TALK = {
   datasets: {
     kicker: 'Pyr · Datasets',
     /** Her framing (Ames 2026-12-06): several datasets are open, and players put the effort where the lab needs it. */
-    title: 'Players concentrate effort where we need it',
+    title: "Players concentrate effort where it's needed",
     sub: 'Several datasets are open in Pyr. The retina gets 85% of player edits.',
     rows: [
       { name: 'Mouse retina', edits: 61774, players: 15 },
@@ -242,6 +240,26 @@ export const TALK = {
       { head: 'Player text cannot run code.', text: 'Guide and notification text is cleaned of scripts and tracking images.' },
     ],
     note: 'Sources: docs/SECURITY-REMEDIATION.md and docs/PILOT-SECURITY.md, Sep 28, 2026; review prompt in docs/SECURITY-REVIEW-PROMPT.md.',
+  },
+
+  /** Access control (Ames 2026-12-07: "add a little bit about access control ...
+   *  with screenshot of dataset selector and request early access pages").
+   *  From src/components/BetaGate.vue, src/access_request.ts,
+   *  src/dataset_access_request.ts and connectome.quest/access.html. */
+  access: {
+    kicker: 'Pyr · Access control',
+    title: 'Edit access is earned, one step at a time',
+    pics: [
+      { cap: 'Closed beta: request early access' },
+      { cap: 'Datasets: Sandbox, view only, production' },
+    ],
+    steps: [
+      { head: 'Closed beta', text: 'Sign in, then request early access. The team lets each player in. 174 requests so far.' },
+      { head: 'Sandbox first', text: 'Everyone learns on the Pinky Sandbox. Tools unlock as the tutorials are finished.' },
+      { head: 'Earn edit access', text: 'Retina: 10 example edits, 7 cuts and 3 merges, reviewed with feedback. Other datasets: a Request access button.' },
+      { head: 'Checked on the server', text: 'CAVE decides who can edit each dataset. The server refuses writes from anyone not let in.' },
+    ],
+    note: 'Pictures: connectome.quest/access.html and the Switch Dataset panel, Dec 7, 2026. Beta requests as of Dec 6.',
   },
 
   /** In progress cells (Ames 2026-12-06, content from the session that built it). */
