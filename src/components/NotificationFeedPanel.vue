@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 // The advent door (Ames's art, 2026-12-06) and the forest it stands in.
 import adventScene from '../../static/images/advent-door/scene.jpg';
 import adventFrame from '../../static/images/advent-door/frame.png';
+import adventSnow from '../../static/images/advent-door/snow.png';
 import adventLeafL from '../../static/images/advent-door/leaf-left.png';
 import adventLeafR from '../../static/images/advent-door/leaf-right.png';
 import { huntState, phaseNow } from '../hunt';
@@ -1575,7 +1576,7 @@ function padRank(rank: number): string {
                     <img class="nge-advent-frame" :src="adventFrame" alt="">
                   </span>
                   <!-- a drift of snow over the door's feet: it stands in the snow, not on it (Ames 2026-12-07: "we need snow on the bottom") -->
-                  <span class="nge-advent-drift" aria-hidden="true"></span>
+                  <img class="nge-advent-drift" :src="adventSnow" alt="">
                 </button>
               </div>
               <div v-else-if="openNotif.image_url || openNotif.thumbnail_url" class="nge-notif-detail-image">
@@ -2852,7 +2853,8 @@ span.nge-notif-reply-part { cursor: default; }
 .nge-advent-card--open .nge-advent-leaf--l, .nge-advent-card--open:hover .nge-advent-leaf--l { transform: rotateY(-108deg); filter: brightness(0.8); }
 .nge-advent-card--open .nge-advent-leaf--r, .nge-advent-card--open:hover .nge-advent-leaf--r { transform: rotateY(108deg); filter: brightness(0.8); }
 .nge-advent-card--open .nge-advent-light { filter: brightness(1.5) saturate(0.6); box-shadow: 0 0 9cqw 4cqw rgba(190, 250, 255, 0.85); }
-.nge-advent-drift { position: absolute; left: 33%; width: 34%; top: 91%; height: 18%; border-radius: 50%; background: #f6fbff; filter: blur(0.7cqw); pointer-events: none; }
+/* Ames's moonlit snow once more, lower and in front of the door, so its feet are in the snow */
+.nge-advent-drift { position: absolute; left: -25%; width: 150%; max-width: none; bottom: -8.5%; height: auto; pointer-events: none; }
 .nge-advent-card::after { /* the light floods the picture as the door stands open */ content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
   background: radial-gradient(circle at 50% 68%, #ffffff 0%, rgba(210, 250, 255, 0.9) 18%, rgba(120, 235, 255, 0) 60%); transition: opacity 0.5s ease-in 0.5s; }
 .nge-advent-card--open::after { opacity: 1; }
