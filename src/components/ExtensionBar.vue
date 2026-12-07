@@ -89,7 +89,7 @@ import {loginSession, useLoginStore, useVolumesStore, useUserStatsStore, useSegm
 import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIcon, findDatasetBySegName, findDatasetByCanonical, canonicalDataset} from '../datasets';
 import { transitionDone } from '../util/dataset_transition';
 import {FLY_TREE_VIEW, MENORAH_VIEW, TREE_VIEW} from '../util/neuron_lights';
-import {FOREST_VIEW} from '../util/forest';
+import {FOREST_OPEN, FOREST_VIEW} from '../util/forest';
 import ForestBar from './ForestBar.vue';
 import MenorahBar from './MenorahBar.vue';
 import TreeDoorPrompt from './TreeDoorPrompt.vue';
@@ -1890,7 +1890,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
              our pictures of brains to look at next. -->
         <!-- The two trees, each a link away from the other; the fly's cell
              itself in FlyWire (Ames 2026-12-04). -->
-        <li v-if="TREE_VIEW && !FOREST_VIEW">
+        <li v-if="FOREST_OPEN && TREE_VIEW && !FOREST_VIEW">
           <a class="logoutButton button nge-menu-item" href="/?tree=forest" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🌲</span><span>See the neuron forest</span>
           </a>
