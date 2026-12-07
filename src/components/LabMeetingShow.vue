@@ -672,6 +672,7 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
+        <div class="lm-play-next" :class="{ on: after(2500) }"><b>{{ TALK.tutProgress.access.head }}</b> {{ TALK.tutProgress.access.text }}</div>
         <div class="lm-key" :class="{ on: after(2200) }"><span><i style="background:#3fd8ff"></i>Players who finished</span><span><i style="background:rgba(255,207,74,.55)"></i>Finishes, repeats included</span></div>
         <p class="lm-note" :class="{ on: after(2800) }">{{ TALK.tutProgress.note }}</p>
       </section>

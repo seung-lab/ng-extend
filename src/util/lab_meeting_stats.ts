@@ -303,6 +303,8 @@ export const TALK = {
   tutProgress: {
     kicker: 'Pyr · Tutorials',
     title: '64 players have finished a tutorial, 496 times in all',
+    /** Read by Ames from access_requests on Dec 6, 2026: 9 invited and granted (Oct 19 to Nov 30), 7 drafts. */
+    access: { head: '9 players have earned Retina edit access through Pyr.', text: '7 more are collecting their ten examples.' },
     max: 72,
     groups: [
       { tag: 'Training, in order', rows: [
