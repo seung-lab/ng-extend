@@ -192,6 +192,7 @@ const weekLine = computed(() => {
 interface Seg { w: number; c: string; }
 interface BarRow { strong: string; gold: string; rest: string; segs: Seg[]; }
 const CYAN = '#3fd8ff', SLATE = '#4a5f96', GOLD = '#ffcf4a', PALE = '#9fe9ff';
+const rowSub = computed(() => (rowSlide.value as { sub?: string } | null)?.sub ?? '');
 const rowSlide = computed(() => {
   const id = scene.value.id;
   if (id === 'datasets') {
@@ -610,7 +611,7 @@ onUnmounted(() => {
 
       <!-- Bars and side numbers: datasets, triage, who edits, retention -->
       <section v-else-if="rowSlide" :key="scene.id" class="lm-scene lm-stack">
-        <div class="lm-head"><div class="lm-kicker on">{{ rowSlide.kicker }}</div><h2 class="lm-h on">{{ rowSlide.title }}</h2></div>
+        <div class="lm-head"><div class="lm-kicker on">{{ rowSlide.kicker }}</div><h2 class="lm-h on">{{ rowSlide.title }}</h2><p v-if="rowSub" class="lm-sub on">{{ rowSub }}</p></div>
         <div class="lm-rows-wrap" :class="{ 'lm-rows-wrap--solo': !rowSlide.stats.length }">
           <div class="lm-rows">
             <div v-for="(r, i) in rowSlide.rows" :key="r.strong" class="lm-row" :class="{ on: after(500 + i * 450) }">
@@ -631,13 +632,13 @@ onUnmounted(() => {
         <div class="lm-kicker on">{{ TALK.play.kicker }}</div>
         <!-- The cells count is the opening header; a click folds it away and the two boxes rise to the top. -->
         <div class="lm-play-top" :class="{ gone: stickerAt !== null }">
-          <h2 class="lm-h on">{{ TALK.play.title }}</h2>
-          <div class="lm-hero" :class="{ on: after(300) }">
-            <b class="lm-hero-n">{{ count(TALK.play.hero.n, 300, 2000) }}</b>
+          <div class="lm-hero lm-lock" :class="{ on: after(300) }" role="heading" aria-level="2" :aria-label="`${fmt(TALK.play.hero.n)} ${TALK.play.lockup}`">
+            <b class="lm-hero-n lm-lock-n"><span aria-hidden="true">{{ fmt(TALK.play.hero.n) }}</span><em>{{ count(TALK.play.hero.n, 300, 2000) }}</em></b>
+            <div class="lm-lock-l" aria-hidden="true"><span v-for="(ch, i) in TALK.play.lockup.split('')" :key="i" :class="{ sp: ch === ' ' }">{{ ch }}</span></div>
             <div v-if="TALK.play.hero.label" class="lm-hero-l">{{ TALK.play.hero.label }}</div>
-            <div class="lm-hero-tag">{{ TALK.play.hero.tag }}</div>
+            <div v-if="TALK.play.hero.tag" class="lm-hero-tag">{{ TALK.play.hero.tag }}</div>
           </div>
-          <div class="lm-plays-k" :class="{ on: after(1300) }">{{ TALK.play.waysTitle }}</div>
+          <div class="lm-plays-k" :class="{ on: after(1300) }"><i></i><span>{{ TALK.play.waysTitle }}</span><i></i></div>
         </div>
         <div class="lm-ways">
           <div v-for="(w, k) in TALK.play.ways" :key="w.name" class="lm-way">
@@ -656,7 +657,7 @@ onUnmounted(() => {
             <div class="lm-play-next" :class="{ on: afterBuild(1100) }"><template v-if="w.next"><b>{{ w.next.when }}: {{ w.next.name }}</b> {{ w.next.text }}</template>&nbsp;</div>
           </div>
         </div>
-        <p class="lm-note" :class="{ on: afterBuild(1500) }">{{ TALK.play.note }}</p>
+        <p v-if="TALK.play.note" class="lm-note" :class="{ on: afterBuild(1500) }">{{ TALK.play.note }}</p>
       </section>
 
       <!-- Tutorials -->
@@ -1038,6 +1039,7 @@ onUnmounted(() => {
   opacity: 0; transform: translateY(12px); transition: all .8s ease .15s; }
 .lm-h.on { opacity: 1; transform: none; }
 .lm-h--left { text-align: left; }
+.lm-sub { margin: calc(var(--u) * .7) 0 0; font: 500 max(12px, calc(var(--u) * 1.6))/1.35 Inter, sans-serif; color: #cfe3ff; text-align: center; }
 .lm-gold { color: #ffcf4a; font-family: Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; }
 .lm-note { margin: 0; max-width: calc(var(--u) * 84); font: 400 max(9.5px, calc(var(--u) * .92))/1.45 Inter, sans-serif; color: #9fb6d8; text-align: center;
   opacity: 0; transition: opacity .8s; }
@@ -1126,16 +1128,23 @@ onUnmounted(() => {
 .lm-way-name { font: 800 calc(var(--u) * 2.2) Orbitron, Inter, sans-serif; letter-spacing: .04em; color: #ffcf4a; }
 .lm-way-text { margin-top: calc(var(--u) * .3); font: 500 max(11px, calc(var(--u) * 1.3))/1.3 Inter, sans-serif; color: #eef9ff; }
 .lm-way-modes { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1); }
-.lm-play-top { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.3); max-height: calc(var(--u) * 26); overflow: hidden; transition: max-height .8s cubic-bezier(.5, 0, .2, 1), opacity .45s, margin .8s cubic-bezier(.5, 0, .2, 1); }
+.lm-play-top { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.3); width: 100%; max-height: calc(var(--u) * 30); overflow: hidden; transition: max-height .8s cubic-bezier(.5, 0, .2, 1), opacity .45s, margin .8s cubic-bezier(.5, 0, .2, 1); }
 .lm-play-top.gone { max-height: 0; opacity: 0; margin-bottom: calc(var(--u) * -1.5); }
 /* The second title, shown on a click with the mode boxes */
-.lm-plays-k { font: 700 max(14px, calc(var(--u) * 1.9)) Inter, sans-serif; color: #fff; text-align: center; opacity: 0; transform: translateY(10px); transition: all .5s; }
+.lm-plays-k { display: flex; align-items: center; gap: calc(var(--u) * 1.6); width: calc(var(--u) * 88); max-width: 100%; margin-top: calc(var(--u) * 2.2); font: 700 max(13px, calc(var(--u) * 1.7)) Orbitron, Inter, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #7fe0ff; text-align: center; opacity: 0; transform: translateY(10px); transition: all .5s; }
 .lm-plays-k.on { opacity: 1; transform: none; }
+.lm-plays-k i { flex: 1; height: 1px; background: rgba(63, 216, 255, .45); }
 /* The big count above the ways to play: the one gold number on the slide */
 .lm-hero { text-align: center; opacity: 0; transform: scale(.9); transition: all .6s cubic-bezier(.2, .9, .2, 1); }
 .lm-hero.on { opacity: 1; transform: none; }
 .lm-hero-n { display: block; font: 800 calc(var(--u) * 6.6)/1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; text-shadow: 0 0 28px rgba(255, 207, 74, .45); }
 .lm-hero-l { margin-top: calc(var(--u) * .5); font: 600 max(14px, calc(var(--u) * 2.1)) Inter, sans-serif; color: #eef9ff; }
+.lm-lock { display: inline-flex; flex-direction: column; align-items: stretch; margin-top: calc(var(--u) * .6); }
+.lm-lock-n { display: grid; font-size: calc(var(--u) * 10); }
+.lm-lock-n > * { grid-area: 1 / 1; font-style: normal; text-align: center; }
+.lm-lock-n > span { visibility: hidden; }
+.lm-lock-l { display: flex; justify-content: space-between; width: 0; min-width: 100%; box-sizing: border-box; padding: 0 .35em; margin-top: calc(var(--u) * .5); font: 700 max(13px, calc(var(--u) * 2.1))/1 Orbitron, Inter, sans-serif; text-transform: uppercase; color: #eef9ff; }
+.lm-lock-l .sp { width: .5em; }
 .lm-hero-tag { margin-top: calc(var(--u) * .3); font: 500 max(9.5px, calc(var(--u) * 1)) Inter, sans-serif; color: #9fb6d8; }
 .lm-card--play { padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5) calc(var(--u) * 1.3); text-align: center; }
 .lm-play-name { font: 700 max(11px, calc(var(--u) * 1.25)) Orbitron, Inter, sans-serif; letter-spacing: .06em; color: #3fd8ff; }

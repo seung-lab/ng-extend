@@ -174,7 +174,9 @@ export const TALK = {
 
   datasets: {
     kicker: 'Pyr · Datasets',
-    title: 'The retina gets 85% of player edits',
+    /** Her framing (Ames 2026-12-06): several datasets are open, and players put the effort where the lab needs it. */
+    title: 'Players concentrate effort where we need it',
+    sub: 'Several datasets are open in Pyr. The retina gets 85% of player edits.',
     rows: [
       { name: 'Mouse retina', edits: 61774, players: 15 },
       { name: 'MEC', edits: 7790, players: 8 },
@@ -190,8 +192,10 @@ export const TALK = {
     /** Ames 2026-12-06: no One Play button line; the top is the cells count, a click brings in the ways to play. */
     title: 'Cells completed in Pyr',
     waysTitle: 'Ways to play',
+    /** Set under the big number, spaced to its width (Ames 2026-12-06). */
+    lockup: 'Cells completed',
     /** The big number above the cards. */
-    hero: { tag: 'all modes, so far', n: 4626, label: '' },
+    hero: { tag: '', n: 4626, label: '' },
     /** Two ways to play show first; a click splits each into its modes (Ames 2026-12-06). */
     ways: [
       { name: 'Cell mapping', text: 'Proofreading',
@@ -209,7 +213,8 @@ export const TALK = {
         next: { name: 'Glia Quest', when: 'Coming early December', text: '' } as null | { name: string; when: string; text: string } },
     ],
     /** Kept short so it does not compete with the cards. Lost Fragments pool: 11,605. */
-    note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
+    /** The footnote was removed (Ames 2026-12-06). Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. */
+    note: '',
   },
 
   /** Security (Ames 2026-12-06): her review protocol in her words, and safeguards from
