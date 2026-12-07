@@ -92,6 +92,13 @@ function toggleColors() {
   colorsShut.value = !colorsShut.value;
   try { localStorage.setItem(COLORS_SHUT_KEY, colorsShut.value ? '1' : '0'); } catch { /* private mode */ }
 }
+/** The Lab marks fold away too (toknow, report 707), remembered the same way. */
+const LAB_SHUT_KEY = 'nge_hl_mec_lab_shut';
+const labShut = ref(localStorage.getItem(LAB_SHUT_KEY) === '1');
+function toggleLab() {
+  labShut.value = !labShut.value;
+  try { localStorage.setItem(LAB_SHUT_KEY, labShut.value ? '1' : '0'); } catch { /* private mode */ }
+}
 const labStyles = computed(() => (mec.value ? mecStyles() : []));
 /** Set where the server must not trace (MEC): the lab marks only, as points. */
 const noTrace = ref(traceOffReason());
@@ -982,14 +989,17 @@ onBeforeUnmount(() => {
       </p>
       <div v-if="mec" class="nge-hl-mec">
         <div class="nge-hl-mec-head">
-          <span>Lab marks</span><span class="nge-hl-mec-sub">axon first</span>
+          <button type="button" class="nge-hl-colors-head nge-hl-lab-head" :aria-expanded="labShut ? 'false' : 'true'" aria-controls="nge-hl-lab"
+                  :title="labShut ? 'Show the lab marks' : 'Fold away the lab marks'" @click="toggleLab">
+            <span class="nge-hl-colors-chev" :class="{ 'nge-hl-colors-chev--shut': labShut }" aria-hidden="true">▾</span>Lab marks
+          </button><span class="nge-hl-mec-sub">axon first</span>
           <div v-if="!noTrace" class="nge-hl-switch nge-hl-mec-as" role="radiogroup" aria-label="Lab marks as" :data-on="labAs === 'point' ? 'show' : 'hide'"
                title="Point: one click drops the lab's mark. Stretch: highlight a stretch in the mark's color, and its end gets the mark.">
             <button type="button" role="radio" :aria-checked="labAs === 'point' ? 'true' : 'false'" class="nge-hl-switch-opt" @click="setLabAs('point')">Point</button>
             <button type="button" role="radio" :aria-checked="labAs === 'stretch' ? 'true' : 'false'" class="nge-hl-switch-opt" @click="setLabAs('stretch')">Stretch</button>
           </div>
         </div>
-        <div class="nge-hl-styles" role="radiogroup" aria-label="Lab mark">
+        <div v-show="!labShut" id="nge-hl-lab" class="nge-hl-styles" role="radiogroup" aria-label="Lab mark">
           <span
             v-for="s in labStyles" :key="s.key" role="radio" tabindex="0" :aria-checked="styleKey === s.key ? 'true' : 'false'"
             class="nge-hl-style" :class="{ 'nge-hl-style--on': styleKey === s.key }" :style="{ '--hl': s.color }" :title="hintOf(s.key)"
@@ -1001,11 +1011,11 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <p class="nge-hl-mec-hint">{{ noTrace && !picked().lab ? (pointOn ? 'A highlight color is picked: one click drops a plain point.' : 'A highlight color is picked: one click marks a spot.') : labOn && styleKey === 'mec:soma' && somaAt ? `Soma at ${somaAt.join(', ')}. Click again to move it.` : labOn ? hintOf(styleKey) : stretchKind() ? `${hintOf(styleKey)} Click where the stretch starts, then its end: the end gets the mark.` : 'A highlight color is picked: clicks mark a stretch.' }}</p>
-        <div v-if="styleKey === 'mec:soma' && startAt" class="nge-hl-mec-actions">
+        <div v-if="!labShut && styleKey === 'mec:soma' && startAt" class="nge-hl-mec-actions">
           <button class="nge-hl-btn" type="button" title="Move the view to the cell's starting point, to see it is in the soma." @click="lookAtStart">Go to the starting point</button>
           <button class="nge-hl-btn nge-hl-btn--ok" type="button" :disabled="busy" title="Put the Soma mark where the crosshairs are. Go to the starting point first to use the nucleus." @click="confirmSoma">{{ somaAt ? 'Move soma here' : 'Confirm soma here' }}</button>
         </div>
-        <div v-else class="nge-hl-mec-actions">
+        <div v-else-if="!labShut" class="nge-hl-mec-actions">
           <button v-if="!noTrace" class="nge-hl-btn" type="button" :disabled="busy || !labCounts['mec:ais']" @click="colourAxon"
                   :title="labCounts['mec:ais'] ? 'Color everything beyond the AIS, away from the soma: the axon.' : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
         </div>
@@ -1112,14 +1122,12 @@ onBeforeUnmount(() => {
            The side that is lit is how things are now. -->
       <div class="nge-hl-show3d" title="Hide takes your highlights out of view, in 2D and in 3D. Nothing is deleted. You can also hide one highlight from its own layer tab.">
         <span id="nge-hl-show3d-label">Highlight</span>
-        <div class="nge-hl-switch" role="radiogroup" aria-labelledby="nge-hl-show3d-label" :data-on="shown ? 'show' : 'hide'">
-          <button type="button" role="radio" :aria-checked="shown ? 'true' : 'false'" :tabindex="shown ? 0 : -1"
-                  class="nge-hl-switch-opt" @click="setShown(true)"
-                  @keydown.right.prevent.stop="setShown(false)" @keydown.left.prevent.stop="setShown(true)">Show</button>
-          <button type="button" role="radio" :aria-checked="shown ? 'false' : 'true'" :tabindex="shown ? -1 : 0"
-                  class="nge-hl-switch-opt nge-hl-switch-opt--hide" @click="setShown(false)"
-                  @keydown.right.prevent.stop="setShown(false)" @keydown.left.prevent.stop="setShown(true)">Hide</button>
-        </div>
+        <!-- One switch, not a Show and a Hide button (toknow, report 710). -->
+        <button type="button" role="switch" class="nge-hl-onoff" :aria-checked="shown ? 'true' : 'false'"
+                aria-labelledby="nge-hl-show3d-label" @click="setShown(!shown)">
+          <span class="nge-hl-onoff-track" aria-hidden="true"><span class="nge-hl-onoff-knob"></span></span>
+          <span class="nge-hl-onoff-word">{{ shown ? 'Shown' : 'Hidden' }}</span>
+        </button>
       </div>
       <!-- The foot of the box reads like a stats line: what just happened, a
            count or two, quietly (Ames 2026-10-02). -->
@@ -1283,6 +1291,7 @@ onBeforeUnmount(() => {
 .nge-hl-mec { margin: 0 0 10px; padding: 8px 9px 9px; border-radius: 8px; background: rgba(77, 216, 240, 0.05); border: 1px solid rgba(77, 216, 240, 0.22); }
 .nge-hl-mec-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #a8eefa; }
 .nge-hl-mec-as { margin-left: auto; }
+.nge-hl-lab-head { margin-top: 0; white-space: nowrap; flex: 0 0 auto; }
 .nge-hl-btn--ok { color: #2a2205; background: #ffd24d; border-color: #ffd24d; }
 .nge-hl-btn--ok:hover:not(:disabled) { background: #ffe07f; }
 .nge-hl-mec-sub { font: 500 11px 'Inter', sans-serif; letter-spacing: 0; text-transform: none; color: rgba(200, 212, 228, 0.55); }
@@ -1381,6 +1390,19 @@ onBeforeUnmount(() => {
 .nge-hl-switch--3 .nge-hl-switch-opt:hover, .nge-hl-switch--3 .nge-hl-switch-opt:focus-visible { color: rgba(226, 240, 252, 0.95); border-color: rgba(180, 212, 240, 0.6); }
 .nge-hl-switch--3 .nge-hl-switch-opt[aria-checked="true"] { border-color: rgb(124 255 178 / 0.85); background: rgb(124 255 178 / 0.16); color: #eafff3; box-shadow: none; }
 .nge-hl-show3d--wrap { flex-wrap: wrap; }
+/* Show / Hide as one on/off switch (toknow, report 710): green and lit while
+   your highlights show, a quiet gray when hidden. */
+.nge-hl-onoff { display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px; background: none; border: 0; cursor: pointer;
+  font-family: Orbitron, sans-serif; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(200, 222, 245, 0.72); }
+.nge-hl-onoff-track { position: relative; width: 28px; height: 14px; border-radius: 999px; flex: 0 0 auto;
+  background: rgba(150, 178, 214, 0.18); border: 1px solid rgba(150, 178, 214, 0.45); transition: background 0.2s ease, border-color 0.2s ease; }
+.nge-hl-onoff-knob { position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%;
+  background: rgba(200, 220, 240, 0.85); transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease, box-shadow 0.2s ease; }
+.nge-hl-onoff[aria-checked="true"] { color: #eafff3; }
+.nge-hl-onoff[aria-checked="true"] .nge-hl-onoff-track { background: rgb(124 255 178 / 0.22); border-color: rgb(124 255 178 / 0.85); }
+.nge-hl-onoff[aria-checked="true"] .nge-hl-onoff-knob { transform: translateX(14px); background: #7cffb2; box-shadow: 0 0 6px rgb(124 255 178 / 0.7); }
+.nge-hl-onoff:hover .nge-hl-onoff-track, .nge-hl-onoff:focus-visible .nge-hl-onoff-track { border-color: rgba(180, 212, 240, 0.8); }
+.nge-hl-onoff-word { min-width: 4.6em; text-align: left; }
 /* Four ways to click: a row of their own, big enough to read. */
 .nge-hl-switch--4 { grid-template-columns: repeat(4, auto); flex: 1 1 100%; }
 .nge-hl-notrace { flex: 1 1 100%; margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: rgba(190, 210, 232, 0.7); }
