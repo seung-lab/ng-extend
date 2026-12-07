@@ -51,7 +51,7 @@ const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgO
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
 type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
-  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'trainingSim' | 'highlight' | 'inProgress' | 'teamPlay' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
+  | 'triageIntro' | 'triage' | 'triageFun' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'trainingSim' | 'highlight' | 'inProgress' | 'teamPlay' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
   /** In the player version too. Leave false for anything not meant for players. */
@@ -78,6 +78,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'play', bursts: [[1300, '.lm-hero-n']], players: true, glow: 0.22 },
   { id: 'triageIntro', players: false, glow: 0.16 },
   { id: 'triage', players: false, glow: 0.2 },
+  { id: 'triageFun', players: false, glow: 0.2 },
   { id: 'onlyInPyr', players: true, glow: 0.6, bursts: [[900, '.lm-title']] },
   { id: 'tutorials', players: true, glow: 0.2 },
   { id: 'tutProgress', players: false, glow: 0.2 },
@@ -717,6 +718,33 @@ onUnmounted(() => {
       </section>
 
       <!-- Backup -->
+      <section v-else-if="scene.id === 'triageFun'" key="triageFun" class="lm-scene lm-stack">
+        <div class="lm-fun-pin" :class="{ on: after(300) }"><b>{{ TALK.triageFun.pinWho }}</b> {{ TALK.triageFun.pin }} <strong>{{ TALK.triageFun.pinEnd }}</strong></div>
+        <h2 class="lm-h lm-fun-h" :class="{ on: after(1500) }">{{ TALK.triageFun.title }}</h2>
+        <div class="lm-fun">
+          <div class="lm-fun-big" :class="{ on: after(2300) }">
+            <span class="lm-hero-n">{{ count(TALK.triageFun.perWeek, 2400, 2400) }}</span>
+            <b>{{ TALK.triageFun.perWeekLabel }}</b>
+            <small>{{ TALK.triageFun.perWeekSub }}</small>
+          </div>
+          <div class="lm-fun-side">
+            <div class="lm-fun-kinds">
+              <div v-for="(k, i) in TALK.triageFun.kinds" :key="k.label" :class="{ on: after(3300 + i * 250) }"><b :style="{ color: k.color }">{{ count(k.n, 3300 + i * 250, 1400) }}</b><span>{{ k.label }}</span></div>
+            </div>
+            <div class="lm-fun-bars" :class="{ on: after(4300) }">
+              <div class="lm-fun-rows">
+                <div v-for="r in TALK.triageFun.rates" :key="r.label">
+                  <span>{{ r.label }}</span>
+                  <div class="lm-fun-bar"><i :style="{ width: (after(4500) ? r.pct : 0) + '%', background: r.color }"><em>{{ r.rate }}</em></i></div>
+                </div>
+              </div>
+              <div class="lm-fun-drop"><b>{{ TALK.triageFun.drop }}</b><span>{{ TALK.triageFun.dropLabel }}</span></div>
+            </div>
+          </div>
+        </div>
+        <p class="lm-note" :class="{ on: after(5200) }">{{ TALK.triageFun.note }}</p>
+      </section>
+
       <section v-else-if="scene.id === 'onlyInPyr'" key="onlyInPyr" class="lm-scene lm-center">
         <div class="lm-kicker on">{{ TALK.onlyInPyr.kicker }}</div>
         <h2 class="lm-title lm-title--s" :class="{ on: after(300) }">{{ TALK.onlyInPyr.title }}</h2>
@@ -1117,8 +1145,35 @@ onUnmounted(() => {
 .lm-songs { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .7); width: 100%; max-width: calc(var(--u) * 84); }
 .lm-songs span { padding: .35em .9em; border-radius: 99px; border: 1px solid rgba(63, 216, 255, .5); background: rgba(16, 29, 68, .82); font: 500 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #eef9ff; opacity: 0; transform: translateY(8px) scale(.9); transition: all .4s cubic-bezier(.2, 1.4, .4, 1); }
 .lm-songs span.on { opacity: 1; transform: none; }
+.lm-fun-pin { padding: .5em 1.1em; border-radius: calc(var(--u) * .9); border: 1px solid rgba(63, 216, 255, .5); background: rgba(16, 29, 68, .82); font: 500 max(11px, calc(var(--u) * 1.35)) Inter, sans-serif; color: #cfe3ff; opacity: 0; transform: translateY(-8px); transition: all .6s; }
+.lm-fun-pin.on { opacity: 1; transform: none; }
+.lm-fun-pin b { color: #7fe0ff; }
+.lm-fun-pin strong { color: #ffffff; }
+.lm-fun-h { color: #ffcf4a; opacity: 0; transform: scale(.92); transition: all .6s cubic-bezier(.2, 1.4, .4, 1); }
+.lm-fun-h.on { opacity: 1; transform: none; }
+.lm-fun { display: grid; grid-template-columns: 1fr 1.7fr; gap: calc(var(--u) * 1.6); width: 100%; max-width: calc(var(--u) * 84); align-items: stretch; }
+.lm-fun-big, .lm-fun-kinds > div, .lm-fun-bars { border-radius: calc(var(--u) * 1.3); border: 1px solid rgba(63, 216, 255, .4); background: rgba(16, 29, 68, .82); opacity: 0; transform: translateY(10px); transition: all .55s; }
+.lm-fun-big.on, .lm-fun-kinds > div.on, .lm-fun-bars.on { opacity: 1; transform: none; }
+.lm-fun-big { display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * .5); padding: calc(var(--u) * 1.8) calc(var(--u) * 2.2); border-color: rgba(255, 207, 74, .6); text-align: left; }
+.lm-fun-big .lm-hero-n { font-size: calc(var(--u) * 9); }
+.lm-fun-big b { font: 700 max(13px, calc(var(--u) * 1.9)) Inter, sans-serif; color: #ffffff; }
+.lm-fun-big small { font: 500 max(10.5px, calc(var(--u) * 1.2))/1.4 Inter, sans-serif; color: #cfe3ff; }
+.lm-fun-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); min-width: 0; }
+.lm-fun-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 1.2); }
+.lm-fun-kinds > div { padding: calc(var(--u) * 1.1) calc(var(--u) * 1.5); text-align: left; }
+.lm-fun-kinds b { display: block; font: 800 calc(var(--u) * 3.4)/1.1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.lm-fun-kinds span { font: 600 max(11px, calc(var(--u) * 1.3)) Inter, sans-serif; color: #eef9ff; }
+.lm-fun-bars { display: flex; align-items: center; gap: calc(var(--u) * 2); padding: calc(var(--u) * 1.3) calc(var(--u) * 1.6); }
+.lm-fun-rows { flex: 1; display: flex; flex-direction: column; gap: calc(var(--u) * .8); min-width: 0; text-align: left; }
+.lm-fun-rows span { font: 600 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #cfe3ff; }
+.lm-fun-bar { margin-top: calc(var(--u) * .3); height: calc(var(--u) * 1.7); border-radius: 99px; background: rgba(63, 216, 255, .1); overflow: hidden; }
+.lm-fun-bar i { display: flex; align-items: center; justify-content: flex-end; height: 100%; width: 0; border-radius: 99px; transition: width 1.4s cubic-bezier(.2, .8, .2, 1); }
+.lm-fun-bar em { padding-right: .8em; font: 700 max(10px, calc(var(--u) * 1.05)) Inter, sans-serif; font-style: normal; color: #0a1834; white-space: nowrap; }
+.lm-fun-drop { flex: none; text-align: center; }
+.lm-fun-drop b { display: block; font: 800 calc(var(--u) * 3.6)/1.1 Orbitron, Inter, sans-serif; color: #5ee6b0; }
+.lm-fun-drop span { font: 600 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #5ee6b0; }
 .lm-team { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u) * 3.5); align-items: center; width: 100%; max-width: calc(var(--u) * 84); }
-.lm-team .lm-team-art { width: auto; height: calc(var(--u) * 34); object-fit: contain; }
+.lm-team .lm-team-art { width: auto; height: calc(var(--u) * 38); object-fit: contain; }
 .lm-team-copy { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 1.4); min-width: 0; text-align: left; }
 .lm-team-places { justify-content: flex-start; }
 .lm-team-places span { font-size: max(12px, calc(var(--u) * 1.6)); font-weight: 700; color: #ffcf4a; border-color: rgba(255, 207, 74, .6); }
@@ -1379,7 +1434,7 @@ onUnmounted(() => {
   .lm-title { font-size: 24cqw; }
   .lm-title--s { font-size: 15cqw; }
   .lm-trace { display: none; }
-  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top, .lm-tri, .lm-team { grid-template-columns: 1fr; }
+  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top, .lm-tri, .lm-team, .lm-fun { grid-template-columns: 1fr; }
   .lm-team-art { height: calc(var(--u) * 46); justify-self: center; }
   .lm-tri-art { height: calc(var(--u) * 20); justify-self: center; }
   .lm-ways { grid-template-columns: 1fr; }

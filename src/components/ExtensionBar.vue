@@ -1791,7 +1791,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         <!-- Lab meeting (Ames 2026-12-05): admins only on the live site until it is launched. -->
         <li v-if="labMeetingInMenu">
           <div class="logoutButton button nge-menu-item" @click="closeHamburger(); showLabMeeting = true">
-            <span class="nge-menu-num nge-menu-num--icon">🎬</span><span>Lab meeting</span>
+            <span class="nge-menu-num nge-menu-num--icon">🎬</span><span>Lab meeting, Dec 7</span>
           </div>
         </li>
         <li class="nge-menu-heading" @click.stop>Tutorials</li>
