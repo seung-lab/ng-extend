@@ -209,7 +209,7 @@ export const TALK = {
           { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators' },
           { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'cells answered by 7 annotators so far' },
         ],
-        next: { name: 'Glia Quest', when: 'Coming early December', text: 'Is it a Muller glia?' } as null | { name: string; when: string; text: string } },
+        next: { name: 'Glia Quest', when: 'Coming early December', text: '' } as null | { name: string; when: string; text: string } },
     ],
     /** Kept short so it does not compete with the cards. Lost Fragments pool: 11,605. */
     note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
