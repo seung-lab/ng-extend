@@ -154,6 +154,26 @@ export function exitGrapheneTool() {
   } catch {}
 }
 
+/** The layer selected before a toolbar button switched a tool on. */
+let selectedBeforeTool: any = null;
+const isSegLayer = (ml: any) => String(ml?.layer?.type || '').startsWith('segmentation');
+/** A tool closed: the layer selected before it is selected again, so Ctrl +
+ *  click draws in it. Cut mode left the cell layer selected, and the Cilium
+ *  centerline took no more points (wolfryder101, report 712). Not when the
+ *  player picked another layer meanwhile. */
+export function restoreLayerAfterTool() {
+  const before = selectedBeforeTool;
+  selectedBeforeTool = null;
+  const viewer: any = (window as any)['viewer'];
+  if (!before || !viewer?.selectedLayer || isSegLayer(before)) return;
+  try {
+    const now = viewer.selectedLayer.layer;
+    if (now && now !== before && !isSegLayer(now)) return;
+    if (before.archived || !(viewer.layerManager?.managedLayers ?? []).includes(before)) return;
+    viewer.selectedLayer.layer = before;
+  } catch { /* the selection stays */ }
+}
+
 /** Switch on cut (multicut), merge or Find Path on the segmentation layer,
  *  as the toolbar buttons do (moved here from ExtensionBar.vue). */
 export function activateGrapheneTool(toolType: 'multicut' | 'merge' | 'findPath') {
@@ -161,6 +181,8 @@ export function activateGrapheneTool(toolType: 'multicut' | 'merge' | 'findPath'
   if (!viewer) return;
 
   // 1. Select the segmentation layer (required for tool keybindings)
+  // The layer it replaces comes back when the tool closes (restoreLayerAfterTool).
+  try { if (!activeGrapheneToolKind()) selectedBeforeTool = viewer.selectedLayer?.layer ?? null; } catch { /* none */ }
   try {
     const segLayer = viewer.layerManager?.managedLayers?.find(
       (x: any) => String(x.layer?.type || '').startsWith('segmentation'),   // by the layer's own type: class names are renamed in the production build

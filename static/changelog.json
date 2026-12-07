@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T12:36:56.164Z",
+      "title": "Marks stay with their cell",
+      "items": [
+        "Jumping to another cell, or claiming a new one, no longer brings the last cell’s marks along. They are saved with that cell, and its ↗ brings them back.",
+        "Turning cut mode off from the toolbar gives Ctrl+click back to the layer you were drawing in, such as the Cilium centerline."
+      ]
+    },
+    {
       "at": "2026-12-07T12:30:05.524Z",
       "title": "Highlight: one switch, and Lab marks fold away",
       "items": [
