@@ -334,7 +334,8 @@ export const TALK = {
 
   tutorials: {
     kicker: 'Pyr · Tutorials',
-    title: '13 tutorials, taught on real cells',
+    /** Ames 2026-12-06: the most important thing is that Merge and Cut are resettable. */
+    title: '13 tutorials: real edits on cells that reset',
     /** What each tutorial teaches, not how many finished it (Ames 2026-12-06). */
     groups: [
       { tag: 'Learn the viewer', rows: [
@@ -342,8 +343,8 @@ export const TALK = {
         { name: 'Advanced Interface', text: 'Find Path, Tags, Highlight and the Lantern.' },
         { name: 'Site Tour', text: 'Where the menus, panels and chat are.' } ] },
       { tag: 'Learn to edit', rows: [
-        { name: 'Merge', text: 'Two real merges on a practice cell.' },
-        { name: 'Cut', text: 'Two real cuts, with red and blue points.' },
+        { name: 'Merge', text: 'Two real merges. The practice cell resets itself afterward.' },
+        { name: 'Cut', text: 'Two real cuts. The practice cell resets itself afterward.' },
         { name: 'Annotations', text: 'Place and label points on a cell.' },
         { name: 'Cilia Quest Training', text: 'An example cell, with your marks checked.' } ] },
       { tag: 'Practice on real cells', rows: [
@@ -356,7 +357,7 @@ export const TALK = {
         { name: 'MEC', text: '' },
         { name: 'CA3', text: '' } ] },
     ] as { tag: string; rows: { name: string; text: string }[] }[],
-    note: 'Every tutorial runs in the live viewer. Merge and Cut hand each player a practice cell that is put back afterward. Admins can reword any step from inside Pyr. The 13th, a Proofreading Test, is not open yet.',
+    note: 'Merge and Cut are real edits on the real segmentation: each player gets a practice cell, and it is put back the way it was for the next learner. Every tutorial runs in the live viewer. Admins can reword any step from inside Pyr. The 13th, a Proofreading Test, is not open yet.',
   },
 
   highlight: {
