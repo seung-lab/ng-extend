@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T15:45:00Z",
+      "title": "Starship Tour: move the card, follow the signal",
+      "items": [
+        "You can drag the Starship Tour's card anywhere on the screen, so it never covers the cell.",
+        "On the action potential step, the signal now shows on all three cells in order: the blue cell, your cell, then the orange cell."
+      ]
+    },
+    {
       "at": "2026-12-07T15:16:00Z",
       "title": "Go to Quests from the Quest Achievements card",
       "items": [
