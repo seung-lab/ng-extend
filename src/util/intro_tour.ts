@@ -1804,6 +1804,15 @@ export function replayMicronsJump() {
   cardsOpen = 0;
   void exploreBiggerNeuron();
 }
+/** Straight to one step of the tour by its key, with the ship already down
+ *  (Ames 2026-12-07: the Lab meeting menu opens the action potential step). */
+export function jumpToIntroStep(key: string) {
+  document.dispatchEvent(new CustomEvent('nge:tutorial-close'));
+  endTour();
+  clearStarship();
+  pendingStart = key;
+  setTimeout(() => { void flyStarship(() => { void startIntroTour(); }, true); }, 150);
+}
 export function jumpToIntroChoice() {
   endTour();
   clearStarship();

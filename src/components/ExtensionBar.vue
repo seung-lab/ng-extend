@@ -2,7 +2,7 @@
 import { activateGrapheneTool as activateTool } from '../widgets/graphene_tool_utils';
 import { takeTurn, quietArrival } from '../util/popup_queue';
 import { QUIET_TEST_HOST } from '../util/test_host';
-import { playIntro } from '../util/intro_tour';
+import { playIntro, replayMicronsJump, jumpToIntroStep } from '../util/intro_tour';
 import { play, playLabel, choosePlay, startPlay, pressPlay, offersChoice, stopPlay } from '../util/play';
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import VolumesOverlay from "components/VolumesOverlay.vue";
@@ -1792,6 +1792,17 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         <li v-if="labMeetingInMenu">
           <div class="logoutButton button nge-menu-item" @click="closeHamburger(); showLabMeeting = true">
             <span class="nge-menu-num nge-menu-num--icon">🎬</span><span>Lab meeting, Dec 7</span>
+          </div>
+        </li>
+        <!-- For the talk's demos (Ames 2026-12-07): two parts of the Starship tour, one click each. -->
+        <li v-if="labMeetingInMenu">
+          <div class="logoutButton button nge-menu-item" @click="closeHamburger(); replayMicronsJump()">
+            <span class="nge-menu-num nge-menu-num--icon">🚀</span><span>Demo: warp to MICrONS</span>
+          </div>
+        </li>
+        <li v-if="labMeetingInMenu">
+          <div class="logoutButton button nge-menu-item" @click="closeHamburger(); jumpToIntroStep('spike')">
+            <span class="nge-menu-num nge-menu-num--icon">⚡</span><span>Demo: fire an action potential</span>
           </div>
         </li>
         <li class="nge-menu-heading" @click.stop>Tutorials</li>

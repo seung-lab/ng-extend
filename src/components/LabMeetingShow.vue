@@ -274,7 +274,7 @@ function sceneEntered(id: SceneId) {
   titleLanded.value = false;
   if (id === 'title') {
     titleFlyTimer = window.setTimeout(() => {
-      void flyNurroAcross().then(() => { if (scene.value.id === 'title') titleLanded.value = true; });
+      void flyNurroAcross(undefined, 'loop').then(() => { if (scene.value.id === 'title') titleLanded.value = true; });
     }, 2600);
   }
   const arc = (x0: number, y0: number, x1: number, y1: number, lift: number) =>
