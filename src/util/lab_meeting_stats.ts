@@ -197,14 +197,14 @@ export const TALK = {
     hero: { tag: 'Cells completed · all modes, so far', n: 4626, label: 'cells marked complete' },
     /** Two ways to play show first; a click splits each into its modes (Ames 2026-12-06). */
     ways: [
-      { name: 'Cell mapping', text: 'Complete cells and fix what the computer got wrong',
+      { name: 'Cell mapping', text: 'Proofreading',
         modes: [
           { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players' },
           { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players' },
         ],
         /** From Ames's bipolar cell sheet, Dec 6, 2026: 13,227 of 14,100 tasks, 93.81%, 873 left. */
         next: { name: '13,227 of 14,100 bipolar cell tasks', when: 'Before Pyr', text: '' } as null | { name: string; when: string; text: string } },
-      { name: 'Quests', text: 'Answer a question about one cell after another',
+      { name: 'Quests', text: 'All other activities, such as annotation',
         modes: [
           { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators' },
           { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'cells answered by 7 annotators so far' },
