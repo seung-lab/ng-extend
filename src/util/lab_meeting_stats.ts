@@ -292,22 +292,22 @@ export const TALK = {
     note: 'Reports sent Aug 11 to Dec 6, 2026, access requests left out (820 with them). Handled: done (514), or reviewed and closed without a change (89). Open: waiting or in progress. The four figures on the right were read Dec 1: times are the 445 reports sent since Oct 10 and done by then, 70% within 24 hours. Source: Pyr triage database.',
   },
 
-  /** The lighthearted one (Ames 2026-12-06). Per week: 646 reports over Aug 11 to
-   *  Dec 6, 2026 (117 days) is 38.7 a week. The Thanksgiving break part was tried and dropped. */
+  /** The lighthearted one (Ames 2026-12-06). Per week, from Sep 28 as she asked: 632 reports
+   *  over the 10 weeks Sep 28 to Dec 6, 2026 is 63.2 a week, 9.0 a day (read by Ames, Dec 6). The Thanksgiving break part was tried and dropped. */
   triageFun: {
     pinWho: '', pin: '', pinEnd: '',
     title: 'The players keep us busy 😅',
-    perWeek: 39,
+    perWeek: 63,
     perWeekLabel: 'reports a week, on average',
-    perWeekSub: 'That is 5.5 a day, weekends included.',
+    perWeekSub: 'That is 9 a day, weekends included. Busiest week: 87, the week of Oct 19.',
     kinds: [
-      { n: 646, label: 'reports so far', color: '#ffcf4a' },
-      { n: 411, label: 'bugs', color: '#ff6f91' },
-      { n: 204, label: 'ideas', color: '#ffcf4a' },
+      { n: 632, label: 'reports since Sep 28', color: '#ffcf4a' },
+      { n: 402, label: 'bugs', color: '#ff6f91' },
+      { n: 201, label: 'ideas', color: '#ffcf4a' },
     ],
     rates: [] as { label: string; rate: string; pct: number; color: string }[],
     drop: '', dropLabel: '',
-    note: 'Average: 646 reports sent from the first one, Aug 11, to Dec 6, 2026 (17 weeks), access requests left out. Source: Pyr database.',
+    note: 'Average: 632 bug, idea and other reports sent in the 10 weeks from Sep 28 to Dec 6, 2026, access requests left out. Source: Pyr database, Dec 6, 2026.',
   },
 
   /** How far players get through the tutorials (Ames 2026-12-06). Read by Ames from
