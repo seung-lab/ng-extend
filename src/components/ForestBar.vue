@@ -142,7 +142,10 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
 .nge-forest-bar .nge-forest-music--off { color: rgba(159, 208, 255, 0.45); }
 .nge-forest-bar--folded .nge-forest-music svg { transform: none; }
 .nge-forest-bar--folded .nge-forest-fold svg { transform: rotate(180deg); }
-.nge-forest-bar--folded .nge-forest-plate { padding: 0.7em 1.1em 0.7em 1.5em; }
+.nge-forest-bar--folded .nge-forest-plate { padding: 0.55em 0.8em 0.55em 1.5em; }
+/* folded to its title, the bar is too small for the circuit: its lines ran through the words and buttons (Ames 2026-12-07: "overlapping too much on small screen"). A plain glass pill with a thin lit rim. */
+.nge-forest-bar--folded .nge-frame-host, .nge-forest-bar--folded .nge-intro-scan { display: none; }
+.nge-forest-bar--folded .nge-intro-plate-bg { clip-path: none; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(126, 202, 255, 0.5), inset 0 0 1.6em rgba(80, 180, 255, 0.12), 0 0 1.4em rgba(60, 140, 255, 0.22); }
 /* a slim bar where the screen is short (a laptop): smaller days, on one line that scrolls sideways */
 @media (max-height: 860px) {
   .nge-forest-plate { padding: 0.8em 1.3em 0.9em; }
