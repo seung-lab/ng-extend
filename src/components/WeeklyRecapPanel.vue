@@ -75,6 +75,18 @@ const superQuestTime = computed(() => {
   const s = superQuestSecs.value, h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
   return h ? `${h} h ${m} min` : `${m} min`;
 });
+// ── Quests and Lost Fragments in the period (Ames 2026-12-01), counted on the
+// server by account (supabase-quest-celebrations.sql). Nothing shows until it answers.
+const extras = ref<{ quests: number; fragments: number } | null>(null);
+onMounted(async () => {
+  if (!backendW.userId) return;
+  try {
+    const { supabase } = await import('../supabase');
+    const { data, error } = await supabase.rpc('ew_player_extras', { p_user: backendW.userId, p_from: period.value.start.toISOString(), p_to: period.value.end.toISOString() });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!error && row) extras.value = { quests: Number(row.quests) || 0, fragments: Number(row.fragments) || 0 };
+  } catch { /* the section stays hidden */ }
+});
 const shown = computed(() => {
   const s = stats.value;
   const c = serverCounts.value;
@@ -377,6 +389,21 @@ function jumpToCell(segId: string) {
             <div class="nge-recap-big-number nge-recap-big-number--ann"><RollUp :value="annotationsWeek" /></div>
             <div class="nge-recap-big-label">annotation{{ annotationsWeek === 1 ? '' : 's' }} placed</div>
             <div class="nge-recap-big-sub">{{ span }}</div>
+          </div>
+        </div>
+
+        <!-- Quests and Lost Fragments, when there are some -->
+        <div class="nge-recap-section" v-if="extras && (extras.quests || extras.fragments)">
+          <div class="nge-recap-section-label">Quests and Lost Fragments</div>
+          <div class="nge-recap-month-grid">
+            <div class="nge-recap-month-cell" v-if="extras.quests">
+              <div class="nge-recap-month-num"><RollUp :value="extras.quests" /></div>
+              <div class="nge-recap-month-key">{{ extras.quests === 1 ? 'Quest' : 'Quests' }}</div>
+            </div>
+            <div class="nge-recap-month-cell" v-if="extras.fragments">
+              <div class="nge-recap-month-num"><RollUp :value="extras.fragments" /></div>
+              <div class="nge-recap-month-key">{{ extras.fragments === 1 ? 'Lost Fragment' : 'Lost Fragments' }}</div>
+            </div>
           </div>
         </div>
 

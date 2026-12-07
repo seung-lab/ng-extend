@@ -11,8 +11,9 @@
 const TABLE = require('./achievement-thresholds.json');
 const fail = (status, message) => { throw Object.assign(new Error(message), {status}); };
 
-/** Which counter a track is earned on. Loyalty is total days of science. */
-const COUNTER = {building: 'total_edits', exploration: 'cells_completed', loyalty: 'total_days'};
+/** Which counter a track is earned on. Loyalty is total days of science.
+ *  Quests is public.ew_player_quests, which the server reads for the caller. */
+const COUNTER = {building: 'total_edits', exploration: 'cells_completed', loyalty: 'total_days', quests: 'total_quests'};
 /** Cell achievements 2, 3 and 4 are earned but not announced (Ames). */
 const QUIET = new Set(['exploration:2', 'exploration:3', 'exploration:4']);
 

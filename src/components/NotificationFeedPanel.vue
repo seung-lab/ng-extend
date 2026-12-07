@@ -1048,11 +1048,21 @@ function openAdventDoor() {
     setTimeout(() => { adventOpening.value = false; }, 900);
   }, calm ? 0 : 950);
 }
+/** A picture whose only words are "[Go to Quests](#nge-play=quests)": the
+ *  picture alone, with that button under it (Ames 2026-12-07, the Quest
+ *  Achievements launch card). The button's words are the link's. */
+const PICTURE_QUESTS_RE = /^\s*\[([^\]]{1,40})\]\(#nge-play=quests\)\s*$/;
+const pictureQuestsButton = computed(() => {
+  const n = openNotif.value;
+  if (!n || !(n.image_url || n.thumbnail_url)) return '';
+  return String(n.body ?? '').match(PICTURE_QUESTS_RE)?.[1]?.trim() || '';
+});
 const pictureOnly = computed(() => {
   const n = openNotif.value;
   if (!n || !(n.image_url || n.thumbnail_url)) return false;
   if (adventDay.value) return true;
   if (champions.value || replyAsked.value || isHelpNotification(n)) return false;
+  if (pictureQuestsButton.value) return true;
   return !cleanCopy(String(n.body ?? '')).trim();
 });
 /** Today in Pyr ends with what players did, "Players made 1,234 edits and
@@ -1575,6 +1585,9 @@ function padRank(rank: number): string {
                   @load="onPictureLoad"
                   @click="lightboxUrl = openNotif.image_url || openNotif.thumbnail_url"
                 />
+                <div v-if="pictureQuestsButton" class="nge-champs-play-row">
+                  <button type="button" class="nge-champs-play nge-champs-play--quest" @click="goQuests">{{ pictureQuestsButton }}</button>
+                </div>
                 <div v-if="digestStats" class="nge-notif-digest-stats" aria-label="What players did">
                   <div class="nge-notif-digest-stats-kicker">Players made</div>
                   <div class="nge-notif-digest-stat">
@@ -1682,7 +1695,7 @@ function padRank(rank: number): string {
                   <div class="nge-notif-detail-rule" aria-hidden="true"></div>
                   <div
                     class="nge-notif-detail-body"
-                    v-html="withVideoEmbeds(renderMarkdown(cleanCopy(detailBody)))"
+                    v-html="pictureQuestsButton ? '' : withVideoEmbeds(renderMarkdown(cleanCopy(detailBody)))"
                     @click="onDetailBodyClick"
                   ></div>
                   <div v-if="playBlocked" class="nge-notif-blocked" role="alert">
@@ -2682,6 +2695,10 @@ span.nge-notif-reply-part { cursor: default; }
   box-shadow: 0 0 0 3px rgba(255, 211, 90, 0.15), 0 6px 22px rgba(255, 190, 40, 0.35); cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
 .nge-champs-play:hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
 .nge-champs-play-row { display: flex; justify-content: center; margin-top: 14px; }
+/* Under a Quest picture: the Quest Achievements green. */
+.nge-champs-play--quest { border-color: rgba(125, 255, 168, 0.85); background: linear-gradient(180deg, #a8ffc4, #4fd98a); color: #04210f !important;
+  box-shadow: 0 0 0 3px rgba(125, 255, 168, 0.15), 0 6px 22px rgba(79, 217, 138, 0.4); }
+.nge-champs-play--quest:hover { box-shadow: 0 0 0 4px rgba(125, 255, 168, 0.25), 0 8px 28px rgba(79, 217, 138, 0.55); }
 .nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]):hover, .nge-notif-detail-body :deep(a[href="#nge-play=quests"]):hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
 .nge-notif-detail-body :deep(strong) { color: #eef4fb; font-weight: 650; }
 /* No thin italic on a dark background: emphasis reads as colour instead. */

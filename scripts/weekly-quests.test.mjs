@@ -29,9 +29,31 @@ test('counts the Monday to Sunday week, by name, most first', () => {
   assert.deepEqual(countQuestWeek(rows, '2026-10-26').map(r => [r.name, r.count]), [['Lab Person', 1]]);
 });
 
+let glia = [];
+test('glia answers count one each, on the Eastern day, added to the same player', async () => {
+  const get = async (path) => {
+    if (path.startsWith('ew_quest_sheet_rows')) return rows;
+    if (path.startsWith('muller_glia_answers')) return [
+      { user_id: 'u-celia', answered_at: '2026-11-04T15:00:00Z' },
+      { user_id: 'u-glia', answered_at: '2026-11-02T04:30:00Z' },   // still Sunday in New York: last week
+      { user_id: 'u-glia', answered_at: '2026-11-09T04:30:00Z' },   // Sunday 11:30 pm in New York: this week
+    ];
+    if (path.startsWith('users?select=id,display_name,username&id=in.')) return [{ id: 'u-glia', display_name: 'Glia Fan', username: 'gliafan' }];
+    if (path.includes('display_name=in.')) return [{ id: 'u-celia', display_name: 'Celia D', username: 'celiad' }];
+    return [];
+  };
+  assert.deepEqual(await topQuesters(get, '2026-11-02'), [
+    { user_id: 'u-celia', name: 'Celia D', count: 3 },
+    { user_id: 'u-glia', name: 'Glia Fan', count: 1 },
+    { user_id: 'sheet:marissapratt', name: 'Marissa Pratt', count: 1 },
+  ]);
+});
+
 test('matches names to players; an unknown name keeps a stand in id', async () => {
   const get = async (path) => {
     if (path.startsWith('ew_quest_sheet_rows')) return rows;
+    if (path.startsWith('muller_glia_answers')) return glia;
+    if (path.startsWith('users?select=id,display_name,username&id=in.')) return [{ id: 'u-glia', display_name: 'Glia Fan', username: 'gliafan' }];
     if (path.includes('display_name=in.')) return [{ id: 'u-celia', display_name: 'Celia D', username: 'celiad' }];
     return [];
   };

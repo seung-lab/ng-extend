@@ -15,7 +15,7 @@
  * Keys: Right or Space for next, Left for back, P to play by itself,
  * Home and End, Esc to close. A slide stays until the presenter moves on.
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { flyNurroAcross } from '../util/nurro_fly';
 import shipUrl from '../../static/badges/pyr/center-art/exploration/starship.png';
 import nurroSuper from '../../static/nurro/nurro-super-v2.png';
@@ -77,7 +77,7 @@ interface Scene {
 /* None now: the Starship was taken out of the show (Ames 2026-12-06). */
 const SHIP_SCENES: SceneId[] = [];
 const ALL_SCENES: Scene[] = [
-  { id: 'title', players: true, glow: 0.75, bursts: [[2600, '.lm-title']] },
+  { id: 'title', players: true, glow: 0.75, bursts: [[2800, '.lm-title']] },
   { id: 'whatIs', players: true, glow: 0.5, pose: nurroSuper, say: 'Real cells, real science!', bursts: [[2300, '.lm-duo-n']] },
   { id: 'infra', players: false, glow: 0.16 },
   { id: 'security', players: false, glow: 0.16, pose: nurroSly, say: 'Go on, try to break in!' },
@@ -271,8 +271,25 @@ let flights: Flight[] = [];
  *  own fly-by), then comes back in from the left and settles in his corner. No flip. */
 const titleLanded = ref(false);
 let titleFlyTimer = 0;
+/** Where the title's baseline sits, in ems from its top, so the traced
+ *  outline lies exactly on the letters (measured, since it depends on the font). */
+const titleEl = ref<HTMLElement | null>(null);
+const titleBase = ref(0.86);
+function measureTitle() {
+  const h = titleEl.value, probe = h?.querySelector('.lm-title-probe');
+  if (!h || !probe) return;
+  const size = parseFloat(getComputedStyle(h).fontSize), box = h.getBoundingClientRect();
+  // offsetHeight is the laid out height; the ratio undoes any scaling of the stage
+  const k = h.offsetHeight ? box.height / h.offsetHeight : 1;
+  if (size && k) titleBase.value = (probe.getBoundingClientRect().top - box.top) / k / size;
+}
 function sceneEntered(id: SceneId) {
   flights = [];
+  if (id === 'title') {
+    void nextTick(measureTitle);
+    setTimeout(measureTitle, 600);
+    void (document as any).fonts?.ready?.then?.(measureTitle);
+  }
   clearTimeout(titleFlyTimer);
   titleLanded.value = false;
   if (id === 'title') {
@@ -508,8 +525,16 @@ onUnmounted(() => {
       <!-- Title -->
       <section v-if="scene.id === 'title'" key="title" class="lm-scene lm-center">
         <div class="lm-kicker" :class="{ on: after(600) }">{{ TALK.title.kicker }}</div>
-        <h1 class="lm-title" :class="{ on: after(1800) }">{{ TALK.title.name }}</h1>
-        <div class="lm-tagline" :class="{ on: after(3200) }">
+        <!-- edge trace (Ames 2026-12-07: "an edge trace type text reveal animation ... something super slick"):
+             a bright line draws the letters' outlines, then the fill and glow come in. It ends on the same look as before. -->
+        <h1 ref="titleEl" class="lm-title lm-title--trace" :class="{ on: after(1500), lit: after(2700) }" :aria-label="TALK.title.name">
+          <span class="lm-title-fill" aria-hidden="true">{{ TALK.title.name }}</span><span class="lm-title-probe" aria-hidden="true"></span>
+          <svg class="lm-title-svg" aria-hidden="true">
+            <text class="lm-title-line" x="0" :y="titleBase + 'em'">{{ TALK.title.name }}</text>
+            <text class="lm-title-head" x="0" :y="titleBase + 'em'">{{ TALK.title.name }}</text>
+          </svg>
+        </h1>
+        <div class="lm-tagline" :class="{ on: after(3400) }">
           <svg class="lm-trace lm-trace--l" viewBox="0 0 220 24" aria-hidden="true"><path d="M218 12 H120 L104 4 H6" pathLength="1" /><circle cx="6" cy="4" r="3.2" /><circle cx="218" cy="12" r="2.4" /></svg>
           <span class="lm-tag-words">
             <span v-for="w in TAGLINE" :key="w.word" class="lm-tag-word" :class="w.cls">
@@ -519,7 +544,7 @@ onUnmounted(() => {
           <svg class="lm-trace lm-trace--r" viewBox="0 0 220 24" aria-hidden="true"><path d="M2 12 H100 L116 4 H214" pathLength="1" /><circle cx="214" cy="4" r="3.2" /><circle cx="2" cy="12" r="2.4" /></svg>
         </div>
         <!-- the name arrives letter by letter, the gold rule draws out from its middle, then the line under it settles in (Ames 2026-12-07) -->
-        <div class="lm-who lm-who--in" :class="{ on: after(4800) }">
+        <div class="lm-who lm-who--in" :class="{ on: after(5000) }">
           <b :aria-label="TALK.title.who"><span v-for="(ch, i) in TALK.title.who.split('')" :key="i" class="lm-who-l" aria-hidden="true" :style="{ transitionDelay: `${i * 55}ms` }">{{ ch === ' ' ? ' ' : ch }}</span></b>
           <i aria-hidden="true"></i><span class="lm-who-where">{{ TALK.title.where }}</span>
         </div>
@@ -1053,6 +1078,19 @@ onUnmounted(() => {
 }
 .lm-title--s { font-size: calc(var(--u) * 9); text-transform: uppercase; }
 .lm-title.on { opacity: 1; transform: none; }
+/* The title slide's edge trace: outline drawn by a bright line with a hot head, then the fill arrives. */
+.lm-title--trace { position: relative; opacity: 1; transform: none; transition: none; white-space: nowrap; }
+.lm-title-fill { display: inline-block; opacity: 0; transform: scale(1.04); filter: brightness(2.2); transition: opacity .55s ease-out, transform .9s cubic-bezier(.2, .9, .2, 1), filter 1.1s ease-out; }
+.lm-title--trace.lit .lm-title-fill { opacity: 1; transform: none; filter: none; }
+.lm-title-probe { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
+.lm-title-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; transition: opacity .7s ease-out .25s; }
+.lm-title--trace.lit .lm-title-svg { opacity: 0; }
+.lm-title-svg text { font: inherit; letter-spacing: inherit; fill: none; stroke-linejoin: round; stroke-linecap: round; -webkit-text-stroke: 0; text-shadow: none; }
+.lm-title-line { stroke: #9fe6ff; stroke-width: 2px; stroke-dasharray: 1300; stroke-dashoffset: 1300; filter: drop-shadow(0 0 6px rgba(110, 215, 255, .9)); }
+.lm-title--trace.on .lm-title-line { stroke-dashoffset: 0; transition: stroke-dashoffset 1.5s cubic-bezier(.45, 0, .2, 1); }
+.lm-title-head { stroke: #ffffff; stroke-width: 3.5px; stroke-dasharray: 46 2554; stroke-dashoffset: 46; opacity: 0; filter: drop-shadow(0 0 8px #ffffff) drop-shadow(0 0 18px rgba(110, 215, 255, 1)); }
+.lm-title--trace.on .lm-title-head { stroke-dashoffset: -1254; opacity: 1; transition: stroke-dashoffset 1.5s cubic-bezier(.45, 0, .2, 1), opacity .2s; }
+.lm-reduced .lm-title-svg { display: none; }
 /* The tagline: a circuit lockup, its letters lighting up one by one. */
 .lm-tagline { display: flex; align-items: center; gap: calc(var(--u) * 1.4); margin-top: calc(var(--u) * 1.6); }
 .lm-trace { width: calc(var(--u) * 10); height: auto; overflow: visible; }
