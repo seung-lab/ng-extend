@@ -1019,9 +1019,31 @@ const longRead = computed(() => String(openNotif.value?.body ?? '').length > LON
 /** Just a title and a picture (Ames 2026-10-24): laid out like a video note,
  *  the title on top and the picture across the card below it, with no empty
  *  text column beside the picture. */
+/** The advent forest's daily notification (Ames 2026-12-06: "It should just be
+ *  the image and when you click the door opens and it sends you to a new tab
+ *  to see the cell"): its picture is static/images/advent/advent-NN.jpg, the
+ *  day on its door. The picture alone; a press swings the door open, then the
+ *  day's cell opens in a new tab. */
+const adventDay = computed(() => {
+  const m = String(openNotif.value?.image_url || '').match(/\/advent\/advent-(\d\d)\.jpg$/);
+  return m ? parseInt(m[1], 10) : 0;
+});
+const adventOpening = ref(false);
+function openAdventDoor() {
+  if (adventOpening.value || !adventDay.value) return;
+  const url = `${window.location.origin}/?tree=forest&day=${adventDay.value}`;
+  const calm = document.body.classList.contains('nge-calm') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  adventOpening.value = true;
+  setTimeout(() => {
+    // Still inside the press's allowance for a new tab; if the browser refuses, the cell opens here.
+    if (!window.open(url, '_blank', 'noopener')) window.location.assign(url);
+    setTimeout(() => { adventOpening.value = false; }, 900);
+  }, calm ? 0 : 750);
+}
 const pictureOnly = computed(() => {
   const n = openNotif.value;
   if (!n || !(n.image_url || n.thumbnail_url)) return false;
+  if (adventDay.value) return true;
   if (champions.value || replyAsked.value || isHelpNotification(n)) return false;
   return !cleanCopy(String(n.body ?? '')).trim();
 });
@@ -1522,7 +1544,16 @@ function padRank(rank: number): string {
           </div>
           <div class="nge-notif-detail-scroll">
             <div class="nge-notif-detail-layout" :class="{ 'nge-notif-detail-layout--has-image': (openNotif.image_url || openNotif.thumbnail_url) && !pictureOnly, 'nge-notif-detail-layout--picture-only': pictureOnly }">
-              <div v-if="openNotif.image_url || openNotif.thumbnail_url" class="nge-notif-detail-image">
+              <div v-if="adventDay" class="nge-notif-detail-image nge-advent">
+                <button type="button" class="nge-advent-card" :class="{ 'nge-advent-card--open': adventOpening }"
+                        :aria-label="`Open the door for December ${adventDay}`" @click="openAdventDoor">
+                  <img :src="openNotif.image_url" class="nge-notif-detail-img nge-advent-img" alt="" @load="onPictureLoad" />
+                  <!-- the light behind the door, and the door itself: the picture's own door, cut out to swing -->
+                  <span class="nge-advent-light" aria-hidden="true"></span>
+                  <span class="nge-advent-leaf" aria-hidden="true" :style="{ backgroundImage: `url(${openNotif.image_url})` }"></span>
+                </button>
+              </div>
+              <div v-else-if="openNotif.image_url || openNotif.thumbnail_url" class="nge-notif-detail-image">
                 <img
                   :src="openNotif.image_url || openNotif.thumbnail_url"
                   class="nge-notif-detail-img"
@@ -1541,7 +1572,7 @@ function padRank(rank: number): string {
                   </div>
                 </div>
               </div>
-              <div class="nge-notif-detail-text">
+              <div v-show="!adventDay" class="nge-notif-detail-text">
                 <!-- Weekly Champions: parsed into a podium. parseChampions()
                      returns null on anything unexpected, which lands in the
                      ordinary rendering below. -->
@@ -2753,6 +2784,21 @@ span.nge-notif-reply-part { cursor: default; }
   flex: 1;
   min-width: 0;
 }
+/* The advent door: the picture alone. Its door (19% of the width, from 40.5% across and 46% down) is the
+   picture again, cut to the door, so it can swing on its left edge over a warm light. */
+.nge-advent { width: 100%; text-align: center; }
+.nge-advent-card { position: relative; display: inline-block; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 8px; max-width: 100%; perspective: 900px; }
+.nge-advent-card .nge-advent-img { width: auto; max-width: 100%; max-height: min(900px, calc(88 * var(--nge-vh, 1vh) - 110px)); margin: 0; }
+.nge-advent-light, .nge-advent-leaf { position: absolute; left: 40.5%; top: 46%; width: 19%; height: 46.67%; border-radius: 50% 50% 0 0 / 34% 34% 0 0; pointer-events: none; }
+.nge-advent-light { background: radial-gradient(circle at 50% 60%, #ffffff 0%, #fff3c4 35%, #ffd27a 75%, #ffb347 100%); opacity: 0; transition: opacity 0.25s; }
+.nge-advent-leaf { background-size: 526.32% auto; background-position: 50% 86.26%; transform-origin: 0 50%; transition: transform 0.75s cubic-bezier(.5, 0, .2, 1), filter 0.75s; backface-visibility: hidden; }
+.nge-advent-card:hover .nge-advent-leaf { transform: rotateY(-16deg); }
+.nge-advent-card:hover .nge-advent-light, .nge-advent-card--open .nge-advent-light { opacity: 1; }
+.nge-advent-card--open .nge-advent-leaf, .nge-advent-card--open:hover .nge-advent-leaf { transform: rotateY(-100deg); filter: brightness(0.75); }
+.nge-advent-card--open .nge-advent-light { box-shadow: 0 0 60px 30px rgba(255, 220, 140, 0.75); }
+.nge-advent-card:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .nge-advent-leaf { transition: none; } }
+
 /* Title and picture only: the title first, the picture across the card. */
 .nge-notif-detail-layout--picture-only .nge-notif-detail-text { order: -1; }
 .nge-notif-detail-layout--picture-only .nge-notif-detail-body:empty { display: none; }
