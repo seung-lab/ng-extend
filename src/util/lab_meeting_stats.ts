@@ -194,7 +194,7 @@ export const TALK = {
     title: 'Cells completed in Pyr',
     waysTitle: 'Many ways to play',
     /** The big number above the cards. */
-    hero: { tag: 'Cells completed · all modes, so far', n: 4626, label: 'cells marked complete' },
+    hero: { tag: 'all modes, so far', n: 4626, label: '' },
     /** Two ways to play show first; a click splits each into its modes (Ames 2026-12-06). */
     ways: [
       { name: 'Cell mapping', text: 'Proofreading',
@@ -202,8 +202,8 @@ export const TALK = {
           { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players' },
           { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players' },
         ],
-        /** From Ames's bipolar cell sheet, Dec 6, 2026: 13,227 of 14,100 tasks, 93.81%, 873 left. */
-        next: { name: '13,227 of 14,100 bipolar cell tasks', when: 'Before Pyr', text: '' } as null | { name: string; when: string; text: string } },
+        /** The Before Pyr bipolar line was tried and omitted (Ames 2026-12-06). */
+        next: null as null | { name: string; when: string; text: string } },
       { name: 'Quests', text: 'All other activities, such as annotation',
         modes: [
           { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators' },
@@ -212,7 +212,7 @@ export const TALK = {
         next: { name: 'Glia Quest', when: 'Coming early December', text: 'Is it a Muller glia?' } as null | { name: string; when: string; text: string } },
     ],
     /** Kept short so it does not compete with the cards. Lost Fragments pool: 11,605. */
-    note: "Before Pyr: a small group of citizen scientists finished 94% of the bipolar cell tasks (sheet, Dec 6). Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
+    note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
   },
 
   /** Security (Ames 2026-12-06): her review protocol in her words, and safeguards from
@@ -294,6 +294,34 @@ export const TALK = {
       { big: '14 fixes', label: 'built start to finish by the robot' },
     ],
     note: 'Reports sent Aug 11 to Dec 6, 2026, access requests left out (820 with them). Handled: done (514), or reviewed and closed without a change (89). Open: waiting or in progress. The four figures on the right were read Dec 1: times are the 445 reports sent since Oct 10 and done by then, 70% within 24 hours. Source: Pyr triage database.',
+  },
+
+  /** How far players get through the tutorials (Ames 2026-12-06). Read by Ames from
+   *  tutorial_completions on Dec 6, 2026: players who finished, and finishes with repeats.
+   *  Bars are scaled to max; the Merger Sandbox's 189 finishes run off the end of its bar. */
+  tutProgress: {
+    kicker: 'Pyr · Tutorials',
+    title: '64 players have finished a tutorial, 496 times in all',
+    max: 72,
+    groups: [
+      { tag: 'Training, in order', rows: [
+        { name: 'Get Started', players: 58, runs: 72 },
+        { name: 'Merge', players: 28, runs: 30 },
+        { name: 'Cut', players: 24, runs: 38 },
+        { name: 'Annotations', players: 9, runs: 9 },
+        { name: 'Advanced Interface', players: 19, runs: 27 },
+        { name: 'Merger Sandbox', players: 21, runs: 189 },
+        { name: 'Extension Sandbox', players: 14, runs: 62 } ] },
+      { tag: 'Optional', rows: [
+        { name: 'Cilia Quest Training', players: 12, runs: 17 },
+        { name: 'Site Tour', players: 6, runs: 10 },
+        { name: 'Meet the cells: Retina', players: 12, runs: 25 },
+        { name: 'Meet the cells: Fly brain', players: 6, runs: 6 },
+        { name: 'Meet the cells: MEC', players: 6, runs: 7 },
+        { name: 'Meet the cells: CA3', players: 4, runs: 4 },
+        { name: 'Proofreading Test', players: 0, runs: 0 } ] },
+    ],
+    note: '6 players have finished all five training tutorials (Get Started, Merge, Cut, Annotations, Advanced Interface). Players: accounts that finished the tutorial at least once. Finishes count every time, repeats included: the Merger Sandbox was finished 189 times by 21 players, 19 of whom came back. Source: Pyr database, Dec 6, 2026.',
   },
 
   /** The turn from triage to features (Ames 2026-12-06: speaking of new features that exist only in Pyr). */

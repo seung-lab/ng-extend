@@ -46,7 +46,7 @@ const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgO
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
 type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
-  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'highlight' | 'inProgress' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
+  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'highlight' | 'inProgress' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
   /** In the player version too. Leave false for anything not meant for players. */
@@ -75,6 +75,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'triage', players: false, glow: 0.2 },
   { id: 'onlyInPyr', players: true, glow: 0.6, bursts: [[900, '.lm-title']] },
   { id: 'tutorials', players: true, glow: 0.2 },
+  { id: 'tutProgress', players: false, glow: 0.2 },
   { id: 'highlight', players: true, glow: 0.14, pose: nurroScope, say: 'Color a branch with one click!' },
   { id: 'inProgress', players: false, glow: 0.18 },
   { id: 'radio', players: true, glow: 0.24, bursts: [[1200, '.lm-radio .lm-card:nth-child(1)']] },
@@ -611,13 +612,17 @@ onUnmounted(() => {
 
       <!-- Ways to play -->
       <section v-else-if="scene.id === 'play'" key="play" class="lm-scene lm-stack">
-        <div class="lm-head"><div class="lm-kicker on">{{ TALK.play.kicker }}</div><h2 class="lm-h on">{{ TALK.play.title }}</h2></div>
-        <div class="lm-hero" :class="{ on: after(300) }">
-          <b class="lm-hero-n">{{ count(TALK.play.hero.n, 300, 2000) }}</b>
-          <div class="lm-hero-l">{{ TALK.play.hero.label }}</div>
-          <div class="lm-hero-tag">{{ TALK.play.hero.tag }}</div>
+        <div class="lm-kicker on">{{ TALK.play.kicker }}</div>
+        <!-- The cells count is the opening header; a click folds it away and the two boxes rise to the top. -->
+        <div class="lm-play-top" :class="{ gone: stickerAt !== null }">
+          <h2 class="lm-h on">{{ TALK.play.title }}</h2>
+          <div class="lm-hero" :class="{ on: after(300) }">
+            <b class="lm-hero-n">{{ count(TALK.play.hero.n, 300, 2000) }}</b>
+            <div v-if="TALK.play.hero.label" class="lm-hero-l">{{ TALK.play.hero.label }}</div>
+            <div class="lm-hero-tag">{{ TALK.play.hero.tag }}</div>
+          </div>
+          <div class="lm-plays-k" :class="{ on: after(1300) }">{{ TALK.play.waysTitle }}</div>
         </div>
-        <div class="lm-plays-k" :class="{ on: after(1300) }">{{ TALK.play.waysTitle }}</div>
         <div class="lm-ways">
           <div v-for="(w, k) in TALK.play.ways" :key="w.name" class="lm-way">
             <div class="lm-card lm-way-head" :class="{ on: after(1600 + k * 300) }">
@@ -652,6 +657,22 @@ onUnmounted(() => {
           </div>
         </div>
         <p class="lm-note" :class="{ on: after(2600) }">{{ TALK.tutorials.note }}</p>
+      </section>
+
+      <!-- How far players get through the tutorials -->
+      <section v-else-if="scene.id === 'tutProgress'" key="tutProgress" class="lm-scene lm-stack">
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.tutProgress.kicker }}</div><h2 class="lm-h on">{{ TALK.tutProgress.title }}</h2></div>
+        <div class="lm-prog">
+          <div v-for="(g, k) in TALK.tutProgress.groups" :key="g.tag" class="lm-prog-col">
+            <div class="lm-card-tag">{{ g.tag }}</div>
+            <div v-for="(r, i) in g.rows" :key="r.name" class="lm-prog-row" :class="{ on: after(400 + (k * 5 + i) * 130) }">
+              <div class="lm-prog-t"><b>{{ r.name }}</b><span><em>{{ count(r.players, 400 + (k * 5 + i) * 130, 1200) }}</em> players<template v-if="r.runs > r.players">, {{ r.runs }} finishes</template></span></div>
+              <div class="lm-prog-bar"><i :style="{ width: (after(500 + (k * 5 + i) * 130) ? r.players / TALK.tutProgress.max * 100 : 0) + '%' }"></i><u v-if="r.runs > r.players" :style="{ width: (after(900 + (k * 5 + i) * 130) ? Math.min(100, r.runs / TALK.tutProgress.max * 100) : 0) + '%' }"></u></div>
+            </div>
+          </div>
+        </div>
+        <div class="lm-key" :class="{ on: after(2200) }"><span><i style="background:#3fd8ff"></i>Players who finished</span><span><i style="background:rgba(255,207,74,.55)"></i>Finishes, repeats included</span></div>
+        <p class="lm-note" :class="{ on: after(2800) }">{{ TALK.tutProgress.note }}</p>
       </section>
 
       <!-- Highlight mode -->
@@ -1012,6 +1033,8 @@ onUnmounted(() => {
 .lm-way-name { font: 800 calc(var(--u) * 2.2) Orbitron, Inter, sans-serif; letter-spacing: .04em; color: #ffcf4a; }
 .lm-way-text { margin-top: calc(var(--u) * .3); font: 500 max(11px, calc(var(--u) * 1.3))/1.3 Inter, sans-serif; color: #eef9ff; }
 .lm-way-modes { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1); }
+.lm-play-top { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.3); max-height: calc(var(--u) * 26); overflow: hidden; transition: max-height .8s cubic-bezier(.5, 0, .2, 1), opacity .45s, margin .8s cubic-bezier(.5, 0, .2, 1); }
+.lm-play-top.gone { max-height: 0; opacity: 0; margin-bottom: calc(var(--u) * -1.5); }
 /* The second title, shown on a click with the mode boxes */
 .lm-plays-k { font: 700 max(14px, calc(var(--u) * 1.9)) Inter, sans-serif; color: #fff; text-align: center; opacity: 0; transform: translateY(10px); transition: all .5s; }
 .lm-plays-k.on { opacity: 1; transform: none; }
@@ -1047,6 +1070,18 @@ onUnmounted(() => {
 @keyframes lm-inprog-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 140, 207, .7); } 50% { box-shadow: 0 0 0 .5em rgba(255, 140, 207, 0); } }
 @media (prefers-reduced-motion: reduce) { .lm-inprog i { animation: none; } }
 .lm-inprog-cards { grid-template-columns: 1fr 1fr; max-width: calc(var(--u) * 70); }
+/* Tutorial progress: one bar per tutorial, players in cyan over finishes in gold */
+.lm-prog { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * .4) calc(var(--u) * 4); width: 100%; max-width: calc(var(--u) * 86); }
+.lm-prog-col { display: flex; flex-direction: column; gap: calc(var(--u) * .7); min-width: 0; }
+.lm-prog-row { opacity: 0; transform: translateX(calc(var(--u) * -1)); transition: all .45s; }
+.lm-prog-row.on { opacity: 1; transform: none; }
+.lm-prog-t { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; font: 400 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #cfe3ff; }
+.lm-prog-t b { font-weight: 700; color: #eef9ff; font-size: max(11.5px, calc(var(--u) * 1.3)); }
+.lm-prog-t em { font: 700 max(11.5px, calc(var(--u) * 1.3)) Orbitron, Inter, sans-serif; font-style: normal; color: #ffcf4a; }
+.lm-prog-bar { position: relative; height: calc(var(--u) * .8); margin-top: calc(var(--u) * .25); border-radius: 99px; background: rgba(63, 216, 255, .1); overflow: hidden; }
+.lm-prog-bar i, .lm-prog-bar u { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+.lm-prog-bar u { background: rgba(255, 207, 74, .55); }
+.lm-prog-bar i { background: #3fd8ff; z-index: 1; }
 /* Security */
 .lm-sec { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); width: 100%; max-width: calc(var(--u) * 88); align-items: start; }
 .lm-sec-duo { display: grid; grid-template-columns: 1fr calc(var(--u) * 9) 1fr; align-items: center; opacity: 0; transform: scale(.94); transition: all .6s cubic-bezier(.2, .9, .2, 1); }
@@ -1258,7 +1293,7 @@ onUnmounted(() => {
   .lm-title { font-size: 24cqw; }
   .lm-title--s { font-size: 15cqw; }
   .lm-trace { display: none; }
-  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec { grid-template-columns: 1fr; }
+  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog { grid-template-columns: 1fr; }
   .lm-ways { grid-template-columns: 1fr; }
   .lm-faster-row, .lm-hl { grid-template-columns: 1fr 1fr; }
   .lm-wires { display: none; }
