@@ -1,7 +1,7 @@
 {
   "about": "The Quest Achievements ceremony (Ames 2026-12-07: \"we want a pile of achievements in chat that is fun!\"). Nurro runs it in chat at 'at' (UTC), on its own clock (scripts/post-due-chat-announcements.mjs): tier by tier, every Quest Achievement each player had already earned on launch day, each line once. Each line is the same chat row the game writes for that Achievement (achievement:quests:<id>), so a player's own catch up on their next visit does not post it again. Roll call: ew_player_quests on 2026-12-07.",
   "at": "2026-12-07T15:30:00Z",
-  "pauseMs": { "afterNurro": 3000, "betweenPlayers": 500, "betweenTiers": 4000 },
+  "pauseMs": { "afterNurro": 4000, "betweenPlayers": 1200, "betweenTiers": 5000 },
   "intro": "Welcome to the Quest Achievements version of Pyr! Every Quest you finish now earns Achievements, and you have already earned a pile of them. Let's hand them out!",
   "tiers": [
     { "id": 301, "at": 1, "name": "Power Bar", "intro": "First up, the Power Bar, for everyone who has finished a Quest. Snacks for all!" },
@@ -18,7 +18,7 @@
     { "id": 312, "at": 400, "name": "Winged Boots", "intro": "400 Quests and the Winged Boots. Fly, synapse hoppers!" },
     { "id": 313, "at": 500, "name": "Invisibility Cloak", "intro": "500 Quests! You can't see this one, but it's the Invisibility Cloak." },
     { "id": 314, "at": 750, "name": "Secret Briefcase", "intro": "750 Quests earns the Secret Briefcase. We're not allowed to say what's inside." },
-    { "id": 315, "at": 1000, "name": "Mountain of Treasure", "intro": "And now, the big one. 1,000 Quests. Only one player has climbed the Mountain of Treasure...", "pauseMs": 6000 }
+    { "id": 315, "at": 1000, "name": "Mountain of Treasure", "intro": "And now, the big one. 1,000 Quests. Only one player has climbed the Mountain of Treasure...", "pauseMs": 8000 }
   ],
   "outro": "Congratulations to everyone! Thank you for all you have contributed to science. Happy Questing!",
   "rollCall": [
