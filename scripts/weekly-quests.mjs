@@ -29,9 +29,9 @@ export function sheetDay(v) {
 
 /** Quests per annotator in the week starting weekStart (a Monday,
  *  YYYY-MM-DD), most first; ties by name. [{key, name, count}] */
-export function countQuestWeek(rows, weekStart) {
+export function countQuestWeek(rows, weekStart, nDays = 7) {
   const start = new Date(`${weekStart}T00:00:00Z`).getTime();
-  const days = new Set(Array.from({ length: 7 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10)));
+  const days = new Set(Array.from({ length: nDays }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10)));
   const by = new Map();
   for (const r of rows) {
     const key = nameKey(r.annotator);
@@ -49,11 +49,11 @@ export function countQuestWeek(rows, weekStart) {
  * spelling and a stand in id (it shows, but opens no profile).
  * get(path) is a Supabase REST GET with the service key.
  */
-export async function topQuesters(get, weekStart, limit = 20) {
+export async function topQuesters(get, weekStart, limit = 20, nDays = 7) {
   const rows = await get(`ew_quest_sheet_rows?quest=in.(${QUESTS.join(',')})&select=annotator,status,quest_date&limit=5000`);
   // Everyone, not the first 20: glia answers are added before the cut.
-  const top = countQuestWeek(rows, weekStart);
-  const glia = await gliaByPlayer(get, weekStart);
+  const top = countQuestWeek(rows, weekStart, nDays);
+  const glia = await gliaByPlayer(get, weekStart, nDays);
   const out = new Map();
   for (const t of await matchPlayers(get, top)) {
     const had = out.get(t.user_id);
@@ -72,11 +72,12 @@ export async function topQuesters(get, weekStart, limit = 20) {
 }
 
 const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
-/** Glia answers per player in the week (Monday to Sunday, Eastern). */
-export async function gliaByPlayer(get, weekStart) {
+/** Glia answers per player in the week (Monday to Sunday, Eastern), or in
+ *  the nDays from weekStart (a month, for Monthly Champions). */
+export async function gliaByPlayer(get, weekStart, nDays = 7) {
   const start = new Date(`${weekStart}T00:00:00Z`).getTime();
-  const days = new Set(Array.from({ length: 7 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10)));
-  const from = new Date(start).toISOString(), to = new Date(start + 8 * 86400000).toISOString();
+  const days = new Set(Array.from({ length: nDays }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10)));
+  const from = new Date(start).toISOString(), to = new Date(start + (nDays + 1) * 86400000).toISOString();
   const by = new Map();
   for (let at = 0; ; at += 1000) {
     const page = await get(`muller_glia_answers?answered_at=gte.${from}&answered_at=lt.${to}&select=user_id,answered_at&order=answered_at,user_id,cell_id&limit=1000&offset=${at}`);

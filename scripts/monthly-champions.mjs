@@ -21,7 +21,8 @@
  * RECAP_TEST_TO=<user ids, comma separated> (send it to each of them, titled "(test)").
  */
 
-import { periodFromEnv, supabaseClient, monthActivity, monthCells, ranked } from './recap-month.mjs';
+import { periodFromEnv, supabaseClient, monthActivity, monthCells, ranked, etDay } from './recap-month.mjs';
+import { topQuesters } from './weekly-quests.mjs';
 
 const db = supabaseClient();
 const ART = 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/champions';
@@ -53,7 +54,7 @@ function awardBadge(month, metric, place, art, what) {
   return {
     slug: `${month.key}-${metric}-${place}`,
     name: `${month.label} ${what}: ${PLACE_WORD[place]}`,
-    description: `${PLACE_NTH[place]} for ${metric === 'edits' ? 'edits' : 'cells completed'} in ${month.label}.`,
+    description: `${PLACE_NTH[place]} for ${metric === 'edits' ? 'edits' : metric === 'quests' ? 'Quests' : 'cells completed'} in ${month.label}.`,
     image_url: `${ART}/${place}-${art}.png`,
     thumbnail_url: `${ART}/${place}-${art}.png`,
   };
@@ -61,10 +62,11 @@ function awardBadge(month, metric, place, art, what) {
 
 async function giveMonthlyAwards(month, lists, names, dry) {
   for (const { metric, rows, art, what, unit } of lists) {
-    for (const [i, r] of rows.slice(0, 3).entries()) {
+    // A sheet name no player matches has a stand in id: no award for it.
+    for (const [i, r] of rows.filter(x => !String(x.user_id).startsWith('sheet:')).slice(0, 3).entries()) {
       const place = PLACES[i];
       const badge = awardBadge(month, metric, place, art, what);
-      const reason = `${PLACE_NTH[place]} in ${month.label} with ${r.count.toLocaleString('en-US')} ${unit}`;
+      const reason = `${PLACE_NTH[place]} in ${month.label} with ${r.count.toLocaleString('en-US')} ${r.count === 1 ? unit.replace(/s$/, '') : unit}`;
       console.log(`[awards] ${badge.name}: ${names.get(r.user_id) || r.user_id} (${reason})`);
       if (dry) continue;
       const [saved] = await db.send('POST', 'special_badges?on_conflict=slug', badge, 'resolution=merge-duplicates,return=representation');
@@ -83,7 +85,7 @@ async function giveMonthlyAwards(month, lists, names, dry) {
 }
 /** The six award rows of a period, given to no one (RECAP_PREPARE). */
 async function prepareAwards(month, isYear) {
-  for (const [metric, art, what] of [['edits', isYear ? 'year-award' : 'cup', 'Top Editor'], ['cells', isYear ? 'year-trophy' : 'award', 'Top Contributor']]) {
+  for (const [metric, art, what] of [['edits', isYear ? 'year-award' : 'cup', 'Top Editor'], ['cells', isYear ? 'year-trophy' : 'award', 'Top Contributor'], ['quests', 'quests-month', 'Top Quester']]) {
     for (const place of PLACES) {
       const badge = awardBadge(month, metric, place, art, what);
       console.log(`[awards] preparing ${badge.name} (${badge.slug})`);
@@ -105,13 +107,20 @@ async function main() {
   const span = isYear ? 'year' : 'month';
   console.log(`[champions] ${month.label} (${month.startISO} to ${month.endISO})`);
 
-  const [activity, cells] = await Promise.all([monthActivity(db, month), monthCells(db, month)]);
+  // Quests too (Ames 2026-12-07: the crystal trophies for the month's top
+  // three Questers), counted as Weekly Champions counts them: Cilia Quests by
+  // the sheet's day, glia answers by their Eastern day.
+  const firstDay = etDay(Date.parse(month.startISO)), nDays = Math.round((Date.parse(month.endISO) - Date.parse(month.startISO)) / 86400000);
+  const [activity, cells, questersRaw] = await Promise.all([monthActivity(db, month), monthCells(db, month),
+    topQuesters((path) => db.get(path), firstDay, 20, nDays).catch(e => { console.warn('[champions] Quests skipped:', e.message); return null; })]);
   const editors = ranked(activity, 'total').slice(0, 20);
   const completers = ranked(cells, 'count').slice(0, 20);
-  if (!editors.length && !completers.length) { console.log(`[champions] No activity this ${span}, nothing to post.`); return; }
+  const questers = questersRaw || [];
+  if (!editors.length && !completers.length && !questers.length) { console.log(`[champions] No activity this ${span}, nothing to post.`); return; }
 
   const ids = [...new Set([...editors, ...completers].map(r => r.user_id))];
-  const names = new Map((await db.get(`users?select=id,display_name&id=in.(${ids.join(',')})`)).map(u => [u.id, u.display_name || 'Anonymous']));
+  const names = new Map(ids.length ? (await db.get(`users?select=id,display_name&id=in.(${ids.join(',')})`)).map(u => [u.id, u.display_name || 'Anonymous']) : []);
+  for (const q of questers) if (!names.has(q.user_id)) names.set(q.user_id, q.name);
 
   const testTo = (process.env.RECAP_TEST_TO || '').split(',').map(x => x.trim()).filter(Boolean);
   // RECAP_PREPARE=true: make the period's six awards so they can be seen in
@@ -125,6 +134,7 @@ async function main() {
     await giveMonthlyAwards(month, [
       { metric: 'edits', rows: editors, art: isYear ? 'year-award' : 'cup', what: 'Top Editor', unit: 'edits' },
       { metric: 'cells', rows: completers, art: isYear ? 'year-trophy' : 'award', what: 'Top Contributor', unit: 'cells' },
+      { metric: 'quests', rows: questers, art: 'quests-month', what: 'Top Quester', unit: 'Quests' },
     ], names, process.env.RECAP_DRY === 'true');
   }
   const title = `🏆 ${isYear ? 'Pyr Year Champions' : 'Monthly Champions'}, ${month.label}${testTo.length ? ' (test)' : ''}`;
@@ -138,8 +148,9 @@ async function main() {
     `**Most Cells**`,  // "Most Cells", not "Top Completers" (Ames 2026-11-05)
     formatList(completers, names, 'cell', 'cells', span),
     ``,
+    ...(questersRaw ? [`**Top Questers**`, formatList(questers, names, 'quest', 'quests', span), ``] : []),
     isYear ? `${month.dates}. Every edit and every completion this year brought the connectome closer to done. Here's to the next one! 🧬`
-      : `Across all datasets, every edit and every completion brings the connectome a little closer to done. Thank you for a wonderful month! 🧬`,
+      : `Across all datasets, every edit, every completion and every Quest brings the connectome a little closer to done. Thank you for a wonderful month! 🧬`,
   ].join('\n');
 
   // One broadcast per month, found by its title.

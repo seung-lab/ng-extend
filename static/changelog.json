@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T15:03:00Z",
+      "title": "Monthly Quest trophies",
+      "items": [
+        "On the 1st of each month, Monthly Champions now has a Top Questers list.",
+        "The month’s top three Questers win a new crystal Quest trophy in gold, silver or bronze, starting with December."
+      ]
+    },
+    {
       "at": "2026-12-07T14:53:00Z",
       "title": "Quest Achievements",
       "items": [
