@@ -80,9 +80,12 @@ export function flyTo(p: number[], then?: () => void) {
   };
   step();
 }
-/** Flip through the slices around a point, there and back twice, and end on it. */
+/** Flip through the slices around a point, there and back twice, and end on it.
+ *  Only with Autopilot on, which is the player asking for it: a computer set to
+ *  less motion (animations off in Windows, say) still flips, and only the glide
+ *  becomes a jump (tiikerikani, report 711: Autopilot on and no flip; Ames
+ *  2026-12-07: "fix 711"). */
 export function flipbook(p: number[], span = 4) {
-  if (calm()) return;
   clearTimeout(timer);
   const id = run, nav = viewer()?.navigationState?.position;
   if (!nav) return;
