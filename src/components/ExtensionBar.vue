@@ -743,7 +743,8 @@ const showPhotoMode = ref(false);
 // gets the player version.
 const showLabMeeting = ref(false);
 const LAB_DEV_HOST = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-const labMeetingFull = computed(() => backendStore.isAdmin || LAB_DEV_HOST);
+// Open to everyone, the full talk (Ames 2026-12-07: "open them to everyone and I want the players to see the full talk").
+const labMeetingFull = computed(() => backendStore.isAdmin || LAB_DEV_HOST || LAB_MEETING_FOR_PLAYERS);
 const labMeetingInMenu = computed(() => backendStore.isAdmin || LAB_MEETING_FOR_PLAYERS || !IS_LIVE_SITE);
 // The Pyr Arcade (Ames 2026-10-20): from the menu and the palette. Held back
 // for now (Ames: "remind me to add it at a later time for like new years"):
