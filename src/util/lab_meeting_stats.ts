@@ -52,10 +52,12 @@ export const TALK = {
     title: 'How Pyr is built',
     browser: {
       name: 'Browser',
-      lines: [
-        "Vue 3 and TypeScript app wrapped around the lab's Neuroglancer fork",
-        "Our viewer extends Neuroglancer's Viewer class",
-        '62 Neuroglancer files changed, 20 added',
+      /** One row per line on the slide (Ames 2026-12-07). */
+      rows: [
+        [{ k: 'Compared by size', t: 'with the same cell already finished by the lab, counted in supervoxels.' }],
+        [{ k: 'Missing:', t: 'the share of the missing volume you merged in.' }, { k: 'Mergers:', t: 'the share of the wrong volume you cut off.' }],
+        [{ k: 'Match score:', t: 'the volume the two cells share, out of everything in either.' }],
+        [{ k: 'Tiny missing pieces', t: '(under 500 supervoxels) are optional. A wrong part counts at any size.' }],
       ],
     },
     services: [
@@ -201,14 +203,14 @@ export const TALK = {
       { name: 'Cell mapping', text: 'Proofreading',
         modes: [
           { name: 'BC Challenge', when: 'Launched Nov 9', n: 567, text: 'bipolar cells, 14 players' },
-          { name: 'Lost Fragments', when: 'Launched Nov 20', n: 97, text: 'lost fragments, 13 players' },
+          { name: 'Lost Fragments', when: 'Launched Nov 20', n: 97, text: '13 players' },
         ],
         /** The Before Pyr bipolar line was tried and omitted (Ames 2026-12-06). */
         next: null as null | { name: string; when: string; text: string } },
       { name: 'Quests', text: 'All other activities, such as annotation',
         modes: [
-          { name: 'Cilia Quest 1', when: 'Launched Oct 13', n: 2582, text: 'cells, 16 players' },
-          { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'cells, 7 players' },
+          { name: 'Cilia Quest 1', when: 'Launched Oct 13', n: 2582, text: 'annotations, 16 players' },
+          { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'annotations, 7 players' },
         ],
         next: { name: 'Glia Quest', when: 'Coming early December', text: '' } as null | { name: string; when: string; text: string } },
     ],
@@ -354,12 +356,12 @@ export const TALK = {
     /** From functions/sandbox-match.js: sizes are counted in supervoxels; SMALL_PIECE is 500. */
     how: {
       head: 'How the score is worked out',
-      lines: [
-        { k: 'Compared by size', t: 'with the same cell already finished by the lab, counted in supervoxels.' },
-        { k: 'Missing:', t: 'the share of the missing volume you merged in.' },
-        { k: 'Mergers:', t: 'the share of the wrong volume you cut off.' },
-        { k: 'Match score:', t: 'the volume the two cells share, out of everything in either.' },
-        { k: 'Tiny missing pieces', t: '(under 500 supervoxels) are optional. A wrong part counts at any size.' },
+      /** One row per line on the slide (Ames 2026-12-07). */
+      rows: [
+        [{ k: 'Compared by size', t: 'with the same cell already finished by the lab, counted in supervoxels.' }],
+        [{ k: 'Missing:', t: 'the share of the missing volume you merged in.' }, { k: 'Mergers:', t: 'the share of the wrong volume you cut off.' }],
+        [{ k: 'Match score:', t: 'the volume the two cells share, out of everything in either.' }],
+        [{ k: 'Tiny missing pieces', t: '(under 500 supervoxels) are optional. A wrong part counts at any size.' }],
       ],
     },
     flow: ['Press Play on the Sandbox', 'Fix a real cell', 'Score updates', 'Jump to the next spot', 'Complete and Review'],

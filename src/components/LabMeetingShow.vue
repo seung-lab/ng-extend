@@ -16,6 +16,7 @@
  * Home and End, Esc to close. A slide stays until the presenter moves on.
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { flyNurroAcross } from '../util/nurro_fly';
 import shipUrl from '../../static/badges/pyr/center-art/exploration/starship.png';
 import nurroSuper from '../../static/nurro/nurro-super-v2.png';
 import nurroHome from '../../static/nurro/nurro-at-home.png';
@@ -84,9 +85,10 @@ const ALL_SCENES: Scene[] = [
   { id: 'chat', players: true, glow: 0.3, pose: nurroPopcorn, say: 'Best crew in the galaxy!', bursts: [[2400, '.lm-card:nth-child(2)']] },
   { id: 'datasets', players: true, glow: 0.22, pose: nurroInspect, say: 'So many brains to explore!' },
   { id: 'play', bursts: [[1300, '.lm-hero-n']], players: true, glow: 0.22 },
-  { id: 'triageIntro', players: false, glow: 0.16 },
   { id: 'triage', players: false, glow: 0.2 },
   { id: 'triageFun', players: false, glow: 0.2 },
+  // The how-it-works slide comes after the numbers (Ames 2026-12-07).
+  { id: 'triageIntro', players: false, glow: 0.16 },
   { id: 'onlyInPyr', players: true, glow: 0.6, bursts: [[900, '.lm-title']] },
   { id: 'tutorials', players: true, glow: 0.2 },
   { id: 'tutProgress', players: false, glow: 0.2 },
@@ -262,8 +264,19 @@ function newStar(far = false): Star {
 /** Where the ship is at time s (ms into the scene), or null when away. */
 type Flight = { from: number; ms: number; at: (q: number) => [number, number]; scale: number };
 let flights: Flight[] = [];
+/** Title slide (Ames 2026-12-06): Nurro flies across and off the page with his jets (the game's
+ *  own fly-by), then comes back in from the left and settles in his corner. No flip. */
+const titleLanded = ref(false);
+let titleFlyTimer = 0;
 function sceneEntered(id: SceneId) {
   flights = [];
+  clearTimeout(titleFlyTimer);
+  titleLanded.value = false;
+  if (id === 'title') {
+    titleFlyTimer = window.setTimeout(() => {
+      void flyNurroAcross().then(() => { if (scene.value.id === 'title') titleLanded.value = true; });
+    }, 2600);
+  }
   const arc = (x0: number, y0: number, x1: number, y1: number, lift: number) =>
     (q: number): [number, number] => [x0 + (x1 - x0) * q, y0 + (y1 - y0) * q - Math.sin(q * Math.PI) * lift];
   if (id === 'title') {
@@ -477,6 +490,7 @@ onUnmounted(() => {
   removeEventListener('resize', resize);
   removeEventListener('keydown', onKey, true);
   clearTimeout(hudTimer);
+  clearTimeout(titleFlyTimer);
 });
 </script>
 
@@ -712,7 +726,7 @@ onUnmounted(() => {
         </div>
         <div class="lm-sim-how" :class="{ on: after(3600) }">
           <b>{{ TALK.trainingSim.how.head }}</b>
-          <span v-for="l in TALK.trainingSim.how.lines" :key="l.k"><em>{{ l.k }}</em> {{ l.t }}</span>
+          <div v-for="(row, r) in TALK.trainingSim.how.rows" :key="r"><span v-for="l in row" :key="l.k"><em>{{ l.k }}</em> {{ l.t }}</span></div>
         </div>
         <p class="lm-note" :class="{ on: after(3900) }">{{ TALK.trainingSim.note }}</p>
       </section>
@@ -940,7 +954,7 @@ onUnmounted(() => {
 
     <!-- Nurro, the guide -->
     <!-- Title slide: Nurro flies across, comes back and lands in the corner where he guides from (Ames 2026-12-06). -->
-    <img v-if="scene.id === 'title'" class="lm-flyby" :src="nurroSuper" alt="" draggable="false" />
+    <img v-if="scene.id === 'title' && titleLanded" class="lm-flyby" :src="nurroSuper" alt="" draggable="false" />
     <transition name="lm-nurro" mode="out-in">
       <div v-if="scene.say" :key="scene.id" class="lm-guide" :class="{ 'lm-guide--flip': scene.flip, 'lm-guide--wide': scene.wide }">
         <img class="lm-guide-pic" :src="scene.pose" alt="" draggable="false" />
@@ -1132,10 +1146,10 @@ onUnmounted(() => {
 .lm-way-name { font: 800 calc(var(--u) * 2.2) Orbitron, Inter, sans-serif; letter-spacing: .04em; color: #ffcf4a; }
 .lm-way-text { margin-top: calc(var(--u) * .3); font: 500 max(11px, calc(var(--u) * 1.3))/1.3 Inter, sans-serif; color: #eef9ff; }
 .lm-way-modes { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1); }
-.lm-play-top { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.3); width: 100%; max-height: calc(var(--u) * 30); overflow: hidden; transition: max-height .8s cubic-bezier(.5, 0, .2, 1), opacity .45s, margin .8s cubic-bezier(.5, 0, .2, 1); }
+.lm-play-top { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.3); width: 100%; max-height: calc(var(--u) * 34); overflow: hidden; transition: max-height .8s cubic-bezier(.5, 0, .2, 1), opacity .45s, margin .8s cubic-bezier(.5, 0, .2, 1); }
 .lm-play-top.gone { max-height: 0; opacity: 0; margin-bottom: calc(var(--u) * -1.5); }
 /* The second title, shown on a click with the mode boxes */
-.lm-plays-k { display: flex; align-items: center; gap: calc(var(--u) * 1.6); width: calc(var(--u) * 88); max-width: 100%; margin-top: calc(var(--u) * 2.2); font: 700 max(13px, calc(var(--u) * 1.7)) Orbitron, Inter, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #7fe0ff; text-align: center; opacity: 0; transform: translateY(10px); transition: all .5s; }
+.lm-plays-k { display: flex; align-items: center; gap: calc(var(--u) * 1.6); width: calc(var(--u) * 88); max-width: 100%; margin-top: calc(var(--u) * 4.2); font: 700 max(13px, calc(var(--u) * 1.7)) Orbitron, Inter, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #7fe0ff; text-align: center; opacity: 0; transform: translateY(10px); transition: all .5s; }
 .lm-plays-k.on { opacity: 1; transform: none; }
 .lm-plays-k i { flex: 1; height: 1px; background: rgba(63, 216, 255, .45); }
 /* The big count above the ways to play: the one gold number on the slide */
@@ -1238,8 +1252,9 @@ onUnmounted(() => {
 .lm-sim-top .lm-sim-art { width: auto; height: calc(var(--u) * 21); object-fit: contain; }
 .lm-sim-cards .lm-card--text { padding: calc(var(--u) * .9) calc(var(--u) * 1.4); }
 .lm-sim-cards .lm-card-h { margin: 0; font-size: max(12px, calc(var(--u) * 1.6)); }
-.lm-sim-how { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .35) calc(var(--u) * 1.6); width: 100%; max-width: calc(var(--u) * 84); font: 500 max(10.5px, calc(var(--u) * 1.2))/1.4 Inter, sans-serif; color: #cfe3ff; text-align: center; opacity: 0; transition: opacity .6s; }
+.lm-sim-how { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .3); width: 100%; max-width: calc(var(--u) * 84); font: 500 max(10.5px, calc(var(--u) * 1.2))/1.4 Inter, sans-serif; color: #cfe3ff; text-align: center; opacity: 0; transition: opacity .6s; }
 .lm-sim-how.on { opacity: 1; }
+.lm-sim-how div { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 calc(var(--u) * 2); }
 .lm-sim-how b { flex-basis: 100%; font: 600 max(9px, calc(var(--u) * .9)) Orbitron, Inter, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #3fd8ff; }
 .lm-sim-how em { font-style: normal; font-weight: 700; color: #ffcf4a; }
 .lm-sim-art { width: 100%; height: calc(var(--u) * 15); object-fit: cover; border-radius: calc(var(--u) * 1.2); border: 1px solid rgba(63, 216, 255, .55); box-shadow: 0 0 26px rgba(63, 216, 255, .25); opacity: 0; transform: scale(.94); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
@@ -1428,14 +1443,11 @@ onUnmounted(() => {
 /* Nurro */
 .lm-guide { position: absolute; left: 1.6cqw; bottom: 1cqw; display: flex; align-items: flex-end; gap: 6px; pointer-events: none; z-index: 2; }
 .lm-guide-pic { width: 6.6cqw; height: auto; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); }
-.lm-flyby { position: absolute; left: 1.6cqw; bottom: 1cqw; width: 6.6cqw; height: auto; z-index: 2; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); animation: lm-flyby 5.2s cubic-bezier(.45, 0, .3, 1) 2.4s both; }
+.lm-flyby { position: absolute; left: 1.6cqw; bottom: 1cqw; width: 4.6cqw; height: auto; z-index: 2; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); animation: lm-flyby 1.7s cubic-bezier(.2, .8, .3, 1) both; }
 @keyframes lm-flyby {
-  0% { left: -14%; bottom: 76%; scale: 1.7 1.7; rotate: -6deg; }
-  36% { left: 108%; bottom: 66%; scale: 1.7 1.7; rotate: 4deg; }
-  37% { left: 108%; bottom: 46%; scale: -1.5 1.5; rotate: 8deg; }
-  84% { left: 5%; bottom: 7%; scale: -1.1 1.1; rotate: 10deg; }
-  93% { left: 1.6cqw; bottom: 1cqw; scale: -1 1; rotate: 0deg; }
-  100% { left: 1.6cqw; bottom: 1cqw; scale: 1 1; rotate: 0deg; }
+  0% { left: -8%; bottom: 14%; rotate: 10deg; }
+  75% { left: 1.9cqw; bottom: 1.4cqw; rotate: 2deg; }
+  100% { left: 1.6cqw; bottom: 1cqw; rotate: 0deg; }
 }
 @media (prefers-reduced-motion: reduce) { .lm-flyby { animation: none; } }
 .lm-guide--wide .lm-guide-pic { width: 11cqw; }
