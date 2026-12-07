@@ -23,6 +23,7 @@ import nurroLaser from '../../static/nurro/nurro-laser-teach.png';
 import nurroCool from '../../static/nurro/nurro-success.png';
 import nurroScope from '../../static/nurro/nurro-microscope.png';
 import nurroInspect from '../../static/nurro/nurro-inspector.png';
+import sandboxArt from '../images/sandbox-complete.jpg';
 import nurroPopcorn from '../../static/nurro/nurro-popcorn-card.png';
 import imgTwo from '../images/highlight-two.jpg';
 import imgChain from '../images/highlight-chain.jpg';
@@ -680,15 +681,17 @@ onUnmounted(() => {
       <!-- Training Sim -->
       <section v-else-if="scene.id === 'trainingSim'" key="trainingSim" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.trainingSim.kicker }}</div><h2 class="lm-h on">{{ TALK.trainingSim.title }}</h2></div>
-        <div class="lm-score" :class="{ on: after(400) }">
-          <div class="lm-score-t"><span>{{ TALK.trainingSim.scoreLabel }}</span><b>{{ count(TALK.trainingSim.scoreExample, 700, 3000) }}%</b></div>
-          <div class="lm-score-bar"><i :style="{ width: (after(700) ? TALK.trainingSim.scoreExample : 0) + '%' }"></i></div>
-        </div>
-        <div class="lm-flow">
-          <template v-for="(f, i) in TALK.trainingSim.flow" :key="f">
-            <i v-if="i" :class="{ on: after(1300 + i * 260) }">→</i>
-            <span :class="{ on: after(1400 + i * 260) }">{{ f }}</span>
-          </template>
+        <div class="lm-sim-top">
+          <img class="lm-sim-art" :class="{ on: after(300) }" :src="sandboxArt" :alt="TALK.trainingSim.artAlt" draggable="false" />
+          <div class="lm-sim-side">
+            <div class="lm-score" :class="{ on: after(400) }">
+              <div class="lm-score-t"><span>{{ TALK.trainingSim.scoreLabel }}</span><b>{{ count(TALK.trainingSim.scoreExample, 700, 3000) }}%</b></div>
+              <div class="lm-score-bar"><i :style="{ width: (after(700) ? TALK.trainingSim.scoreExample : 0) + '%' }"></i></div>
+            </div>
+            <ol class="lm-sim-steps">
+              <li v-for="(f, i) in TALK.trainingSim.flow" :key="f" :class="{ on: after(1400 + i * 260) }"><b>{{ i + 1 }}</b>{{ f }}</li>
+            </ol>
+          </div>
         </div>
         <div class="lm-cards lm-cards--3">
           <div v-for="(c, i) in TALK.trainingSim.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(2700 + i * 300) }">
@@ -1114,6 +1117,15 @@ onUnmounted(() => {
 .lm-score-t b { font: 800 calc(var(--u) * 2.4) Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; }
 .lm-score-bar { height: calc(var(--u) * 1.1); margin-top: calc(var(--u) * .3); border-radius: 99px; background: rgba(63, 216, 255, .12); border: 1px solid rgba(63, 216, 255, .45); overflow: hidden; }
 .lm-score-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: #3fd8ff; box-shadow: 0 0 14px rgba(63, 216, 255, .7); transition: width 1.5s cubic-bezier(.2, .8, .2, 1); }
+.lm-sim-top { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); align-items: center; width: 100%; max-width: calc(var(--u) * 84); }
+.lm-sim-art { width: 100%; height: calc(var(--u) * 15); object-fit: cover; border-radius: calc(var(--u) * 1.2); border: 1px solid rgba(63, 216, 255, .55); box-shadow: 0 0 26px rgba(63, 216, 255, .25); opacity: 0; transform: scale(.94); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
+.lm-sim-art.on { opacity: 1; transform: none; }
+.lm-sim-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); min-width: 0; }
+.lm-sim-side .lm-score { max-width: none; }
+.lm-sim-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * .55); }
+.lm-sim-steps li { display: flex; align-items: center; gap: calc(var(--u) * .9); font: 600 max(11px, calc(var(--u) * 1.3)) Inter, sans-serif; color: #eef9ff; opacity: 0; transform: translateX(calc(var(--u) * 1.2)); transition: all .45s; }
+.lm-sim-steps li.on { opacity: 1; transform: none; }
+.lm-sim-steps b { flex: none; width: 1.7em; height: 1.7em; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid #3fd8ff; font: 700 max(10px, calc(var(--u) * 1.05)) Orbitron, Inter, sans-serif; color: #3fd8ff; }
 /* Security */
 .lm-sec { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); width: 100%; max-width: calc(var(--u) * 88); align-items: start; }
 .lm-sec-duo { display: grid; grid-template-columns: 1fr calc(var(--u) * 9) 1fr; align-items: center; opacity: 0; transform: scale(.94); transition: all .6s cubic-bezier(.2, .9, .2, 1); }
@@ -1325,7 +1337,7 @@ onUnmounted(() => {
   .lm-title { font-size: 24cqw; }
   .lm-title--s { font-size: 15cqw; }
   .lm-trace { display: none; }
-  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog { grid-template-columns: 1fr; }
+  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top { grid-template-columns: 1fr; }
   .lm-ways { grid-template-columns: 1fr; }
   .lm-faster-row, .lm-hl { grid-template-columns: 1fr 1fr; }
   .lm-wires { display: none; }

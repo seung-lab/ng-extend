@@ -332,6 +332,7 @@ export const TALK = {
   trainingSim: {
     kicker: 'Pyr · Training Sim',
     title: 'Training Sim: practice proofreading with a live score',
+    artAlt: 'Cells of the Sandbox in 3D, with one spot to fix shown in a magnifying ring',
     scoreLabel: 'Match score, an example',
     scoreExample: 86,
     flow: ['Press Play on the Sandbox', 'Fix a real cell', 'Score updates', 'Jump to the next spot', 'Complete and Review'],
