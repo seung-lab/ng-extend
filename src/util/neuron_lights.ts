@@ -199,7 +199,7 @@ function liftTreeCurtain() {
     document.body.classList.add('nge-tree-ready');
     document.dispatchEvent(new CustomEvent('nge:tree-ready'));
     portalArrive();
-    if (FOREST_VIEW) startForestMusic();
+    startForestMusic();   // every holiday link: this runs only on a ?tree page (Ames 2026-12-07)
   } catch { /* fine */ }
 }
 // The cell is followed by its lineage alone (Ames 2026-11-30: "lost the

@@ -24,6 +24,7 @@ import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { MENORAH_VIEW } from '../util/neuron_lights';
 import { hanukkahNight, hanukkahNow } from '../util/season';
 import { FOREST_VIEW, forestCells, forestFocus } from '../util/forest';
+import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
 
 const props = defineProps<{ fly: boolean }>();
 type Row = [string, string[]];
@@ -130,6 +131,13 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
       <b>{{ greeting }}</b>
       <span>from {{ credit.from }}</span>
       <a :href="credit.href" target="_blank" rel="noopener">{{ credit.link }}</a>
+      <!-- The holiday song on and off (Ames 2026-12-07: "microscopic frost should play on all the holiday links").
+           The forest has this button on its row of days. -->
+      <button v-if="!FOREST_VIEW" type="button" class="nge-tree-music" :class="{ 'nge-tree-music--off': !forestMusicOn }" :aria-pressed="forestMusicOn"
+              :title="forestMusicOn ? 'Music on: Microscopic Frost. Press to turn it off' : 'Music off. Press to turn it on'" @click="toggleForestMusic">
+        <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><circle cx="4.2" cy="12.2" r="1.9" fill="currentColor" /><circle cx="11.2" cy="10.4" r="1.9" fill="currentColor" /></svg>
+        {{ forestMusicOn ? 'Music on' : 'Music off' }}
+      </button>
     </div>
   </teleport>
 </template>
@@ -167,6 +175,10 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
   text-shadow: 0 0 0.6em #000, 0 0 1.2em #000; animation: nge-tree-credit-in 900ms ease-out both; }
 .nge-tree-credit b { font: 700 1.15em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #ffe6b3; text-shadow: 0 0 1em rgba(255, 190, 80, 0.55); }
 .nge-tree-credit a { align-self: flex-start; margin-top: 0.15em; font-weight: 700; color: #7ecaff; text-decoration: none; border-bottom: 1px solid rgba(126, 202, 255, 0.5); }
+.nge-tree-credit .nge-tree-music { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.5em; margin-top: 0.6em; padding: 0.35em 0.8em; border: 0; border-radius: 999px; cursor: pointer;
+  font: 600 0.92em 'Inter', sans-serif; color: #ffe6b3; background: rgba(255, 190, 80, 0.12); box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.45); }
+.nge-tree-credit .nge-tree-music:hover { background: rgba(255, 190, 80, 0.24); }
+.nge-tree-credit .nge-tree-music--off { color: #9fb0cf; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
 .nge-tree-credit a:hover { color: #fff; border-bottom-color: #fff; }
 @keyframes nge-tree-credit-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 /* Phones: the spin button has the bottom right, so the words stay left of it. */
