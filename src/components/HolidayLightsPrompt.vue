@@ -28,9 +28,9 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { FOREST_FIRST, FOREST_LAST, FOREST_OPEN, forestToday } from '../util/forest';
 import { hanukkahNight, hanukkahNow } from '../util/season';
-// The two trees wear their datasets' pictures, as the profile's Datasets tab shows them (Ames 2026-12-06).
-import thumbMec from '../../static/images/datasets/mec.jpg';
-import thumbFlywire from '../../static/images/datasets/flywire.jpg';
+// The two trees wear their datasets' emblems, the ones under Datasets Unlocked on a profile (Ames 2026-12-06: "those are not the dataset icons").
+import thumbMec from '../images/datasets/mec.png';
+import thumbFlywire from '../images/datasets/flywire.png';
 // The forest and the menorah wear pictures of themselves (Ames 2026-12-06).
 import forestArt from '../../static/images/holidays/forest-tile.jpg';
 import menorahArt from '../../static/images/holidays/menorah-tile.jpg';
@@ -252,7 +252,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 .nge-glow .nge-glow-tile:active { transform: scale(0.98); }
 .nge-glow-tile:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
 .nge-glow-em { display: block; font-size: 25px; line-height: 32px; height: 32px; }
-.nge-glow-thumb { display: block; width: 57px; height: 32px; object-fit: cover; border-radius: 7px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.nge-glow-thumb { display: block; width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.35)); }
 .nge-glow-tile b { display: block; margin-top: 8px; font-size: 15px; font-weight: 700; color: #fff; }
 .nge-glow-tile b + span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: #9fb0cf; }
 /* the forest: a picture of it behind its name; the menorah: its picture beside its name */
