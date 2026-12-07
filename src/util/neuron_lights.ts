@@ -494,11 +494,13 @@ function growHide(cell: ForestCell | null) {
 function growStart(cell: ForestCell) {
   if (growRaf || growEnd || !growLight || !cell.soma) return;
   const far = Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(cell.lo[k] - cell.soma![k]), Math.abs(cell.hi[k] - cell.soma![k]))));
-  const t0 = performance.now(), id = cell.id;
+  // On arrival the curtain is still fading away: the growth waits for it, so its start is seen.
+  const wait = TREE_VIEW && !curtainUp ? 800 : 0;
+  const t0 = performance.now() + wait, id = cell.id;
   const done = () => { if (growId !== id) return; growStop(); check(); };
   const step = () => {
     if (growId !== id || !growLight) return;
-    const u = Math.min(1, (performance.now() - t0) / GROW_MS);
+    const u = Math.max(0, Math.min(1, (performance.now() - t0) / GROW_MS));
     // the light fades out between 0.8 and 1.2 of its reach: all of the cell is inside 0.8 at the end
     growLight.radiusNm = 1 + (far / 0.8) * u * u * (3 - 2 * u);
     try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
@@ -506,7 +508,7 @@ function growStart(cell: ForestCell) {
   };
   growRaf = requestAnimationFrame(step);
   // a page that draws no frames (a tab in the background) still ends with the whole cell
-  growEnd = setTimeout(done, GROW_MS + 1200);
+  growEnd = setTimeout(done, GROW_MS + wait + 1200);
 }
 let shownTree: HolidayTree | null = null;
 function takeDown() {
