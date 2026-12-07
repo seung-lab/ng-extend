@@ -7137,6 +7137,11 @@ export const useVolumesStore = defineStore('volumes', () => {
           });
         }
 
+        // A holiday share link (?tree, util/neuron_lights.ts) opens its own cell a moment from now. Opening the
+        // default dataset first reloaded the page into the player's last view and only then the tree: a signed in
+        // player waited on "Lighting the Neuron Forest" for some 20 seconds (Ames 2026-12-07: "still will not let
+        // me open it").
+        try { if (new URLSearchParams(window.location.search).has('tree')) return; } catch { /* as any page */ }
         // Auto-select default volume if no layers loaded yet
         const layerStore = useLayersStore();
         const layersEmpty = () => layerStore.activeLayers.size === 0 || (layerStore.activeLayers.size === 1 && layerStore.activeLayers.has(''));

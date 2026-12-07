@@ -43,7 +43,8 @@ const sub = computed(() => {
 const copied = ref(false);
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 async function copyLink() {
-  const url = `${location.origin}/?tree=forest${forestFocus.value ? `&day=${forestFocus.value.day}` : ''}`;
+  // By way of the share page (static/advent.html), which gives the link its own picture and title where it is pasted.
+  const url = `${location.origin}/advent.html${forestFocus.value ? `?day=${forestFocus.value.day}` : ''}`;
   try { await navigator.clipboard.writeText(url); }
   catch {
     const t = document.createElement('textarea'); t.value = url; t.style.position = 'fixed'; t.style.opacity = '0';
