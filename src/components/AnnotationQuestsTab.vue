@@ -32,6 +32,7 @@ import CentrioleDifference from './CentrioleDifference.vue';
 import imgQuest2 from '../images/cilia-quest2-annotated.jpg';
 import { sendWaitingReviews, isQuestReview, reviewSegment, reviewLinkIn, replyToReview } from '../quest_review';
 import { startCiliaTutorial } from '../tutorial-cilia';
+import { startCilia2Tutorial } from '../tutorial-cilia2';
 import { supabase } from '../supabase';
 import { currentSegLayer } from '../datasets';
 import { Uint64 } from 'neuroglancer/util/uint64';
@@ -305,7 +306,7 @@ function sheetName(r: QuestRow) {
  *  sentence on the centerline's keys is ours: the polyline tool is new here. */
 const V2_STEPS: string[] = [
   // Shortened (Ames 2026-12-06: "shorten the instructions if possible").
-  `Press <b>Start Playing</b> and Pyr gives you a cell, with the model's <b>Predicted centrioles</b> in light blue. New here? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first.`,
+  `Press <b>Start Playing</b> and Pyr gives you a cell, with the model's <b>Predicted centrioles</b> in light blue. New here? <a href="#" data-nge-action="tutorial">Try Cilia Quest 2 Training</a> first.`,
   'Pyr flies you to each prediction. Choose <b>Basal body</b>, <b>Daughter</b>, <b>Unsure</b> or <b>Not a centriole</b>, or press <b>1</b> to <b>4</b>.',
   'The <b>basal body</b> is attached to the cilium. The <b>daughter centriole</b> is the other one, deeper in the cell. <a href="#" data-nge-action="difference">See both on a real example</a>.',
   'If the model missed one, mark it yourself in the Basal body or Daughter centriole layer.',
@@ -350,7 +351,8 @@ function startTutorial() {
   markIntroSeen();
   // The library would sit over the tutorial's boxes; it opens again at the end.
   document.dispatchEvent(new CustomEvent('nge:close-cell-library'));
-  startCiliaTutorial();
+  // Each quest has its own training (Ames 2026-12-06).
+  if (isV2.value) startCilia2Tutorial(); else startCiliaTutorial();
 }
 /** The Instructions box with the lab's steps (Ames 2026-10-13), in a box of
  *  its own with room for a picture since 2026-11-06 (QuestInstructions). */
@@ -730,7 +732,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       <div class="nge-aq-titlerow">
         <div class="nge-aq-title">{{ title }}</div>
         <span class="nge-aq-titlebtns">
-          <button ref="infoEl" class="nge-aq-info nge-aq-info--tut" :class="{ 'nge-aq-info--nudge': nudging }" @click="startTutorial" title="Cilia Quest Training: learn on an example cell, with your marks checked">
+          <button ref="infoEl" class="nge-aq-info nge-aq-info--tut" :class="{ 'nge-aq-info--nudge': nudging }" @click="startTutorial" :title="isV2 ? `Cilia Quest 2 Training: check the predicted centrioles on real cells, with your answers checked` : `Cilia Quest Training: learn on an example cell, with your marks checked`">
             <span class="nge-aq-info-i" aria-hidden="true">▶</span><span class="nge-aq-info-word">Training</span>
           </button>
           <button class="nge-aq-info" :class="{ 'nge-aq-info--open': showHelp }" @click="toggleHelp" :title="'How to do a ' + title">

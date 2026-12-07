@@ -167,7 +167,7 @@ function startProofreadingTest() { document.dispatchEvent(new CustomEvent('nge:t
 import { finished as finishedTutorials } from '../util/play_training';
 const tutorialsDone = ref<Set<number>>(new Set());
 function refreshTutorialsDone() {
-  void finishedTutorials([1, 3, 5, 15, 2, 14]).then(d => { tutorialsDone.value = d; }).catch(() => { /* no marks */ });
+  void finishedTutorials([1, 3, 5, 15, 2, 14, 16]).then(d => { tutorialsDone.value = d; }).catch(() => { /* no marks */ });
 }
 watch(() => dropdownStore.activeDropdowns['extension-bar-right'], open => { if (open) refreshTutorialsDone(); });
 const sandboxCut = computed(() => SANDBOX_CELLS.filter(c => sandboxDone.value.includes(c.id)).length);
@@ -1864,6 +1864,11 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         <li>
           <div class="logoutButton button nge-menu-item" @click="startTutorial(14); closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>Cilia Quest Training</span><span v-if="tutorialsDone.has(14)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
+          </div>
+        </li>
+        <li>
+          <div class="logoutButton button nge-menu-item" @click="startTutorial(16); closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>Cilia Quest 2 Training</span><span v-if="tutorialsDone.has(16)" class="nge-menu-done" title="Finished">✓</span>
           </div>
         </li>
         </template>

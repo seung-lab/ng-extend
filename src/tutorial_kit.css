@@ -588,3 +588,7 @@ body.nge-calm .nge-tut-glow-ring { animation: none !important; box-shadow: inset
 .introductionStepAnchor .chip:has(.nge-box-retitle) .title { display: none !important; }
 .introductionStepAnchor .chip .html:has(> .nge-box-retitle) > :not(.nge-box-retitle):not(.nge-practice-status):not(.nge-practice-helprow):not(.nge-practice-helpnote):not(.nge-practice-stuck) { display: none !important; }
 .introductionStepAnchor .nge-box-retitle { font-family: Orbitron, Inter, sans-serif; font-size: 13px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #e8f2ff; margin: 0 0 10px; }
+
+/* Cilia Quest 2 Training (tutorial-cilia2.ts): the four answers with their keys. */
+.nge-c2-key { display: inline-block; min-width: 1.5em; margin-right: 6px; padding: 0 4px; border: 1px solid rgba(126, 224, 255, 0.45); border-radius: 4px; font: inherit; font-size: 0.85em; text-align: center; color: #9fe9ff; background: rgba(126, 224, 255, 0.08); }
+.nge-c2-row { margin-top: 8px; }

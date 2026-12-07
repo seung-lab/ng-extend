@@ -235,6 +235,9 @@ export const useTutorialStore = defineStore("tutorial", () => {
   // Tutorial 15, Annotations (src/tutorial-annotations.ts): short, so a
   // reload starts it again from the menu.
   const tutorialStep15: Ref<number> = ref(-1);
+  // Tutorial 16, Cilia Quest 2 Training (src/tutorial-cilia2.ts): a reload
+  // starts it afresh, like tutorial 14.
+  const tutorialStep16: Ref<number> = ref(-1);
 
   // Tutorial 10, the CA3 dataset tour (src/tutorial-ca3-tour.ts). Local only.
   const tutorialStep10: Ref<number> = ref(
@@ -270,6 +273,7 @@ export const useTutorialStore = defineStore("tutorial", () => {
     if (activeTutorial.value === 10) return tutorialStep10.value;
     if (activeTutorial.value === 11) return tutorialStep11.value;
     if (activeTutorial.value === 14) return tutorialStep14.value;
+    if (activeTutorial.value === 16) return tutorialStep16.value;
     return tutorialStep4.value;
   }
 
@@ -287,6 +291,7 @@ export const useTutorialStore = defineStore("tutorial", () => {
     else if (activeTutorial.value === 10) tutorialStep10.value = val;
     else if (activeTutorial.value === 11) tutorialStep11.value = val;
     else if (activeTutorial.value === 14) tutorialStep14.value = val;
+    else if (activeTutorial.value === 16) tutorialStep16.value = val;
     else tutorialStep4.value = val;
   }
 
@@ -428,6 +433,7 @@ export const useTutorialStore = defineStore("tutorial", () => {
     tutorialStep10,
     tutorialStep11,
     tutorialStep14,
+    tutorialStep16,
     hydrateFromSupabase,
     // Whose saved progress has loaded or failed to (tutorial_box_jump.ts waits for it).
     hydrateSettledFor,
