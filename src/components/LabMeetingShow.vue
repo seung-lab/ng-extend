@@ -23,9 +23,11 @@ import nurroLaser from '../../static/nurro/nurro-laser-teach.png';
 import nurroCool from '../../static/nurro/nurro-success.png';
 import nurroScope from '../../static/nurro/nurro-microscope.png';
 import nurroInspect from '../../static/nurro/nurro-inspector.png';
-import sandboxArt from '../images/sandbox-complete.jpg';
 import reportArt from '../images/report-form.jpg';
 import replyArt from '../images/report-reply.jpg';
+import teamArt from '../images/team-play.jpg';
+import simReviewArt from '../images/sim-review.jpg';
+import simCellArt from '../images/sim-cell.jpg';
 import nurroPopcorn from '../../static/nurro/nurro-popcorn-card.png';
 import imgTwo from '../images/highlight-two.jpg';
 import imgChain from '../images/highlight-chain.jpg';
@@ -49,7 +51,7 @@ const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgO
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
 type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
-  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'trainingSim' | 'highlight' | 'inProgress' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
+  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'trainingSim' | 'highlight' | 'inProgress' | 'teamPlay' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
   /** In the player version too. Leave false for anything not meant for players. */
@@ -82,6 +84,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'trainingSim', players: true, glow: 0.2 },
   { id: 'highlight', players: true, glow: 0.14, pose: nurroScope, say: 'Color a branch with one click!' },
   { id: 'inProgress', players: false, glow: 0.18 },
+  { id: 'teamPlay', players: false, glow: 0.16 },
   { id: 'radio', players: true, glow: 0.24, bursts: [[1200, '.lm-radio .lm-card:nth-child(1)']] },
   { id: 'backup', players: false, glow: 0.7 },
   { id: 'gates', players: false, glow: 0.14 },
@@ -486,9 +489,9 @@ onUnmounted(() => {
               <span v-for="(l, i) in w.letters" :key="i" class="lm-tag-l" :style="{ transitionDelay: `${l.d}ms` }">{{ l.ch }}</span>
             </span>
           </span>
-          <svg class="lm-trace lm-trace--r" viewBox="0 0 220 24" aria-hidden="true"><path d="M2 12 H100 L116 20 H214" pathLength="1" /><circle cx="214" cy="20" r="3.2" /><circle cx="2" cy="12" r="2.4" /></svg>
+          <svg class="lm-trace lm-trace--r" viewBox="0 0 220 24" aria-hidden="true"><path d="M2 12 H100 L116 4 H214" pathLength="1" /><circle cx="214" cy="4" r="3.2" /><circle cx="2" cy="12" r="2.4" /></svg>
         </div>
-        <div class="lm-who" :class="{ on: after(4800) }"><b>{{ TALK.title.who }}</b><span>{{ TALK.title.where }}</span></div>
+        <div class="lm-who" :class="{ on: after(4800) }"><b>{{ TALK.title.who }}</b><i aria-hidden="true"></i><span>{{ TALK.title.where }}</span></div>
       </section>
 
       <!-- What Pyr is -->
@@ -684,12 +687,9 @@ onUnmounted(() => {
       <section v-else-if="scene.id === 'trainingSim'" key="trainingSim" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.trainingSim.kicker }}</div><h2 class="lm-h on">{{ TALK.trainingSim.title }}</h2></div>
         <div class="lm-sim-top">
-          <img class="lm-sim-art" :class="{ on: after(300) }" :src="sandboxArt" :alt="TALK.trainingSim.artAlt" draggable="false" />
-          <div class="lm-sim-side">
-            <div class="lm-score" :class="{ on: after(400) }">
-              <div class="lm-score-t"><span>{{ TALK.trainingSim.scoreLabel }}</span><b>{{ count(TALK.trainingSim.scoreExample, 700, 3000) }}%</b></div>
-              <div class="lm-score-bar"><i :style="{ width: (after(700) ? TALK.trainingSim.scoreExample : 0) + '%' }"></i></div>
-            </div>
+          <img class="lm-sim-art" :class="{ on: after(300) }" :src="simCellArt" :alt="TALK.trainingSim.artAlt" draggable="false" />
+          <div class="lm-sim-side lm-sim-side--row">
+            <img class="lm-sim-art lm-sim-review" :class="{ on: after(700) }" :src="simReviewArt" :alt="TALK.trainingSim.reviewAlt" draggable="false" />
             <ol class="lm-sim-steps">
               <li v-for="(f, i) in TALK.trainingSim.flow" :key="f" :class="{ on: after(1400 + i * 260) }"><b>{{ i + 1 }}</b>{{ f }}</li>
             </ol>
@@ -759,6 +759,23 @@ onUnmounted(() => {
       </section>
 
       <!-- In progress cells -->
+      <!-- Team play: three players on one cell -->
+      <section v-else-if="scene.id === 'teamPlay'" key="teamPlay" class="lm-scene lm-stack">
+        <div class="lm-team">
+          <img class="lm-sim-art lm-team-art" :class="{ on: after(300) }" :src="teamArt" :alt="TALK.teamPlay.artAlt" draggable="false" />
+          <div class="lm-team-copy">
+            <div class="lm-kicker on">{{ TALK.teamPlay.kicker }}</div>
+            <h2 class="lm-h lm-h--left on">{{ TALK.teamPlay.title }}</h2>
+            <div class="lm-songs lm-team-places">
+              <span v-for="(c, i) in TALK.teamPlay.places" :key="c" :class="{ on: after(900 + i * 350) }">{{ c }}</span>
+            </div>
+            <ul class="lm-bullets">
+              <li v-for="(b, i) in TALK.teamPlay.bullets" :key="b" :class="{ on: after(2200 + i * 450) }">{{ b }}</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       <section v-else-if="scene.id === 'inProgress'" key="inProgress" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.inProgress.kicker }}</div><h2 class="lm-h on">{{ TALK.inProgress.title }}</h2></div>
         <div class="lm-inprog" :class="{ on: after(500) }"><i></i><b>{{ TALK.inProgress.pill }}</b><span>{{ TALK.inProgress.pillWho }}</span></div>
@@ -971,9 +988,11 @@ onUnmounted(() => {
 .lm-tagline.on .lm-tag-l { opacity: 1; transform: none; filter: none; }
 .lm-tag-a { color: #eef9ff; text-shadow: 0 0 12px rgba(140, 210, 255, .5); }
 .lm-tag-b { color: #7ee0ff; text-shadow: 0 0 14px rgba(70, 200, 255, .9), 0 0 34px rgba(60, 150, 255, .5); }
-.lm-who { margin-top: calc(var(--u) * 2.2); display: flex; flex-direction: column; gap: .3em; font: 500 max(12px, calc(var(--u) * 1.5)) Inter, sans-serif; color: #cfe3ff;
+.lm-who { margin-top: calc(var(--u) * 2.6); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .7); font: 600 max(10px, calc(var(--u) * 1.05)) Orbitron, Inter, sans-serif; letter-spacing: .26em; text-transform: uppercase; color: #7fe0ff;
   opacity: 0; transform: translateY(10px); transition: all .9s ease; }
-.lm-who b { font: 700 max(14px, calc(var(--u) * 2)) Inter, sans-serif; color: #eef9ff; }
+.lm-who b { font: 800 max(16px, calc(var(--u) * 2.5)) Inter, sans-serif; letter-spacing: .01em; text-transform: none; color: #ffffff; text-shadow: 0 0 18px rgba(126, 224, 255, .45); }
+.lm-who i { display: block; width: calc(var(--u) * 7); height: 2px; border-radius: 2px; background: #ffcf4a; box-shadow: 0 0 10px rgba(255, 207, 74, .7); }
+.lm-who span { padding-left: .26em; }
 .lm-who.on { opacity: 1; transform: none; }
 
 /* A slide's heading, centered on the panel. */
@@ -1098,6 +1117,11 @@ onUnmounted(() => {
 .lm-songs { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .7); width: 100%; max-width: calc(var(--u) * 84); }
 .lm-songs span { padding: .35em .9em; border-radius: 99px; border: 1px solid rgba(63, 216, 255, .5); background: rgba(16, 29, 68, .82); font: 500 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #eef9ff; opacity: 0; transform: translateY(8px) scale(.9); transition: all .4s cubic-bezier(.2, 1.4, .4, 1); }
 .lm-songs span.on { opacity: 1; transform: none; }
+.lm-team { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u) * 3.5); align-items: center; width: 100%; max-width: calc(var(--u) * 84); }
+.lm-team .lm-team-art { width: auto; height: calc(var(--u) * 34); object-fit: contain; }
+.lm-team-copy { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 1.4); min-width: 0; text-align: left; }
+.lm-team-places { justify-content: flex-start; }
+.lm-team-places span { font-size: max(12px, calc(var(--u) * 1.6)); font-weight: 700; color: #ffcf4a; border-color: rgba(255, 207, 74, .6); }
 /* In progress: the pink tag a cell gets while someone else is editing it */
 .lm-inprog { display: inline-flex; align-items: center; gap: .6em; padding: .5em 1.2em; border-radius: 99px; border: 1px solid #ff8ccf; background: rgba(255, 110, 190, .16); font: 500 max(12px, calc(var(--u) * 1.5)) Inter, sans-serif; color: #ffe3f3; opacity: 0; transform: scale(.85); transition: all .6s cubic-bezier(.2, 1.5, .4, 1); box-shadow: 0 0 22px rgba(255, 110, 190, .35); }
 .lm-inprog.on { opacity: 1; transform: none; }
@@ -1138,7 +1162,8 @@ onUnmounted(() => {
 .lm-tri-cards .lm-card-h { margin: 0 0 .1em; font-size: max(12px, calc(var(--u) * 1.6)); }
 .lm-tri-cards .lm-card-l { font-size: max(10.5px, calc(var(--u) * 1.2)); }
 .lm-sim-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); min-width: 0; }
-.lm-sim-side .lm-score { max-width: none; }
+.lm-sim-side--row { flex-direction: row; align-items: center; gap: calc(var(--u) * 2); }
+.lm-sim-review { width: auto; height: calc(var(--u) * 15); object-fit: contain; flex: none; }
 .lm-sim-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * .55); }
 .lm-sim-steps li { display: flex; align-items: center; gap: calc(var(--u) * .9); font: 600 max(11px, calc(var(--u) * 1.3)) Inter, sans-serif; color: #eef9ff; opacity: 0; transform: translateX(calc(var(--u) * 1.2)); transition: all .45s; }
 .lm-sim-steps li.on { opacity: 1; transform: none; }
@@ -1354,7 +1379,8 @@ onUnmounted(() => {
   .lm-title { font-size: 24cqw; }
   .lm-title--s { font-size: 15cqw; }
   .lm-trace { display: none; }
-  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top, .lm-tri { grid-template-columns: 1fr; }
+  .lm-cards, .lm-cards--3, .lm-cards--4, .lm-feat, .lm-rows-wrap, .lm-perf, .lm-infra, .lm-services, .lm-sec, .lm-prog, .lm-sim-top, .lm-tri, .lm-team { grid-template-columns: 1fr; }
+  .lm-team-art { height: calc(var(--u) * 46); justify-self: center; }
   .lm-tri-art { height: calc(var(--u) * 20); justify-self: center; }
   .lm-ways { grid-template-columns: 1fr; }
   .lm-faster-row, .lm-hl { grid-template-columns: 1fr 1fr; }

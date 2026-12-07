@@ -330,23 +330,36 @@ export const TALK = {
   trainingSim: {
     kicker: 'Pyr · Training Sim',
     title: 'Training Sim: practice proofreading with a live score',
-    artAlt: 'Cells of the Sandbox in 3D, with one spot to fix shown in a magnifying ring',
-    scoreLabel: 'Match score, an example',
-    scoreExample: 86,
+    artAlt: 'A finished Sandbox cell in Review: the parts found in green and blue, the 23 missed pieces in gold',
+    reviewAlt: 'The Review box: Missing 58%, 11 of 34 pieces found. Mergers 98%, 6 of 6 cut off. 23 missed pieces to step through',
     flow: ['Press Play on the Sandbox', 'Fix a real cell', 'Score updates', 'Jump to the next spot', 'Complete and Review'],
     cards: [
       { tag: 'The score', head: 'Checked against a finished cell', text: 'Match score is Merge and Cut averaged. Merge: the share of missing pieces merged in, by size. Cut: the share of wrong parts cut off.' },
       { tag: 'The coach', head: 'Jump finds the next spot', text: 'A pin lands on the cell: blue for look near here, gold for merge this piece in, red for cut here. A light bulb holds a hint and Show me.' },
       { tag: 'The numbers', head: 'Replayed again and again', text: 'Sandbox cells have been finished 251 times: 189 in the Merger Sandbox by 21 players, 62 in the Extension Sandbox by 14.' },
     ],
-    note: 'The Sandbox has been scored as the Training Sim since Nov 17, 2026. Finish counts: all time, read Dec 6, 2026, so some are from before the score. The 86% is an example, not a measured average.',
+    note: 'The Sandbox has been scored as the Training Sim since Nov 17, 2026. Finish counts: all time, read Dec 6, 2026, so some are from before the score. Picture: a real Review, Dec 6, 2026.',
+  },
+
+  /** Team play (Ames 2026-12-06): her screenshot, a player from Greece, one from the USA and one from China on one cell. Two names are blurred. */
+  teamPlay: {
+    kicker: 'Pyr · Team play',
+    title: 'Three players, three countries, one cell',
+    places: ['Greece', 'USA', 'China'],
+    bullets: [
+      'A team shares one cell, live',
+      'Every annotation layer is shared with the team',
+      'Each glowing dot is where a teammate is looking',
+      'Jump to a teammate, mark a part Checked, or ask for Help',
+    ],
+    artAlt: 'A retina cell in 3D with three glowing dots on it, one for each teammate, and the team panel listing three players',
   },
 
   /** The turn from triage to features (Ames 2026-12-06: speaking of new features that exist only in Pyr). */
   onlyInPyr: {
     kicker: 'Speaking of new features',
     title: 'Only in Pyr',
-    items: ['Tutorials', 'Highlight mode', 'Lantern mode', 'In progress cells', 'Pyr Radio', 'and more'],
+    items: ['Tutorials', 'Highlight mode', 'Lantern mode', 'In progress cells', 'Team play', 'Pyr Radio', 'and more'],
   },
 
   tutorials: {
