@@ -53,15 +53,15 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); document.removeEventList
 @keyframes nge-menorah-in { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .nge-menorah-title { font: 700 1.15em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #ffe6b3; text-shadow: 0 0 1em rgba(255, 190, 80, 0.5); }
 .nge-menorah-sub { margin: 0.25em 0 0.7em; color: #cfe0ff; }
-.nge-menorah-bar button { display: inline-flex; align-items: center; gap: 0.6em; font: 700 1.05em 'Inter', sans-serif; cursor: pointer; border: 0; height: 2.6em; padding: 0 1.5em; border-radius: 999px;
+.ng-extend.nge-menorah-bar button { display: inline-flex; align-items: center; gap: 0.65em; font: 700 1.2em 'Inter', sans-serif; letter-spacing: 0.02em; cursor: pointer; border: 0; height: 2.9em; padding: 0 1.9em; border-radius: 999px;
   transition: background 0.2s, box-shadow 0.2s, transform 0.2s, color 0.2s; }
-.nge-menorah-light { color: #06101f; background: linear-gradient(180deg, #ffe2a0, #ffc45a); box-shadow: 0 0 1.4em rgba(255, 200, 100, 0.55); animation: nge-menorah-pulse 2.4s ease-in-out infinite; }
-.nge-menorah-light:hover { transform: translateY(-1px); box-shadow: 0 0 2em rgba(255, 210, 120, 0.85); }
-.nge-menorah-light:active { transform: translateY(1px); }
-@keyframes nge-menorah-pulse { 0%, 100% { box-shadow: 0 0 1.1em rgba(255, 200, 100, 0.4); } 50% { box-shadow: 0 0 2em rgba(255, 210, 120, 0.8); } }
-.nge-menorah-flame { width: 0.7em; height: 1.05em; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; background: radial-gradient(60% 55% at 50% 68%, #fff6d8 0%, #ff9a2e 70%, #e8641a 100%); }
-.nge-menorah-again { color: #e6f3ff; background: rgba(126, 202, 255, 0.12); box-shadow: inset 0 0 0 1px rgba(126, 202, 255, 0.45); }
-.nge-menorah-again:hover { background: rgba(126, 202, 255, 0.28); color: #fff; }
+.ng-extend.nge-menorah-bar button.nge-menorah-light { color: #1a1002; background: linear-gradient(180deg, #fff0c2 0%, #ffd27a 45%, #ffb347 100%); box-shadow: inset 0 0 0 1px rgba(255, 244, 210, 0.9), 0 0 1.4em rgba(255, 200, 100, 0.55); animation: nge-menorah-pulse 2.4s ease-in-out infinite; }
+.ng-extend.nge-menorah-bar button.nge-menorah-light:hover { background: linear-gradient(180deg, #fff7dc 0%, #ffdd94 45%, #ffbe5c 100%); transform: translateY(-1px); box-shadow: 0 0 2em rgba(255, 210, 120, 0.85); }
+.ng-extend.nge-menorah-bar button.nge-menorah-light:active { transform: translateY(1px); }
+@keyframes nge-menorah-pulse { 0%, 100% { box-shadow: inset 0 0 0 1px rgba(255, 244, 210, 0.9), 0 0 1.1em rgba(255, 200, 100, 0.4); } 50% { box-shadow: inset 0 0 0 1px rgba(255, 244, 210, 0.9), 0 0 2.2em rgba(255, 210, 120, 0.85); } }
+.nge-menorah-flame { flex: 0 0 auto; width: 0.7em; height: 1.05em; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; background: radial-gradient(60% 55% at 50% 68%, #fff6d8 0%, #ff9a2e 70%, #e8641a 100%); }
+.ng-extend.nge-menorah-bar button.nge-menorah-again { color: #e6f3ff; background: rgba(126, 202, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(126, 202, 255, 0.6); }
+.ng-extend.nge-menorah-bar button.nge-menorah-again:hover { background: rgba(126, 202, 255, 0.28); color: #fff; }
 /* The credit moves up out of the bar's way on a narrow window; the spin button too. */
 @media (max-width: 900px) {
   body.nge-menorah-view .nge-tree-credit { bottom: auto; top: 60px; }

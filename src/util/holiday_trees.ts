@@ -224,7 +224,7 @@ const MENORAH: HolidayTree = {
   strands: [], sag: 0, spacingNm: 5600, bulbNm: 4000, hooks: [], ornamentNm: 0, snow: [],
   flames: [[87255,19663,31466], [146534,42539,32238], [132021,40460,31848], [116940,39635,31720], [101639,26702,31842], [72009,40074,31675], [57084,36769,31922], [42007,32193,31502], [26908,36559,31729]],
   top: 20000, bottom: 188279,
-  center: [87050, 104140, 32432], viewNm: 225000,
+  center: [87050, 119000, 32432], viewNm: 250000,   // the foot stands clear of the Light a candle bar
 };
 
 export const TREES: HolidayTree[] = [SANDBOX, MEC, CT1, MENORAH];

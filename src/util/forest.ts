@@ -15,7 +15,7 @@
  * whoever is looking, and all of them are there for the rest of the year.
  */
 import {ref} from 'vue';
-import type {HolidayTree} from './holiday_trees';
+import {FLY_TREE, type HolidayTree} from './holiday_trees';
 
 type V3 = [number, number, number];
 export interface ForestCell {
@@ -74,11 +74,16 @@ export async function loadForest(): Promise<HolidayTree | null> {
     forestFocus.value = here.find(c => c.day === day) ?? null;
     if (day && !forestFocus.value && day > today && day <= FOREST_LAST) forestNotYet.value = day;
     const f = forestFrame(forestFocus.value);
+    // The fly tree wears the strings of its own link (Ames 2026-12-06: "use the one we did as a standalone"):
+    // the same cell, which there stands 20 um clear of zero on every side.
+    const ct1 = here.find(c => c.key === 'ct1');
+    const move = (p: number[]) => p.map((x, k) => x + ct1!.lo[k] - 20000);
+    const strands = ct1 ? FLY_TREE.strands.map(s => ({taut: s.taut, p: s.p.map(move)})) : [];
     tree = {
       key: 'forest', layerUrl: '/holidays/forest', layerName: 'holiday_forest',
       ids: here.map(c => c.id), edited: false, color: 0x2f9e5a,
       colors: Object.fromEntries(here.map(c => [c.id, c.color])),
-      strands: [], bulbs: here.flatMap(c => c.bulbs), sag: 0.18, spacingNm: 5600, bulbNm: 3000,
+      strands: strands as HolidayTree['strands'], bulbs: here.flatMap(c => c === ct1 ? [] : c.bulbs), sag: 0.18, spacingNm: 5600, bulbNm: 3000,
       hooks: here.flatMap(c => c.hooks), ornamentNm: 6500, snow: here.flatMap(c => c.snow),
       top: Math.min(...here.map(c => c.lo[1])), bottom: Math.max(...here.map(c => c.hi[1])),
       center: f.center, viewNm: f.viewNm,
