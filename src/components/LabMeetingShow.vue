@@ -46,7 +46,7 @@ const HL_IMG: Record<string, string> = { two: imgTwo, chain: imgChain, one: imgO
 
 // ── Scenes, in the deck's order ─────────────────────────────────────────────
 type SceneId = 'title' | 'whatIs' | 'infra' | 'security' | 'features' | 'allTime' | 'weekly' | 'chat' | 'datasets' | 'play'
-  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'highlight' | 'inProgress' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
+  | 'triageIntro' | 'triage' | 'onlyInPyr' | 'tutorials' | 'tutProgress' | 'trainingSim' | 'highlight' | 'inProgress' | 'radio' | 'backup' | 'gates' | 'whoEdits' | 'retention' | 'loading2d' | 'lessWork';
 interface Scene {
   id: SceneId;
   /** In the player version too. Leave false for anything not meant for players. */
@@ -76,6 +76,7 @@ const ALL_SCENES: Scene[] = [
   { id: 'onlyInPyr', players: true, glow: 0.6, bursts: [[900, '.lm-title']] },
   { id: 'tutorials', players: true, glow: 0.2 },
   { id: 'tutProgress', players: false, glow: 0.2 },
+  { id: 'trainingSim', players: true, glow: 0.2 },
   { id: 'highlight', players: true, glow: 0.14, pose: nurroScope, say: 'Color a branch with one click!' },
   { id: 'inProgress', players: false, glow: 0.18 },
   { id: 'radio', players: true, glow: 0.24, bursts: [[1200, '.lm-radio .lm-card:nth-child(1)']] },
@@ -675,6 +676,29 @@ onUnmounted(() => {
         <p class="lm-note" :class="{ on: after(2800) }">{{ TALK.tutProgress.note }}</p>
       </section>
 
+      <!-- Training Sim -->
+      <section v-else-if="scene.id === 'trainingSim'" key="trainingSim" class="lm-scene lm-stack">
+        <div class="lm-head"><div class="lm-kicker on">{{ TALK.trainingSim.kicker }}</div><h2 class="lm-h on">{{ TALK.trainingSim.title }}</h2></div>
+        <div class="lm-score" :class="{ on: after(400) }">
+          <div class="lm-score-t"><span>{{ TALK.trainingSim.scoreLabel }}</span><b>{{ count(TALK.trainingSim.scoreExample, 700, 3000) }}%</b></div>
+          <div class="lm-score-bar"><i :style="{ width: (after(700) ? TALK.trainingSim.scoreExample : 0) + '%' }"></i></div>
+        </div>
+        <div class="lm-flow">
+          <template v-for="(f, i) in TALK.trainingSim.flow" :key="f">
+            <i v-if="i" :class="{ on: after(1300 + i * 260) }">→</i>
+            <span :class="{ on: after(1400 + i * 260) }">{{ f }}</span>
+          </template>
+        </div>
+        <div class="lm-cards lm-cards--3">
+          <div v-for="(c, i) in TALK.trainingSim.cards" :key="c.tag" class="lm-card lm-card--text" :class="{ on: after(2700 + i * 300) }">
+            <div class="lm-card-tag">{{ pad2(i + 1) }} / {{ c.tag }}</div>
+            <div class="lm-card-h">{{ c.head }}</div>
+            <div class="lm-card-l">{{ c.text }}</div>
+          </div>
+        </div>
+        <p class="lm-note" :class="{ on: after(3900) }">{{ TALK.trainingSim.note }}</p>
+      </section>
+
       <!-- Highlight mode -->
       <section v-else-if="scene.id === 'highlight'" key="highlight" class="lm-scene lm-stack">
         <div class="lm-head"><div class="lm-kicker on">{{ TALK.highlight.kicker }}</div><h2 class="lm-h on">{{ TALK.highlight.title }}</h2></div>
@@ -1082,6 +1106,13 @@ onUnmounted(() => {
 .lm-prog-bar i, .lm-prog-bar u { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; transition: width .9s cubic-bezier(.2, .8, .2, 1); }
 .lm-prog-bar u { background: rgba(255, 207, 74, .55); }
 .lm-prog-bar i { background: #3fd8ff; z-index: 1; }
+/* Training Sim: the score bar filling, as it does in the game */
+.lm-score { width: 100%; max-width: calc(var(--u) * 46); opacity: 0; transition: opacity .5s; }
+.lm-score.on { opacity: 1; }
+.lm-score-t { display: flex; justify-content: space-between; align-items: baseline; font: 500 max(11px, calc(var(--u) * 1.2)) Inter, sans-serif; color: #cfe3ff; }
+.lm-score-t b { font: 800 calc(var(--u) * 2.4) Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; color: #ffcf4a; }
+.lm-score-bar { height: calc(var(--u) * 1.1); margin-top: calc(var(--u) * .3); border-radius: 99px; background: rgba(63, 216, 255, .12); border: 1px solid rgba(63, 216, 255, .45); overflow: hidden; }
+.lm-score-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: #3fd8ff; box-shadow: 0 0 14px rgba(63, 216, 255, .7); transition: width 1.5s cubic-bezier(.2, .8, .2, 1); }
 /* Security */
 .lm-sec { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2.4); width: 100%; max-width: calc(var(--u) * 88); align-items: start; }
 .lm-sec-duo { display: grid; grid-template-columns: 1fr calc(var(--u) * 9) 1fr; align-items: center; opacity: 0; transform: scale(.94); transition: all .6s cubic-bezier(.2, .9, .2, 1); }

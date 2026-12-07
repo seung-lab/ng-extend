@@ -325,6 +325,22 @@ export const TALK = {
     note: '6 players have finished all five training tutorials (Get Started, Merge, Cut, Annotations, Advanced Interface). Players: accounts that finished the tutorial at least once. Finishes count every time, repeats included: the Merger Sandbox was finished 189 times by 21 players, 19 of whom came back. Source: Pyr database, Dec 6, 2026.',
   },
 
+  /** Training Sim, its own slide (Ames 2026-12-06). How it works is from the game's help text
+   *  and release notes; the finish counts are Ames's Dec 6 read of tutorial_completions. */
+  trainingSim: {
+    kicker: 'Pyr · Training Sim',
+    title: 'Training Sim: practice proofreading with a live score',
+    scoreLabel: 'Match score, an example',
+    scoreExample: 86,
+    flow: ['Press Play on the Sandbox', 'Fix a real cell', 'Score updates', 'Jump to the next spot', 'Complete and Review'],
+    cards: [
+      { tag: 'The score', head: 'Checked against a finished cell', text: 'Match score is Merge and Cut averaged. Merge: the share of missing pieces merged in, by size. Cut: the share of wrong parts cut off.' },
+      { tag: 'The coach', head: 'Jump finds the next spot', text: 'A pin lands on the cell: blue for look near here, gold for merge this piece in, red for cut here. A light bulb holds a hint and Show me.' },
+      { tag: 'The numbers', head: 'Replayed again and again', text: 'Sandbox cells have been finished 251 times: 189 in the Merger Sandbox by 21 players, 62 in the Extension Sandbox by 14.' },
+    ],
+    note: 'The Sandbox has been scored as the Training Sim since Nov 17, 2026. Finish counts: all time, read Dec 6, 2026, so some are from before the score. The 86% is an example, not a measured average.',
+  },
+
   /** The turn from triage to features (Ames 2026-12-06: speaking of new features that exist only in Pyr). */
   onlyInPyr: {
     kicker: 'Speaking of new features',
@@ -335,7 +351,7 @@ export const TALK = {
   tutorials: {
     kicker: 'Pyr · Tutorials',
     /** Ames 2026-12-06: the most important thing is that Merge and Cut are resettable. */
-    title: '13 tutorials: real edits on cells that reset',
+    title: '13 tutorials',
     /** What each tutorial teaches, not how many finished it (Ames 2026-12-06). */
     groups: [
       { tag: 'Learn the viewer', rows: [
@@ -349,8 +365,7 @@ export const TALK = {
         { name: 'Cilia Quest Training', text: 'An example cell, with your marks checked.' } ] },
       { tag: 'Practice on real cells', rows: [
         { name: 'Merger Sandbox', text: 'Find where two cells are fused and cut them apart.' },
-        { name: 'Extension Sandbox', text: 'Find the missing pieces of a cell and merge them on.' },
-        { name: 'Training Sim', text: 'Since Nov 17 the Sandbox is scored.' } ] },
+        { name: 'Extension Sandbox', text: 'Find the missing pieces of a cell and merge them on.' } ] },
       { tag: 'Meet the cells', rows: [
         { name: 'Retina', text: 'A tour of the cell types in each dataset.' },
         { name: 'Fly brain', text: '' },
