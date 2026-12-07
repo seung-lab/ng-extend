@@ -55,12 +55,10 @@ export const TALK = {
     title: 'How Pyr is built',
     browser: {
       name: 'Browser',
-      /** One row per line on the slide (Ames 2026-12-07). */
-      rows: [
-        [{ k: 'Compared by size', t: 'with the same cell already finished by the lab, counted in supervoxels.' }],
-        [{ k: 'Missing:', t: 'the share of the missing volume you merged in.' }, { k: 'Mergers:', t: 'the share of the wrong volume you cut off.' }],
-        [{ k: 'Match score:', t: 'the volume the two cells share, out of everything in either.' }],
-        [{ k: 'Tiny missing pieces', t: '(under 500 supervoxels) are optional. A wrong part counts at any size.' }],
+      lines: [
+        "Vue 3 and TypeScript app wrapped around the lab's Neuroglancer fork",
+        "Our viewer extends Neuroglancer's Viewer class",
+        '62 Neuroglancer files changed, 20 added',
       ],
     },
     services: [
