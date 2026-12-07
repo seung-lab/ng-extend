@@ -28,6 +28,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { FOREST_FIRST, FOREST_LAST, FOREST_OPEN, forestToday } from '../util/forest';
 import { hanukkahNight, hanukkahNow } from '../util/season';
+import { SPECIES_ICONS } from '../datasets';
 
 const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null; white: boolean }>();
 const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, rainbow: null, snow: null, close: null });
@@ -89,11 +90,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
             <b>The Neuron Menorah</b><span>{{ menorahLine }}</span>
           </a>
           <button ref="goEl" class="nge-glow-tile" @click="emit('tree')">
-            <span class="nge-glow-em" aria-hidden="true">🎄</span>
+            <span class="nge-glow-em" aria-hidden="true">{{ SPECIES_ICONS.mouse }}</span>
             <b>The Big Tree</b><span>A mouse pyramidal cell</span>
           </button>
           <a class="nge-glow-tile" href="/?tree=fly" target="_blank" rel="noopener" @click="emit('close')">
-            <span class="nge-glow-em" aria-hidden="true">🪰</span>
+            <span class="nge-glow-em" aria-hidden="true">{{ SPECIES_ICONS.fly }}</span>
             <b>The Fly Tree</b><span>CT1 from FlyWire</span>
           </a>
         </div>
@@ -240,12 +241,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 .nge-glow-tile b { display: block; margin-top: 8px; font-size: 15px; font-weight: 700; color: #fff; }
 .nge-glow-tile b + span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: #9fb0cf; }
 .nge-glow-new { position: absolute; right: 10px; top: 10px; padding: 2px 8px; border-radius: 999px; background: #3ee89a; color: #04210f; font: 800 10.5px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
-.nge-glow .nge-glow-today { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; background: #ffd27a; box-shadow: inset 0 0 0 1px #ffe6b3, 0 0 24px rgba(255, 196, 90, 0.35); }
-.nge-glow .nge-glow-today:hover { background: #ffdc94; box-shadow: inset 0 0 0 1px #fff3cf, 0 0 32px rgba(255, 196, 90, 0.6); }
-.nge-glow-today b { margin: 0; font-size: 16px; color: #1a1002; }
-.nge-glow-today b + span { color: #4a3208; }
-.nge-glow-num { flex: 0 0 auto; width: 50px; height: 50px; border-radius: 14px; background: #1a1002; color: #ffd27a; font: 800 24px/50px 'Inter', sans-serif; text-align: center; }
-.nge-glow--dark .nge-glow-today { background: #cfae6a; }
+/* today's door: a warm rim and a soft glow, not a block of yellow (Ames 2026-12-06: "that yellow bar is not gonna fly") */
+.nge-glow .nge-glow-today { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px;
+  background: radial-gradient(140% 160% at 0% 50%, rgba(255, 190, 80, 0.2), rgba(255, 190, 80, 0.05) 70%);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55), 0 0 22px rgba(255, 185, 70, 0.16); }
+.nge-glow .nge-glow-today:hover { background: radial-gradient(140% 160% at 0% 50%, rgba(255, 196, 90, 0.32), rgba(255, 190, 80, 0.1) 72%); box-shadow: inset 0 0 0 1px rgba(255, 224, 160, 0.85), 0 0 30px rgba(255, 190, 80, 0.34); }
+.nge-glow-today b { margin: 0; font-size: 16px; color: #ffe6b3; }
+.nge-glow-today b + span { color: #c9b98f; }
+/* the door itself, small: an arch of warm light with the day on it */
+.nge-glow-num { flex: 0 0 auto; width: 42px; height: 52px; border-radius: 21px 21px 5px 5px; color: #3a1c02; font: 800 22px/56px 'Inter', sans-serif; text-align: center;
+  background: radial-gradient(95% 75% at 50% 62%, #fffbe6 0%, #ffe08a 40%, #ffb347 100%); box-shadow: 0 0 0 2px #0f1730, 0 0 0 3px rgba(255, 223, 154, 0.8), 0 0 16px rgba(255, 184, 71, 0.5); }
 @media (max-width: 380px) { .nge-glow-tiles { grid-template-columns: 1fr; } }
 
 /* the quieter controls below it */
