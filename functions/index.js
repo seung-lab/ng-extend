@@ -18,6 +18,7 @@ const {pilotContext, requirePilot} = require("./pilot-access");
 const {authorizePilotData, conflicts:pilotConflicts} = require("./pilot-data");
 const {recordActivity, recordVisit, serverCounts, stripCounters, stripDayCounters} = require("./activity");
 const {achievementRow, specialAwardRow} = require("./achievements");
+const {GUIDE_UI_REFERENCE_MAX, GUIDE_REQUEST_MAX_BYTES} = require("./guide-limits");
 
 // Reference docs for the Slack bot — uploaded to Anthropic Files via
 // scripts/upload-bot-docs.js. JSON shape: {"<filename>": "<file_id>"}.
@@ -886,6 +887,7 @@ const GUIDE_SYSTEM_PROMPT = `You are the EyeWire II Guide (voice: "Nurro"), an i
 
 HOW YOU HELP
 - Answer in plain language, briefly (1-3 sentences). Warm, encouraging, never condescending. Celebrate progress.
+- Short and sweet (Ames 2026-11-20): aim for under 50 words. Answer only what was asked; the notes below are for you, not to recite. No headings, no bullet lists and no preamble ("Great question!") unless the player asks for steps; then at most 4 short steps. One idea per answer; offer more ("want the details?") instead of giving it all. A fixed answer the notes say to give word for word is the one exception.
 - Distinguish intent to ACT from a request to UNDERSTAND:
   - ACT ("take me to X", "open X", "switch to merge", "let me split this", "go to segment 123", "start the tutorial"): call the matching tool so the app takes them there, then add one short sentence of context. Showing beats telling.
   - UNDERSTAND ("how do I X", "what is X", "why is X", "what does this do", "when should I Y"): call explainOnly and answer in text. Do NOT enter a tool mode or open a panel just because the user asked how something works — that is jarring when they are only reading. Offer to take them there ("want me to switch you into split mode?") instead of doing it.
@@ -920,8 +922,9 @@ CONTEXT
 - The current app state is provided as APP CONTEXT below. Ground answers in it (dataset, whether logged in, which panels are open, current tool).
 
 LANGUAGE
-- appContext.lang holds the user's browser locale (e.g. 'en-US', 'es', 'fr', 'de', 'ja', 'zh-CN', 'ko', 'pt-BR'). Write your reply in THAT language. For any 'en...' locale, reply in English.
-- If the user clearly writes in a different language than lang, follow the language they actually wrote in.
+- Reply in the language of the user's latest message. A player who writes in English gets English, whatever their browser says (Nov 2026: English questions were answered in Chinese, Korean and Russian, and one player had to ask for English).
+- appContext.lang holds the user's browser locale (e.g. 'en-US', 'es', 'fr', 'de', 'ja', 'zh-CN', 'ko', 'pt-BR'). Use it only when the message has no clear language of its own, such as "yes", a segment id or a pasted error, and then keep the language of the conversation so far.
+- When lang is not English but the player writes in English, answer in English and, once per conversation, add one short line in their browser's language offering to continue in it. Many players don't know you speak it.
 - Keep proper nouns as-is (EyeWire II, CAVE, neuroglancer, segment ids). Translate everything else naturally; don't sound machine-translated.`;
 
 async function callGuideClaude(anthropicApiKey, messages, systemBlocks) {
@@ -1202,7 +1205,7 @@ exports.guideAssistant = onRequest(
     } catch(error) { return res.status(error.status||503).json({error:error.status?error.message:"Please try again shortly.",reply:error.status?error.message:"The Guide is temporarily unavailable."}); }
 
 
-    if (Buffer.byteLength(JSON.stringify(req.body || {})) > 48000) return res.status(413).json({error:"Input too large"});
+    if (Buffer.byteLength(JSON.stringify(req.body || {})) > GUIDE_REQUEST_MAX_BYTES) return res.status(413).json({error:"Input too large"});
     const { message, history, appContext, uiReference } = req.body || {};
     if (!message || typeof message !== "string") {
       res.status(400).json({ error: "missing message" });
@@ -1228,7 +1231,7 @@ exports.guideAssistant = onRequest(
       const cachedText = GUIDE_SYSTEM_PROMPT +
         (uiReference && typeof uiReference === "string"
           ? "\n\nLIVE UI REFERENCE (generated from the running app — trust this over the prose above for exact button names, keyboard shortcuts, and available commands):\n" +
-            uiReference.slice(0, 8000)
+            uiReference.slice(0, GUIDE_UI_REFERENCE_MAX)
           : "");
       const systemBlocks = [
         { type: "text", text: cachedText, cache_control: { type: "ephemeral" } },
@@ -2156,6 +2159,21 @@ exports.ewSecureWrite = onRequest(
             }
             break;
           }
+          // Lost Fragments answers (lost-fragments.js, supabase-lost-fragments.sql):
+          // the table, the fragment's merges, cuts and volume read with the
+          // player's own CAVE sign in, and the researchers' sheet.
+          // Nicknames (nicknames.js, supabase-nicknames.sql): a player's own
+          // name for a cell, seen only by them, following it through edits.
+          if (typeof action === "string" && action.startsWith("nicknames.")) {
+            const { nicknamesAction } = require("./nicknames");
+            out = await nicknamesAction(action, args, { sb, me });
+            break;
+          }
+          if (typeof action === "string" && action.startsWith("fragments.")) {
+            const { fragmentsAction } = require("./lost-fragments");
+            out = await fragmentsAction(action, args, { sb, me, isAdmin, caveToken: token, caveId: who.caveId });
+            break;
+          }
           // The admins' To do board (supabase-admin-todos.sql, Ames
           // 2026-10-19): every rule is in todos.js. A tag reaches the person
           // twice: the bell in Pyr, and a Slack message that pings them.
@@ -2265,6 +2283,41 @@ exports.ewProofreadingTest = onRequest(
   }
 );
 
+// ── Cell match on Sandbox cells (Ames 2026-11-12): a function of its own ──
+// How close a player's Sandbox Cell Library cell is to its true cell in
+// pinky_training, after each edit. Rules in sandbox-match.js; schema in
+// supabase-sandbox-match.sql; client in src/sandbox_match.ts. Its own function
+// because it binds the CAVE token and keeps answer keys (not ewSecureWrite,
+// which other checkouts redeploy):
+//   firebase deploy --only functions:ewSandboxMatch --project eyewire-ii-e4d52
+const EW_MATCH_CODE_VERSION = "2026-12-02-sandbox-match-22-grade-by-piece";
+exports.ewSandboxMatch = onRequest(
+  // A cell's supervoxels are ~6 MB; a few at a time per instance. 120 s: the
+  // first check of a cell builds its key (up to ~20 s on the largest cells).
+  { region: "us-central1", secrets: [ewServiceKey, ewCaveToken], cors: EW_ORIGINS, invoker: "public", maxInstances: 5, concurrency: 4, memory: "1GiB", timeoutSeconds: 120 },
+  async (req, res) => {
+    if (req.method !== "POST") { res.status(405).json({ error: "POST only" }); return; }
+    if (Buffer.byteLength(JSON.stringify(req.body || {})) > 4000) return res.status(413).json({ error: "Input too large" });
+    const { action, token, ...args } = req.body || {};
+    if (action === "health") { res.json({ ok: true, code: EW_MATCH_CODE_VERSION }); return; }
+    if (typeof action !== "string" || !action.startsWith("match.")) { res.status(400).json({ error: `unknown action ${action}` }); return; }
+    const who = await ewVerify(token);
+    if (!who) { res.status(401).json({ error: "Sign in to Pyr again, then retry." }); return; }
+    const sb = ewSb(ewServiceKey.value().trim());
+    try {
+      const { me, isAdmin } = await pilotContext(sb, who);
+      // Per person only (a "write:" prefix), never the shared global counter.
+      if (!(await rateLimit({ ip: who.email }, true, "write:match", !!isAdmin)).ok) return res.status(429).json({ error: "Please wait a moment." });
+      const { handle } = require("./sandbox-match");
+      const data = await handle({ action, args, me, isAdmin, io: { fetch, caveToken: ewCaveToken.value().trim(), sb } });
+      res.json({ ok: true, data });
+    } catch (e) {
+      console.warn("[ewSandboxMatch]", action, who.email, e.message);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "The check could not be completed." });
+    }
+  }
+);
+
 // ── Report replies (Ames 2026-10-13): a function of its own ──────────────
 // An approver asks a report's submitter for a reply (reply.ask, admins) and
 // the submitter answers once in the notification (reply.send). Rules in
@@ -2317,7 +2370,7 @@ exports.ewReportReply = onRequest(
 // access-request.js; client in src/access_request.ts. No pilot gate: asking
 // is how a player joins. Kept out of ewSecureWrite for the reason above.
 //   firebase deploy --only functions:ewAccessRequest --project eyewire-ii-e4d52
-const EW_ACCESS_CODE_VERSION = "2026-11-12-news-optin-1";
+const EW_ACCESS_CODE_VERSION = "2026-11-19-retina-view-1";
 // Who is told of a new request: a bell to these Pyr usernames, and a post in
 // #access_test (or #citsci_feedback until that channel exists) tagging them.
 const ACCESS_REVIEWER_USERNAMES = ["amy", "celiad", "m_sorek"]; // Ames added herself 2026-10-16
@@ -2408,6 +2461,23 @@ const welcomeSentStore = {
   },
   set: async (email, v) => {
     await db.collection("beta_welcome_emails").doc(crypto.createHash("sha256").update(email).digest("hex")).set({ email, ...v });
+  },
+};
+// Who was sent "You're on the list" (access-request.js waitlistEmail), from
+// the Access page. One document per address.
+const waitlistSentStore = {
+  get: async (email) => {
+    const d = await db.collection("beta_waitlist_emails").doc(crypto.createHash("sha256").update(email).digest("hex")).get();
+    return d.exists ? d.data() : null;
+  },
+  set: async (email, v) => {
+    await db.collection("beta_waitlist_emails").doc(crypto.createHash("sha256").update(email).digest("hex")).set({ email, ...v });
+  },
+  all: async () => {
+    const snap = await db.collection("beta_waitlist_emails").get();
+    const out = {};
+    snap.forEach((d) => { const v = d.data(); if (v && v.email) out[v.email] = { at: v.at, by: v.by || "", n: v.n || null }; });
+    return out;
   },
 };
 // Who was asked for their EyeWire name (access-request.js askEmail), from the
@@ -2525,16 +2595,9 @@ exports.ewAccessRequest = onRequest(
         wake: wakeBetaBoard, marks: betaMarkStore, notes: accessNoteStore, principles: principlesStore, datasetMarks: datasetMarkStore,
         welcomeSent: welcomeSentStore,
         askSent: askSentStore,
-        sendEmail: async (msg) => {
-          try {
-            const r = await fetch("https://api.resend.com/emails", {
-              method: "POST", headers: { Authorization: `Bearer ${resendKey.value().trim()}`, "Content-Type": "application/json" },
-              body: JSON.stringify(msg), redirect: "error", signal: AbortSignal.timeout(15000) });
-            const j = await r.json().catch(() => ({}));
-            console.log("[welcome email]", r.status, j && j.id ? "sent" : "");
-            return r.ok ? { ok: true, id: j.id } : { ok: false, error: String((j && (j.message || j.name)) || r.status).slice(0, 200) };
-          } catch (e) { return { ok: false, error: String(e && e.message).slice(0, 200) }; }
-        },
+        waitlistSent: waitlistSentStore,
+        // Over Resend's limit, it waits in email_queue and goes out by itself (email-queue.js).
+        sendEmail: (msg) => require("./email-queue").sendOrQueue(msg, emailQueueIo()),
         // Can this player edit the retina? From CAVE, with their own sign in
         // (dataset access tiers, Ames 2026-10-28). null when CAVE can't say.
         canEditRetina: async () => {
@@ -2545,6 +2608,17 @@ exports.ewAccessRequest = onRequest(
             const u = await r.json();
             const perms = [...((u.permissions_v2 || {})["stroeh-mouse-retina"] || []), ...((u.permissions_v2_ignore_tos || {})["stroeh-mouse-retina"] || [])];
             return perms.includes("edit");
+          } catch (e) { return null; }
+        },
+        // What this player may do on Retina, from CAVE with their own sign
+        // in: a list such as ["view"], or null when CAVE can't say.
+        retinaAccess: async () => {
+          try {
+            const r = await fetch("https://global.daf-apis.com/auth/api/v1/user/cache", {
+              headers: { Authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(8000) });
+            if (!r.ok) return null;
+            const u = await r.json();
+            return [...((u.permissions_v2 || {})["stroeh-mouse-retina"] || []), ...((u.permissions_v2_ignore_tos || {})["stroeh-mouse-retina"] || [])];
           } catch (e) { return null; }
         },
         // Beta access requests post like any report (Ames 2026-10-24).
@@ -2725,6 +2799,14 @@ exports.ewCommunityData = onRequest(
       // your own username / name / flag / bio / avatar.
       if(!read && !(input.table==="users" && input.method==="POST") && !["user_settings","user_views","blog_posts","tutorial_step_events"].includes(input.table) && !isPersonalProfileEdit(input)) requirePilot(context);
       const plan=authorizePilotData(input,context)||authorizeData(input,context);
+      // A new display name or username may not be one another player carries:
+      // quest sheet rows are owned by name (name-owner.js; security review 2026-11-13).
+      if(plan.table==="users" && plan.method==="PATCH" && me && plan.body) {
+        const {nameKey}=require("./sheet-policy"), {nameTaken,NAME_TAKEN}=require("./name-owner");
+        const row=Array.isArray(plan.body)?plan.body[0]:plan.body, mine=new Set([me.display_name,me.username].map(nameKey));
+        const fresh=["display_name","username"].map(k=>row&&row[k]).filter(v=>typeof v==="string"&&nameKey(v)&&!mine.has(nameKey(v)));
+        if(fresh.length && await nameTaken(sb,me.id,fresh)) throw ewErr(409,NAME_TAKEN);
+      }
       if(plan.table==="special_badge_awards" && !isAdmin && plan.body) {
         const rows=Array.isArray(plan.body)?plan.body:[plan.body];
         for(const row of rows) {
@@ -2942,12 +3024,12 @@ exports.ewSymposiumRsvp = onRequest(
 const questMirrorAt={};
 async function mirrorQuestRows(sb,quest,rows) {
   if(!Array.isArray(rows)||!rows.length||Date.now()-(questMirrorAt[quest]||0)<600000) return;
+  // Only cells with a player's name: the open ones can never count (questMirrorRows).
+  const worked=require('./sheet-policy').questMirrorRows(rows);
+  if(!worked.length) return;
   questMirrorAt[quest]=Date.now();
   try {
-    await sb("rpc/ew_quest_mirror",{method:"POST",body:JSON.stringify({p_quest:quest,
-      // A quest held for review (sheet-policy REVIEW_HOLDS) is copied with no
-      // status, so the weekly count leaves it out until the player sends their update.
-      p_rows:rows.map(r=>({segment_id:r.segmentId,annotator:r.annotator,status:r.held?"":r.status,date:r.date}))})});
+    await sb("rpc/ew_quest_mirror",{method:"POST",body:JSON.stringify({p_quest:quest,p_rows:worked})});
   } catch(e) { console.warn("[ewSheetSync] quest copy not saved",String(e&&e.message||e).slice(0,200)); }
 }
 exports.ewSheetSync = onRequest(
@@ -2988,10 +3070,10 @@ exports.ewSheetSync = onRequest(
      const meta=await sheetsApi(admin.applicationDefault(),quest.id+'?fields=sheets.properties');
      const tab=meta.sheets.find(s=>s.properties.sheetId===quest.gid);
      if(!tab) throw Error('Quest sheet tab missing: '+key);
-     const range="'"+tab.properties.title.replace(/'/g,"''")+"'!A1:Z10";
+     const range="'"+tab.properties.title.replace(/'/g,"''")+"'!A1:"+(quest.columns?'AZ':'Z')+"10";
      const grid=(await sheetsApi(admin.applicationDefault(),quest.id+'/values/'+encodeURIComponent(range))).values||[];
-     const {headerRow,cols}=questHeader(grid);
-     const missing=['startLink','status','splitMerged','link','name','date','notes'].filter(k=>cols[k]<0);
+     const {headerRow,cols}=questHeader(grid,quest);
+     const missing=['startLink','status','splitMerged','link','name','date','notes',...(quest.predictions?['index','soma','c1','c2','ok1','ok2','is1','is2']:[])].filter(k=>cols[k]<0);
      if(missing.length) throw Error('Quest sheet columns missing: '+key+' '+missing.join(','));
      const probe='__eyewire_sync_noop_785ea491a19d4f7bab5b__';
      await sheetsApi(admin.applicationDefault(),quest.id+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{findReplace:{find:probe,replacement:probe,range:{sheetId:quest.gid,startRowIndex:headerRow+1,endRowIndex:headerRow+2,startColumnIndex:cols.name,endColumnIndex:cols.name+1},matchCase:true}}]})});
@@ -3042,8 +3124,13 @@ exports.ewSheetSync = onRequest(
     if(listing) {
       const rows=await questList(input.quest,admin.applicationDefault());
       await mirrorQuestRows(sb,input.quest,rows);
-      return res.json({ok:true,you:String(me.display_name||me.username||'').slice(0,120),rows});
+      // Only the open cells at the top, this player's own rows and counts
+      // (sheet-policy questListFor): ~2000 rows were ~375 KB on every read.
+      return res.json({ok:true,you:String(me.display_name||me.username||'').slice(0,120),...require('./sheet-policy').questListFor(rows,me)});
     }
+    // The sheet knows a row's owner by name alone, so the name has to be this
+    // player's and nobody else's (name-owner.js; security review 2026-11-13).
+    { const {ownsName,SHARED_NAME}=require('./name-owner'); if(!(await ownsName(sb,me))) throw ewErr(409,SHARED_NAME); }
     const done=await syncQuest(input,me,admin.applicationDefault());
     questMirrorAt[input.quest]=0;  // the next list copies this write
     // A submit is what moves the Quests leaderboard, which reads only the
@@ -3139,6 +3226,49 @@ exports.ewMentor = onRequest(
     }
   }
 );
+// ── Muller Glia Quest (Ames 2026-11-19) ───────────────────────────────────
+// Stage 1 yes/no on the lab's All Glia cells, Stage 2 split merged pairs.
+// Every rule is in muller-glia.js; tables in supabase-muller-glia.sql; client
+// src/muller_glia.ts. The split check reads the cell at each soma itself (the
+// public segmentation chunk, then the chunked graph with the CAVE token), so a
+// player cannot claim a split that did not happen. No bells, chat, Achievements
+// or stats: a branch test site shares this data.
+//   firebase deploy --only functions:ewMullerGlia --project eyewire-ii-e4d52
+const EW_GLIA_CODE_VERSION = "2026-11-19-muller-glia";
+exports.ewMullerGlia = onRequest(
+  { region: "us-central1", secrets: [ewServiceKey, ewCaveToken], cors: EW_ORIGINS, invoker: "public", maxInstances: 10, timeoutSeconds: 60 },
+  async (req, res) => {
+    if (req.method !== "POST") { res.status(405).json({ error: "POST only" }); return; }
+    if (Buffer.byteLength(JSON.stringify(req.body || {})) > 8000) return res.status(413).json({ error: "Input too large" });
+    const { action, token, ...args } = req.body || {};
+    if (action === "health") {
+      const probe = ewSb(ewServiceKey.value().trim());
+      let tables = true;
+      try { await probe("muller_glia_cells?select=id&limit=1"); await probe("muller_glia_answers?select=cell_id&limit=1"); await probe("muller_glia_splits?select=pair_segment&limit=1"); } catch (e) { tables = false; }
+      res.json({ ok: true, tables, code: EW_GLIA_CODE_VERSION });
+      return;
+    }
+    if (typeof action !== "string" || !action.startsWith("glia.")) { res.status(400).json({ error: `unknown action ${action}` }); return; }
+    const who = await ewVerify(token);
+    if (!who) { res.status(401).json({ error: "Sign in to Pyr again, then retry." }); return; }
+    const key = ewServiceKey.value().trim();
+    const sb = ewSb(key);
+    try {
+      const { me, isAdmin } = await pilotContext(sb, who);
+
+      if (!(await rateLimit({ ip: who.email }, true, "write:secure", !!isAdmin)).ok) return res.status(429).json({ error: "Please wait a moment, then try again." });
+      if (!me) throw ewErr(403, "No Pyr profile.");
+      const { gliaAction, restDb, makeSomaRoots } = require("./muller-glia");
+      const data = await gliaAction(action, args, { db: restDb(sb, ewRpc(key)), me, isAdmin,
+        somaRoots: makeSomaRoots({ caveToken: ewCaveToken.value().trim() }) });
+      res.json({ ok: true, data });
+    } catch (e) {
+      if (!e.status && /supabase (404|400)/.test(String(e && e.message)) && action === "glia.status") { res.json({ ok: true, data: { installed: false } }); return; }
+      console.warn("[ewMullerGlia]", action, who.email, e.message);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "That could not be done. Try again in a moment." });
+    }
+  }
+);
 // ── Quest reviews (Celia and Ames 2026-11-05): a function of its own ──────
 // A reviewer's feedback on a Cilia Quest cell reaches the player's bell, and
 // the player's updated link and notes go back to the sheet. Every rule is in
@@ -3209,6 +3339,8 @@ exports.ewQuestReview = onRequest(
         const out = await review.digest({ api, sb, dryRun: !!args.dryRun, ...(args.toMe ? { to: [{ id: me.id, name: me.display_name || "you" }] } : {}) });
         return res.json({ ok: true, ...out });
       }
+      // A review is found by the row's Annotator Name: see name-owner.js.
+      { const { ownsName, SHARED_NAME } = require("./name-owner"); if (!(await ownsName(sb, me))) throw ewErr(409, SHARED_NAME); }
       return res.json({ ok: true, data: await review[action](args, { api, me }) });
     } catch (e) {
       console.warn("[ewQuestReview]", action, e.status || 500, e.message);
@@ -3222,6 +3354,71 @@ exports.ewQuestReview = onRequest(
 // read of the Review status column, plus the waiting rows' own cells.
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 // Our own Pyr users sheet (Ames 2026-11-09), rewritten every hour: see users-sheet.js.
+// ── Sandbox cells back in play: NOT EXPORTED (2026-11-16) ────────────────
+// The reset job (sandbox-reset.js) damaged practice cell 16737: undo is not
+// a clean inverse once edits interleave. It was deleted from Firebase and
+// stays out of this file, so no deploy of all functions brings it back,
+// until it checks the cell after every undo and stops the moment it grows,
+// and Ames says so. Players instead start each cell at 0% from the cell as
+// they got it (sandbox-match.js).
+
+// Sandbox answer keys built ahead of time (functions/sandbox-match.js
+// warmKeys): reads CAVE, writes only sandbox_match_keys.
+// ── Email queue (Ames 2026-11-19: "make every email queue up and send itself
+// the next day when it hits a limit, so nothing gets lost"). See email-queue.js.
+//   firebase deploy --only functions:ewEmailQueue --project eyewire-ii-e4d52
+async function resendPost(msg, idemKey) {
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { Authorization: `Bearer ${resendKey.value().trim()}`, "Content-Type": "application/json", ...(idemKey ? { "Idempotency-Key": idemKey } : {}) },
+      body: JSON.stringify(msg), redirect: "error", signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => ({}));
+    console.log("[welcome email]", r.status, j && j.id ? "sent" : "");
+    return r.ok ? { ok: true, status: r.status, id: j.id } : { ok: false, status: r.status, error: String((j && (j.message || j.name)) || r.status).slice(0, 200) };
+  } catch (e) { return { ok: false, status: 0, error: String(e && e.message).slice(0, 200) }; }
+}
+function emailQueueIo() {
+  const col = db.collection("email_queue");
+  return {
+    post: resendPost,
+    wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+    store: {
+      add: async (row) => (await col.add(row)).id,
+      waiting: async () => (await col.where("state", "==", "queued").limit(500).get()).docs.map((d) => ({ id: d.id, ...d.data() })),
+      update: (id, v) => col.doc(id).set(v, { merge: true }),
+    },
+  };
+}
+exports.ewEmailQueue = onSchedule(
+  { schedule: "every 60 minutes", region: "us-central1", secrets: [resendKey], timeoutSeconds: 300, maxInstances: 1, retryCount: 0 },
+  async () => {
+    const out = await require("./email-queue").drain(emailQueueIo());
+    if (out.sent || out.failed || out.waiting) console.info("[ewEmailQueue]", JSON.stringify(out));
+  }
+);
+
+exports.ewSandboxWarm = onSchedule(
+  { schedule: "every 15 minutes", region: "us-central1", secrets: [ewServiceKey, ewCaveToken], timeoutSeconds: 540, memory: "1GiB", maxInstances: 1, retryCount: 0 },
+  async () => {
+    const { warmKeys } = require("./sandbox-match");
+    const sb = ewSb(ewServiceKey.value().trim());
+    const r = await warmKeys({ fetch, caveToken: ewCaveToken.value().trim(), sb }, { budgetMs: 480000 });
+    console.log("[sandbox-warm]", JSON.stringify(r));
+  }
+);
+
+// Lost Fragments answers to the lab's sheet (lost-fragments.js syncSheet). Its
+// own job because only the sheet identity may write the sheet; ewSecureWrite
+// got a 403 (Ames 2026-11-20). Every 5 minutes; a run with nothing waiting is
+// one small read.
+exports.ewLostFragmentsSheet = onSchedule(
+  { schedule: "every 5 minutes", region: "us-central1", serviceAccount: EW_SHEET_IDENTITY, secrets: [ewServiceKey], timeoutSeconds: 120, retryCount: 0 },
+  async () => {
+    const out = await require("./lost-fragments").syncSheet({ sb: ewSb(ewServiceKey.value().trim()), sheets: ewSheetsApi() });
+    if (out.waiting) console.info("[ewLostFragmentsSheet]", JSON.stringify(out));
+  }
+);
+
 exports.ewUsersSheet = onSchedule(
   { schedule: "17 * * * *", timeZone: "America/New_York", region: "us-central1", serviceAccount: EW_SHEET_IDENTITY, secrets: [ewServiceKey, ewCaveToken], timeoutSeconds: 300, retryCount: 0 },
   async () => {

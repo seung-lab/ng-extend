@@ -16,7 +16,7 @@
 
 import {Chunk, ChunkSource, withChunkManager} from 'neuroglancer/chunk_manager/backend';
 import {ChunkPriorityTier, ChunkState} from 'neuroglancer/chunk_manager/base';
-import {EncodedMeshData, EncodedVertexPositions, FRAGMENT_SOURCE_RPC_ID, MESH_LAYER_RPC_ID, MeshVertexIndices, MULTISCALE_FRAGMENT_SOURCE_RPC_ID, MULTISCALE_MESH_LAYER_RPC_ID, MultiscaleFragmentFormat, VertexPositionFormat} from 'neuroglancer/mesh/base';
+import {EncodedMeshData, EncodedVertexPositions, FRAGMENT_SOURCE_RPC_ID, MESH_LAYER_RPC_ID, NGE_VIEW_ONLY_MIN_CELLS, NgeMeshLoadState, MeshVertexIndices, MULTISCALE_FRAGMENT_SOURCE_RPC_ID, MULTISCALE_MESH_LAYER_RPC_ID, MultiscaleFragmentFormat, VertexPositionFormat} from 'neuroglancer/mesh/base';
 import {getDesiredMultiscaleMeshChunks, MultiscaleMeshManifest} from 'neuroglancer/mesh/multiscale';
 import {computeTriangleStrips} from 'neuroglancer/mesh/triangle_strips';
 import {PerspectiveViewBackend, PerspectiveViewRenderLayerBackend} from 'neuroglancer/perspective_view/backend';
@@ -27,7 +27,8 @@ import {getObjectKey} from 'neuroglancer/segmentation_display_state/base';
 import {forEachVisibleSegment} from 'neuroglancer/segmentation_display_state/base';
 import {CancellationToken} from 'neuroglancer/util/cancellation';
 import {convertEndian32, Endianness} from 'neuroglancer/util/endian';
-import {getFrustrumPlanes, mat4, vec3} from 'neuroglancer/util/geom';
+import {getFrustrumPlanes, isAABBVisible, mat4, vec3} from 'neuroglancer/util/geom';
+import {SharedWatchableValue} from 'neuroglancer/shared_watchable_value';
 import {verifyObject, verifyObjectProperty, verifyStringArray} from 'neuroglancer/util/json';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {zorder3LessThan} from 'neuroglancer/util/zorder';
@@ -118,6 +119,9 @@ export class FragmentChunk extends Chunk {
   manifestChunk: ManifestChunk|null = null;
   fragmentId: FragmentId|null = null;
   meshData: EncodedMeshData|null = null;
+  /** nge (report 649): the piece's box in mesh space, from its id; null if
+   *  unknown, and then it always counts as in view. */
+  ngeBounds: Float32Array|null = null;
   constructor() {
     super();
   }
@@ -332,11 +336,27 @@ export class MeshSource extends ChunkSource {
     if (chunk === undefined) {
       chunk = fragmentSource.getNewChunk_(FragmentChunk);
       chunk.initializeFragmentChunk(fragmentKey, manifestChunk, parsedFragmentId);
+      chunk.ngeBounds = this.getFragmentBounds(fragmentId) ?? null;
       fragmentSource.addChunk(chunk);
     }
     return chunk;
   }
+
+  /**
+   * nge (report 649): the box, in mesh space, that a piece lies in, read from
+   * its manifest id before it is fetched: [xmin, ymin, zmin, xmax, ymax, zmax].
+   * undefined when the source cannot tell, and then the piece always counts
+   * as in view.
+   */
+  getFragmentBounds(fragmentId: string): Float32Array|undefined {
+    fragmentId;
+    return undefined;
+  }
 }
+
+/** Pieces out of view still load, after the ones in view. */
+const NGE_OFF_VIEW_PRIORITY_DROP = 25;
+const ngeTempMatrix = mat4.create();
 
 @registerSharedObject(FRAGMENT_SOURCE_RPC_ID)
 export class FragmentSource extends ChunkSource {
@@ -350,9 +370,15 @@ export class FragmentSource extends ChunkSource {
 export class MeshLayer extends withSegmentationLayerBackendState
 (withSharedVisibility(withChunkManager(PerspectiveViewRenderLayerBackend))) {
   source: MeshSource;
+  ngeLoad: SharedWatchableValue<NgeMeshLoadState>|undefined;
   constructor(rpc: RPC, options: any) {
     super(rpc, options);
     this.source = this.registerDisposer(rpc.getRef<MeshSource>(options['source']));
+    if (options['ngeLoad'] !== undefined) {
+      const ngeLoad = this.ngeLoad = rpc.get(options['ngeLoad']) as SharedWatchableValue<NgeMeshLoadState>;
+      this.registerDisposer(ngeLoad.changed.add(
+          () => this.chunkManager.scheduleUpdateChunkPriorities()));
+    }
     this.registerDisposer(this.chunkManager.recomputeChunkPriorities.add(() => {
       this.updateChunkPriorities();
     }));
@@ -363,9 +389,35 @@ export class MeshLayer extends withSegmentationLayerBackendState
       this.chunkManager.scheduleUpdateChunkPriorities();
     };
     const {view} = attachment;
+    // nge (report 649): the pieces in view load first, so a moved camera
+    // changes the order.
+    attachment.registerDisposer(
+        view.projectionParameters.changed.add(scheduleUpdateChunkPriorities));
     attachment.registerDisposer(view.visibility.changed.add(scheduleUpdateChunkPriorities));
     attachment.registerDisposer(scheduleUpdateChunkPriorities);
     scheduleUpdateChunkPriorities();
+  }
+
+  /** nge (report 649): the view frustum of each shown 3D view, as clipping
+   *  planes in mesh space. Empty if none can be worked out: then every piece
+   *  counts as in view. */
+  private ngeViewPlanes(): Float32Array[] {
+    const out: Float32Array[] = [];
+    const {transform: {value: transform}} = this;
+    if (transform.error !== undefined) return out;
+    for (const {view} of this.attachments.values()) {
+      if (view.visibility.value === Number.NEGATIVE_INFINITY) continue;
+      const projectionParameters = view.projectionParameters.value;
+      try {
+        get3dModelToDisplaySpaceMatrix(
+            ngeTempMatrix, projectionParameters.displayDimensionRenderInfo, transform);
+      } catch {
+        return [];
+      }
+      mat4.multiply(ngeTempMatrix, projectionParameters.viewProjectionMat, ngeTempMatrix);
+      out.push(getFrustrumPlanes(new Float32Array(24), ngeTempMatrix));
+    }
+    return out;
   }
 
   private updateChunkPriorities() {
@@ -377,6 +429,22 @@ export class MeshLayer extends withSegmentationLayerBackendState
     const priorityTier = getPriorityTier(visibility);
     const basePriority = getBasePriority(visibility);
     const {source, chunkManager} = this;
+    // nge (report 649): pieces in a 3D view load first. With View Only on and
+    // many cells shown, pieces out of view are not fetched at all.
+    const planes = this.ngeViewPlanes();
+    const load = this.ngeLoad?.value;
+    let cells = 0;
+    if (load?.viewOnly) forEachVisibleSegment(this, () => { ++cells; });
+    const viewOnly = planes.length > 0 && load !== undefined && load.viewOnly &&
+        cells > NGE_VIEW_ONLY_MIN_CELLS;
+    const whole = viewOnly && load!.whole.length > 0 ? new Set(load!.whole) : undefined;
+    const inView = (b: Float32Array|null) => {
+      if (b === null || planes.length === 0) return true;
+      for (const p of planes) {
+        if (isAABBVisible(b[0], b[1], b[2], b[3], b[4], b[5], p)) return true;
+      }
+      return false;
+    };
     forEachVisibleSegment(this, objectId => {
       let manifestChunk = source.getChunk(objectId);
       ++this.numVisibleChunksNeeded;
@@ -386,11 +454,16 @@ export class MeshLayer extends withSegmentationLayerBackendState
       if (state === ChunkState.SYSTEM_MEMORY_WORKER || state === ChunkState.SYSTEM_MEMORY ||
           state === ChunkState.GPU_MEMORY) {
         ++this.numVisibleChunksAvailable;
+        const cullThis = viewOnly && !(whole !== undefined && whole.has(manifestChunk.key!));
         for (let fragmentId of manifestChunk.fragmentIds!) {
           let fragmentChunk = source.getFragmentChunk(manifestChunk, fragmentId);
+          const seen = inView(fragmentChunk.ngeBounds);
+          if (!seen && cullThis) continue;
           ++this.numVisibleChunksNeeded;
           chunkManager.requestChunk(
-              fragmentChunk, priorityTier, basePriority + MESH_OBJECT_FRAGMENT_CHUNK_PRIORITY);
+              fragmentChunk, priorityTier,
+              basePriority + MESH_OBJECT_FRAGMENT_CHUNK_PRIORITY -
+                  (seen ? 0 : NGE_OFF_VIEW_PRIORITY_DROP));
           if (fragmentChunk.state === ChunkState.GPU_MEMORY) {
             ++this.numVisibleChunksAvailable;
           }

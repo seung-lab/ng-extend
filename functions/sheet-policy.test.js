@@ -90,6 +90,30 @@ test('quests: a player holds at most the quest\'s limit of uncompleted cells',()
  assert.doesNotThrow(()=>questClaimRoom([{annotator:'Amy Sterling',status:'Need help'},{annotator:'Nseraf',status:''},{annotator:'Nseraf',status:''},{annotator:'Nseraf',status:''}],qme,quest));
  assert.doesNotThrow(()=>questClaimRoom(held(3),qme,{...quest,claimLimit:0}));
 });
+test('quests: the list sends the first open cells, every row of the player\'s, and counts of the rest',()=>{
+ const {questListFor}=require('./sheet-policy');
+ const row=(i,o={})=>({index:'A'+i,segmentId:String(i),soma:'1, 2, 3',cellClass:'SAC',cellType:'ON SAC',startLink:'https://x/'+i,status:'',splitMerged:'',link:'',annotator:'',date:'',notes:'',held:false,...o});
+ const rows=[
+  row(1,{annotator:'Nseraf'}),                                         // taken by another
+  row(2,{annotator:'Nseraf',status:'No cilium',notes:'their note'}),   // done by another
+  row(3,{annotator:'amy sterling'}),                                   // held by me
+  row(4,{annotator:'Amy Sterling',status:'Cilium annotated',held:true,notes:'mine'}), // mine, sent back
+  row(5,{annotator:'AMY',status:'Need help'}),                         // mine by username
+  ...Array.from({length:60},(_,i)=>row(100+i)),                        // open
+ ];
+ const out=questListFor(rows,qme);
+ assert.deepEqual(out.counts,{open:60,taken:1,done:1,total:65});
+ assert.deepEqual(out.rows.filter(r=>r.annotator).map(r=>r.segmentId),['3','4','5']);
+ assert.equal(out.rows.find(r=>r.segmentId==='4').held,true);
+ const open=out.rows.filter(r=>!r.annotator);
+ assert.equal(open.length,50);
+ assert.deepEqual(open.slice(0,2).map(r=>r.segmentId),['100','101']);
+ assert.deepEqual(Object.keys(open[0]).sort(),['cellClass','cellType','index','segmentId','soma','startLink']);
+ // Nothing of other players' leaves: no names, notes or rows.
+ assert.ok(!/Nseraf|their note/.test(JSON.stringify(out)));
+ assert.equal(questListFor(rows,qme,5).rows.filter(r=>!r.annotator).length,5);
+ assert.equal(questListFor(rows,{id:'x'}).rows.length,50);
+});
 test('quests: a release clears only the player\'s own name, only before a submit',()=>{
  const own=planQuestUpdate([QH,qrow({'Annotator Name':'Amy Sterling'})],'s',quest,{action:'quest_release',segmentId:'720575940561794892'},qme,'now');
  assert.deepEqual(cols(own),{'Annotator Name':''});
@@ -331,4 +355,27 @@ test('quests: a new player\'s first ten submits are marked New Player, only into
  assert.equal(cols(planQuestUpdate([RH,rrow({'Annotator Name':'Amy Sterling','Review status':'Review Sent'})],'s',quest,input,qme,'11/6/2026',{newPlayer:true}))['Review status'],undefined,'a review under way is kept');
  // A sheet without the column still takes the submit.
  assert.doesNotThrow(()=>planQuestUpdate([QH,qrow()],'s',quest,input,qme,'11/6/2026',{newPlayer:true}));
+});
+test('MEC: Complete replaces Axon complete (the upgrade), never the other way, and only on MEC',()=>{
+ const header=['Segment ID','Proofreader','Status','Date Ended'];
+ const statusAfter=(dataset,status,was)=>{
+  const plan=planSheetUpdate([header,['123','Someone',was,'']],'Cells','123',sheetValues({...input,dataset,status},me,{...task,dataset},'11/14/2026'));
+  return Object.fromEntries([...plan.data,...plan.userEnteredData].map(x=>[x.range.split('!')[1],x.values[0][0]])).C2;
+ };
+ assert.equal(statusAfter('pni_mec','Complete','Axon complete'),'Complete');
+ assert.equal(statusAfter('pni_mec',undefined,'Axon complete'),'Complete');
+ assert.equal(statusAfter('pni_mec','Axon complete','Complete'),undefined);
+ assert.equal(statusAfter('pni_mec','Axon complete','WIP'),'Axon complete');
+});
+
+test('the leaderboard copy takes only cells with a player on them, held ones without a status',()=>{
+ const {questMirrorRows}=require('./sheet-policy');
+ const rows=[{segmentId:'1',annotator:'Ann',status:'Cilium annotated',date:'11/27/2026'},
+  {segmentId:'2',annotator:'',status:'',date:''},{segmentId:'3',annotator:'  ',status:'',date:''},
+  {segmentId:'4',annotator:'Bo',status:'No cilium',date:'11/26/2026',held:true}];
+ assert.deepEqual(questMirrorRows(rows),[
+  {segment_id:'1',annotator:'Ann',status:'Cilium annotated',date:'11/27/2026'},
+  {segment_id:'4',annotator:'Bo',status:'',date:'11/26/2026'}]);
+ assert.deepEqual(questMirrorRows(Array.from({length:6000},(_,i)=>({segmentId:String(i),annotator:''}))),[]);
+ assert.deepEqual(questMirrorRows(null),[]);
 });

@@ -17,7 +17,7 @@ import { MEC_CELL_TYPES_STATE } from './data/mec_cell_types_state';
 const RETINA_HOWTO: string[] = [
   'New here? Watch <a href="https://youtu.be/QNMfmlJIfWs" target="_blank" rel="noopener">Claiming and Completing a cell in Eyewire II</a>, a short video of the steps below.',
   'Click <b>BC Challenge</b> and jump around until you find a cell you want. These are all bipolar cells (BCs).',
-  '<b>Claim</b> it. You can hold up to 10 cells at a time. Claiming opens the cell with a Checked Highlight layer to mark with; press <b>+ Annotation layers</b> on its row if you prefer annotations.',
+  '<b>Claim</b> it. You can hold up to 10 cells at a time. Claiming opens the cell with a Checked Highlight layer to mark with; press <b>+ Annotation</b> on its row if you prefer annotations.',
   'Start mapping! Add the annotations described in <a href="https://docs.google.com/spreadsheets/d/10cPvkLYU5zGDe7AJ6SHjhMcfdqXyiPM4W4qgob2g70w/edit?gid=508214135#gid=508214135" target="_blank" rel="noopener">the annotation guide</a>.',
   'When the cell is done, <b>Complete</b> it here in the Cell Library, or with the &Delta; button next to its segment ID in the side panel. That records it in the spreadsheet and in our database.',
   'Questions or problems? Use the <b>(!)</b> button in the top bar.',
@@ -458,6 +458,14 @@ export const CAVE_CONFIGS_BY_DATASET: Record<string, DatasetCaveConfig> = {
   // The same configs under each dataset's switcher id: some callers look a
   // dataset up by id rather than by layer name (switchToDataset does), and
   // these ids are too short for the substring match (MIN_SUBSTRING_MATCH).
+  holiday_tree:     { caveServer: '', datastack: '', alignedVolume: '', cellStatusTable: '', cellTypeTable: '', cellTypeSchema: 'bound_tag', cellStatusReadOnly: true, cellTypeReadOnly: true, exploreOnly: true,
+    defaultSegments: ['720575947467576925'] },
+  holiday_ct1:      { caveServer: '', datastack: '', alignedVolume: '', cellStatusTable: '', cellTypeTable: '', cellTypeSchema: 'bound_tag', cellStatusReadOnly: true, cellTypeReadOnly: true, exploreOnly: true,
+    defaultSegments: ['720575940626979621'] },
+  holiday_menorah:  { caveServer: '', datastack: '', alignedVolume: '', cellStatusTable: '', cellTypeTable: '', cellTypeSchema: 'bound_tag', cellStatusReadOnly: true, cellTypeReadOnly: true, exploreOnly: true,
+    defaultSegments: ['1', '2'] },
+  holiday_forest:   { caveServer: '', datastack: '', alignedVolume: '', cellStatusTable: '', cellTypeTable: '', cellTypeSchema: 'bound_tag', cellStatusReadOnly: true, cellTypeReadOnly: true, exploreOnly: true,
+    defaultSegments: ['1'] },
   get h01() { return this.h01_c3; },
   get manc() { return this.manc_v1_2; },
   get hemibrain() { return this.hemibrain_v1_2; },

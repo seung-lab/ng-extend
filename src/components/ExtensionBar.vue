@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { activateGrapheneTool as activateTool } from '../widgets/graphene_tool_utils';
+import { takeTurn, quietArrival } from '../util/popup_queue';
 import { QUIET_TEST_HOST } from '../util/test_host';
-import { play, playLabel, choosePlay, startPlay, pressPlay, offersChoice } from '../util/play';
+import { playIntro, replayMicronsJump, jumpToIntroStep } from '../util/intro_tour';
+import { play, playLabel, choosePlay, startPlay, pressPlay, offersChoice, stopPlay } from '../util/play';
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import VolumesOverlay from "components/VolumesOverlay.vue";
 import DropdownList from "components/DropdownList.vue";
@@ -14,6 +16,8 @@ import LoginModal from "components/LoginModal.vue";
 import ProofreadingQueuePanel from "components/ProofreadingQueuePanel.vue";
 import CommandPalette from "components/CommandPalette.vue";
 import AchievementToast from "components/AchievementToast.vue";
+import CommunityMilestone from "components/CommunityMilestone.vue";
+import PlayTakeover from "components/PlayTakeover.vue";
 import ActivityFeedPanel from "components/ActivityFeedPanel.vue";
 import AccessRequestPanel from "components/AccessRequestPanel.vue";
 import AccessReviewBar from "components/AccessReviewBar.vue";
@@ -27,6 +31,9 @@ import TestQueueCard from "components/TestQueueCard.vue";
 import CellLibraryPanel from "components/CellLibraryPanel.vue";
 import ChatPanel from "components/ChatPanel.vue";
 import PlayButton from "components/PlayButton.vue";
+import RaceTheLabCard from "components/RaceTheLabCard.vue";
+import RaceAwards from "components/RaceAwards.vue";
+import RaceCheer from "components/RaceCheer.vue";
 import AssistantDock from "components/AssistantDock.vue";
 import { runSpotlight } from "../assistant/spotlight";
 import { showDefaultCell } from "../widgets/widget_utils";
@@ -42,16 +49,24 @@ import DatasetTransition from "components/DatasetTransition.vue";
 import FlightMode from "components/FlightMode.vue";
 import PhotoMode from "components/PhotoMode.vue";
 import PyrArcade from "components/PyrArcade.vue";
+import LabMeetingShow from "components/LabMeetingShow.vue";
+import { LAB_MEETING_FOR_PLAYERS } from "../util/lab_meeting_stats";
+import { IS_LIVE_SITE } from "../util/toolbar_staging";
 import {celebrateSpecialDay} from "../util/special_days";
 import { ARCADE_ENABLED } from "../util/arcade";
 import { playSignalController, SIGNAL_OPEN } from "../util/signal_controller";
 import { isShowcaseHash, showcaseOpened } from "../showcase";
+import { mintShortStateLink } from "../util/state_link";
+import { fullViewUrl } from "../util/local_view";
 import FeedbackModal from "components/FeedbackModal.vue";
+import { installShotKey, QUICK_SHOT_EVENT } from "../util/report_capture";
 import NurroProfile from "components/NurroProfile.vue";
 import NotificationFeedPanel from "components/NotificationFeedPanel.vue";
 import HuntPanel from "components/HuntPanel.vue";
 import HuntGemFx from "components/HuntGemFx.vue";
 import HuntBegins from "components/HuntBegins.vue";
+import BlackFridayBanner from "components/BlackFridayBanner.vue";
+import HolidayLights from "components/HolidayLights.vue";
 import HuntOpening from "components/HuntOpening.vue";
 import { huntState, loadHunts, featuredHunt, phaseNow, countdown, takeHuntAfterSwitch, goToHunt, startGemWatch, openTestHunt, clockParts } from '../hunt';
 import DatasetSelectorPanel from "components/DatasetSelectorPanel.vue";
@@ -74,6 +89,12 @@ import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 import {loginSession, useLoginStore, useVolumesStore, useUserStatsStore, useSegmentAnnotationStore, useHelpRequestStore, useProofreadingQueueStore, useProofreadingBackendStore, useUserPreferencesStore, useDropdownListStore, useChatStore, useLayersStore} from '../store';
 import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIcon, findDatasetBySegName, findDatasetByCanonical, canonicalDataset} from '../datasets';
 import { transitionDone } from '../util/dataset_transition';
+import {FLY_TREE_VIEW, MENORAH_VIEW, TREE_VIEW} from '../util/neuron_lights';
+import {FOREST_OPEN, FOREST_VIEW} from '../util/forest';
+import ForestBar from './ForestBar.vue';
+import MenorahBar from './MenorahBar.vue';
+import TreeDoorPrompt from './TreeDoorPrompt.vue';
+import TreeInfoBox from './TreeInfoBox.vue';
 import {useTutorialStore} from '../store-pyr';
 import {storeToRefs as storeToRefsAnnot} from 'pinia';
 import {storeToRefs} from 'pinia';
@@ -144,12 +165,21 @@ import { extensionDone } from '../extension-sandbox';
 // says a test is open; its line says passed or in use.
 import { testStatus } from '../proofreading-test';
 function startProofreadingTest() { document.dispatchEvent(new CustomEvent('nge:test-start')); }
+// A check mark beside each tutorial already finished (Nseraf #575: "Only
+// other way to know if you've done a tutorial is to check your profile").
+// Read when the menu opens, so a tutorial just finished shows at once.
+import { finished as finishedTutorials } from '../util/play_training';
+const tutorialsDone = ref<Set<number>>(new Set());
+function refreshTutorialsDone() {
+  void finishedTutorials([1, 3, 5, 15, 2, 14]).then(d => { tutorialsDone.value = d; }).catch(() => { /* no marks */ });
+}
+watch(() => dropdownStore.activeDropdowns['extension-bar-right'], open => { if (open) refreshTutorialsDone(); });
 const sandboxCut = computed(() => SANDBOX_CELLS.filter(c => sandboxDone.value.includes(c.id)).length);
 function startNextSandbox() { document.dispatchEvent(new CustomEvent('nge:sandbox-next')); }
 // Extension Sandbox (extension-sandbox.ts), the same way.
 const extensionFinished = computed(() => EXTENSION_CELLS.filter(c => extensionDone.value.includes(c.id)).length);
 function startNextExtension() { document.dispatchEvent(new CustomEvent('nge:extsandbox-next')); }
-import { myAccess, loadMyAccess, accessStatusLabel, resumeReview } from '../access_request';
+import { myAccess, loadMyAccess, accessStatusLabel, resumeReview, reviewRequestById } from '../access_request';
 import { datasetAccess } from '../util/dataset_access';
 const accessLabel = computed(() => datasetAccess('stroeh-mouse-retina') === 'edit' ? 'you have it' : accessStatusLabel(myAccess.value));
 // Where the player's request stands, for the menu line: asked once a session
@@ -203,25 +233,36 @@ function shareActionPhoto() {
   dismissShareToast();
   showPhotoMode.value = true;
 }
-function shareActionEmail() {
+/** A link to this view that works anywhere: the page address is only a code
+ *  for a view kept in this browser (util/local_view.ts). */
+async function viewShareUrl(): Promise<string> {
+  return (await mintShortStateLink().catch(() => null)) || fullViewUrl();
+}
+/** The share window opens at once (a window opened after waiting is blocked
+ *  as a popup), then goes to the link when it is ready. */
+async function openShareWindow(make: (link: string) => string) {
+  const w = window.open('about:blank', '_blank', 'width=600,height=520');
+  const link = await viewShareUrl();
+  if (w) { try { w.opener = null; } catch { /* */ } w.location.href = make(link); }
+  else window.open(make(link), '_blank', 'noopener,width=600,height=520');
+}
+async function shareActionEmail() {
   dismissShareToast();
   const subject = 'Check out this neuron in EyeWire II';
-  const body = `${window.location.href}\n`;
+  const body = `${await viewShareUrl()}\n`;
   window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 function shareActionX() {
   dismissShareToast();
   const text = 'Check out this neuron in EyeWire II';
-  const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(window.location.href)}`;
-  window.open(url, '_blank', 'noopener,width=600,height=520');
+  void openShareWindow(link => `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(link)}`);
 }
 function shareActionFacebook() {
   dismissShareToast();
   // quote= prefills the post text; the link preview comes from the page's
   // Open Graph tags (index.html).
   const quote = 'Check out this neuron in EyeWire II';
-  const url = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(window.location.href)}&quote=${encodeURIComponent(quote)}`;
-  window.open(url, '_blank', 'noopener,width=600,height=520');
+  void openShareWindow(link => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}&quote=${encodeURIComponent(quote)}`);
 }
 
 onMounted(() => {
@@ -242,6 +283,9 @@ onMounted(() => {
 
   // Tag mode: global hotkey (Shift+T) and the palette command's event.
   document.addEventListener('nge:photo-mode', () => { showPhotoMode.value = true; });
+  document.addEventListener('nge:lab-meeting', () => { if (labMeetingInMenu.value) showLabMeeting.value = true; });
+  // From the profile's Quests card: the leaderboard, on its Quests tab (it reads the tab from localStorage).
+  document.addEventListener('nge:open-leaderboard', () => { showLeaderboard.value = true; });
   document.addEventListener('nge:open-arcade', () => { if (ARCADE_ENABLED) showArcade.value = true; });
   document.addEventListener('nge:toggle-tag-mode', (() => {
     showTagMode.value = !showTagMode.value;
@@ -276,8 +320,10 @@ onMounted(() => {
       if (!showCellLibrary.value) cellLibraryInitialTab.value = undefined;
       showCellLibrary.value = !showCellLibrary.value;
     }
-    // Shift+N: the Lantern, on and off.
-    if (!typing && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'N' || e.key === 'n')) {
+    // Ctrl+L (Cmd+L on a Mac): the Lantern, on and off (Ames 2026-11-16).
+    // It had Shift+N, which now adds a new layer. The browser's own Ctrl+L
+    // (to the address bar) gives way while the page has the keyboard.
+    if (!typing && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'KeyL' || e.key === 'l' || e.key === 'L')) {
       e.preventDefault();
       e.stopImmediatePropagation();
       toggleLantern();
@@ -296,7 +342,7 @@ onMounted(() => {
     }
     // Plain H opens Highlight too (Ames 2026-11-12; it opened neuroglancer's
     // out of date controls list). Once open, H is held to place a point
-    // (HighlightModePanel), so it does not close it: Shift+H or its × does.
+    // (HighlightModePanel), so its quick tap closes it there: Shift+H or the × does too.
     if (!typing && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (e.key === 'h' || e.key === 'H')
         && !showHighlight.value && !highlightOff.value) {
       e.preventDefault();
@@ -344,6 +390,52 @@ onMounted(() => {
     if (e.detail?.tab) profileInitialTab.value = e.detail.tab;
     showProfile.value = true;
   }) as EventListener);
+  // Links from the Access page, used once (the address drops them):
+  // "?review=<id>" (Review their examples) opens that request in the view;
+  // "?admin=access" opens Admin Hub > Access requests;
+  // "?player=<id>" (their Pyr username) opens that player's profile.
+  // They wait for the admin sign-in. Kept for this tab a little while, since
+  // a fresh Pyr reloads once to load its start view and that reload lost
+  // them (Ames 2026-11-19: the link "opened" Pyr and nothing else).
+  try {
+    const PENDING = 'nge-open-from-link';
+    const u = new URL(window.location.href);
+    const player = u.searchParams.get('player') || '';
+    const review = /^\d+$/.test(u.searchParams.get('review') || '') ? Number(u.searchParams.get('review')) : 0;
+    const fresh = { review, access: u.searchParams.get('admin') === 'access', player: /^[0-9a-f-]{36}$/i.test(player) ? player : '', at: Date.now() };
+    if (u.searchParams.has('admin') || u.searchParams.has('player') || u.searchParams.has('review')) {
+      u.searchParams.delete('admin'); u.searchParams.delete('player'); u.searchParams.delete('review');
+      history.replaceState(history.state, '', u.toString());
+      if (fresh.review || fresh.access || fresh.player) { try { sessionStorage.setItem(PENDING, JSON.stringify(fresh)); } catch { /* used now only */ } }
+    }
+    let want = fresh;
+    if (!(want.review || want.access || want.player)) {
+      try { want = JSON.parse(sessionStorage.getItem(PENDING) || 'null') || want; } catch { /* none */ }
+    }
+    if (Date.now() - (want.at || 0) > 2 * 60 * 1000) { try { sessionStorage.removeItem(PENDING); } catch { /* */ } want = { ...want, review: 0, access: false, player: '' }; }
+    if (want.review || want.access || want.player) {
+      const stop = watch(() => backendStore.isAdmin, admin => {
+        if (!admin) return;
+        queueMicrotask(() => stop());
+        // Done once this page has stayed up a moment (no reload after it).
+        setTimeout(() => { try { sessionStorage.removeItem(PENDING); } catch { /* */ } }, 20000);
+        // "?review=<id>": straight into that request's examples in the view;
+        // Admin Hub > Access requests if it cannot be found.
+        // After the start view has loaded, so it does not replace theirs.
+        if (want.review) {
+          setTimeout(() => {
+            void reviewRequestById(want.review).catch(() => false).then(ok => {
+              if (!ok) { profileUserId.value = null; profileInitialTab.value = 'access'; showProfile.value = true; }
+            });
+          }, 2500);
+          return;
+        }
+        if (want.access) { profileUserId.value = null; profileInitialTab.value = 'access'; }
+        else { profileUserId.value = want.player; profileInitialTab.value = undefined; }
+        showProfile.value = true;
+      }, { immediate: true });
+    }
+  } catch { /* the link just opens Pyr */ }
 
   // Detect Share button click → show "Link copied" toast
   const topBar = document.getElementById('insertNGTopBar');
@@ -375,6 +467,9 @@ const currentDatasetName = computed(() => {
 const currentDatasetAbbrev = computed(() => {
   void layersStoreForLabel.activeLayers.size;
   const a = datasetAbbrev(currentSegLayerName());
+  // On a phone the dataset's icon says "Data": the name alone, so the
+  // profile and leaderboard buttons fit (Ames 2026-11-27: "some of the buttons are cut off").
+  if (isMobileRef.value) return a || 'Data';
   return a ? `Data: ${a}` : 'Dataset';
 });
 /** Set when Highlight mode cannot work on the dataset on screen: the spray
@@ -423,6 +518,23 @@ function openWeekRecap() {
 }
 const showRecap = ref(false);
 const showFeedback = ref(false);
+// The screenshot key (F9 or Alt+Shift+S, report 644): the page is copied on
+// the key press, then the report form opens with it (util/report_capture.ts).
+const quickShot = ref<HTMLCanvasElement | null>(null);
+const onQuickShot = ((e: CustomEvent) => {
+  if (!(e.detail instanceof HTMLCanvasElement)) return;
+  quickShot.value = e.detail;
+  showFeedback.value = true;
+}) as EventListener;
+let removeShotKey: (() => void) | null = null;
+onMounted(() => {
+  removeShotKey = installShotKey();
+  document.addEventListener(QUICK_SHOT_EVENT, onQuickShot);
+});
+onUnmounted(() => {
+  removeShotKey?.();
+  document.removeEventListener(QUICK_SHOT_EVENT, onQuickShot);
+});
 // Nurro's joke profile, opened from Nurro's name in chat.
 const showNurroProfile = ref(false);
 document.addEventListener('nge:open-nurro-profile', () => { showNurroProfile.value = true; });
@@ -442,10 +554,19 @@ function maybeOpenLeaderboardOnArrival() {
   // Not over a showcase view like MEC's cell types (Ames 2026-09-29).
   if (isShowcaseHash() || showcaseOpened()) return;
   if (document.body.classList.contains('nge-mobile')) return;
+  // The trees' share links: the tree alone, for players too (Ames 2026-12-04).
+  if (TREE_VIEW) return;
   if (document.querySelector('.introductionStep, .nge-overlay-blocker')) return;
   try { sessionStorage.setItem('nge-lb-greeted', '1'); } catch { /* private mode */ }
-  leaderboardPeek.value = true;
-  showLeaderboard.value = true;
+  // The default greeting on arrival (popup_queue.ts): it opens only when
+  // nothing else popped up or waits (a new Achievement, the username or
+  // Retina question show instead). It is a side panel, so it never holds
+  // the line for the others. A few seconds' wait lets those arrive first.
+  setTimeout(() => {
+    if (!quietArrival() || showLeaderboard.value || showDatasetStats.value) return;
+    leaderboardPeek.value = true;
+    showLeaderboard.value = true;
+  }, 4000);
 }
 // Dataset Stats: what has been done on a dataset. It is a tab of the profile
 // (toolbar icon, Switch Dataset panel, command list). This is the narrow
@@ -616,12 +737,33 @@ function sprayHighlightIcon() {
 const showFlightMode = ref(false);
 // Photo mode (Ames 2026-10-20): from the Share toast and the palette.
 const showPhotoMode = ref(false);
+// Lab meeting (Ames 2026-12-05): her December 7 talk as a show. Held: on the
+// live site only admins have the menu entry, until LAB_MEETING_FOR_PLAYERS is
+// set. Preview sites and a developer's machine show it to anyone, for testing.
+// Only an admin (or a developer's machine) gets the full talk; everyone else
+// gets the player version.
+const showLabMeeting = ref(false);
+const LAB_DEV_HOST = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+// Open to everyone, the full talk (Ames 2026-12-07: "open them to everyone and I want the players to see the full talk").
+const labMeetingFull = computed(() => backendStore.isAdmin || LAB_DEV_HOST || LAB_MEETING_FOR_PLAYERS);
+const labMeetingInMenu = computed(() => backendStore.isAdmin || LAB_MEETING_FOR_PLAYERS || !IS_LIVE_SITE);
 // The Pyr Arcade (Ames 2026-10-20): from the menu and the palette. Held back
 // for now (Ames: "remind me to add it at a later time for like new years"):
 // set ARCADE_ENABLED to true, with a changelog entry, to open it to players.
 const showArcade = ref(false);
 const konamiBuf: string[] = [];
 const showDatasetSelector = ref(false);
+// The tree's share link (Ames 2026-12-02: "if you click switch dataset on
+// this page, it should take you to sign up for early access"): the datasets
+// need a sign in, so every way to them (button, Ctrl+D, the palette) opens
+// a card instead (Ames 2026-12-04): over to the other tree, or to the sign
+// up on connectome.quest. The tree stays.
+const showTreeDoor = ref(false);
+watch(showDatasetSelector, on => {
+  if (!on || !TREE_VIEW) return;
+  showDatasetSelector.value = false;
+  showTreeDoor.value = true;
+});
 const showNotifications = ref(false);
 
 // ── Mobile mode: welcome sheet + bottom nav ─────────────────────────────
@@ -671,7 +813,8 @@ function exploreWithoutLogin() {
     if (localStorage.getItem(MOBILE_TOUR_SEEN_KEY) === '1') return;
     localStorage.setItem(MOBILE_TOUR_SEEN_KEY, '1');
   } catch { /* private mode: run it, better than a silent blank */ }
-  setTimeout(() => { showMobileTour.value = true; }, 900);
+  // One popup at a time (popup_queue.ts).
+  setTimeout(() => { void takeTurn('mobile-tour', () => showMobileTour.value).then(ok => { if (ok) showMobileTour.value = true; }); }, 900);
 }
 
 const MOBILE_TOUR_SEEN_KEY = 'nge_mobile_tour_seen_v1';
@@ -1004,7 +1147,16 @@ const toolbarActions: Record<string, ToolbarAction> = {
   leaderboard: { action: () => { showLeaderboard.value = true; } },
   datasetStats: { action: () => { if (showDatasetStats.value) showDatasetStats.value = false; else openDatasetStatsHome(); } },
   quest:       { action: () => { showQueue.value = !showQueue.value; }, badge: () => queueStore.pendingCount() },
-  cells:       { action: () => { cellLibraryInitialTab.value = undefined; showCellLibrary.value = !showCellLibrary.value; } },
+  cells:       { action: () => {
+    // Open but out of sight (its slim row steps aside for the Sandbox Playing
+    // box): show it in full, never close it (Ames 2026-11-14: the button lit
+    // up and "nothing happens").
+    if (showCellLibrary.value && document.body.classList.contains('nge-cm-owns') && document.querySelector('.nge-cl-panel--slim')) {
+      document.dispatchEvent(new CustomEvent('nge:cl-expand'));
+      return;
+    }
+    cellLibraryInitialTab.value = undefined; showCellLibrary.value = !showCellLibrary.value;
+  } },
   batch:       { action: () => { showBatchProcessor.value = !showBatchProcessor.value; } },
   // Toolbar camera (Amy): the same Save screenshot dialog the palette opens.
   screenshot:  { action: () => { showScreenshotDialog.value = true; } },
@@ -1032,6 +1184,9 @@ const toolbarActions: Record<string, ToolbarAction> = {
 };
 
 /** The phone bell's count: in player view, without admin and triage notes. */
+/** A red count reads 9+ past nine, so a player back after a while is not
+ *  greeted by a big number (Ames 2026-11-20). */
+const capCount = (n: number): string => (n > 9 ? '9+' : String(n));
 const mobileNotifCount = computed(() => backendStore.unreadNotificationCount - (backendStore.showAdminUi ? 0 : backendStore.unreadStaffNotificationCount));
 
 const toolbarDefs = computed<ToolbarIcon[]>(() => {
@@ -1265,6 +1420,7 @@ const tuckedNotifCount = computed(() => barTucked.value
   ? Math.max(0, backendStore.unreadNotificationCount - backendStore.unreadStaffNotificationCount) : 0);
 let notifDot: HTMLButtonElement | null = null;
 let notifDotTimer: ReturnType<typeof setInterval> | null = null;
+let notifDotHtml = '';
 function placeNotifDot() {
   const n = tuckedNotifCount.value;
   if (!n) { notifDot?.remove(); return; }
@@ -1277,8 +1433,16 @@ function placeNotifDot() {
     for (const t of ['pointerdown', 'mousedown', 'wheel']) notifDot.addEventListener(t, e => e.stopPropagation());
   }
   const bell = toolbarDefs.value.find(d => d.id === 'notif')?.svg ?? '';
-  notifDot.innerHTML = `<span class="nge-notif-dot-icon">${bell}</span><span>${n}</span>`;
-  notifDot.title = `${n} unread notification${n === 1 ? '' : 's'}. Click to open them.`;
+  // Only rewritten when it says something new: this runs every second.
+  const html = `<span class="nge-notif-dot-icon">${bell}</span><span>${capCount(n)}</span>`;
+  if (notifDotHtml !== html) {
+    notifDotHtml = html;
+    notifDot.innerHTML = html;
+    notifDot.title = `${n} unread notification${n === 1 ? '' : 's'}. Click to open them.`;
+  }
+  // Already in a 3D panel that is still shown: nothing to look for.
+  const at = notifDot.parentElement;
+  if (at && at.classList.contains('nge-3d-panel') && at.isConnected && at.offsetWidth > 0) return;
   // The 3D view is rebuilt when the layout changes, so look for it each time.
   const panel = [...document.querySelectorAll<HTMLElement>('.nge-3d-panel')].find(p => p.offsetWidth > 0);
   const home = panel ?? document.body;
@@ -1299,6 +1463,8 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <LanternBar />
   <!-- <annotation-panel /> --> <!-- Hidden: users pick cells from Cell Library instead -->
   <achievement-toast />
+  <community-milestone />
+  <play-takeover />
   <staging-announcement />
   <!-- Test sites only (util/toolbar_staging.ts). -->
   <staging-test-panel v-if="STAGING_TEST_AVAILABLE" />
@@ -1326,6 +1492,10 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <test-queue-card />
   <!-- Help requests now live in Cell Library's Help tab -->
   <proofreading-queue-panel v-if="showQueue" @hide="showQueue = false" />
+  <!-- Race the Lab (Ames 2026-11-30): the 18 ganglion cells before the class gets them. -->
+  <RaceTheLabCard />
+  <RaceCheer />
+  <RaceAwards />
   <cell-library-panel v-if="showCellLibrary" :initial-tab="cellLibraryInitialTab" @hide="showCellLibrary = false; cellLibraryInitialTab = undefined" />
   <batch-processor-panel v-if="showBatchProcessor" @hide="showBatchProcessor = false" />
   <tag-mode-panel v-if="showTagMode" @hide="showTagMode = false" />
@@ -1337,13 +1507,18 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <flight-mode v-if="showFlightMode" @hide="showFlightMode = false" />
   <photo-mode v-if="showPhotoMode" @hide="showPhotoMode = false" />
   <pyr-arcade v-if="showArcade" @hide="showArcade = false" />
+  <lab-meeting-show v-if="showLabMeeting" :full="labMeetingFull" @hide="showLabMeeting = false" />
   <volumes-overlay v-visible="showModal" @hide="showModal = false" />
   <dataset-selector-panel v-if="showDatasetSelector" @hide="showDatasetSelector = false" />
+  <TreeDoorPrompt v-if="showTreeDoor" :fly="FLY_TREE_VIEW" @close="showTreeDoor = false" />
+  <TreeInfoBox v-if="TREE_VIEW" :fly="FLY_TREE_VIEW" />
+  <ForestBar v-if="FOREST_VIEW" />
+  <MenorahBar v-if="MENORAH_VIEW" />
   <!-- Invite only for now (Ames 2026-10-24): players not on Pilot testers. -->
   <beta-gate />
   <principles-gate />
   <user-profile-panel v-if="showProfile" :key="profileKey" :view-user-id="profileUserId" :initial-tab="profileInitialTab" @hide="onProfileHide" @open-settings="profileInitialTab = 'settings'; showProfile = true" />
-  <feedback-modal v-if="showFeedback" @hide="showFeedback = false" />
+  <feedback-modal v-if="showFeedback" :quick-shot="quickShot" @hide="showFeedback = false; quickShot = null" />
   <nurro-profile v-if="showNurroProfile" @hide="showNurroProfile = false" />
   <!-- Always a peek on desktop (Ames 2026-09-30): no dim, the site stays usable, a click elsewhere puts it away (except on the bug report, #512). Phones keep the sheet. -->
   <leaderboard-panel v-if="showLeaderboard" :peek="leaderboardPeek || !isMobileRef" @hide="showLeaderboard = false; leaderboardPeek = false" />
@@ -1355,6 +1530,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <!-- Each gem's answer on the spot; the start of a Hunt (Ames 2026-10-21) -->
   <hunt-gem-fx />
   <hunt-begins @open="openHunt" />
+  <black-friday-banner />
   <hunt-opening />
   <notification-feed-panel :visible="showNotifications" @hide="showNotifications = false" @open-help="cellLibraryInitialTab = 'help'; showCellLibrary = true" />
   <chat-panel v-if="showChat" @hide="showChat = false" />
@@ -1375,6 +1551,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
     @hide="showAssistant = false"
   />
   <div id="extensionBar" @focusin="onBarFocusIn" @focusout="onBarFocusOut">
+    <holiday-lights />
     <div class="ng-extend-logo">
       <!-- Click → hard refresh. Reloads the bundle from the server (skips
            the disk cache so a freshly-deployed JS hits the user without a
@@ -1409,6 +1586,12 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
     <button v-if="play.on && offersChoice()" class="nge-play-switch" type="button" @click="choosePlay"
             title="Change what you play, or stop playing" aria-label="Change what you play, or stop playing">
       <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4h7.5M7.5 2l2 2-2 2M10 8H2.5M4.5 6l-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <!-- Everywhere else (MEC, the Sandbox) there is nothing to switch to, so
+         the small button stops playing (Ames 2026-11-14: no way out on MEC). -->
+    <button v-else-if="play.on" class="nge-play-switch" type="button" @click="stopPlay"
+            title="Stop playing" aria-label="Stop playing">
+      <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg>
     </button>
     <div id="insertNGTopBar" class="flex-fill"></div>
     <transition name="nge-share-toast">
@@ -1571,7 +1754,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         @dragleave="onIconDragLeave(icon.id)"
         @drop="onIconDrop($event, icon.id)"
         @click="icon.action()"
-      ><span v-if="icon.svg" v-html="icon.svg"></span><img v-else-if="icon.img" :src="icon.img" class="nge-toolbar-icon-img" /><template v-else>{{ icon.emoji }}</template><span v-if="icon.badge && icon.badge() > 0" class="nge-toolbar-badge" :class="{ 'nge-toolbar-badge--chat': icon.id === 'chat', 'nge-toolbar-badge--beside': icon.adminBadge && icon.adminBadge() > 0 }">{{ icon.badge() }}</span><span v-if="icon.adminBadge && icon.adminBadge() > 0" class="nge-toolbar-badge nge-toolbar-badge--admin" :title="`${icon.adminBadge()} unread in Admin`">{{ icon.adminBadge() }}</span></button>
+      ><span v-if="icon.svg" v-html="icon.svg"></span><img v-else-if="icon.img" :src="icon.img" class="nge-toolbar-icon-img" /><template v-else>{{ icon.emoji }}</template><span v-if="icon.badge && icon.badge() > 0" class="nge-toolbar-badge" :class="{ 'nge-toolbar-badge--chat': icon.id === 'chat', 'nge-toolbar-badge--beside': icon.adminBadge && icon.adminBadge() > 0 }">{{ capCount(icon.badge()) }}</span><span v-if="icon.adminBadge && icon.adminBadge() > 0" class="nge-toolbar-badge nge-toolbar-badge--admin" :title="`${icon.adminBadge()} unread in Admin`">{{ icon.adminBadge() }}</span></button>
     </div>
 
     <!-- Player view (Ames 2026-10-25): an admin seeing the game as players do.
@@ -1595,16 +1778,44 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
              The Merge / Split / Find path video links were dropped: those
              tools live in the top bar, and the Cut & Merge tutorial covers
              them (the Find Path video stays in the Ask dock / Ctrl+K). -->
+        <!-- The big tree's share link (util/neuron_lights.ts): only what works
+             there, signed out, on the tree (Ames 2026-12-02: "do any of the
+             hamburger menu options work?"). -->
+        <template v-if="!TREE_VIEW">
         <li class="nge-menu-heading" @click.stop>Guided tour</li>
         <li>
           <div class="logoutButton button nge-menu-item" @click="tutorialStore.activeTutorial = 4; tutorialStore.setTutorialStep(0); closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🧭</span><span>Site Tour</span>
           </div>
         </li>
+        <!-- The new player Starship tour, played again any time (Ames
+             2026-11-17: the chat rocket is retired, so this is the way back). -->
+        <li>
+          <div class="logoutButton button nge-menu-item" @click="closeHamburger(); playIntro()">
+            <span class="nge-menu-num nge-menu-num--icon">🚀</span><span>Starship Tour</span>
+          </div>
+        </li>
+        <!-- Lab meeting (Ames 2026-12-05): admins only on the live site until it is launched. -->
+        <li v-if="labMeetingInMenu">
+          <div class="logoutButton button nge-menu-item" @click="closeHamburger(); showLabMeeting = true">
+            <span class="nge-menu-num nge-menu-num--icon">🎬</span><span>Lab meeting, Dec 7</span>
+          </div>
+        </li>
+        <!-- For the talk's demos (Ames 2026-12-07): two parts of the Starship tour, one click each. -->
+        <li v-if="labMeetingInMenu">
+          <div class="logoutButton button nge-menu-item" @click="closeHamburger(); replayMicronsJump()">
+            <span class="nge-menu-num nge-menu-num--icon">🚀</span><span>Demo: warp to MICrONS</span>
+          </div>
+        </li>
+        <li v-if="labMeetingInMenu">
+          <div class="logoutButton button nge-menu-item" @click="closeHamburger(); jumpToIntroStep('spike')">
+            <span class="nge-menu-num nge-menu-num--icon">⚡</span><span>Demo: fire an action potential</span>
+          </div>
+        </li>
         <li class="nge-menu-heading" @click.stop>Tutorials</li>
         <li>
           <div class="logoutButton button nge-menu-item" @click="tutorialStore.activeTutorial = 1; tutorialStore.setTutorialStep(0); closeHamburger()">
-            <span class="nge-menu-num">1</span><span>Get Started</span>
+            <span class="nge-menu-num">1</span><span>Get Started</span><span v-if="tutorialsDone.has(1)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
         <li>
@@ -1612,26 +1823,26 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
                start goes through a gate (tutorial-3.ts) that offers a place in
                line when the cells are held. -->
           <div class="logoutButton button nge-menu-item" @click="startTutorial(3); closeHamburger()">
-            <span class="nge-menu-num">2</span><span>Merge</span>
+            <span class="nge-menu-num">2</span><span>Merge</span><span v-if="tutorialsDone.has(3)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
         <li>
           <div class="logoutButton button nge-menu-item" @click="startTutorial(5); closeHamburger()">
-            <span class="nge-menu-num">3</span><span>Cut</span>
+            <span class="nge-menu-num">3</span><span>Cut</span><span v-if="tutorialsDone.has(5)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
         <!-- Annotations (Ames 2026-10-23, player report 220): layers, color,
              stepping, more than one layer, the tools and Size, Find Path. -->
         <li>
           <div class="logoutButton button nge-menu-item" @click="tutorialStore.activeTutorial = 15; tutorialStore.setTutorialStep(0); closeHamburger()">
-            <span class="nge-menu-num">4</span><span>Annotations</span>
+            <span class="nge-menu-num">4</span><span>Annotations</span><span v-if="tutorialsDone.has(15)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
         <!-- Advanced Interface after Merge, Cut and Annotations (Ames
              2026-11-12: Annotations straight after Cut). -->
         <li>
           <div class="logoutButton button nge-menu-item" @click="tutorialStore.activeTutorial = 2; tutorialStore.setTutorialStep(0); closeHamburger()">
-            <span class="nge-menu-num">5</span><span>Advanced Interface</span>
+            <span class="nge-menu-num">5</span><span>Advanced Interface</span><span v-if="tutorialsDone.has(2)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
         <!-- Retina access (Ames 2026-10-16): the Dataset Access form, in the
@@ -1675,9 +1886,10 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         <li class="nge-menu-heading" @click.stop>Quests</li>
         <li>
           <div class="logoutButton button nge-menu-item" @click="startTutorial(14); closeHamburger()">
-            <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>Cilia Quest Training</span>
+            <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>Cilia Quest Training</span><span v-if="tutorialsDone.has(14)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
+        </template>
         <li class="nge-menu-heading" @click.stop>Just for fun</li>
         <!-- Mind Control, the mini game (Ames 2026-11-13: "can we put this game
              as a link in the Pyr hamburger menu too?"): for everybody on a test
@@ -1700,8 +1912,62 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         <li class="nge-menu-heading" @click.stop>Learn more</li>
         <!-- The Proofreading Guide link was taken out (Ames 2026-10-16): the old
              guide no longer matches Pyr. -->
+        <!-- The tree's share link (Ames 2026-12-02): the way in to Pyr, and
+             our pictures of brains to look at next. -->
+        <!-- The two trees, each a link away from the other; the fly's cell
+             itself in FlyWire (Ames 2026-12-04). -->
+        <li v-if="FOREST_OPEN && TREE_VIEW && !FOREST_VIEW">
+          <a class="logoutButton button nge-menu-item" href="/?tree=forest" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🌲</span><span>See the neuron forest</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW && (!FLY_TREE_VIEW || FOREST_VIEW)">
+          <a class="logoutButton button nge-menu-item" href="/?tree=fly" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🪰</span><span>See the fly's tree</span>
+          </a>
+        </li>
+        <li v-if="FLY_TREE_VIEW || MENORAH_VIEW || FOREST_VIEW">
+          <a class="logoutButton button nge-menu-item" href="/?tree" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🎄</span><span>See the mouse's tree</span>
+          </a>
+        </li>
+        <li v-if="FLY_TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://codex.flywire.ai/app/cell_details?data_version=783&amp;root_id=720575940626979621" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🔗</span><span>This CT1 cell in FlyWire ↗</span>
+          </a>
+        </li>
+        <li v-if="FLY_TREE_VIEW || MENORAH_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://flywire.ai" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>FlyWire ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://connectome.quest/access.html#request" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">✨</span><span>Request early access to Pyr ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://whatisabrain.com/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>What's a brain? ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://amyleesterling.github.io/retina/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">👁️</span><span>The retina ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://amyleesterling.github.io/microns/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🌌</span><span>Mouse cortex (MICrONS) ↗</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://amyleesterling.github.io/human-brain/" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>A cubic millimeter of human brain ↗</span>
+          </a>
+        </li>
         <!-- Laid out like the other rows, so it lines up on the left (Ames 2026-10-24). -->
-        <li>
+        <li v-if="!TREE_VIEW">
           <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://forum.eyewire.org" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">💬</span><span>Forum ↗</span>
           </a>
@@ -1768,7 +2034,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
     <button :class="{ 'nge-mnav--active': showNotifications }" data-mnav="alerts" @click="showNotifications = !showNotifications">
       <span class="nge-mnav-icon">🔔</span>
       <span class="nge-mnav-label">Notifs</span>
-      <span v-if="mobileNotifCount > 0" class="nge-mnav-badge">{{ mobileNotifCount }}</span>
+      <span v-if="mobileNotifCount > 0" class="nge-mnav-badge">{{ capCount(mobileNotifCount) }}</span>
     </button>
     <button :class="{ 'nge-mnav--active': showMobileWelcome }" data-mnav="guide" @click="showMobileWelcome = true">
       <span class="nge-mnav-icon">✨</span>
@@ -1857,6 +2123,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
 }
 
 #extensionBar {
+  position: relative;   /* the holiday lights hang along its top edge */
   display: flex;
   height: 40px;
   align-items: center;
@@ -2809,7 +3076,9 @@ body.nge-calm .nge-icon-btn--fresh { animation: none; box-shadow: 0 0 0 2px rgba
   background-color: rgba(255, 255, 255, 0.04);
 }
 
-#hamburger li a {
+/* Links that are menu rows take the rows' own color (Ames 2026-12-02: Terms
+   and Privacy "the same color as keyboard shortcuts"). */
+#hamburger li a:not(.button) {
   color: unset;
   text-decoration: unset;
   font-size: inherit;
@@ -2836,6 +3105,7 @@ body.nge-calm .nge-icon-btn--fresh { animation: none; box-shadow: 0 0 0 2px rgba
   margin-top: 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
+#hamburger li a.nge-menu-item { text-decoration: none; }
 #hamburger li .nge-menu-item {
   display: inline-flex;
   align-items: center;
@@ -2864,6 +3134,8 @@ body.nge-calm .nge-icon-btn--fresh { animation: none; box-shadow: 0 0 0 2px rgba
 }
 /* The Site Tour's compass sits in the same circle as the numbers. */
 .nge-menu-num--icon { font-size: 10px; line-height: 1; }
+/* A finished tutorial: a green check after its name (Nseraf #575). */
+.nge-menu-done { margin-left: 2px; color: #5fe0a0; font-weight: 700; font-size: 13px; text-shadow: 0 0 6px rgb(95 224 160 / .45); }
 /* The Hunt pill (Ames 2026-10-20; restyled 2026-10-21, "does not look good"): an instrument chip like
    the Hunt box, a gold hairline while a Hunt runs, the word in Orbitron and a steady countdown. The
    doubled class wins over the top bar's own button rules, which had flattened it. No pulsing. */
@@ -2891,7 +3163,7 @@ button.nge-hunt-pill.nge-hunt-pill--live:hover, button.nge-hunt-pill.nge-hunt-pi
    goes. body.nge-bar-tucked: it is up, out of sight. `top` slides it rather
    than a transform, so the bar's fixed position children (share toast) keep
    the window as their frame. */
-body.nge-bar-autohide .ng-extend {
+body.nge-bar-autohide #vueMain > .ng-extend {
   position: relative;
   flex: 0 0 0;
   height: 0;

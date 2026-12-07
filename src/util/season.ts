@@ -3,8 +3,11 @@
  *
  * - Fall (22 September to the end of Thanksgiving week): leaves fall from
  *   the top of the screen now and then (src/util/leaves.ts).
- * - Thanksgiving week: the turkey walks along the bottom of the screen
+ * - The Sunday before Thanksgiving through Thanksgiving Day: the turkey
+ *   walks along the bottom of the screen
  *   (src/util/turkey.ts).
+ * - The holidays (1 December to New Year's Day): a string of colored lights
+ *   hangs along the top bar (src/components/HolidayLights.vue).
  * - Highlight's point burst takes a seasonal shape (Nseraf's idea, report #342;
  *   the cut, merge and Find Path bursts stay plain dots, Ames 2026-11-04):
  *   bats from late September to the end of October, leaves in November
@@ -46,6 +49,68 @@ export function thanksgivingWeek(now = seasonToday()): boolean {
 export function fallSeason(now = seasonToday()): boolean {
   const y = now.getFullYear(), t = now.getTime();
   return t >= dayStart(y, 8, 22) && t < dayStart(y, 10, thanksgiving(y).getDate() + 4);
+}
+
+/** The tree's share link (?tree in the address) keeps its lights, ornaments
+ *  and snow all year (Ames 2026-12-04: a link "that will last", for a museum
+ *  to pass around and display). */
+const treeLink = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
+
+/** The holidays, for the top bar's string of lights: 1 December to New Year's Day. */
+export function holidaySeason(now = seasonToday()): boolean {
+  if (treeLink) return true;
+  const m = now.getMonth();
+  return m === 11 || (m === 0 && now.getDate() === 1);
+}
+
+/** The lit neuron wears its ornaments from 7 December (Ames 2026-12-01: "maybe
+ *  one new thing each week") to the end of the holidays. */
+export function baublesUp(now = seasonToday()): boolean {
+  if (treeLink) return true;
+  return holidaySeason(now) && (now.getMonth() === 0 || now.getDate() >= 7);
+}
+
+/** Snow at the lit neuron: the last week of December, and New Year's Day
+ *  (Ames 2026-12-01). */
+export function snowSeason(now = seasonToday()): boolean {
+  if (treeLink) return true;
+  return holidaySeason(now) && (now.getMonth() === 0 || now.getDate() >= 25);
+}
+
+/** The first evening of Hanukkah, by year: [month (0 = January), day]. */
+const HANUKKAH: Record<number, [number, number]> = {
+  2025: [11, 14], 2026: [11, 4], 2027: [11, 24], 2028: [11, 12], 2029: [11, 1], 2030: [11, 20],
+  2031: [11, 9], 2032: [10, 27], 2033: [11, 16], 2034: [11, 6], 2035: [11, 25], 2036: [11, 13],
+};
+/** Which night of Hanukkah it is, where the page is being looked at: 1 to 8,
+ *  from 5 in the evening of each night until 5 the next evening (the candles
+ *  of the night before stay lit by day). Once the eight nights are over the
+ *  whole menorah stays lit until the next Hanukkah begins (Ames 2026-12-06:
+ *  "make sure it updates with hanukkah day"). ?night=3 in the address shows
+ *  any night, and ?night=0 the shamash alone. */
+export function hanukkahNight(now = new Date()): number {
+  try {
+    const q = parseInt(new URLSearchParams(location.search).get('night') || '', 10);
+    if (q >= 0 && q <= 8) return q;
+  } catch { /* by the date */ }
+  // The festival that began most recently: December's may run into January.
+  for (const y of [now.getFullYear(), now.getFullYear() - 1]) {
+    const d = HANUKKAH[y];
+    if (!d) continue;
+    const n = Math.floor((now.getTime() - new Date(y, d[0], d[1], 17, 0, 0).getTime()) / 86_400_000) + 1;
+    if (n >= 1) return Math.min(8, n);
+  }
+  return 8;
+}
+/** Is it one of the eight nights now (and not the lit menorah of afterward)? */
+export function hanukkahNow(now = new Date()): boolean {
+  for (const y of [now.getFullYear(), now.getFullYear() - 1]) {
+    const d = HANUKKAH[y];
+    if (!d) continue;
+    const days = (now.getTime() - new Date(y, d[0], d[1], 17, 0, 0).getTime()) / 86_400_000;
+    if (days >= 0 && days < 8) return true;
+  }
+  return false;
 }
 
 /** Easter Sunday (Western), worked out for any year (the Gregorian computus). */

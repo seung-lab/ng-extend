@@ -10,12 +10,60 @@ import {openCellHistory} from '../util/cell_history';
 import {setStatedColor} from './widget_utils';
 import {SegmentationUserLayer} from 'neuroglancer/segmentation_user_layer';
 import {currentCellTypes, cellTypeLabel} from '../datasets';
+import {nicknameOf, ensureNicknames} from '../util/nicknames';
 import {planMenuCompletion, finishMenuCompletion, needsCompletionDetails, reopenAfterUnmark} from '../util/menu_complete';
 import {askCompletionDetails, type CompletionDetails} from '../util/completion_details';
 import {completeStatusesFor, CANT_COMPLETE, AXON_COMPLETE, marksProofread} from '../sheet_sync';
 import {getCellStatus, setCellComplete, saveCellType, CellStatus, getLastCompletionProblem, getLastCellTypeProblem, activeCaveServer, labelAxonComplete} from './lightbulb_service';
 
 /** The name Pyr shows for a cell: its type, with its classification. */
+/** What a segment row's ID chip shows: your nickname (Nseraf, report 602:
+ *  it replaces the ID, as a cell type does), else the cell's type, else the
+ *  ID. The ID stays in the tooltip, on the copy button, and under the name
+ *  with "Show the segment ID under a cell's label". Returns the label. */
+export function applyRowLabel(row: HTMLElement): string {
+  const idEl = row.querySelector('.neuroglancer-segment-list-entry-id') as HTMLElement|null;
+  if (!idEl) return '';
+  const badge = row.querySelector('.nge-label-badge') as HTMLElement|null;
+  const segId = (idEl.textContent || '').trim();
+  const type = idEl.dataset.ngeType || '';
+  ensureNicknames();
+  const nick = nicknameOf(segId) || '';
+  const label = nick || type;
+  const NL = String.fromCharCode(10);
+  if (label) {
+    idEl.dataset.ngeLabel = label;
+    idEl.title = nick
+      ? [`${nick} (your nickname, only you see it)`, ...(type ? ['', type, ...explainCellType(type)] : []), '', `ID ${segId} (copy button on the left)`].join(NL)
+      // Abbreviations written out (Ames: "hover tips to write out acronyms").
+      : [type, ...explainCellType(type), '', `ID ${segId} (copy button on the left)`].join(NL);
+    idEl.classList.toggle('nge-id-nick', !!nick);
+    // Drawn under the label only with "Show the segment ID under a cell's
+    // label" on (body.nge-seg-show-id, ng-override.css).
+    if (badge) badge.dataset.segId = segId;
+  } else {
+    if (badge) delete badge.dataset.segId;
+    delete idEl.dataset.ngeLabel;
+    idEl.classList.remove('nge-id-nick');
+    idEl.removeAttribute('title');
+  }
+  const wasLabelled = row.classList.contains('nge-seg-labelled');
+  row.classList.toggle('nge-seg-labelled', !!label);
+  // With the segment ID shown under the label, a row that gains or loses
+  // its label changes height: tell its virtual list (move_to_segment_patch.ts).
+  if (wasLabelled !== !!label && document.body.classList.contains('nge-seg-show-id')) {
+    for (let el = row.parentElement; el; el = el.parentElement) {
+      const vl = (el as any).__nge_virtualList;
+      if (vl) { vl.remeasureItem?.(row); break; }
+    }
+  }
+  return label;
+}
+// A nickname set, changed or cleared: the rows on screen show it at once.
+document.addEventListener('nge:nicknames-changed', () => {
+  document.querySelectorAll<HTMLElement>('.neuroglancer-segment-list-entry').forEach(row => { applyRowLabel(row); });
+});
+
 function cellLabel(status: CellStatus|null|undefined): string {
   return status?.cellType
     ? (status.classificationSystem ? `${status.classificationSystem} - ${status.cellType}` : status.cellType)
@@ -140,12 +188,28 @@ import {getRootFromSupervoxel, getSelectedSupervoxelId} from './pcg_service';
 import {startLinkForSegment, openStartLink} from '../util/start_link';
 import {isCurrentId, updateToCurrentId, currentIdsOf} from '../util/outdated_ids';
 import {isLiveHuntCell} from '../hunt';
+import {inProgress} from '../util/cell_activity';
+import {supabase} from '../supabase';
 import {labSheetRowsFor, labSheetLines, labSheetSummary, type LabSheetRow} from '../util/lab_sheet';
 
 const br = () => document.createElement('br');
 type InteracblesArray = (string|((e: MouseEvent) => void)|undefined)[][];
 
 export class ButtonService {
+  /** Opens a cell's Δ menu, as its button in the segment list does. A cell
+   *  with no row there (the side panel closed, or the row not drawn) gets a
+   *  button of its own, not shown, and the menu docks under the top bar
+   *  (Nseraf #572: hold the right button on a cell to open it). */
+  openMenuFor(segmentIDString: string, localServerURL: string, dataset: string) {
+    const rowButton = document.querySelector<HTMLButtonElement>(
+        `.neuroglancer-segment-display-tab .nge-lb-btn[data-segment-id="${CSS.escape(segmentIDString)}"]`);
+    if (rowButton && rowButton.offsetParent) {
+      rowButton.click();
+      return;
+    }
+    this.createButton(localServerURL, segmentIDString, dataset).click();
+  }
+
   createButton(
       localServerURL: string, segmentIDString: string,
       dataset: string): HTMLButtonElement {
@@ -191,7 +255,9 @@ export class ButtonService {
       // width guess it left the side panel's X showing beside it, which read
       // as its own close (player report and Ames, 2026-10-14). It has its own X.
       const panel = button.closest('.neuroglancer-side-panel') as HTMLElement | null;
-      const top = panel ? Math.max(0, panel.getBoundingClientRect().top) : 0;
+      const bar = document.getElementById('extensionBar');
+      const top = panel ? Math.max(0, panel.getBoundingClientRect().top)
+          : bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
       el.classList.add('nge-lb-docked');
       el.style.left = 'auto';
       el.style.right = '0px';
@@ -357,36 +423,15 @@ export class ButtonService {
     // (Ames 2026-09-29); the id stays in the tooltip and on the row's copy
     // button. CSS draws data-nge-label over the chip (ng-override.css).
     const idEl = row.querySelector('.neuroglancer-segment-list-entry-id') as HTMLElement|null;
-    const label = cellLabel(status);
+    const typeLabel = cellLabel(status);
     if (idEl) {
       const segId = (idEl.textContent || '').trim();
       // The Seg panel's box finds cells by this name.
       inLabelScope();
-      if (label) segmentLabels.set(segId, label); else segmentLabels.delete(segId);
-      if (label) {
-        idEl.dataset.ngeLabel = label;
-        // Abbreviations written out (Ames: "hover tips to write out acronyms").
-        const spelled = explainCellType(label);
-        idEl.title = [label, ...spelled, '', `ID ${segId} (copy button on the left)`].join(String.fromCharCode(10));
-        // Drawn under the label only with "Show the segment ID under a cell's
-        // label" on (body.nge-seg-show-id, ng-override.css).
-        badge.dataset.segId = segId;
-      } else {
-        delete badge.dataset.segId;
-        delete idEl.dataset.ngeLabel;
-        idEl.removeAttribute('title');
-      }
+      if (typeLabel) segmentLabels.set(segId, typeLabel); else segmentLabels.delete(segId);
+      if (typeLabel) idEl.dataset.ngeType = typeLabel; else delete idEl.dataset.ngeType;
     }
-    const wasLabelled = row.classList.contains('nge-seg-labelled');
-    row.classList.toggle('nge-seg-labelled', !!label);
-    // With the segment ID shown under the label, a row that gains or loses
-    // its label changes height: tell its virtual list (move_to_segment_patch.ts).
-    if (wasLabelled !== !!label && document.body.classList.contains('nge-seg-show-id')) {
-      for (let el = row.parentElement; el; el = el.parentElement) {
-        const vl = (el as any).__nge_virtualList;
-        if (vl) { vl.remeasureItem?.(row); break; }
-      }
-    }
+    const label = applyRowLabel(row);
 
     if (!status) {
       badge.className = 'nge-label-badge';
@@ -551,7 +596,7 @@ export class ButtonService {
     const progressText = () => cachedStatus?.isComplete ? '✓ Proofread'
         : lab?.proofread ? "✓ Proofread, from the lab's sheet"
         : cachedStatus?.unreachable ? "? Couldn't check: the lab's server is busy. Try again in a minute."
-        : '○ In Progress';
+        : '○ Not proofread yet';
     // The title reads as the row does: class and type in place of the ID
     // (which stays in the tooltip and on the row's copy button).
     const showTitle = () => {
@@ -687,7 +732,7 @@ export class ButtonService {
         return;
       }
       if (plan && needsCompletionDetails(plan)) {
-        const asked = await askCompletionDetails(plan.dataset, plan.row?.index || '', preset);
+        const asked = await askCompletionDetails(plan.dataset, plan.row?.index || '', preset, !!plan.noSheet);
         if (!asked) {
           toggleBtn.textContent = 'Mark as Proofread';
           toggleBtn.disabled = false;
@@ -699,7 +744,7 @@ export class ButtonService {
       // ends, counts as completed, and the sheet records it with the note.
       if (willBeComplete && plan?.row && !marksProofread(details.status)) {
         const ending = details.status || CANT_COMPLETE;
-        statusLine.textContent = `Writing ${ending} to the sheet…`;
+        statusLine.textContent = plan.noSheet ? `Saving ${ending}…` : `Writing ${ending} to the sheet…`;
         // Axon complete (MEC) also gets its label (lightbulb_service).
         if (ending === AXON_COMPLETE) void labelAxonComplete(localServerURL, plan?.cellRoot ?? segmentIDString);
         try {
@@ -727,12 +772,12 @@ export class ButtonService {
           // Your own completed Cell Library cell: it becomes your claim again.
           const note = await reopenAfterUnmark(segmentIDString).catch(() => '');
           if (note) {
-            statusLine.textContent = '○ In Progress. ' + note;
+            statusLine.textContent = '○ Not proofread yet. ' + note;
             document.dispatchEvent(new CustomEvent('nge:seg-status-changed', { detail: { segmentId: segmentIDString, status: 'reopened' } }));
           }
         }
         if (plan?.row) {
-          statusLine.textContent = '✓ Proofread. Writing to the sheet…';
+          statusLine.textContent = plan.noSheet ? '✓ Proofread. Completing your claim…' : '✓ Proofread. Writing to the sheet…';
           try {
             statusLine.textContent = '✓ Proofread. ' + await finishMenuCompletion(plan, details);
           } catch (e: any) {
@@ -1062,6 +1107,13 @@ export class ButtonService {
     claimStatus.classList.add('nge-lb-status-line');
     if (claimInfo.claimed) {
       claimStatus.textContent = claimInfo.byMe ? '🔒 Claimed by you' : '🔒 Claimed by another player';
+      // Say who (Ames 2026-11-24). The name arrives a moment after the menu.
+      if (!claimInfo.byMe && claimInfo.byName) {
+        void supabase.from('users').select('display_name, username').eq('id', claimInfo.byName).limit(1).then(({data}: any) => {
+          const name = data?.[0]?.display_name || data?.[0]?.username;
+          if (name && claimStatus.textContent === '🔒 Claimed by another player') claimStatus.textContent = `🔒 Claimed by ${name}`;
+        }, () => { /* the line stays as it is */ });
+      }
     } else {
       const remaining = backend.claimLimitFor() - backend.myActiveClaimCount();
       claimStatus.textContent = backend.userId
@@ -1069,6 +1121,27 @@ export class ButtonService {
         : 'Log in to claim cells';
     }
     claimSection.appendChild(claimStatus);
+    // Someone else edited this cell in the last half hour, in Pyr or any
+    // other tool (util/cell_activity): say so at the top of the menu and
+    // here, and gray what would take the cell from under them (Ames
+    // 2026-11-30). Nothing is locked: the buttons still work.
+    const busy = inProgress([segmentIDString]);
+    let busyBanner: HTMLDivElement | null = null;
+    if (busy) {
+      busyBanner = document.createElement('div');
+      busyBanner.classList.add('nge-lb-busy-banner');
+      const dot = document.createElement('span');
+      dot.classList.add('nge-lb-busy-dot');
+      const words = document.createElement('span');
+      words.textContent = busy.text;
+      busyBanner.append(dot, words);
+      busyBanner.title = 'Someone else is editing this cell right now. You can still work on it, but you may get in the way of one another.';
+      const busyLine = document.createElement('div');
+      busyLine.classList.add('nge-lb-status-line', 'nge-lb-busy-line');
+      busyLine.textContent = busy.text;
+      claimSection.appendChild(busyLine);
+      claimSection.classList.add('nge-lb-section-busy');
+    }
     let claimOpenText = claimStatus.textContent;
     let claimBtnEl: HTMLButtonElement | null = null;
     // The count above comes from the claims the game has in hand, which
@@ -1361,6 +1434,7 @@ export class ButtonService {
       if (noteSection) menu.append(noteSection, br());
       menu.append(colorSection, br());
     } else {
+      if (busyBanner) { menu.append(busyBanner); completionSection.classList.add('nge-lb-section-busy'); }
       menu.append(br(), completionSection, br(), cellTypeSection, br(), sheetSection);
       if (noteSection) menu.append(noteSection, br());
       menu.append(colorSection, br());

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, toRaw, watch } from 'vue';
 import { useSplitMergeOverlayStore, useUserPreferencesStore } from 'src/store';
 import { ngeCutPointScale } from 'neuroglancer/annotation/point';
 import { useTutorialStore } from '../store-pyr';
-import { exitGrapheneTool } from '../widgets/graphene_tool_utils';
+import { exitGrapheneTool, cutToolLayer } from '../widgets/graphene_tool_utils';
 import { undoStaleCutClear, forgetStaleCutClear } from '../util/stale_cut_points';
 import { reapAfterCut, setReapAfterCut } from '../util/scythe';
 import { currentSegLayer } from '../datasets';
@@ -131,6 +131,8 @@ const isPendingClose = computed(() => store.pendingClose);
 const hasResult = computed(() => store.resultFlash !== '');
 const resultIsSuccess = computed(() => store.resultFlash === 'success');
 const resultIsError = computed(() => store.resultFlash === 'error');
+/** A hint, not an error: blue, with no retry (Nseraf, reports 631 and 642). */
+const resultIsInfo = computed(() => store.resultFlash === 'info');
 // Show inline result on bar (merge mode stays open, shows temporary result)
 const hasInlineResult = computed(() => hasResult.value && !store.pendingClose);
 const hasMergeSegments = computed(() => store.mergeSegments.length > 0);
@@ -210,17 +212,43 @@ function clearPoints() {
   // Flag the clear FIRST so the DOM scanner doesn't misread the points
   // resetting to 0 as a split submit ("Submitting split...").
   store.markCleared();
-  const multicutEl = document.querySelector('.graphene-multicut');
-  if (multicutEl) {
-    const icons = multicutEl.querySelectorAll('.neuroglancer-icon');
-    if (icons[1]) (icons[1] as HTMLElement).click();
+  // Clear the cut's own points, as neuroglancer's Clear does. Clicking the
+  // first bar's second icon could press a bar left behind by an older tool,
+  // and a point stayed on screen after Clear (synapse123, report 694).
+  const ms = multicutState();
+  if (ms) {
+    try { ms.reset(); } catch (e) { console.warn('[cut] Clear could not reset the points:', e); }
+    store.updatePointCounts(ms.sinks?.size ?? 0, ms.sources?.size ?? 0);
+    readCutPoints();
+    return;
   }
+  const bars = document.querySelectorAll('.graphene-multicut');
+  const clear = bars[bars.length - 1]?.querySelector('.neuroglancer-icon[title="Clear multicut"]') as HTMLElement | null;
+  clear?.click();
 }
 
 /** Empty the merge queue, with neuroglancer's own "Clear pending merges". */
 function clearMerges() {
   const icon = document.querySelector('.graphene-merge-segments .neuroglancer-icon[title="Clear pending merges"]') as HTMLElement | null;
   icon?.click();
+  clearStrayMergeDots();
+}
+/** A first merge point placed on nothing (outside the data) or on a hidden
+ *  segment is kept as a red dot but never joins the queue, so neuroglancer's
+ *  Clear, which empties the queue, left it there for good (synapse123,
+ *  report 544). Clear takes away every red dot that is not a merge being
+ *  sent right now. */
+function clearStrayMergeDots() {
+  try {
+    const gc = (currentSegLayer()?.layer as any)?.graphConnection?.value;
+    const source = gc?.mergeAnnotationState?.source;
+    if (!source || typeof source[Symbol.iterator] !== 'function') return;
+    const locked = new Set<string>((gc.state?.mergeState?.merges?.value ?? []).filter((m: any) => m.locked).map((m: any) => m.id));
+    for (const a of [...source] as any[]) {
+      if (locked.has(a.id)) continue;
+      try { source.delete(source.getReference(a.id)); } catch { /* already gone */ }
+    }
+  } catch (e) { console.warn('[merge] could not clear leftover merge points:', e); }
 }
 
 // Retina access (src/access_request.ts): after an example is saved, its
@@ -300,6 +328,50 @@ function setQueueMin(on: boolean) {
   try { localStorage.setItem(QUEUE_MIN_KEY, on ? '1' : '0'); } catch { /* not remembered */ }
   if (!on) placeBesideChat();
 }
+
+// ── Cut points, listed like the Merge Queue (Nseraf, report 645) ─────────
+// Each red and blue point has its own row with an × to take it away, so one
+// point can go without the Graph tab or a Clear of them all. The points are
+// neuroglancer's (graphene frontend.ts MulticutState: sinks red, sources blue).
+interface CutPointRow { key: string; color: 'red' | 'blue'; n: number; seg: string; sel: any }
+// shallowRef: the rows keep neuroglancer's own point objects, not Vue copies of
+// them, or the × asked the set to delete a copy it never had (Ames 2026-11-30).
+const cutPoints = shallowRef<CutPointRow[]>([]);
+function multicutState(): any {
+  try { return cutToolLayer()?.graphConnection?.value?.state?.multicutState ?? null; } catch { return null; }
+}
+function readCutPoints() {
+  const ms = multicutState();
+  const rows: CutPointRow[] = [];
+  if (ms) {
+    const add = (set: any, color: 'red' | 'blue') => {
+      let n = 0;
+      for (const sel of Array.from(set ?? []) as any[]) {
+        n++;
+        let seg = '';
+        try { seg = String(sel.rootId ?? sel.segmentId ?? ''); } catch { /* no id */ }
+        rows.push({ key: color + n + ':' + String(sel.segmentId ?? n), color, n, seg, sel });
+      }
+    };
+    add(ms.sinks, 'red');
+    add(ms.sources, 'blue');
+  }
+  cutPoints.value = rows;
+}
+watch(() => [store.redPointCount, store.bluePointCount, isMulticut.value], readCutPoints, { immediate: true });
+function removeCutPoint(p: CutPointRow) {
+  const ms = multicutState();
+  if (!ms) return;
+  // The last point gone reads to the bar's watcher like a cut sent: say it was a clear.
+  if ((ms.sinks?.size ?? 0) + (ms.sources?.size ?? 0) <= 1) store.markCleared();
+  try { (p.color === 'red' ? ms.sinks : ms.sources).delete(toRaw(p.sel)); } catch (e) { console.warn('[cut] could not remove the point:', e); }
+  store.updatePointCounts(ms.sinks?.size ?? 0, ms.sources?.size ?? 0);
+  readCutPoints();
+}
+function goToCutPoint(p: CutPointRow) {
+  try { if (p.sel?.position) (window as any).viewer.navigationState.position.value = Float32Array.from(p.sel.position); } catch { /* the view went away */ }
+}
+watch(() => cutPoints.value.length > 0, shown => { if (shown) placeBesideChat(); });
 
 // Each queued merge says where it stands while a batch is going through
 // (Ames 2026-10-08), and loses its remove button once it has been sent.
@@ -409,6 +481,9 @@ function cancelTool() {
           <div class="nge-smo-loading-indicator nge-smo-loading-indicator--left" v-if="isSubmitting">
             <span class="nge-smo-spinner"></span>
           </div>
+          <!-- Cancel stays while an edit is sending: a merge the server never
+               answered left a spinner and no way out (Annkri, report 629). -->
+          <button v-if="isSubmitting" class="nge-smo-action-btn cancel-btn" @click="cancelTool" title="Stop waiting and leave this mode. An edit already sent may still go through."><kbd v-if="!isTouchRef">Esc</kbd> Cancel</button>
           <div class="nge-smo-mode-badge split-badge">
             CUT MODE
           </div>
@@ -429,7 +504,7 @@ function cancelTool() {
             </div>
             <!-- The swap key sits with the colours it swaps (it used to be
                  far right, among Submit and Cancel). -->
-            <span class="nge-smo-key-hint nge-smo-swap-hint" :class="{ 'nge-smo-swap-hint--now': needsSwap, 'nge-smo-swap-hint--touch': isTouchRef }" @click="swapGroup()" title="Switch between red and blue"><kbd v-if="!isTouchRef">G</kbd> {{ needsSwap ? (isTouchRef ? 'Tap for blue' : 'Press G for blue') : 'Swap' }}</span>
+            <span class="nge-smo-key-hint nge-smo-swap-hint" :class="{ 'nge-smo-swap-hint--now': needsSwap, 'nge-smo-swap-hint--touch': isTouchRef }" @click="swapGroup()" title="Red points go on one side of the cut, blue on the other. G switches which one you place."><kbd v-if="!isTouchRef">G</kbd> {{ isTouchRef ? 'Tap to place' : 'Place' }} <b class="nge-smo-swap-to" :class="isRedActive ? 'to-blue' : 'to-red'">{{ isRedActive ? 'blue' : 'red' }}</b></span>
           </div>
 
           <!-- All the cut controls sit together on the left (Ames,
@@ -450,6 +525,9 @@ function cancelTool() {
             </button>
             <button class="nge-smo-action-btn cancel-btn" @click="cancelTool" title="Exit cut mode"><kbd v-if="!isTouchRef">Esc</kbd> Cancel</button>
           </div>
+
+          <button v-if="queueMin && cutPoints.length" class="nge-smo-action-btn nge-smo-queue-chip" @click="setQueueMin(false)"
+                  title="Show the list of cut points">Cut Points ({{ cutPoints.length }}) <span aria-hidden="true">▴</span></button>
 
           <!-- Points left on a cell that is not shown were cleared as cut
                mode opened, so the player's own cells stay on screen
@@ -484,6 +562,9 @@ function cancelTool() {
           <div class="nge-smo-loading-indicator nge-smo-loading-indicator--left" v-if="isSubmitting">
             <span class="nge-smo-spinner"></span>
           </div>
+          <!-- Cancel stays while an edit is sending: a merge the server never
+               answered left a spinner and no way out (Annkri, report 629). -->
+          <button v-if="isSubmitting" class="nge-smo-action-btn cancel-btn" @click="cancelTool" title="Stop waiting and leave this mode. An edit already sent may still go through."><kbd v-if="!isTouchRef">Esc</kbd> Cancel</button>
 
           <!-- The merge controls sit together on the left, as the cut ones do
                (Ames, 2026-10-08), with Clear among them; the hint takes the
@@ -542,10 +623,35 @@ function cancelTool() {
       </div>
     </transition>
 
+    <!-- Cut points (Nseraf, report 645): each one with an × to take it away. -->
+    <transition name="merge-list-fade">
+      <div v-if="isMulticut && cutPoints.length && !isPendingClose && !queueMin" ref="queueEl" class="nge-smo-merge-panel nge-smo-cut-panel" :style="queueStyle">
+        <div class="nge-smo-merge-panel-header" title="Drag to move. Double click to put it back."
+             @mousedown="startQueueDrag" @dblclick="resetQueuePlace">
+          Cut Points ({{ cutPoints.length }})
+          <span class="nge-smo-merge-grip" aria-hidden="true">⠿</span>
+          <button class="nge-smo-merge-min" @mousedown.stop @dblclick.stop @click.stop="setQueueMin(true)"
+                  title="Minimize to the Cut Mode bar" aria-label="Minimize the cut points list">–</button>
+        </div>
+        <div class="nge-smo-merge-panel-list">
+          <div v-for="p in cutPoints" :key="p.key" class="nge-smo-merge-row">
+            <div class="nge-smo-merge-line">
+              <span class="nge-smo-cut-dot" :class="p.color === 'red' ? 'red-dot' : 'blue-dot'" aria-hidden="true"></span>
+              <span class="nge-smo-cut-name" :class="'nge-smo-cut-name--' + p.color">{{ p.color === 'red' ? 'Red' : 'Blue' }} {{ p.n }}</span>
+              <span v-if="p.seg" class="nge-smo-seg-id nge-smo-seg-id--hover" title="The cell this point is on. Hover to light it up in the views."
+                    @mouseenter="hoverSegment(p.seg)" @mouseleave="hoverSegment(null)">{{ p.seg }}</span>
+              <button class="nge-smo-merge-go" @click.stop="goToCutPoint(p)" title="Jump to this point" aria-label="Jump to this cut point">↗</button>
+              <button class="nge-smo-merge-remove" @click.stop="removeCutPoint(p)" title="Remove this point" aria-label="Remove this cut point">×</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </transition>
+
     <!-- Holographic result flash (shows below bar for inline results during merge) -->
     <transition name="flash-pop">
-      <div v-if="hasInlineResult" class="nge-smo-result-flash" :class="{ success: resultIsSuccess, error: resultIsError }">
-        <span class="nge-smo-result-icon">{{ resultIsSuccess ? '✓' : '✗' }}</span>
+      <div v-if="hasInlineResult" class="nge-smo-result-flash" :class="{ success: resultIsSuccess, error: resultIsError, info: resultIsInfo }" :role="resultIsError ? 'alert' : 'status'">
+        <span class="nge-smo-result-icon">{{ resultIsSuccess ? '✓' : resultIsInfo ? 'i' : '✗' }}</span>
         <div class="nge-smo-result-body">
           <span class="nge-smo-result-text">{{ store.resultText }}</span>
           <div v-if="resultIsError" class="nge-smo-result-actions">
@@ -618,7 +724,7 @@ function cancelTool() {
     rgba(20, 14, 40, 0.92) 30%,
     rgba(20, 14, 40, 0.92) 100%
   );
-  border-top: 2px solid rgba(0, 220, 120, 0.5);
+  border-top: 2px solid rgba(84, 112, 255, 0.5);
   backdrop-filter: blur(8px);
 }
 
@@ -632,13 +738,13 @@ function cancelTool() {
   background: linear-gradient(
     90deg,
     rgba(0, 180, 80, 0.92) 0%,
-    rgba(0, 200, 100, 0.88) 30%,
+    rgba(60, 86, 230, 0.88) 30%,
     rgba(0, 180, 90, 0.90) 70%,
-    rgba(0, 200, 100, 0.88) 100%
+    rgba(60, 86, 230, 0.88) 100%
   ) !important;
-  border-top: 2px solid rgba(0, 255, 140, 0.7) !important;
+  border-top: 2px solid rgba(120, 150, 255, 0.7) !important;
   backdrop-filter: blur(8px);
-  box-shadow: 0 0 30px rgba(0, 220, 120, 0.3), inset 0 0 20px rgba(0, 255, 140, 0.05);
+  box-shadow: 0 0 30px rgba(84, 112, 255, 0.3), inset 0 0 20px rgba(120, 150, 255, 0.05);
   transition: background 0.4s ease, border-color 0.3s ease, box-shadow 0.4s ease;
 }
 
@@ -656,8 +762,8 @@ function cancelTool() {
 
 /* Inline flash on bar (merge mode — tool stays open) */
 .nge-split-merge-overlay.bar-inline-success {
-  border-top-color: rgba(0, 255, 140, 0.7) !important;
-  box-shadow: 0 0 20px rgba(0, 220, 120, 0.2);
+  border-top-color: rgba(120, 150, 255, 0.7) !important;
+  box-shadow: 0 0 20px rgba(84, 112, 255, 0.2);
   transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
@@ -688,17 +794,17 @@ function cancelTool() {
 
 .merge-badge {
   background: rgba(15, 160, 90, 0.6);
-  border: 1px solid rgba(0, 220, 120, 0.7);
-  color: #80ffc0;
-  text-shadow: 0 0 8px rgba(0, 220, 120, 0.6);
+  border: 1px solid rgba(84, 112, 255, 0.7);
+  color: #b4c4ff;
+  text-shadow: 0 0 8px rgba(84, 112, 255, 0.6);
   animation: pulse-merge 2s ease-in-out infinite;
 }
 
 .success-badge {
-  background: rgba(0, 200, 100, 0.7);
-  border: 1px solid rgba(0, 255, 140, 0.8);
+  background: rgba(60, 86, 230, 0.7);
+  border: 1px solid rgba(120, 150, 255, 0.8);
   color: #e0fff0;
-  text-shadow: 0 0 12px rgba(0, 255, 140, 0.8);
+  text-shadow: 0 0 12px rgba(120, 150, 255, 0.8);
   animation: pulse-success 1s ease-in-out infinite;
   font-size: 15px;
   letter-spacing: 2px;
@@ -708,7 +814,7 @@ function cancelTool() {
   color: #c0ffe0 !important;
   font-style: normal !important;
   font-weight: 500;
-  text-shadow: 0 0 6px rgba(0, 220, 120, 0.4);
+  text-shadow: 0 0 6px rgba(84, 112, 255, 0.4);
 }
 
 /* Loading spinner */
@@ -940,21 +1046,21 @@ function cancelTool() {
 }
 
 .nge-smo-action-btn.submit-btn {
-  background: rgba(0, 200, 100, 0.22);
-  border-color: rgba(0, 220, 120, 0.55);
+  background: rgba(60, 86, 230, 0.22);
+  border-color: rgba(84, 112, 255, 0.55);
   color: #e6ffef;
   font-weight: 600;
 }
 .nge-smo-action-btn.submit-btn:hover {
-  background: rgba(0, 220, 120, 0.38);
+  background: rgba(84, 112, 255, 0.38);
   border-color: rgba(0, 240, 140, 0.8);
 }
 .nge-smo-action-btn.submit-btn.is-ready {
   animation: nge-smo-submit-pulse 1.1s ease-in-out infinite;
 }
 @keyframes nge-smo-submit-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 220, 120, 0.0); background: rgba(0, 200, 100, 0.22); }
-  50%      { box-shadow: 0 0 14px 4px rgba(0, 220, 120, 0.55); background: rgba(0, 220, 120, 0.42); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(84, 112, 255, 0.0); background: rgba(60, 86, 230, 0.22); }
+  50%      { box-shadow: 0 0 14px 4px rgba(84, 112, 255, 0.55); background: rgba(84, 112, 255, 0.42); }
 }
 
 .nge-smo-key-hint {
@@ -990,7 +1096,7 @@ function cancelTool() {
   display: flex;
   flex-direction: column;
   background: rgba(10, 18, 28, 0.92);
-  border: 1px solid rgba(0, 220, 120, 0.25);
+  border: 1px solid rgba(84, 112, 255, 0.25);
   border-radius: 8px;
   backdrop-filter: blur(12px);
   pointer-events: auto;
@@ -1002,27 +1108,35 @@ function cancelTool() {
   padding: 6px 12px;
   font-size: 11px;
   font-weight: 600;
-  color: #80ffc0;
+  color: #b4c4ff;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  border-bottom: 1px solid rgba(0, 220, 120, 0.15);
+  border-bottom: 1px solid rgba(84, 112, 255, 0.15);
 }
 
 .nge-smo-merge-panel-header { display: flex; align-items: center; gap: 6px; }
 .nge-smo-merge-grip { margin-left: auto; }
 .nge-smo-merge-min {
-  background: none; border: 1px solid rgba(0, 220, 120, 0.3); border-radius: 4px; color: #80ffc0;
+  background: none; border: 1px solid rgba(84, 112, 255, 0.3); border-radius: 4px; color: #b4c4ff;
   font-size: 13px; line-height: 1; width: 20px; height: 18px; padding: 0; cursor: pointer;
 }
-.nge-smo-merge-min:hover { background: rgba(0, 220, 120, 0.18); color: #fff; }
+.nge-smo-merge-min:hover { background: rgba(84, 112, 255, 0.18); color: #fff; }
 .nge-smo-queue-chip { white-space: nowrap; }
+
+.nge-smo-cut-panel { max-height: min(360px, calc(100vh - 140px)); }
+.nge-smo-cut-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.nge-smo-cut-dot.red-dot { background: #ff5a5a; box-shadow: 0 0 6px rgba(255, 90, 90, 0.6); }
+.nge-smo-cut-dot.blue-dot { background: #5a8cff; box-shadow: 0 0 6px rgba(90, 140, 255, 0.6); }
+.nge-smo-cut-name { font-size: 11px; font-weight: 600; min-width: 44px; }
+.nge-smo-cut-name--red { color: #ff9a9a; }
+.nge-smo-cut-name--blue { color: #a9c2ff; }
 
 .nge-smo-merge-panel-list {
   overflow-y: auto;
   max-height: 300px;
   padding: 4px 0;
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 220, 120, 0.3) transparent;
+  scrollbar-color: rgba(84, 112, 255, 0.3) transparent;
 }
 
 .nge-smo-merge-row {
@@ -1033,14 +1147,14 @@ function cancelTool() {
   transition: background 0.15s ease;
 }
 .nge-smo-merge-row:hover {
-  background: rgba(0, 220, 120, 0.08);
+  background: rgba(84, 112, 255, 0.08);
 }
 .nge-smo-seg-id--hover { cursor: default; border-radius: 3px; transition: background 0.12s ease, color 0.12s ease; }
-.nge-smo-seg-id--hover:hover { background: rgba(0, 220, 120, 0.22); color: #ffffff; }
+.nge-smo-seg-id--hover:hover { background: rgba(84, 112, 255, 0.22); color: #ffffff; }
 
 .nge-smo-merge-num {
   font-size: 10px;
-  color: rgba(0, 220, 120, 0.5);
+  color: rgba(84, 112, 255, 0.5);
   min-width: 18px;
 }
 
@@ -1055,7 +1169,7 @@ function cancelTool() {
 }
 
 .nge-smo-merge-arrow {
-  color: rgba(0, 220, 120, 0.5);
+  color: rgba(84, 112, 255, 0.5);
   font-size: 10px;
 }
 
@@ -1117,7 +1231,7 @@ function cancelTool() {
 }
 
 .nge-smo-auto-submit:hover {
-  color: #80ffc0;
+  color: #b4c4ff;
 }
 
 .nge-smo-checkbox {
@@ -1127,8 +1241,8 @@ function cancelTool() {
 }
 
 .nge-smo-checkbox.checked {
-  color: #80ffc0;
-  text-shadow: 0 0 6px rgba(0, 220, 120, 0.5);
+  color: #b4c4ff;
+  text-shadow: 0 0 6px rgba(84, 112, 255, 0.5);
 }
 
 /* Error hint styling */
@@ -1145,13 +1259,13 @@ function cancelTool() {
 }
 
 @keyframes pulse-merge {
-  0%, 100% { box-shadow: 0 0 8px rgba(0, 220, 120, 0.3); }
-  50% { box-shadow: 0 0 16px rgba(0, 220, 120, 0.6); }
+  0%, 100% { box-shadow: 0 0 8px rgba(84, 112, 255, 0.3); }
+  50% { box-shadow: 0 0 16px rgba(84, 112, 255, 0.6); }
 }
 
 @keyframes pulse-success {
-  0%, 100% { box-shadow: 0 0 8px rgba(0, 255, 140, 0.4); }
-  50% { box-shadow: 0 0 20px rgba(0, 255, 140, 0.8); }
+  0%, 100% { box-shadow: 0 0 8px rgba(120, 150, 255, 0.4); }
+  50% { box-shadow: 0 0 20px rgba(120, 150, 255, 0.8); }
 }
 
 @keyframes bar-submitting-pulse {
@@ -1208,11 +1322,25 @@ function cancelTool() {
 /* ── SUCCESS ── */
 .nge-smo-result-flash.success {
   background-color: rgba(8, 30, 22, 0.92);
-  border: 1px solid rgba(0, 220, 120, 0.25);
+  border: 1px solid rgba(84, 112, 255, 0.25);
   color: #a0ffd4;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px rgba(0, 220, 120, 0.15);
-  text-shadow: 0 0 6px rgba(0, 220, 120, 0.4);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px rgba(84, 112, 255, 0.15);
+  text-shadow: 0 0 6px rgba(84, 112, 255, 0.4);
   animation: smo-result-glow-green 2s ease-in-out infinite;
+}
+
+/* ── HINT (not an error): blue ── */
+.nge-smo-result-flash.info {
+  background-color: rgba(8, 18, 40, 0.92);
+  border: 1px solid rgba(79, 207, 255, 0.35);
+  color: #cfeaff;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px rgba(79, 207, 255, 0.12);
+  text-shadow: 0 0 6px rgba(79, 207, 255, 0.3);
+}
+.nge-smo-result-flash.info .nge-smo-result-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid currentColor;
+  font: 700 12px/1 'Inter', sans-serif; font-style: italic; flex-shrink: 0;
 }
 
 /* ── ERROR ── */
@@ -1393,9 +1521,25 @@ function cancelTool() {
    merge or cut is ready, which is a status the player asked for.
    These rules come last, so they win over the older ones above. */
 .nge-split-merge-overlay { --smo-rgb: 196 228 255; gap: 14px; padding: 9px 20px; min-height: 50px; color: rgb(239 244 251 / .92); }
-.nge-split-merge-overlay.merge { --smo-rgb: 0 220 120; --smo-ink: #a6ffd6; --smo-wash: .30; }
-.nge-split-merge-overlay.multicut.group-red { --smo-rgb: 255 44 44; --smo-ink: #ffd0d0; --smo-wash: .78; }
-.nge-split-merge-overlay.multicut.group-blue { --smo-rgb: 84 112 255; --smo-ink: #d2dbff; --smo-wash: .72; }
+/* Merge is blue, as cut is (Ames 2026-11-19: "I prefer blue tbh"); a merge marked done stays green. */
+.nge-split-merge-overlay.merge { --smo-rgb: 84 112 255; --smo-ink: #d2dbff; --smo-wash: .30; }
+/* Cut has one colour of its own, blue, whichever side is being placed (Ames
+   2026-11-19: "I don't think that the whole cut mode should switch to blue
+   just because you're on the blue point ... keep cut mode blue period").
+   Which side is being placed shows only on the side switch, where the
+   active side is a solid pill, and on the swap button, which names the
+   other side in its colour. */
+.nge-split-merge-overlay.multicut.group-red,
+.nge-split-merge-overlay.multicut.group-blue { --smo-rgb: 84 112 255; --smo-ink: #d2dbff; --smo-wash: .62; }
+/* The swap: a button that says what G does, "G Place blue" */
+.nge-split-merge-overlay .nge-smo-swap-hint {
+  height: 28px; padding: 0 10px; border-radius: 6px; margin-left: 6px; opacity: 1;
+  background: rgb(196 228 255 / .06); border: 1px solid rgb(196 228 255 / .28); color: rgb(239 244 251 / .9);
+}
+.nge-split-merge-overlay .nge-smo-swap-hint:hover { background: rgb(196 228 255 / .14); border-color: rgb(196 228 255 / .6); }
+.nge-smo-swap-to { font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.nge-smo-swap-to.to-red { color: #ff7a7a; }
+.nge-smo-swap-to.to-blue { color: #9db4ff; }
 
 /* Cut is on the same surface as merge (Ames 2026-10-08: the grey and green
    buttons on a solid red or blue bar were ugly). The active colour still
@@ -1461,10 +1605,17 @@ function cancelTool() {
 /* The red and blue pills: hairline capsules, the active one lit. */
 .nge-smo-group { padding: 4px 12px; border-radius: 6px; }
 .nge-smo-group:not(.active) { border: 1px solid rgb(196 228 255 / .16); }
+.nge-smo-group.red { --side-rgb: 255 52 52; }
+.nge-smo-group.blue { --side-rgb: 70 100 255; }
+/* The side being placed: filled solid in its own colour, so it is the one
+   red or blue thing on the bar. The other side stays a quiet outline. */
 .nge-smo-group.red.active, .nge-smo-group.blue.active {
-  background: rgb(var(--smo-rgb) / .16); border: 1px solid rgb(var(--smo-rgb) / .7);
-  box-shadow: 0 0 14px rgb(var(--smo-rgb) / .35), inset 0 0 10px rgb(var(--smo-rgb) / .14);
+  background: rgb(var(--side-rgb) / .92); border: 1px solid rgb(var(--side-rgb));
+  box-shadow: 0 0 16px rgb(var(--side-rgb) / .55);
 }
+.nge-smo-group.active .nge-smo-group-dot { background: #fff; box-shadow: 0 0 6px rgb(255 255 255 / .9); }
+.nge-smo-group:not(.active) { opacity: .5; }
+.nge-smo-group:not(.active):hover { opacity: .85; border-color: rgb(var(--side-rgb) / .7); }
 .nge-smo-divider { color: rgb(196 228 255 / .16); }
 /* Cut: the colour reaches further across the bar than on merge, since red
    or blue is the thing to read (Ames: "the red is not red enough"). */
@@ -1484,9 +1635,9 @@ function cancelTool() {
    stronger prompts: the pill flashes and the G key pulses until pressed. */
 .nge-split-merge-overlay:not(.nge-smo-learning) .nge-smo-groups--pulse .nge-smo-group.active { animation: nge-smo-group-land .42s cubic-bezier(.2, 1.35, .4, 1) 1; }
 @keyframes nge-smo-group-land {
-  0%   { transform: scale(.94); box-shadow: 0 0 0 0 rgb(var(--smo-rgb) / .75), inset 0 0 10px rgb(var(--smo-rgb) / .14); }
+  0%   { transform: scale(.94); box-shadow: 0 0 0 0 rgb(var(--side-rgb) / .75); }
   60%  { transform: scale(1.11); }
-  100% { transform: scale(1.08); box-shadow: 0 0 0 9px rgb(var(--smo-rgb) / 0), inset 0 0 10px rgb(var(--smo-rgb) / .14); }
+  100% { transform: scale(1.08); box-shadow: 0 0 0 9px rgb(var(--side-rgb) / 0), 0 0 16px rgb(var(--side-rgb) / .55); }
 }
 @media (prefers-reduced-motion: reduce) { .nge-split-merge-overlay:not(.nge-smo-learning) .nge-smo-groups--pulse .nge-smo-group.active { animation: none; } }
 /* The G key lights up when it is the next thing to press, and holds still
@@ -1505,7 +1656,7 @@ function cancelTool() {
   height: 28px; gap: 7px; margin: 0 4px 0 6px; padding-left: 14px; border-left: 1px solid rgb(196 228 255 / .14);
   color: rgb(154 162 177);
 }
-.nge-smo-auto-submit:hover { color: #a6ffd6; }
+.nge-smo-auto-submit:hover { color: #d2dbff; }
 /* the cut bar's one option sits at the right end, after the hint */
 .nge-smo-keep-open { margin-left: auto; margin-right: 0; flex-shrink: 0; }
 .nge-smo-point-size { margin-left: auto; flex-shrink: 0; gap: 6px; cursor: default; }
@@ -1531,10 +1682,10 @@ body.nge-mobile .nge-smo-keep-open { display: none; }
   border: 1px solid rgb(196 228 255 / .42); background: rgb(196 228 255 / .04);
   transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
 }
-.nge-smo-checkbox.checked { background: rgb(0 220 120 / .22); border-color: rgb(0 230 130 / .95); box-shadow: 0 0 8px rgb(0 220 120 / .5); text-shadow: none; }
+.nge-smo-checkbox.checked { background: rgb(84 112 255 / .22); border-color: rgb(110 136 255 / .95); box-shadow: 0 0 8px rgb(84 112 255 / .5); text-shadow: none; }
 .nge-smo-checkbox.checked::after {
   content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px;
-  border: solid #a6ffd6; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  border: solid #d2dbff; border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 
 /* Hint: upright (no thin italic on a dark field), in the dim ink. */
@@ -1547,16 +1698,16 @@ body.nge-mobile .nge-smo-keep-open { display: none; }
   /* clear of the bar, whatever height it comes to */
   bottom: calc(max(var(--nge-tool-bar-h, 50px), 50px) + 8px + var(--nge-bottom-bar, 0px));
   background: linear-gradient(158deg, rgb(15 18 24 / .96) 0%, rgb(6 10 18 / .98) 100%);
-  border: 1px solid rgb(0 220 120 / .30); border-radius: 10px;
+  border: 1px solid rgb(84 112 255 / .30); border-radius: 10px;
   backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
-  box-shadow: 0 18px 50px rgb(0 0 0 / .5), 0 0 40px rgb(0 220 120 / .07), inset 0 1px 0 rgb(196 228 255 / .10);
+  box-shadow: 0 18px 50px rgb(0 0 0 / .5), 0 0 40px rgb(84 112 255 / .07), inset 0 1px 0 rgb(196 228 255 / .10);
 }
 .nge-smo-merge-panel::before {
   content: ""; position: absolute; left: 8%; right: 8%; top: -1px; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgb(0 230 130 / .95) 50%, transparent);
-  box-shadow: 0 0 12px rgb(0 220 120 / .6);
+  background: linear-gradient(90deg, transparent, rgb(110 136 255 / .95) 50%, transparent);
+  box-shadow: 0 0 12px rgb(84 112 255 / .6);
 }
-.nge-smo-merge-panel-header { padding: 8px 12px 7px; font-family: 'Orbitron', 'Inter', sans-serif; font-size: 10.5px; letter-spacing: .14em; color: #a6ffd6; border-bottom-color: rgb(0 220 120 / .16); }
+.nge-smo-merge-panel-header { padding: 8px 12px 7px; font-family: 'Orbitron', 'Inter', sans-serif; font-size: 10.5px; letter-spacing: .14em; color: #d2dbff; border-bottom-color: rgb(84 112 255 / .16); }
 .nge-smo-merge-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: grab; user-select: none; }
 .nge-smo-merge-panel-header:active { cursor: grabbing; }
 .nge-smo-merge-grip { font-family: 'Inter', sans-serif; font-size: 12px; letter-spacing: 0; color: rgb(166 255 214 / .45); }

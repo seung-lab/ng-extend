@@ -16,6 +16,7 @@ import pyrGemUrl from '../../static/badges/pyr/pyr-icon.png';
 import ScreenshotDialog from 'components/ScreenshotDialog.vue';
 import { mintShortStateLink } from '../util/state_link';
 import { supabase } from '../supabase';
+import pinPicture from '../../static/images/neurons/pyramidal-neurons.jpg';
 import nurroAvatar from '../../static/nurro/nurro-original.png';
 
 const DAILY_MEDALS = ['🥇', '🥈', '🥉'];
@@ -26,16 +27,25 @@ function openNurroProfile() {
 }
 import { canonicalDataset, datasetDisplayName, switchToDataset, segLayerName, DATASETS } from '../datasets';
 import { cellLinkHref } from '../util/cell_link';
+import { openInNewTab } from '../util/new_tab';
 import { LIVE_CHAT_PREFIX, HELP_CHAT_PREFIX, OLD_HELP_CHAT_PREFIX } from '../store';
 import { invite as teamInvite, teamAccess } from '../util/team_session';
 import { currentDatasetTag } from '../datasets';
 import { huntNoteNow } from '../hunt';
 import { pumpkinUi, togglePumpkin, pumpkinSeason, visitPumpkinPatch, smashPumpkins } from '../util/pumpkin';
 import PumpkinPatchPrompt from './PumpkinPatchPrompt.vue';
+import HolidayLightsPrompt from './HolidayLightsPrompt.vue';
+import { visitBigTree, visitLitNeuron } from '../util/neuron_lights';
 import { turkeySeason, toggleTurkey, turkeyHidden } from '../util/turkey';
-import { showTourInvite } from '../util/intro_tour';
-import starshipIcon from '../images/starship-icon.png';
 import { leavesSeason, toggleLeaves, leavesHidden } from '../util/leaves';
+import { holidaySeason, snowSeason } from '../util/season';
+import { snowHidden } from '../util/snow';
+import retinaEmblemArt from '../images/datasets/retina.png';
+import mecEmblemArt from '../images/datasets/mec.png';
+import flywireEmblemArt from '../images/datasets/flywire.png';
+import bancEmblemArt from '../images/datasets/banc.png';
+import ca3EmblemArt from '../images/datasets/ca3.png';
+import { flyNurroAcross, flyNurroFrom } from '../util/nurro_fly';
 // The pumpkin button (Ames 2026-10-20): opens the field report card, which
 // hides or shows the pumpkins, goes to the patch, or hands out the hammer
 // (Ames 2026-10-25: "will there be a popup with hide pumpkin, go to the
@@ -56,6 +66,24 @@ const showTurkeyBtn = turkeySeason();
 // The leaf button, in the fall; the turkey's takes its place in Thanksgiving week.
 const showLeavesBtn = leavesSeason() && !showTurkeyBtn;
 function leavesTitle(): string { return leavesHidden() ? 'Bring back the falling leaves' : 'Stop the falling leaves'; }
+// The lights button (Ames 2026-11-27: "a light icon next to chat to toggle
+// them on/off"), in the holidays: the top bar's lights off and on, grey while off.
+const showLightsBtn = holidaySeason();
+function lightsHidden(): boolean { return useUserPreferencesStore().prefs.hideLights === true; }
+// Lights out turns every light off; turning them on again lights the top bar too (Ames 2026-11-30).
+function toggleLights() { try { useUserPreferencesStore().save(lightsHidden() ? { hideLights: false, hideBarLights: false } : { hideLights: true }); } catch { /* not signed in */ } }
+function barLightsHidden(): boolean { return useUserPreferencesStore().prefs.hideBarLights === true; }
+function toggleBarLights() { try { useUserPreferencesStore().save({ hideBarLights: !barLightsHidden() }); } catch { /* not signed in */ } }
+const showSnowSwitch = snowSeason();
+function whiteLights(): boolean { return useUserPreferencesStore().prefs.whiteLights === true; }
+function toggleRainbow() { try { useUserPreferencesStore().save({ whiteLights: !whiteLights() }); } catch { /* not signed in */ } }
+function toggleSnow() { try { useUserPreferencesStore().save({ hideSnow: !snowHidden() }); } catch { /* not signed in */ } }
+// It opens the lights card (Ames 2026-11-30: "a pop-up ... that can take you
+// to a neuron that has Christmas lights on it, or can turn lights on the top").
+const askLights = ref(false);
+function lightsTitle(): string { return 'Holiday lights: see the lit neuron, or turn the lights off and on'; }
+function lightsVisit() { askLights.value = false; void visitLitNeuron(); }
+function treeVisit() { askLights.value = false; void visitBigTree(); }
 function turkeyTitle(): string { return turkeyHidden() ? 'Bring the turkey back' : 'Send the turkey away'; }
 
 const emit = defineEmits({ hide: null });
@@ -454,6 +482,8 @@ function shortName(name: string): string {
 function rankColor(rank: string): string {
   switch (rank) {
     case 'admin': return '#E6C760';
+    // A researcher from the labs: gold as an admin, without admin powers (Ames 2026-11-21).
+    case 'researcher': return '#E6C760';
     case 'explorer': return '#5fd38d';
     default: return '#7cc8ff';
   }
@@ -464,7 +494,7 @@ const knownRank = computed(() => {
   return by;
 });
 function nameColor(msg: { name: string; rank: string }): string {
-  return rankColor(msg.rank === 'admin' ? 'admin' : knownRank.value[msg.name] || msg.rank);
+  return rankColor(msg.rank === 'admin' || msg.rank === 'researcher' ? msg.rank : knownRank.value[msg.name] || msg.rank);
 }
 
 // ── Who is online: the "2 online" label opens the list ──────────────────
@@ -703,6 +733,8 @@ const firstNewMsg = computed<ChatMessage | null>(() => {
 const PIN_HIDDEN_KEY = 'nge-chat-pin-hidden';
 const hiddenPin = ref('');
 try { hiddenPin.value = localStorage.getItem(PIN_HIDDEN_KEY) || ''; } catch { /* shown */ }
+// A pin stays at the top until the player clicks its × (Ames 2026-11-21:
+// "Player needs to hit X to hide it"). It no longer goes away on refresh.
 const shownPin = computed(() => {
   const pin = chatStore.pinned;
   return pin && pin.rowId !== hiddenPin.value ? pin : null;
@@ -717,6 +749,70 @@ const isPinRow = (m: ChatMessage) => m.type === 'message' && m.rank === 'pin';
 const pinRowSays = (m: ChatMessage) => (String(m.dataset || '') === 'pin:none' ? 'took the pinned message down' : 'pinned a message');
 const isPinnedMsg = (m: ChatMessage) => m.id != null && chatStore.pinned?.messageId === String(m.id);
 const pinBusy = ref(false);
+/** The pinned message in full, in a box of its own (Ames 2026-11-20: "make
+ *  this message like a popup that I can click vs the message that is cut off
+ *  and when clicked scrolls way up in chat"). Go to it in the chat from there. */
+const pinOpen = ref(false);
+function onPinKey(e: KeyboardEvent) { if (e.key === 'Escape' && pinOpen.value) { e.stopPropagation(); pinOpen.value = false; } }
+watch(pinOpen, o => { if (o) window.addEventListener('keydown', onPinKey, true); else window.removeEventListener('keydown', onPinKey, true); });
+watch(shownPin, p => { if (!p) pinOpen.value = false; });
+/** Who pinned it, as a name: "amy" reads "Amy". */
+const pinFrom = computed(() => { const b = String(shownPin.value?.by || '').trim(); return b ? b[0].toUpperCase() + b.slice(1) : 'the team'; });
+/** What players have sent since Sept 28 and what came of it (Ames
+ *  2026-11-20: "add some stats like # of bug reports given since Sept 28 in
+ *  categories, numbers fixed"). Counts only, from pyr_report_stats. */
+type ReportStats = { bugs: number; bugs_fixed: number; ideas: number; ideas_built: number; other: number; other_done: number; help: number; help_answered: number };
+const reportStats = ref<ReportStats | null>(null);
+/** Updates shipped since Sept 28: the player changelog's entries, one per deploy players can notice. */
+const shipped = ref<number | null>(null);
+const STATS_SINCE = '2026-09-28T00:00:00Z';
+watch(pinOpen, async o => {
+  if (!o) return;
+  if (!reportStats.value) {
+    try {
+      const { data, error } = await supabase.rpc('pyr_report_stats', { since: STATS_SINCE });
+      if (!error && data) reportStats.value = data as ReportStats;
+    } catch { /* the box shows without them */ }
+  }
+  if (shipped.value == null) {
+    try {
+      const res = await fetch(`/changelog.json?t=${Date.now()}`, { cache: 'no-store' });
+      const j = await res.json();
+      shipped.value = (Array.isArray(j?.entries) ? j.entries : []).filter((e: any) => String(e?.at || '') >= STATS_SINCE).length || null;
+    } catch { /* left out */ }
+  }
+});
+/** What players sent: one number each (Ames 2026-11-20: "Just give the # for each category"). */
+const statRows = computed(() => {
+  const s = reportStats.value;
+  if (!s) return [];
+  return [
+    { name: 'Bug reports', n: s.bugs },
+    { name: 'Ideas', n: s.ideas },
+    { name: 'Help requests', n: s.help },
+    { name: 'Other notes', n: s.other },
+  ].filter(x => x.n > 0);
+});
+/** Every report together, above the kinds (Ames 2026-11-20). */
+const totalReports = computed(() => statRows.value.reduce((a, x) => a + (Number(x.n) || 0), 0));
+/** And what came of them: bugs fixed, features added, updates shipped. */
+const builtRows = computed(() => {
+  const s = reportStats.value;
+  const out: { n: number; name: string }[] = [];
+  if (s?.bugs_fixed) out.push({ n: s.bugs_fixed, name: 'bugs fixed' });
+  if (s?.ideas_built) out.push({ n: s.ideas_built, name: 'new features added' });
+  if (shipped.value) out.push({ n: shipped.value, name: 'updates shipped' });
+  if (s?.help_answered) out.push({ n: s.help_answered, name: 'help requests answered' });
+  return out;
+});
+const fmtN = (n: number) => Number(n || 0).toLocaleString('en-US');
+/** The message without a leading "amy: ", which the chip already says. */
+const pinBody = computed(() => {
+  const t = plainChatText(shownPin.value?.text || '');
+  const by = String(shownPin.value?.by || '').trim();
+  const body = by && t.toLowerCase().startsWith(by.toLowerCase() + ':') ? t.slice(by.length + 1).trim() : t;
+  return body ? body[0].toUpperCase() + body.slice(1) : body;
+});
 // How an admin pins: right click the React button on a message, then Pin.
 // There is no pin button on the messages themselves.
 const pinMenuFor = ref<string | null>(null);
@@ -778,6 +874,18 @@ function send() {
     messageInput.value = '';
     emojiOpen.value = false;
     openTips();
+    return;
+  }
+  // Admins: "/motd <text>" posts and pins a message of the day; "/motd off"
+  // takes the pin down (Ames 2026-11-20). Anyone else's "/motd" goes out as typed.
+  const motd = /^\/motd(?:\s+([\s\S]*))?$/i.exec(messageInput.value.trim());
+  if (motd && backendStore.isAdmin) {
+    const words = (motd[1] || '').trim();
+    if (!words) return;                      // nothing to pin yet
+    messageInput.value = '';
+    emojiOpen.value = false;
+    if (/^(off|none|clear)$/i.test(words)) void chatStore.pinMessage(null);
+    else void chatStore.postMessageOfTheDay(words);
     return;
   }
   // New lines are kept, but never a wall of blank ones.
@@ -1113,7 +1221,11 @@ const foldedAchievements = computed(() => {
 });
 /** A grant's line (functions/access-request.js): only the server's own rank is drawn this way. */
 const ACCESS_LINE_ART = 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/access/access-granted.png';
-const isAccessLine = (msg: ChatMessage) => msg.type === 'message' && msg.rank === 'achievement' && /^access:[a-z0-9_]+$/.test(String(msg.dataset || ''));
+const isAccessLine = (msg: ChatMessage) => msg.type === 'message' && msg.rank === 'achievement' && /^(access|unlocked):[a-z0-9_]+$/.test(String(msg.dataset || ''));
+// The Datasets Unlocked ceremony's roll call (Ames 2026-11-19): each line
+// carries that dataset's emblem. Its own key, so it never dates a grant.
+const UNLOCKED_ART: Record<string, string> = { stroeh_mouse_retina: retinaEmblemArt, pni_mec: mecEmblemArt, flywire_fafb_production: flywireEmblemArt, banc: bancEmblemArt, zheng_ca3: ca3EmblemArt };
+const accessLineArt = (msg: ChatMessage) => { const m = /^unlocked:([a-z0-9_]+)$/.exec(String(msg.dataset || '')); return (m && UNLOCKED_ART[m[1]]) || ACCESS_LINE_ART; };
 const achTrack = (msg: ChatMessage) => achievementOf(msg)?.track || '';
 const achArt = (msg: ChatMessage) => achievementOf(msg)?.art || '';
 const achWhy = (msg: ChatMessage) => achievementOf(msg)?.why || '';
@@ -1123,6 +1235,15 @@ function openAchievement(msg: ChatMessage) {
   document.dispatchEvent(new CustomEvent('nge:open-profile', { detail: { userId: msg.userId, tab: 'trophyCase' } }));
   // once the profile is up, bring that achievement to the front
   setTimeout(() => document.dispatchEvent(new CustomEvent('nge:profile-show-achievement', { detail: { slug: def.slug, specialId: def.specialId } })), 350);
+}
+
+// A dataset line (the Datasets Unlocked ceremony, or a grant) opens that
+// player's profile on its Datasets Unlocked row (Ames 2026-11-20: "the
+// achievements aren't clickable").
+function openUnlocked(msg: ChatMessage) {
+  if (!msg.userId) return;
+  document.dispatchEvent(new CustomEvent('nge:open-profile', { detail: { userId: msg.userId } }));
+  setTimeout(() => document.dispatchEvent(new CustomEvent('nge:profile-show-unlocked')), 350);
 }
 
 function reactionsOf(msg: ChatMessage) {
@@ -1140,7 +1261,8 @@ function closePopovers(e: MouseEvent) {
 
 // ── Emoji for writing messages (Amy 2026-09-30), not just reactions ──
 const CHAT_EMOJI = [
-  '👋', '😊', '😉', '😂', '😅', '🥳', '😍', '😎', '🤔', '😮', '😢', '🙏',
+  // 💀 and 😭 asked for by synapse123 (report 647, 2026-11-27).
+  '👋', '😊', '😉', '😂', '😭', '💀', '😅', '🥳', '😍', '😎', '🤔', '😮', '😢', '🙏',
   '👍', '👏', '🙌', '💪', '👀', '✨', '🔥', '💯', '🎉', '❤️',
   '🧠', '🔬', '🧬', '⚡', '👁️', '🐭', '🪰', '🐟', '🦉', '🐙',
   '🚀', '🌟', '🎯', '✅', '❌', '⚠️', '☕', '🍕', '🌈', '😴',
@@ -1255,6 +1377,21 @@ function nurroNoteId(msg: ChatMessage): number | null {
   const title = text.replace(NOTE_TAIL, '');
   return backendStore.notifications.find(n => n.title === title)?.id ?? null;
 }
+/** Nurro's lines that open a part of the game (Ames 2026-12-02, after the Race
+ *  the Lab Awards: "special chat lines: 1 jumps to the Race the Lab page / the
+ *  second jumps to science fair"). The line ends with its button's words, so
+ *  a game that has not reloaded still reads it. */
+const NURRO_GO: { tail: string; label: string; event: string }[] = [
+  { tail: '➜ Race the Lab', label: 'Race the Lab →', event: 'nge:open-race-the-lab' },
+  { tail: '➜ Visit the Science Fair', label: 'Visit the Science Fair →', event: 'nge:open-science-fair' },
+];
+function nurroGo(msg: ChatMessage): { text: string; label: string; event: string } | null {
+  if (msg.type !== 'message' || msg.rank !== 'bot' || msg.name !== 'Nurro' || msg.notificationId) return null;
+  const text = msg.parts.filter(p => p.type !== 'sender').map(p => p.text).join('').trim();
+  for (const g of NURRO_GO) if (text.endsWith(g.tail)) return { text: text.slice(0, -g.tail.length).trim(), label: g.label, event: g.event };
+  return null;
+}
+function goNurro(event: string) { document.dispatchEvent(new Event(event)); }
 /** The words of Nurro's line: the notification's title. */
 function nurroNoteText(msg: ChatMessage): string {
   return rawAnnounceText(msg).trim().replace(NOTE_TAIL, '');
@@ -1330,6 +1467,8 @@ async function confirmSegJump() {
   const active = activeDatasetName();
   const needSwitch = !!target && (!active || canonicalDataset(p.dataset) !== canonicalDataset(active));
   if (needSwitch) {
+    // Another dataset opens in a new tab, so the work here stays (report 673).
+    if (openInNewTab(cellLinkHref(p.segRef, p.dataset))) return;
     const ok = await switchToDataset(target!, {forJump: true});
     if (ok) {
       // Let the new layers mount before moving the camera to the segment.
@@ -1465,6 +1604,54 @@ function toggleCollapse() {
     nextTick(() => inputEl.value?.focus());
   }
 }
+
+// ── The Datasets Unlocked ceremony's last line (Ames 2026-11-19: "have Nurro
+// fly out from the chat box and then up off the right hand side of the
+// page"). Once, when that line arrives live; not from an old history load.
+const CEREMONY_END = 'Congratulations to everyone! Thank you for all you have contributed to science.';
+let nurroFlew = false;
+function nurroFlyAway() {
+  if (nurroFlew) return;
+  nurroFlew = true;
+  void flyNurroFrom(panelEl.value?.getBoundingClientRect() || null);
+}
+// Datasets Unlocked day (Ames 2026-11-20: "can he periodically fly across
+// the screen like once an hour today?"): on Nov 20, US Eastern, Nurro flies
+// across the top two thirds of the page once an hour, on the hour, and once soon after Pyr opens
+// if this browser has not seen him in the last hour. Only while the tab is in
+// front. Nothing runs on any other day.
+const FLY_DAY = '2026-11-20';
+const FLY_SEEN_KEY = 'nge-nurro-flyby-at';
+const etDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+function hourlyFly() {
+  if (etDay() !== FLY_DAY || document.hidden) return;
+  try { localStorage.setItem(FLY_SEEN_KEY, String(Date.now())); } catch { /* private window */ }
+  void flyNurroAcross();
+}
+let flyTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleHourlyFly() {
+  if (etDay() > FLY_DAY) return;
+  const now = new Date();
+  const next = new Date(now); next.setMinutes(60, 0, 0);
+  flyTimer = setTimeout(() => { hourlyFly(); scheduleHourlyFly(); }, next.getTime() - now.getTime() + 500);
+}
+onMounted(() => {
+  if (etDay() > FLY_DAY) return;
+  scheduleHourlyFly();
+  let seen = 0;
+  try { seen = Number(localStorage.getItem(FLY_SEEN_KEY)) || 0; } catch { /* private window */ }
+  if (Date.now() - seen > 60 * 60 * 1000) setTimeout(hourlyFly, 8000);
+});
+onUnmounted(() => { if (flyTimer) clearTimeout(flyTimer); });
+// The ceremony's last line: by the newest message, not the count, which stays
+// put once chat holds as many lines as it keeps.
+watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
+  if (nurroFlew) return;
+  for (const m of chatMessages.value.slice(-5)) {
+    const text = m.parts.map(p => p.text || '').join('');
+    if (m.name === 'Nurro' && text.startsWith(CEREMONY_END) && Date.now() - m.dateTime.getTime() < 3 * 60 * 1000) { nurroFlyAway(); return; }
+  }
+});
 </script>
 
 <template>
@@ -1536,11 +1723,50 @@ function toggleCollapse() {
       <template v-if="!collapsed">
         <!-- Message area with top fade -->
         <div v-if="shownPin && !searchOpen" class="nge-chat-pin" role="note">
-          <button type="button" class="nge-chat-pin-text" :title="'Pinned by ' + shownPin.by + '. Click to go to the message.'"
-                  @click.stop="goToMessage(shownPin.messageId)"><span class="nge-chat-pin-glyph" aria-hidden="true"><svg class="nge-chat-pin-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 1.7 14.3 6.3M10.7 2.7 7 6.4 4 7l5 5 .6-3 3.7-3.7M6.4 9.6 2.2 13.8"/></svg></span>{{ plainChatText(shownPin.text) }}</button>
+          <!-- A chip, not the text cut off: the message opens in its box (Ames
+               2026-11-20: "make it like ~ a pinned message from Amy ~ like a chip"). -->
+          <button type="button" class="nge-chat-pin-text nge-chat-pin-chip" :title="plainChatText(shownPin.text)"
+                  @click.stop="pinOpen = true"><svg class="nge-chat-pin-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 1.7 14.3 6.3M10.7 2.7 7 6.4 4 7l5 5 .6-3 3.7-3.7M6.4 9.6 2.2 13.8"/></svg>A pinned message from {{ pinFrom }}<span class="nge-chat-pin-read">Read</span></button>
           <button v-if="backendStore.showAdminUi" type="button" class="nge-chat-pin-x" :disabled="pinBusy" title="Unpin for everyone" @click.stop="togglePin(null)">Unpin</button>
           <button type="button" class="nge-chat-pin-x" title="Hide this pin for me" aria-label="Hide this pin for me" @click.stop="hidePin">×</button>
         </div>
+        <Teleport to="body">
+          <div v-if="pinOpen && shownPin" class="nge-chat-pinpop-back" @click.self="pinOpen = false">
+            <div class="nge-chat-pinpop" role="dialog" aria-modal="true" aria-label="Pinned message">
+              <button type="button" class="nge-chat-pinpop-x" aria-label="Close" @click="pinOpen = false">×</button>
+              <figure class="nge-chat-pinpop-fig">
+                <img :src="pinPicture" class="nge-chat-pinpop-pic" alt="Pyramidal neurons up close, in blues and violets" />
+              </figure>
+              <div class="nge-chat-pinpop-body">
+                <span class="nge-chat-pinpop-chip">
+                  <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 1.7 14.3 6.3M10.7 2.7 7 6.4 4 7l5 5 .6-3 3.7-3.7M6.4 9.6 2.2 13.8"/></svg>
+                  A pinned message from {{ pinFrom }}
+                </span>
+                <p class="nge-chat-pinpop-text">{{ pinBody }}</p>
+                <template v-if="statRows.length">
+                  <div class="nge-chat-pinpop-stathead">What you have sent us since Sept 28</div>
+                  <div class="nge-chat-pinpop-total"><span class="nge-chat-pinpop-total-n">{{ fmtN(totalReports) }}</span> reports in all</div>
+                  <div class="nge-chat-pinpop-stats">
+                    <div v-for="x in statRows" :key="x.name" class="nge-chat-pinpop-stat">
+                      <span class="nge-chat-pinpop-stat-n">{{ fmtN(x.n) }}</span>
+                      <span class="nge-chat-pinpop-stat-name">{{ x.name }}</span>
+                    </div>
+                  </div>
+                  <template v-if="builtRows.length">
+                    <div class="nge-chat-pinpop-stathead">What we built from them</div>
+                    <ul class="nge-chat-pinpop-built">
+                      <li v-for="x in builtRows" :key="x.name"><b>{{ fmtN(x.n) }}</b> {{ x.name }}</li>
+                    </ul>
+                  </template>
+                  <div class="nge-chat-pinpop-thanks">Thank you for contributing to the development of Pyr. For Science!<span class="nge-chat-pinpop-sig">Amy</span></div>
+                </template>
+                <div class="nge-chat-pinpop-row">
+                  <button type="button" class="nge-chat-pinpop-btn" @click="pinOpen = false">Got it</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Teleport>
         <div class="nge-chat-messages-wrap">
           <div class="nge-chat-fade"></div>
           <div v-if="tipsOpen" class="nge-chat-tips" role="dialog" aria-label="Chat tips" @click.stop>
@@ -1554,7 +1780,7 @@ function toggleCollapse() {
               <li><code>/me waves</code> shows a grey line, like <i>Nseraf waves</i>.</li>
               <li><code>*bold*</code> and <code>_underline_</code>. Shift+Enter for a new line.</li>
               <li>Point at a message to react (the Pyr gem too) or reply with ↩.</li>
-              <li>A pinned message from the team sits at the top. Click it to jump there, or × to hide it.</li>
+              <li>A new pinned message from the team shows at the top until you click its ×. Click it to read it in full.</li>
               <li>🔍 searches. Try <code>from:name</code>, <code>on:10/8</code>, <code>-word</code>, <code>"two words"</code>.</li>
               <li>The bell sends notifications while Pyr is in the background. To hide the unread count, use Settings, Mute the chat unread count.</li>
               <li>📍 shares your view, with a screenshot if you like. 🙂 adds an emoji.</li>
@@ -1628,8 +1854,10 @@ function toggleCollapse() {
                 </div>
 
                 <!-- "Nseraf now has edit access to MEC": said when they next come in. -->
-                <div v-else-if="isAccessLine(msg)" class="nge-chat-sys nge-chat-ach nge-chat-ach--access" :class="{ 'nge-chat-fresh': isFresh(msg) }">
-                  <img class="nge-chat-ach-art" :src="ACCESS_LINE_ART" alt="" />
+                <div v-else-if="isAccessLine(msg)" class="nge-chat-sys nge-chat-ach nge-chat-ach--access" :class="{ 'nge-chat-fresh': isFresh(msg) }"
+                     role="button" tabindex="0" :title="'See the datasets ' + msg.name + ' has unlocked'"
+                     @click="openUnlocked(msg)" @keydown.enter="openUnlocked(msg)">
+                  <img class="nge-chat-ach-art" :src="accessLineArt(msg)" alt="" />
                   <span><b>{{ shortName(msg.name) }}</b> {{ msg.parts.map(p => p.text || '').join('') }}</span>
                 </div>
 
@@ -1735,6 +1963,10 @@ function toggleCollapse() {
                             @click.stop="openAnnouncement(Number(nurroNoteId(msg)))">Open →</button>
                     <button type="button" class="nge-chat-announce-hide nge-chat-note-hide" title="Hide this from your chat (it stays in your notifications)" aria-label="Hide this from chat"
                             @click.stop="hideAnnouncement(nurroNoteId(msg))">×</button>
+                  </template>
+                  <template v-else-if="nurroGo(msg)">
+                    <span class="nge-chat-msg-text">{{ nurroGo(msg)?.text }}</span>
+                    <button type="button" class="nge-chat-view-chip nge-chat-note-open" @click.stop="goNurro(nurroGo(msg)?.event || '')">{{ nurroGo(msg)?.label }}</button>
                   </template>
                   <template v-else><template v-for="(part, pi) in msg.parts" :key="pi">
                     <template v-if="part.type === 'sender'"></template>
@@ -1915,11 +2147,22 @@ function toggleCollapse() {
                  the turkey on and off, grey while off, as the pumpkin's is. -->
             <button v-if="showTurkeyBtn" class="nge-chat-share-btn nge-chat-pumpkin-btn" :class="{ off: turkeyHidden() }"
                     @mousedown.prevent @click.stop="toggleTurkey()" :title="turkeyTitle()" :aria-label="turkeyTitle()">🦃</button>
-            <!-- The rocket (Ames 2026-11-08), where the leaf button was: the
-                 prototype new player tour, to try and give feedback on.
-                 (Falling leaves stay on and off in Settings.) -->
-            <button class="nge-chat-share-btn nge-chat-pumpkin-btn" @mousedown.prevent @click.stop="showTourInvite()"
-                    title="Try the new tour of Pyr" aria-label="Try the new tour of Pyr"><img :src="starshipIcon" alt="" class="nge-chat-ship-ic" /></button>
+            <!-- The lights button (Ames 2026-11-27), in the holidays: opens the
+                 lights card (see the lit neuron, lights off and on); grey while off. -->
+            <button v-if="showLightsBtn" class="nge-chat-share-btn nge-chat-pumpkin-btn" :class="{ off: lightsHidden() }"
+                    @mousedown.prevent @click.stop="askLights = true" :title="lightsTitle()" :aria-label="lightsTitle()">
+              <!-- a little green Christmas bulb (Ames 2026-11-27: "make the chat button a christmas light") -->
+              <svg class="nge-chat-bulb" viewBox="0 0 14 22" width="12" height="19" aria-hidden="true">
+                <defs><radialGradient id="nge-bulb-glass" cx="42%" cy="45%" r="65%">
+                  <stop offset="0" stop-color="#eafff2" /><stop offset="0.35" stop-color="#4dff9a" /><stop offset="1" stop-color="#139c52" />
+                </radialGradient></defs>
+                <!-- a C9 Christmas bulb: round at the base, coming to a point at the top, on its socket -->
+                <path d="M7 0.6 C9.6 4.2 12.6 8.4 12.6 11.6 C12.6 14.6 10.2 16.4 7 16.4 C3.8 16.4 1.4 14.6 1.4 11.6 C1.4 8.4 4.4 4.2 7 0.6 Z" fill="url(#nge-bulb-glass)" />
+                <rect x="4" y="16" width="6" height="5.5" rx="1" fill="#8c98a8" />
+                <path d="M4 18 H10 M4 19.8 H10" stroke="#5d6878" stroke-width="0.7" />
+              </svg>
+            </button>
+            <HolidayLightsPrompt v-if="askLights" :lights-off="lightsHidden()" :bar-off="barLightsHidden()" :snow-off="showSnowSwitch ? snowHidden() : null" :white="whiteLights()" @rainbow="toggleRainbow()" @snow="toggleSnow()" @visit="lightsVisit()" @tree="treeVisit()" @toggle="toggleLights()" @bar="toggleBarLights()" @close="askLights = false" />
           </div>
         </div>
         <ScreenshotDialog v-if="showShareShot" :show="showShareShot" mode="attach"
@@ -2219,7 +2462,43 @@ function toggleCollapse() {
 .nge-chat-new-line { display: flex; align-items: center; gap: 8px; margin: 6px 2px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #ff9d8a; }
 .nge-chat-new-line::before, .nge-chat-new-line::after { content: ''; flex: 1; height: 1px; background: rgba(255, 130, 110, 0.55); }
 .nge-chat-float--quiet .nge-chat-new-line { opacity: 0; }
-/* The pinned message: one line above the conversation */
+/* The pinned message in full (Ames 2026-11-20): a chip saying who pinned
+   it, the message, what players have sent since Sept 28, and Nurro. */
+.nge-chat-pinpop-back { position: fixed; inset: 0; z-index: 12000; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(2, 6, 16, 0.62); backdrop-filter: blur(3px); }
+.nge-chat-pinpop { position: relative; width: min(600px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; padding: 0; border-radius: 14px;
+  background: radial-gradient(120% 70% at 0% 0%, rgba(74, 158, 255, 0.14), transparent 60%), linear-gradient(160deg, rgba(14, 30, 62, 0.98), rgba(7, 13, 30, 0.98));
+  border: 1px solid rgba(127, 190, 255, 0.4); box-shadow: 0 18px 54px rgba(0, 0, 0, 0.6), 0 0 30px rgba(74, 158, 255, 0.16);
+  color: #e6eefa; font-family: Inter, system-ui, sans-serif; animation: nge-chat-pinpop-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes nge-chat-pinpop-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.nge-chat-pinpop-fig { position: relative; margin: 0; line-height: 0; }
+.nge-chat-pinpop-pic { display: block; width: 100%; height: 210px; object-fit: cover; object-position: center 45%; border-radius: 14px 14px 0 0; }
+.nge-chat-pinpop-fig::after { content: ''; position: absolute; inset: 0; border-radius: 14px 14px 0 0; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(7, 13, 30, 0) 45%, rgba(7, 13, 30, 0.88) 100%); }
+.nge-chat-pinpop-body { padding: 16px 22px 18px; }
+.nge-chat-pinpop-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px;
+  background: rgba(230, 199, 96, 0.14); border: 1px solid rgba(230, 199, 96, 0.55); color: #f6e3a6; font: 600 12.5px/1 Inter, sans-serif; }
+.nge-chat-pinpop-x { position: absolute; top: 10px; right: 10px; z-index: 2; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(127, 190, 255, 0.35);
+  background: rgba(8, 16, 34, 0.6); color: #cfe4fa; cursor: pointer; font-size: 16px; line-height: 1; }
+.nge-chat-pinpop-x:hover { color: #fff; border-color: rgba(143, 214, 255, 0.8); }
+.nge-chat-pinpop-text { margin: 12px 0 0; font-size: 15.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: #f2f6fc; }
+.nge-chat-pinpop-stathead { margin-top: 16px; font: 600 10.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: #8fd6ff; }
+.nge-chat-pinpop-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.nge-chat-pinpop-total { margin-top: 8px; display: flex; align-items: baseline; gap: 10px; font-size: 14px; color: #cfe4fa; }
+.nge-chat-pinpop-total-n { font: 800 34px/1 'Orbitron', Inter, sans-serif; color: #fff; text-shadow: 0 0 16px rgba(126, 210, 255, 0.45); }
+.nge-chat-pinpop-sig { display: block; margin-top: 4px; font: 600 14px Inter, sans-serif; color: #f6e3a6; }
+.nge-chat-pinpop-built { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; font-size: 13.5px; color: #cfe4fa; }
+.nge-chat-pinpop-built b { font: 800 16px 'Orbitron', Inter, sans-serif; color: #ffd35a; margin-right: 4px; }
+@media (max-width: 560px) { .nge-chat-pinpop-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nge-chat-pinpop-built { grid-template-columns: 1fr; } }
+.nge-chat-pinpop-stat { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border-radius: 9px; background: rgba(74, 158, 255, 0.08); border: 1px solid rgba(127, 190, 255, 0.2); }
+.nge-chat-pinpop-stat-n { font: 800 22px/1 'Orbitron', Inter, sans-serif; color: #fff; }
+.nge-chat-pinpop-stat-name { font-size: 12px; color: #a9c3e0; }
+.nge-chat-pinpop-thanks { margin-top: 14px; font-size: 14px; line-height: 1.5; color: #e6eefa; }
+.nge-chat-pinpop-row { display: flex; justify-content: flex-end; margin-top: 14px; }
+.nge-chat-pinpop-btn { padding: 8px 18px; border-radius: 8px; border: 1px solid rgba(143, 214, 255, 0.6); background: rgba(74, 158, 255, 0.2); color: #fff; font: 600 13px Inter, sans-serif; cursor: pointer; }
+.nge-chat-pinpop-btn:hover { background: rgba(74, 158, 255, 0.34); }
+@media (max-width: 560px) { .nge-chat-pinpop-pic { height: 150px; } }
+/* The pinned message: up to six lines above the conversation */
 .nge-chat-pin {
   display: flex; align-items: center; gap: 4px; margin: 0 6px 2px; padding: 3px 4px 3px 8px; border-radius: 7px;
   background: rgba(230, 199, 96, 0.09); border: 1px solid rgba(230, 199, 96, 0.3);
@@ -2227,9 +2506,16 @@ function toggleCollapse() {
 .nge-chat-float--quiet .nge-chat-pin { opacity: 0; pointer-events: none; }
 .nge-chat-pin-text {
   flex: 1; min-width: 0; padding: 2px 0; border: 0; background: none; cursor: pointer; text-align: left;
-  font: inherit; font-size: 12.5px; color: #f1e3b0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: inherit; font-size: 12.5px; color: #f1e3b0; overflow: hidden;
+  /* up to six lines, so a message of the day reads in full (Ames 2026-11-20) */
+  white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow-wrap: anywhere;
 }
 .nge-chat-pin-text:hover, .nge-chat-pin-text:focus-visible { color: #fff6d6; outline: none; }
+.nge-chat-pin-text.nge-chat-pin-chip { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 999px;
+  background: rgba(230, 199, 96, 0.14); border: 1px solid rgba(230, 199, 96, 0.55); color: #f6e3a6; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; -webkit-line-clamp: unset; line-clamp: unset; }
+.nge-chat-pin-text.nge-chat-pin-chip:hover, .nge-chat-pin-text.nge-chat-pin-chip:focus-visible { background: rgba(230, 199, 96, 0.24); color: #fff6d6; }
+.nge-chat-pin-read { font-weight: 500; color: rgba(246, 227, 166, 0.75); text-decoration: underline; text-underline-offset: 2px; }
+.nge-chat-pin:has(.nge-chat-pin-chip) { background: none; border-color: transparent; padding-left: 2px; }
 .nge-chat-pin-glyph { margin-right: 6px; }
 .nge-chat-pin-x { flex: 0 0 auto; padding: 1px 6px; border: 1px solid transparent; border-radius: 5px; background: none; cursor: pointer; font: inherit; font-size: 11.5px; color: rgba(241, 227, 176, 0.75); }
 .nge-chat-pin-x:hover:not(:disabled), .nge-chat-pin-x:focus-visible { color: #fff6d6; border-color: rgba(230, 199, 96, 0.5); outline: none; }
@@ -2482,11 +2768,11 @@ function toggleCollapse() {
 }
 /* Messages meant for you: a cyan hologram, a lit bar at the left and faint
    scan lines, fading out by the middle of the row (Ames 2026-11-05: blue
-   or cyan instead of yellow, and the gradient need not reach so far). */
+   or cyan instead of yellow, and the gradient need not reach so far).
+   Kept faint so the words stay easy to read (Ames 2026-11-20: "this makes
+   it a little too hard to read"): no scan lines, and a lighter band. */
 .nge-chat-msg--forme {
-  background:
-    repeating-linear-gradient(180deg, rgba(150, 235, 255, 0.05) 0 1px, transparent 1px 3px),
-    linear-gradient(90deg, rgba(80, 210, 255, 0.2), rgba(80, 210, 255, 0.06) 30%, transparent 50%);
+  background: linear-gradient(90deg, rgba(80, 210, 255, 0.09), rgba(80, 210, 255, 0.025) 30%, transparent 50%);
   box-shadow: inset 3px 0 0 #5fd8ff, inset 6px 0 8px -4px rgba(95, 216, 255, 0.55);
   border-radius: 4px;
 }
@@ -2876,8 +3162,9 @@ function toggleCollapse() {
 .nge-chat-share > .nge-chat-share-btn { display: flex; align-items: center; justify-content: center; padding: 0; }
 .nge-chat-share-btn:disabled { opacity: 0.4; cursor: default; }.nge-chat-emoji { position: relative; flex: 0 0 auto; margin-left: 4px; }
 .nge-chat-pumpkin-btn { flex: 0 0 auto; margin-left: 4px; display: flex; align-items: center; justify-content: center; padding: 0; }
-.nge-chat-ship-ic { width: 18px; height: 18px; object-fit: contain; filter: drop-shadow(0 0 4px rgba(110, 200, 255, 0.6)); }
 .nge-chat-pumpkin-btn.off { filter: grayscale(1); opacity: 0.55; }
+.nge-chat-bulb { display: block; filter: drop-shadow(0 0 3px rgba(77, 255, 154, 0.85)); }
+.nge-chat-pumpkin-btn.off .nge-chat-bulb { filter: none; }
 .nge-chat-emoji-grid {
   position: fixed;
   display: grid;

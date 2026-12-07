@@ -15,13 +15,12 @@ import { editHours } from '../util/player_summary';
 import WeeklyRecapPanel from 'components/WeeklyRecapPanel.vue';
 import DatasetStatsPanel from 'components/DatasetStatsPanel.vue';
 import QuestTimeTable from 'components/QuestTimeTable.vue';
+import ServerStatus from 'components/ServerStatus.vue';
 import SettingsPanel from 'components/SettingsPanel.vue';
 import RollUp from 'components/RollUp.vue';
 import EffortCurve from 'components/EffortCurve.vue';
 import {loadRepoStats, BUILDER_USER_ID, type RepoStats} from '../util/repo_stats';
-import {getToolbarIconDef} from '../data/toolbar-icons';
 // The same drawing the top bar uses for Week in Science (Ames 2026-10-05).
-const recapIconSvg = getToolbarIconDef('recap')?.svg || '';
 import MyCellsTab from 'components/MyCellsTab.vue';
 import { isMobileRef } from '../util/mobile';
 
@@ -31,8 +30,16 @@ import {BADGE_IMAGE_MAP} from '../widgets/badge_images';
 import {DATASETS, DatasetEntry, SPECIES_ICONS, segLayerName, canonicalDataset, currentSegLayerName, switchToDataset, isDatasetShown} from '../datasets';
 import {datasetAccess} from '../util/dataset_access';
 import {secureWrite} from '../secure_write';
+import {sandboxAccuracy, type Mine} from '../sandbox_match';
 import lockIcon from '../images/lock-icon.png';
 import unlockIcon from '../images/unlock-icon.png';
+// Each dataset's own emblem (Ames 2026-11-19), shown where its edit access is.
+import retinaEmblem from '../images/datasets/retina.png';
+import mecEmblem from '../images/datasets/mec.png';
+import flywireEmblem from '../images/datasets/flywire.png';
+import bancEmblem from '../images/datasets/banc.png';
+import ca3Emblem from '../images/datasets/ca3.png';
+import firstEditDates from '../data/first-edit-dates.json';
 import {useIssueTagStore, type IssueTag} from '../store';
 import {EYEWIRE_FLAG} from '../data/countries';
 import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
@@ -46,6 +53,27 @@ import goldYearAward from '../../static/images/champions/gold-year-award.png';
 import silverYearAward from '../../static/images/champions/silver-year-award.png';
 import bronzeYearAward from '../../static/images/champions/bronze-year-award.png';
 import goldYearTrophy from '../../static/images/champions/gold-year-trophy.png';
+import { vArtGlow } from '../util/art_color';
+import { getToolbarIconDef } from '../data/toolbar-icons';
+import neuronTrophyArt from '../../static/images/champions/platinum-neuron-trophy.png';
+// The tabs carry Pyr's own icons, never emoji (Ames 2026-11-20: emoji there
+// were "hideous"; "can we use our own icons? like the neuron trophy for
+// trophy"). Toolbar icons where the top bar has one for the same thing;
+// the rest drawn to match them (16 grid, 1.3 strokes).
+const TAB_LINE = (paths: string, color: string) =>
+  `<svg viewBox="0 0 16 16" fill="none" style="width:1em;height:1em;vertical-align:middle;color:${color}">${paths}</svg>`;
+const TAB_ICONS = {
+  cells: getToolbarIconDef('cells')?.svg ?? '',
+  datasetStats: getToolbarIconDef('datasetStats')?.svg ?? '',
+  recap: getToolbarIconDef('recap')?.svg ?? '',
+  settings: getToolbarIconDef('settings')?.svg ?? '',
+  // a volume: one block of tissue, its three faces
+  datasets: TAB_LINE('<path d="M8 1.8l5.6 3.1v6.2L8 14.2l-5.6-3.1V4.9z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M2.6 5L8 8l5.4-3M8 8v6" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>', '#8fd3ff'),
+  // a shield with a check
+  admin: TAB_LINE('<path d="M8 1.7l5 1.9v4c0 3.2-2.2 5.6-5 6.7-2.8-1.1-5-3.5-5-6.7v-4z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.6 8.1l1.7 1.7 3.2-3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>', '#f0c46a'),
+  // a pen nib
+  blog: TAB_LINE('<path d="M3 13l1.2-4.4L10.6 2.2a1.4 1.4 0 0 1 2 0l1.2 1.2a1.4 1.4 0 0 1 0 2L7.4 11.8z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.4 3.4l3.2 3.2M3 13l3-.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>', '#c9a8ff'),
+};
 import silverYearTrophy from '../../static/images/champions/silver-year-trophy.png';
 import bronzeYearTrophy from '../../static/images/champions/bronze-year-trophy.png';
 
@@ -100,7 +128,7 @@ async function loadQuestsCompleted(userId?: string | null) {
   try {
     const id = userId || backendStore.userId;
     const [board, me] = await Promise.all([
-      supabase.rpc('ew_quest_board', { p_quest: 'retina_cilia' }),
+      supabase.rpc('ew_quest_board', { p_quest: 'all' }),
       id ? supabase.from('users').select('display_name, username').eq('id', id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     ]);
     if (board.error) throw board.error;
@@ -108,7 +136,46 @@ async function loadQuestsCompleted(userId?: string | null) {
     questsCompleted.value = ((board.data ?? []) as any[])
       .filter(r => keys.has(questNameKey(r.name)))
       .reduce((n, r) => n + (r.alltime | 0), 0);
-  } catch { questsCompleted.value = null; }
+    // The Quests card (Ames 2026-11-19: "can we do more for Quests?"): today,
+    // this week and all time, and the place on the Quests leaderboard, from
+    // the same rows, added up by name the way the leaderboard does.
+    const byKey = new Map<string, { today: number; week: number; all: number }>();
+    for (const r of (board.data ?? []) as any[]) {
+      const k = questNameKey(r.name);
+      if (!k) continue;
+      const c = byKey.get(k) ?? { today: 0, week: 0, all: 0 };
+      c.today += r.today | 0; c.week += r.week | 0; c.all += r.alltime | 0;
+      byKey.set(k, c);
+    }
+    const mine = { today: 0, week: 0, all: 0 };
+    for (const k of keys) { const c = byKey.get(k as string); if (c) { mine.today += c.today; mine.week += c.week; mine.all += c.all; } }
+    const others = [...byKey.entries()].filter(([k]) => !keys.has(k)).map(([, c]) => c);
+    const place = (f: 'week' | 'all') => mine[f] > 0 ? 1 + others.filter(c => c[f] > mine[f]).length : 0;
+    questStats.value = { ...mine, weekPlace: place('week'), allPlace: place('all'),
+      weekPlayers: others.filter(c => c.week > 0).length + (mine.week > 0 ? 1 : 0),
+      allPlayers: others.filter(c => c.all > 0).length + (mine.all > 0 ? 1 : 0) };
+  } catch { questsCompleted.value = null; questStats.value = null; }
+}
+const questStats = ref<{ today: number; week: number; all: number; weekPlace: number; allPlace: number; weekPlayers: number; allPlayers: number } | null>(null);
+/** Quest milestones for the bar under the Quests card. */
+const QUEST_MILESTONES = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
+const nextQuestMilestone = computed(() => {
+  const n = questStats.value?.all ?? 0;
+  const i = QUEST_MILESTONES.findIndex(m => m > n);
+  if (i < 0) return null;
+  const from = i ? QUEST_MILESTONES[i - 1] : 0, to = QUEST_MILESTONES[i];
+  return { to, remaining: to - n, frac: (n - from) / (to - from) };
+});
+function placeLabel(n: number) {
+  const t = n % 100, d = n % 10;
+  return n + (t >= 11 && t <= 13 ? 'th' : d === 1 ? 'st' : d === 2 ? 'nd' : d === 3 ? 'rd' : 'th');
+}
+function openQuestBoard() {
+  try { localStorage.setItem('nge-leaderboard-metric', 'quests'); } catch { /* private mode */ }
+  // The profile closes first: the leaderboard opens beside the site, under it,
+  // and a click elsewhere would put it away again.
+  handleClose();
+  setTimeout(() => document.dispatchEvent(new CustomEvent('nge:open-leaderboard')), 220);
 }
 // Annotations placed: their total, or mine plus what this browser has yet to send.
 const otherAnnotations = ref<number | null>(null);
@@ -146,7 +213,37 @@ async function loadOtherUser() {
 }
 loadOtherUser();
 // Clicking another name while a profile is open swaps the profile shown.
+// Sandbox accuracy (Ames 2026-11-16: "a sandbox accuracy score in their
+// profile"): the mean match score of their completed practice cells.
+const sandboxAcc = ref<Mine | null>(null);
+// Hidden once they can edit the Retina (Ames 2026-11-17: "We don't want to
+// show this % on profile after they unlock access to production"): your own
+// CAVE access says so for you, and CAVE's answer about them for anyone else.
+// Not shown until that answer is in, so it does not flash and go.
+const simOtherEdit = ref<string[] | null | undefined>(undefined);
+const showSandboxAcc = computed(() => {
+  const a = sandboxAcc.value;
+  if (!a || !a.cells || a.accuracy == null) return false;
+  if (!viewingOtherUser.value) return datasetAccess('stroeh-mouse-retina') !== 'edit';
+  if (simOtherEdit.value === undefined) return false;
+  return !(simOtherEdit.value || []).includes('stroeh_mouse_retina');
+});
+async function loadSandboxAcc() {
+  const want = props.viewUserId || null;
+  simOtherEdit.value = undefined;
+  const r = await sandboxAccuracy(viewingOtherUser.value ? want : null);
+  if ((props.viewUserId || null) !== want) return;
+  sandboxAcc.value = r;
+  // Only asked when there is a score to show.
+  if (viewingOtherUser.value && want && r && r.cells) {
+    const { edit } = await askAccess(want, true);
+    if ((props.viewUserId || null) === want) simOtherEdit.value = edit;
+  }
+}
+onMounted(() => { void loadSandboxAcc(); });
 watch(() => props.viewUserId, () => {
+  sandboxAcc.value = null;
+  void loadSandboxAcc();
   void loadOtherUser();
   // Opening someone's profile from inside your own (a name in Admin Hub's
   // Pilot testers or Dataset requests) shows theirs: the Admin Hub tab stayed
@@ -262,6 +359,11 @@ const playerAssists = computed(() => assistRequests.value.length);
 const closing        = ref(false);
 const selectedBadge  = ref<BadgeDefinition | null>(null);
 const selectedSpecialBadge = ref<any | null>(null);
+/** The Race the Lab Achievement keeps the Science Fair (Ames 2026-12-01: "a way
+ *  for the science fair to be archived in access in player profiles, maybe as a
+ *  link related to the achievement"): all 18 cells, labeled, on Retina. */
+const isRaceTheLab = (award: any) => award?.badge?.name === 'Race the Lab';
+function openScienceFair() { document.dispatchEvent(new Event('nge:open-science-fair')); }
 const showFlagPicker = ref(false);
 const showAllBuilding    = ref(false);
 const showAllExploration = ref(false);
@@ -404,7 +506,7 @@ function onShowAchievement(e: Event) {
     let tries = 0;
     const pick = () => {
       const award = profileSpecialBadges.value.find((a: any) => Number(a.badge_id ?? a.badge?.id) === Number(specialId));
-      if (award) { selectedBadge.value = null; selectedSpecialBadge.value = award; }
+      if (award) { selectedBadge.value = null; selectedSpecialBadge.value = award; revealSelectedTrophy(['special', 'competitions']); }
       else if (++tries < 12) setTimeout(pick, 300);
     };
     pick();
@@ -415,7 +517,40 @@ function onShowAchievement(e: Event) {
   activeTab.value = 'trophyCase';
   selectedSpecialBadge.value = null;
   selectedBadge.value = def;
+  revealSelectedTrophy(['cells', 'editor', 'loyalty', 'legacy-cells', 'legacy-edits']);
 }
+/** Unfold the sections the chosen Achievement may sit in (for this look only:
+ *  the player's own folded or open sections are not saved), then scroll its
+ *  tile to the middle of the Trophy Case (Ames 2026-11-16: clicking "amy earned
+ *  Reaper of the First Hunt" in chat opened the profile but not at it). */
+function revealSelectedTrophy(sections: string[]) {
+  const target = viewingOtherUser.value ? otherOpenSections : ownOpenSections;
+  const next = new Set(target.value);
+  for (const k of sections) next.add(k);
+  target.value = next;
+  let tries = 0;
+  const scroll = () => {
+    const tile = document.querySelector('.nge-trophy-badge--selected') as HTMLElement | null;
+    if (tile) { tile.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    if (++tries < 10) setTimeout(scroll, 150);
+  };
+  void nextTick(() => setTimeout(scroll, 50));
+}
+// From a Datasets Unlocked line in chat: the Overview, its Datasets Unlocked
+// row in view, lit up for a moment.
+function onShowUnlocked() {
+  activeTab.value = 'overview';
+  let tries = 0;
+  const go = () => {
+    const row = document.querySelector('.nge-ds-unlocked') as HTMLElement | null;
+    if (!row) { if (++tries < 20) setTimeout(go, 150); return; }
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.classList.remove('nge-ds-unlocked--flash'); void row.offsetWidth; row.classList.add('nge-ds-unlocked--flash');
+  };
+  void nextTick(() => setTimeout(go, 50));
+}
+onMounted(() => document.addEventListener('nge:profile-show-unlocked', onShowUnlocked));
+onUnmounted(() => document.removeEventListener('nge:profile-show-unlocked', onShowUnlocked));
 onMounted(() => document.addEventListener('nge:profile-show-achievement', onShowAchievement));
 onUnmounted(() => document.removeEventListener('nge:profile-show-achievement', onShowAchievement));
 
@@ -425,7 +560,7 @@ const adminInitialSubTab = ref<string | undefined>(undefined);
 // ── Datasets tab: per-dataset contributions + switcher ───────────────────────
 // One card per known dataset with this user's contribution counts, doubling as
 // the dataset switcher (same switchToDataset the top-bar selector uses).
-interface DatasetContribution { edits: number; completions: number; helpRequests: number; outside?: number; }
+interface DatasetContribution { edits: number; completions: number; axons?: number; helpRequests: number; outside?: number; }
 const datasetStats = ref<Record<string, DatasetContribution>>({});
 const datasetStatsLoading = ref(false);
 const activeDatasetCanon = ref('');
@@ -467,13 +602,26 @@ async function loadDatasetStats() {
 }
 
 // ── Edit access (Ames 2026-11-02: "should we show accesses unlocked in
-// profile?") ── The datasets that are earned: Retina, MEC and BANC. Your own
+// profile?") ── The datasets that are earned: Retina, MEC and FlyWire. Your own
 // profile asks CAVE, so it is always right, with the date from the grant's
 // chat line when there is one. Someone else's shows only the grants on record
 // (since 2026-10-30): an older one is simply not shown, never "not yet".
-const ACCESS_DATASETS = ['stroeh_mouse_retina', 'pni_mec', 'banc'];
+// FlyWire, not BANC (Ames 2026-11-19: "BANC should be FlyWire").
+// And BANC (Ames 2026-11-19: "It should have: Retina, MEC, FlyWire, BANC").
+// And CA3 (Ames 2026-11-20), for everyone who edited it: it is not unlocked
+// by a test, so its tile is only for its contributors, from CAVE's edits.
+const ACCESS_DATASETS = ['stroeh_mouse_retina', 'pni_mec', 'flywire_fafb_production', 'banc', 'zheng_ca3'];
 /** Short names for the tiles. */
-const ACCESS_NAMES: Record<string, string> = { stroeh_mouse_retina: 'Retina', pni_mec: 'MEC', banc: 'BANC' };
+const ACCESS_NAMES: Record<string, string> = { stroeh_mouse_retina: 'Retina', pni_mec: 'MEC', flywire_fafb_production: 'FlyWire', banc: 'BANC', zheng_ca3: 'CA3' };
+const ACCESS_EMBLEMS: Record<string, string> = { stroeh_mouse_retina: retinaEmblem, pni_mec: mecEmblem, flywire_fafb_production: flywireEmblem, banc: bancEmblem, zheng_ca3: ca3Emblem };
+/** Each player's first edit on each dataset, from CAVE's edit logs (Pyr
+ *  user id to YYYY-MM-DD). The date under an emblem when no grant in Pyr
+ *  dates it (Ames 2026-11-20: the date, not "Unlocked"). */
+const FIRST_EDIT = firstEditDates as Record<string, Record<string, string>>;
+const CONTRIB_ONLY = new Set(['zheng_ca3']);
+// FlyWire and BANC show one year for everyone (Ames 2026-11-20: "use the
+// same year for everyone in those datasets").
+const DATASET_YEAR: Record<string, string> = { flywire_fafb_production: '2024', banc: '2025' };
 const accessGrants = ref<Record<string, string>>({});
 /** Someone else's edit access as CAVE has it (functions/access-request.js,
  *  access.profileAccess); null until it answers, or when it cannot say. */
@@ -507,14 +655,66 @@ async function loadAccess() {
   otherEdit.value = got.edit;
 }
 const accessRows = computed(() => ACCESS_DATASETS.map(id => DATASETS.find(d => d.id === id)).filter((d): d is DatasetEntry => !!d).map(ds => {
-  const at = accessGrants.value[ds.id];
-  const state = viewingOtherUser.value ? (otherEdit.value ? (otherEdit.value.includes(ds.id) ? 'edit' : 'locked') : at ? 'edit' : 'unknown') : datasetAccess(ds.caveDataset) === 'edit' ? 'edit' : datasetAccess(ds.caveDataset) === 'unknown' ? 'unknown' : 'locked';
-  const when = at ? new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-  return { id: ds.id, label: ds.label, name: ACCESS_NAMES[ds.id] || ds.shortLabel, icon: SPECIES_ICONS[ds.species], state, when };
-}).filter(r => !viewingOtherUser.value || otherEdit.value || r.state === 'edit'));
+  const uid = (viewingOtherUser.value ? props.viewUserId : backendStore.userId) || '';
+  const first = FIRST_EDIT[ds.id]?.[uid];
+  const at = accessGrants.value[ds.id] || (first ? `${first}T12:00:00Z` : '');
+  const state = CONTRIB_ONLY.has(ds.id) ? (first ? 'edit' : 'locked')
+    : viewingOtherUser.value ? (otherEdit.value ? (otherEdit.value.includes(ds.id) ? 'edit' : 'locked') : at ? 'edit' : 'unknown') : datasetAccess(ds.caveDataset) === 'edit' ? 'edit' : datasetAccess(ds.caveDataset) === 'unknown' ? 'unknown' : 'locked';
+  const when = DATASET_YEAR[ds.id] || (at ? new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+  const short = when;
+  return { id: ds.id, label: ds.label, name: ACCESS_NAMES[ds.id] || ds.shortLabel, icon: SPECIES_ICONS[ds.species], emblem: ACCESS_EMBLEMS[ds.id] || '', state, when, short };
+}).filter(r => (!CONTRIB_ONLY.has(r.id) || r.state === 'edit') && (!viewingOtherUser.value || otherEdit.value || r.state === 'edit')));
 
 watch(activeTab, tab => { if (tab === 'datasets') { loadDatasetStats(); void loadAccess(); } });
-watch(() => props.viewUserId, () => { if (activeTab.value === 'datasets') void loadAccess(); });
+// The overview's Datasets Unlocked row reads it too, once the player is known.
+watch(() => backendStore.userId, () => { if (activeTab.value === 'overview') void loadAccess(); }, { immediate: true });
+watch(() => props.viewUserId, () => { if (activeTab.value === 'datasets' || activeTab.value === 'overview') void loadAccess(); });
+/** Datasets Unlocked, under the favorite Achievement (Ames 2026-11-19):
+ *  only the ones unlocked, on every profile ("we dont want locked datasets
+ *  on profile"), and nothing when there are none. */
+// Awarded at the ceremony, 10 am Eastern on Nov 20 (Ames 2026-11-19: "award
+// these special achievements then"): hidden until then, then shown without a
+// reload.
+const UNLOCKED_FROM = Date.parse('2026-11-20T15:00:00Z');
+const unlockedOpen = ref(Date.now() >= UNLOCKED_FROM);
+if (!unlockedOpen.value) {
+  const t = setInterval(() => { if (Date.now() >= UNLOCKED_FROM) { unlockedOpen.value = true; clearInterval(t); } }, 30000);
+  onUnmounted(() => clearInterval(t));
+}
+// In the player's own order (drag to reorder, Ames 2026-11-20), then the rest.
+// Saved to the profile (users.dataset_order), so everyone sees it; this
+// browser keeps a copy too, for until the profile can be read.
+const DS_ORDER_KEY = 'nge-dataset-order';
+const localDatasetOrder = ref<string[]>((() => { try { const v = JSON.parse(localStorage.getItem(DS_ORDER_KEY) || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; } catch { return []; } })());
+const otherDatasetOrder = ref<string[]>([]);
+const unlockedRow = computed(() => {
+  if (!unlockedOpen.value) return [];
+  const rows = accessRows.value.filter(r => r.emblem && r.state === 'edit');
+  const mine = backendStore.datasetOrder.length ? backendStore.datasetOrder : localDatasetOrder.value;
+  const order = viewingOtherUser.value ? otherDatasetOrder.value : mine;
+  const at = (id: string) => { const i = order.indexOf(id); return i < 0 ? 1000 + ACCESS_DATASETS.indexOf(id) : i; };
+  return rows.slice().sort((a, b) => at(a.id) - at(b.id));
+});
+watch(() => [viewingOtherUser.value, props.viewUserId, backendStore.userId] as const, ([other, vid, me]) => {
+  if (other) { otherDatasetOrder.value = []; void backendStore.loadDatasetOrder(vid || null).then(l => { if (props.viewUserId === vid) otherDatasetOrder.value = l; }); }
+  else if (me) void backendStore.loadDatasetOrder(me).then(l => { if (l.length) backendStore.datasetOrder = l; });
+}, { immediate: true });
+let dsDragging = '';
+const dsDragOver = ref('');
+function dsDragStart(id: string, e: DragEvent) {
+  if (viewingOtherUser.value) return;
+  dsDragging = id;
+  try { e.dataTransfer?.setData('text/plain', id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; } catch { /* old browser */ }
+}
+function dsDrop(id: string) {
+  const from = dsDragging; dsDragging = ''; dsDragOver.value = '';
+  if (!from || from === id) return;
+  const ids = unlockedRow.value.map(r => r.id).filter(x => x !== from);
+  ids.splice(ids.indexOf(id), 0, from);
+  localDatasetOrder.value = ids;
+  try { localStorage.setItem(DS_ORDER_KEY, JSON.stringify(ids)); } catch { /* private window */ }
+  void backendStore.saveDatasetOrder(ids);
+}
 watch(() => props.viewUserId, () => { if (activeTab.value === 'datasets') loadDatasetStats(); });
 
 /** Whose part the Dataset Stats strip shows: the person whose profile this
@@ -966,9 +1166,28 @@ function openFavorite(item: FavItem) {
   if (item.def) { selectedSpecialBadge.value = null; selectedBadge.value = item.def; }
   else { selectedBadge.value = null; selectedSpecialBadge.value = item.award; }
 }
+/** Special Awards' View all: the Trophy Case at the special awards, like the
+ *  other rows' View all, not a separate window (toknow, report 595). */
+function viewAllSpecial() {
+  selectedBadge.value = null;
+  selectedSpecialBadge.value = null;
+  activeTab.value = 'trophyCase';
+  const target = viewingOtherUser.value ? otherOpenSections : ownOpenSections;
+  target.value = new Set([...target.value, 'special', 'competitions']);
+  let tries = 0;
+  const go = () => {
+    const el = document.querySelector('[data-trophy-section="special"], .nge-trophy-section--special') as HTMLElement | null;
+    if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (++tries < 10) setTimeout(go, 150);
+  };
+  void nextTick(() => setTimeout(go, 50));
+}
 function openFavoriteInCase(item: FavItem) {
   openFavorite(item);
   activeTab.value = 'trophyCase';
+  // Straight to its place in the Trophy Case, its group unfolded, a special
+  // Achievement the same as any other (toknow, report 595).
+  revealSelectedTrophy(item.def ? ['cells', 'editor', 'loyalty', 'legacy-cells', 'legacy-edits'] : ['special', 'competitions']);
 }
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -1549,12 +1768,20 @@ watch(() => (scopedCompletionRows.value ?? [])
 // ── 14-day activity chart data ───────────────────────────────────────────────
 const last14Days = computed(() => {
   const days: Array<{ date: string; label: string; edits: number; completions: number; total: number }> = [];
+  // Someone else's profile: their own days, the ones their curves draw from
+  // (synapse123, report 599: it showed the reader's own activity).
+  const other = viewingOtherUser.value;
+  const by = (list: EffortDay[] | null) => new Map((list ?? []).map(x => [x.date, x.n]));
+  const editsOn = other ? by(scopedEditDays.value) : null, cellsOn = other ? by(scopedCellDays.value) : null;
+  const local = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const log = statsStore.dailyLog;
   for (let i = 13; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
     const dateStr = d.toISOString().slice(0, 10);
-    const entry = log.find((e: {date: string}) => e.date === dateStr);
+    const entry = other
+      ? { edits: editsOn!.get(local(d)) ?? 0, cellsCompleted: cellsOn!.get(local(d)) ?? 0 }
+      : log.find((e: {date: string}) => e.date === dateStr);
     const dayLabel = d.toLocaleDateString('en-US', { weekday: 'narrow' });
     days.push({
       date: dateStr,
@@ -1594,7 +1821,7 @@ function handleJumpToCell(segId: string) {
 function promptNickname(segId: string) {
   const cell = cellHistory.value.find(c => c.segId === segId);
   const current = cell?.nickname ?? '';
-  const name = window.prompt('Name this cell:', current);
+  const name = window.prompt('Nickname this cell (only you see it):', current);
   if (name !== null) {
     historyStore.setNickname(segId, name);
   }
@@ -1720,17 +1947,17 @@ onUnmounted(() => clearTimeout(stageTimer));
           class="nge-profile-tab"
           :class="{ 'nge-profile-tab--active': activeTab === 'trophyCase' }"
           @click="activeTab = 'trophyCase'"
-        >🏆 Trophy Case</button>
+        ><img class="nge-profile-tab-ic nge-profile-tab-ic--img" :src="neuronTrophyArt" alt="" aria-hidden="true" />Trophy Case</button>
         <button
           class="nge-profile-tab"
           :class="{ 'nge-profile-tab--active': activeTab === 'myCells' }"
           @click="activeTab = 'myCells'"
-        >🔬 {{ viewingOtherUser ? 'Cells' : 'My Cells' }}</button>
+        ><span class="nge-profile-tab-ic" aria-hidden="true" v-html="TAB_ICONS.cells"></span>{{ viewingOtherUser ? 'Cells' : 'My Cells' }}</button>
         <button
           class="nge-profile-tab"
           :class="{ 'nge-profile-tab--active': activeTab === 'datasets' }"
           @click="activeTab = 'datasets'"
-        >🧬 Datasets</button>
+        ><span class="nge-profile-tab-ic" aria-hidden="true" v-html="TAB_ICONS.datasets"></span>Datasets</button>
         <!-- The whole dataset, not this person (Ames 2026-10-06). Phones use
              the narrow panel instead, from the Datasets tab or the leaderboard. -->
         <button
@@ -1738,7 +1965,7 @@ onUnmounted(() => clearTimeout(stageTimer));
           class="nge-profile-tab"
           :class="{ 'nge-profile-tab--active': activeTab === 'datasetStats' }"
           @click="activeTab = 'datasetStats'"
-        >📊 Dataset Stats</button>
+        ><span class="nge-profile-tab-ic" aria-hidden="true" v-html="TAB_ICONS.datasetStats"></span>Dataset Stats</button>
         <!-- Hidden by default (Amy 2026-08-11): the tab button only appears
              while you're ON it, i.e. arrived via the toolbar Week icon or a
              recap notification deep-link. -->
@@ -1747,25 +1974,25 @@ onUnmounted(() => clearTimeout(stageTimer));
           class="nge-profile-tab"
           :class="{ 'nge-profile-tab--active': true }"
           @click="openWeekInScience()"
-        ><span class="nge-profile-tab-svg" v-html="recapIconSvg"></span> My Week in Science</button>
+        ><span class="nge-profile-tab-ic" aria-hidden="true" v-html="TAB_ICONS.recap"></span>My Week in Science</button>
         <button
           v-if="!viewingOtherUser"
           class="nge-profile-tab"
           :class="{ 'nge-profile-tab--active': activeTab === 'settings' }"
           @click="activeTab = 'settings'"
-        >⚙️ Settings</button>
+        ><span class="nge-profile-tab-ic" aria-hidden="true" v-html="TAB_ICONS.settings"></span>Settings</button>
         <button
           v-if="!viewingOtherUser && backendStore.showAdminUi"
           class="nge-profile-tab"
           :class="{ 'nge-profile-tab--active': activeTab === 'adminHub' }"
           @click="activeTab = 'adminHub'"
-        >🛠 Admin Hub</button>
+        ><span class="nge-profile-tab-ic" aria-hidden="true" v-html="TAB_ICONS.admin"></span>Admin Hub</button>
         <button
           v-if="!viewingOtherUser && backendStore.isBlogAuthor"
           class="nge-profile-tab"
           :class="{ 'nge-profile-tab--active': activeTab === 'blog' }"
           @click="activeTab = 'blog'"
-        >✍️ Blog</button>
+        ><span class="nge-profile-tab-ic" aria-hidden="true" v-html="TAB_ICONS.blog"></span>Blog</button>
         <button class="nge-profile-exit nge-profile-exit--tabs" title="Close" aria-label="Close the profile" @click="handleClose">×</button>
       </div>
 
@@ -1856,7 +2083,7 @@ onUnmounted(() => clearTimeout(stageTimer));
                   @click="onSpecialBadgeClick(award)"
                 >
                   <div class="nge-profile-badge-img">
-                    <img :src="award.badge?.thumbnail_url || award.badge?.image_url" :alt="award.badge?.name" class="nge-profile-badge-icon" />
+                    <img v-art-glow :src="award.badge?.thumbnail_url || award.badge?.image_url" :alt="award.badge?.name" class="nge-profile-badge-icon" />
                   </div>
                   <div class="nge-profile-badge-name">{{ award.badge?.name || 'Award' }}</div>
                 </div>
@@ -1871,7 +2098,7 @@ onUnmounted(() => clearTimeout(stageTimer));
                   @click="onMedalClick(m)"
                 >
                   <div class="nge-profile-badge-img">
-                    <img :src="medalArt(m)" :alt="MEDAL_WORD[m.tier]" class="nge-profile-badge-icon" />
+                    <img v-art-glow :src="medalArt(m)" :alt="MEDAL_WORD[m.tier]" class="nge-profile-badge-icon" />
                     <span v-if="m.count > 1" class="nge-medal-count" :aria-label="`won ${m.count} times`">×{{ m.count }}</span>
                   </div>
                   <div class="nge-profile-badge-name">{{ MEDAL_WORD[m.tier] }}</div>
@@ -1880,8 +2107,8 @@ onUnmounted(() => clearTimeout(stageTimer));
                 <div
                   v-if="showSpecialViewAll"
                   class="nge-profile-badge nge-profile-badge--viewall"
-                  title="View all special awards"
-                  @click="showAllSpecialModal = true"
+                  title="View all special awards in the Trophy Case"
+                  @click="viewAllSpecial"
                 >
                   <div class="nge-profile-badge-img">
                     <svg class="nge-profile-badge-viewall-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1911,6 +2138,12 @@ onUnmounted(() => clearTimeout(stageTimer));
 
           <div class="nge-track-rows">
 
+            <!-- Above Cells completed, on its own line (Ames 2026-11-17), and
+                 only until the player has edit access to the real data. -->
+            <div v-if="showSandboxAcc" class="nge-profile-sandbox-acc"
+                 title="The average match score of the sim cells completed in the Training Sim, each at its last Complete">
+              Training Sim accuracy <b>{{ sandboxAcc?.accuracy }}%</b> <span>over {{ sandboxAcc?.cells }} sim {{ sandboxAcc?.cells === 1 ? 'cell' : 'cells' }}</span>
+            </div>
             <div class="nge-track-row nge-track-row--cells" :class="{ 'is-live': revealStage >= 1 }">
               <!-- One head for the row (Ames 2026-10-11): the label, a circuit
                    trace to a pad, a second pad the same small distance away in
@@ -1970,7 +2203,7 @@ onUnmounted(() => clearTimeout(stageTimer));
                 @click="onBadgeClick(badge)"
               >
                 <div class="nge-profile-badge-img">
-                  <img :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-profile-badge-icon" :class="`nge-badge--${badge.slug}`" />
+                  <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-profile-badge-icon" :class="`nge-badge--${badge.slug}`" />
                 </div>
                 <div class="nge-profile-badge-name">{{ badge.name }}</div>
               </div>
@@ -2088,7 +2321,7 @@ onUnmounted(() => clearTimeout(stageTimer));
                 @click="onBadgeClick(badge)"
               >
                 <div class="nge-profile-badge-img">
-                  <img :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-profile-badge-icon" :class="`nge-badge--${badge.slug}`" />
+                  <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-profile-badge-icon" :class="`nge-badge--${badge.slug}`" />
                 </div>
                 <div class="nge-profile-badge-name">{{ badge.name }}</div>
               </div>
@@ -2172,7 +2405,7 @@ onUnmounted(() => clearTimeout(stageTimer));
                 @click="onBadgeClick(badge)"
               >
                 <div class="nge-profile-badge-img">
-                  <img :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-profile-badge-icon" :class="`nge-badge--${badge.slug}`" />
+                  <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-profile-badge-icon" :class="`nge-badge--${badge.slug}`" />
                 </div>
                 <div class="nge-profile-badge-name">{{ badge.name }}</div>
               </div>
@@ -2215,7 +2448,7 @@ onUnmounted(() => clearTimeout(stageTimer));
                scrolls inside it, so the profile never scrolls as a whole
                (Ames 2026-10-11). -->
           <div class="nge-profile-section nge-profile-section--cells">
-            <div class="nge-cell-list" v-if="recentCells.length > 0">
+            <div class="nge-cell-list" v-if="recentCells.length > 0" :class="{ 'nge-cell-list--notype': !recentCells.some(c => c.cellType) }">
               <div class="nge-cell-list-header">
                 <span class="nge-cell-list-title">{{ viewingOtherUser ? 'Recently completed cells' : 'My recently completed cells' }}</span>
                 <button class="nge-cell-list-all" @click="activeTab = 'myCells'" title="Every cell, by dataset">{{ viewingOtherUser ? 'All cells' : 'My cells' }} →</button>
@@ -2324,6 +2557,36 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
             </div>
             </template>
           </div>
+          <!-- The Quests card (Ames 2026-11-19: "can we do more for Quests?
+               the retina quests for example"): Cilia Quests today, this week
+               and all time, the place on the Quests leaderboard, and a bar to
+               the next milestone. The Quests column above stays. -->
+          <div v-if="questStats && questStats.all > 0" class="nge-profile-section nge-profile-quests">
+            <div class="nge-pq-head">
+              <div class="nge-profile-section-label" title="Cilia Quests on the Retina: cells whose cilium was marked, or found to have none, and sent to the lab's sheet">▌ Cilia Quests</div>
+              <button class="nge-pq-board" title="Open the Quests leaderboard" @click="openQuestBoard">Quests leaderboard →</button>
+            </div>
+            <div class="nge-pq-grid">
+              <div class="nge-profile-stat-col" title="Today, US Eastern time">
+                <div class="nge-profile-stat-label">Today</div>
+                <div class="nge-profile-stat-val nge-pq-val" :class="{ 'nge-pq-val--zero': !questStats.today }"><RollUp :value="questStats.today" /></div>
+              </div>
+              <div class="nge-profile-stat-col" title="Since Monday, US Eastern time">
+                <div class="nge-profile-stat-label">This week</div>
+                <div class="nge-profile-stat-val nge-pq-val" :class="{ 'nge-pq-val--zero': !questStats.week }"><RollUp :value="questStats.week" /></div>
+                <div v-if="questStats.weekPlace" class="nge-pq-place" :title="`${placeLabel(questStats.weekPlace)} of ${questStats.weekPlayers} players with Quests this week`">{{ placeLabel(questStats.weekPlace) }} of {{ questStats.weekPlayers }}</div>
+              </div>
+              <div class="nge-profile-stat-col" title="Every Cilia Quest, ever">
+                <div class="nge-profile-stat-label">All time</div>
+                <div class="nge-profile-stat-val nge-pq-val"><RollUp :value="questStats.all" /></div>
+                <div v-if="questStats.allPlace" class="nge-pq-place" :title="`${placeLabel(questStats.allPlace)} of ${questStats.allPlayers} players with Quests`">{{ placeLabel(questStats.allPlace) }} of {{ questStats.allPlayers }}</div>
+              </div>
+            </div>
+            <div v-if="nextQuestMilestone" class="nge-pq-next" :title="`${nextQuestMilestone.remaining.toLocaleString()} more Quests to ${nextQuestMilestone.to.toLocaleString()}`">
+              <div class="nge-pq-bar"><div class="nge-pq-fill" :style="{ width: Math.round(nextQuestMilestone.frac * 100) + '%' }"></div></div>
+              <span class="nge-pq-count">{{ nextQuestMilestone.remaining.toLocaleString() }} to {{ nextQuestMilestone.to.toLocaleString() }}</span>
+            </div>
+          </div>
           <!-- Building Pyr: how much has been built, from GitHub. Only on
                the profile of the person building it (Ames 2026-10-10). Under
                the Scout report since the count of cells identified took its
@@ -2353,7 +2616,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
 
             <!-- Special badge detail view -->
             <div v-if="selectedSpecialBadge" key="special" class="nge-profile-viz-panel nge-profile-viz-badge nge-profile-viz-badge--detail">
-              <img
+              <img v-art-glow
                 :src="selectedSpecialBadge.badge?.image_url || selectedSpecialBadge.badge?.thumbnail_url"
                 :alt="selectedSpecialBadge.badge?.name"
                 class="nge-profile-viz-badge-icon nge-profile-viz-badge-icon--large"
@@ -2364,6 +2627,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <div class="nge-profile-viz-badge-threshold">
                 Awarded {{ relativeTime(selectedSpecialBadge.awarded_at) }}
               </div>
+              <button v-if="isRaceTheLab(selectedSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               <button class="nge-profile-viz-badge-back" @click="selectedSpecialBadge = null">
                 ← Back
               </button>
@@ -2373,7 +2637,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
             <div v-else-if="!selectedBadge" key="latest" class="nge-profile-viz-panel nge-profile-viz-badge">
               <template v-if="favoriteBadge">
                 <div class="nge-profile-viz-title">⭐ Favorite Achievement</div>
-                <img
+                <img v-art-glow
                   :src="getBadgeUrl(favoriteBadge.imageKey)"
                   :alt="favoriteBadge.name"
                   class="nge-profile-viz-badge-icon"
@@ -2387,7 +2651,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               </template>
               <template v-else-if="favoriteSpecialBadge">
                 <div class="nge-profile-viz-title">⭐ Favorite Achievement</div>
-                <img
+                <img v-art-glow
                   :src="favoriteSpecialBadge.badge?.image_url || favoriteSpecialBadge.badge?.thumbnail_url"
                   :alt="favoriteSpecialBadge.badge?.name"
                   class="nge-profile-viz-badge-icon nge-profile-viz-badge-icon--large"
@@ -2397,10 +2661,11 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
                 <div class="nge-profile-viz-badge-threshold">
                   Won on <strong>{{ formatDate(favoriteSpecialBadge.awarded_at) }}</strong>
                 </div>
+                <button v-if="isRaceTheLab(favoriteSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               </template>
               <template v-else-if="latestEarnedBadge">
                 <div class="nge-profile-viz-title">▌ Latest Achievement</div>
-                <img
+                <img v-art-glow
                   :src="getBadgeUrl(latestEarnedBadge.imageKey)"
                   :alt="latestEarnedBadge.name"
                   class="nge-profile-viz-badge-icon"
@@ -2422,7 +2687,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
 
             <!-- Badge detail view (when a badge is clicked) -->
             <div v-else key="badge" class="nge-profile-viz-panel nge-profile-viz-badge nge-profile-viz-badge--detail">
-              <img
+              <img v-art-glow
                 :src="getBadgeUrl(selectedBadge.imageKey)"
                 :alt="selectedBadge.name"
                 class="nge-profile-viz-badge-icon nge-profile-viz-badge-icon--large"
@@ -2455,6 +2720,20 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <img :src="f.img" :alt="f.name" />
               <span class="nge-trophy-fav-star">★</span>
             </button>
+          </div>
+          <!-- Datasets Unlocked (Ames 2026-11-19: "a row below featured badge") -->
+          <div v-if="unlockedRow.length" class="nge-ds-unlocked" aria-label="Datasets unlocked">
+            <div class="nge-ds-access-title"><span class="nge-ds-access-tick" aria-hidden="true"></span>Datasets Unlocked</div>
+            <div class="nge-ds-unlocked-row">
+              <div v-for="r in unlockedRow" :key="r.id" class="nge-ds-unlocked-tile" :class="['nge-ds-unlocked-tile--' + r.state, { 'nge-ds-unlocked-tile--over': dsDragOver === r.id, 'nge-ds-unlocked-tile--drag': !viewingOtherUser }]"
+                   :draggable="!viewingOtherUser" @dragstart="dsDragStart(r.id, $event)" @dragover.prevent="dsDragOver = r.id" @dragleave="dsDragOver === r.id && (dsDragOver = '')" @drop.prevent="dsDrop(r.id)" @dragend="dsDragOver = ''"
+                   :title="r.state === 'edit' ? `${r.label}: unlocked${r.when ? ` ${r.when}` : ''}${viewingOtherUser ? '' : '. Drag to reorder.'}` : r.state === 'locked' ? `${r.label}: not unlocked yet. Pass the edit test, then Ask for Edit Access in the menu.` : `${r.label}: checking…`">
+                <img :src="r.emblem" class="nge-ds-unlocked-icon" alt="" draggable="false" />
+                <img v-if="r.state === 'locked'" :src="lockIcon" class="nge-ds-unlocked-lock" alt="" draggable="false" />
+                <span class="nge-ds-unlocked-name">{{ r.name }}</span>
+                <span class="nge-ds-unlocked-state">{{ r.state === 'edit' ? r.short : r.state === 'locked' ? 'Locked' : '…' }}</span>
+              </div>
+            </div>
           </div>
 
           <!-- Divider between badge and streak -->
@@ -2579,7 +2858,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <span v-for="i in 12" :key="i" class="nge-trophy-orbit-dot" :style="{ '--j': i }"></span>
               <div class="nge-trophy-aura"></div>
             </div>
-            <img
+            <img v-art-glow
               :src="selectedSpecialBadge.badge?.image_url || selectedSpecialBadge.badge?.thumbnail_url"
               :alt="selectedSpecialBadge.badge?.name"
               class="nge-trophy-featured-icon nge-trophy-featured-icon--animated"
@@ -2593,6 +2872,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <div class="nge-trophy-featured-threshold">
                 Won on <strong>{{ formatDate(selectedSpecialBadge.awarded_at) }}</strong>
               </div>
+              <button v-if="isRaceTheLab(selectedSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               <div v-if="favoriteBadgeSlug === (selectedSpecialBadge.badge?.slug || `special-${selectedSpecialBadge.id}`)" class="nge-trophy-featured-fav-label">★ Your favorite Achievement</div>
             </div>
             <button
@@ -2612,7 +2892,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <span v-for="i in 12" :key="i" class="nge-trophy-orbit-dot" :style="{ '--j': i }"></span>
               <div class="nge-trophy-aura"></div>
             </div>
-            <img
+            <img v-art-glow
               :src="favoriteSpecialBadge.badge?.image_url || favoriteSpecialBadge.badge?.thumbnail_url"
               :alt="favoriteSpecialBadge.badge?.name"
               class="nge-trophy-featured-icon nge-trophy-featured-icon--animated"
@@ -2625,6 +2905,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <div class="nge-trophy-featured-threshold">
                 Won on <strong>{{ formatDate(favoriteSpecialBadge.awarded_at) }}</strong>
               </div>
+              <button v-if="isRaceTheLab(favoriteSpecialBadge)" type="button" class="nge-fair-link" @click="openScienceFair">★ Visit the Science Fair</button>
               <div class="nge-trophy-featured-fav-label">★ Your favorite Achievement</div>
             </div>
             <button
@@ -2643,7 +2924,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <span v-for="i in 12" :key="i" class="nge-trophy-orbit-dot" :style="{ '--j': i }"></span>
               <div class="nge-trophy-aura"></div>
             </div>
-            <img
+            <img v-art-glow
               :src="getBadgeUrl(featuredBadge.imageKey)"
               :alt="featuredBadge.name"
               class="nge-trophy-featured-icon nge-trophy-featured-icon--animated"
@@ -2733,7 +3014,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
                 }"
                 @click="onBadgeClick(badge)"
               >
-                <img :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" :class="`nge-badge--${badge.slug}`" />
+                <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" :class="`nge-badge--${badge.slug}`" />
                 <div class="nge-trophy-badge-name">{{ badge.name }}</div>
                 <div class="nge-trophy-badge-threshold">{{ badge.threshold.toLocaleString() }} cells</div>
               </div>
@@ -2771,7 +3052,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
                 }"
                 @click="onBadgeClick(badge)"
               >
-                <img :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" :class="`nge-badge--${badge.slug}`" />
+                <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" :class="`nge-badge--${badge.slug}`" />
                 <div class="nge-trophy-badge-name">{{ badge.name }}</div>
                 <div class="nge-trophy-badge-threshold">{{ badge.threshold.toLocaleString() }} edits</div>
               </div>
@@ -2809,7 +3090,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
                 }"
                 @click="onBadgeClick(badge)"
               >
-                <img :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" :class="`nge-badge--${badge.slug}`" />
+                <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" :class="`nge-badge--${badge.slug}`" />
                 <div class="nge-trophy-badge-name">{{ badge.name }}</div>
                 <div class="nge-trophy-badge-threshold">{{ badge.threshold }} days of science</div>
               </div>
@@ -2842,7 +3123,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
                 @click="onMedalClick(m)"
               >
                 <span class="nge-trophy-medal-img">
-                  <img :src="medalArt(m)" :alt="MEDAL_WORD[m.tier]" class="nge-trophy-badge-icon" />
+                  <img v-art-glow :src="medalArt(m)" :alt="MEDAL_WORD[m.tier]" class="nge-trophy-badge-icon" />
                   <span v-if="m.count > 1" class="nge-medal-count" :aria-label="`won ${m.count} times`">×{{ m.count }}</span>
                 </span>
                 <div class="nge-trophy-badge-name">{{ MEDAL_WORD[m.tier] }}</div>
@@ -2876,7 +3157,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
                 }"
                 @click="onLegacyClick(badge)"
               >
-                <img :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" loading="lazy" />
+                <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" loading="lazy" />
                 <div class="nge-trophy-badge-name">{{ badge.name }}</div>
                 <div class="nge-trophy-badge-threshold">{{ badge.threshold.toLocaleString() }} cells</div>
               </div>
@@ -2900,7 +3181,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
                 }"
                 @click="onLegacyClick(badge)"
               >
-                <img :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" loading="lazy" />
+                <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" loading="lazy" />
                 <div class="nge-trophy-badge-name">{{ badge.name }}</div>
                 <div class="nge-trophy-badge-threshold">{{ badge.threshold.toLocaleString() }} edits</div>
               </div>
@@ -2914,7 +3195,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
           </div>
 
           <!-- Special Awards -->
-          <div v-if="plainSpecialBadges.length > 0" class="nge-trophy-track" :class="{ 'is-dragging': draggingSection === 'special', 'is-drop': dropSection === 'special' }" :style="sectionOrder('special')" @dragover="sectionDragOver('special', $event)" @drop.prevent="sectionDrop('special')">
+          <div v-if="plainSpecialBadges.length > 0" data-trophy-section="special" class="nge-trophy-track" :class="{ 'is-dragging': draggingSection === 'special', 'is-drop': dropSection === 'special' }" :style="sectionOrder('special')" @dragover="sectionDragOver('special', $event)" @drop.prevent="sectionDrop('special')">
             <div class="nge-trophy-track-label">★ Special Awards
               <span v-if="!viewingOtherUser" class="nge-trophy-track-move">
                 <button type="button" class="nge-trophy-track-grip" draggable="true" title="Drag to move this section" aria-label="Drag to move this section"
@@ -2932,7 +3213,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
                 :title="specialBadgeTooltip(award)"
                 @click="onSpecialBadgeClick(award)"
               >
-                <img :src="award.badge?.thumbnail_url || award.badge?.image_url" :alt="award.badge?.name" class="nge-trophy-badge-icon" />
+                <img v-art-glow :src="award.badge?.thumbnail_url || award.badge?.image_url" :alt="award.badge?.name" class="nge-trophy-badge-icon" />
                 <div class="nge-trophy-badge-name">{{ award.badge?.name || 'Award' }}</div>
               </div>
               <button v-if="hiddenTrophies('special', plainSpecialBadges).length" type="button" class="nge-trophy-badge nge-trophy-moretile" :aria-label="`Show all ${plainSpecialBadges.length}`" :aria-expanded="false" @click="toggleTrophySection('special')">
@@ -2964,12 +3245,15 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
           {{ viewingOtherUser ? `The datasets ${profileName} has contributed to.` : 'The datasets you have contributed to.' }}
           Click one to switch your viewer to it.
         </div>
+        <!-- Are the lab's servers up? One line at the top, open when one is not (Nseraf, report 554; Ames 2026-11-20). -->
+        <ServerStatus v-if="!viewingOtherUser" compact />
         <div v-if="accessRows.length" class="nge-ds-access">
           <div class="nge-ds-access-title"><span class="nge-ds-access-tick" aria-hidden="true"></span>Edit access</div>
           <div class="nge-ds-access-row">
             <div v-for="r in accessRows" :key="r.id" class="nge-ds-access-tile" :class="'nge-ds-access-tile--' + r.state"
                  :title="r.state === 'edit' ? `${r.label}: edit access${r.when ? ` since ${r.when}` : ''}` : r.state === 'locked' ? (viewingOtherUser ? `${r.label}: not unlocked yet` : `${r.label}: not unlocked yet. Pass the edit test, then Ask for Edit Access in the menu.`) : `${r.label}: checking…`">
-              <img :src="r.state === 'edit' ? unlockIcon : lockIcon" class="nge-ds-access-icon" alt="" draggable="false" />
+              <img :src="r.emblem || (r.state === 'edit' ? unlockIcon : lockIcon)" class="nge-ds-access-icon" alt="" draggable="false" />
+              <img v-if="r.emblem && r.state === 'locked'" :src="lockIcon" class="nge-ds-access-lock" alt="" draggable="false" />
               <span class="nge-ds-access-text">
                 <span class="nge-ds-access-name">{{ r.name }}</span>
                 <span class="nge-ds-access-state">{{ r.state === 'edit' ? (r.when ? `Unlocked · ${r.when}` : 'Unlocked') : r.state === 'locked' ? 'Locked' : 'Checking' }}</span>
@@ -3009,6 +3293,9 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               <template v-if="datasetContribution(ds)">
                 <span v-if="showsAllStats(ds) || datasetContribution(ds)?.edits" class="nge-ds-tab-stat"><b>{{ (datasetContribution(ds)?.edits ?? 0).toLocaleString() }}</b> edits</span>
                 <span v-if="showsAllStats(ds) || datasetContribution(ds)?.completions || !datasetContribution(ds)?.outside" class="nge-ds-tab-stat" :class="{ 'nge-ds-tab-stat--cells': datasetContribution(ds)?.completions }"><b>{{ (datasetContribution(ds)?.completions ?? 0).toLocaleString() }}</b> cells completed</span>
+                <!-- MEC: of those, how many were Axon complete and how many the whole cell (Ames 2026-11-14). -->
+                <span v-if="datasetContribution(ds)?.axons" class="nge-ds-tab-stat"
+                      title="Axon complete: the axon is proofread to every end. Cell complete: the whole cell, axon and dendrites. Both count as a completed cell."><b>{{ ((datasetContribution(ds)?.completions ?? 0) - (datasetContribution(ds)?.axons ?? 0)).toLocaleString() }}</b> whole · <b>{{ (datasetContribution(ds)?.axons ?? 0).toLocaleString() }}</b> axon{{ datasetContribution(ds)?.axons === 1 ? '' : 's' }}</span>
                 <!-- Work the dataset's own records credit to this player, done in other
                      tools. Shown here only: it counts toward nothing (Ames 2026-10-07). -->
                 <span v-if="datasetContribution(ds)?.outside" class="nge-ds-tab-stat nge-ds-tab-stat--cells"
@@ -3078,7 +3365,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
               :title="specialBadgeTooltip(award)"
               @click="onSpecialBadgeClick(award); showAllSpecialModal = false;"
             >
-              <img :src="award.badge?.thumbnail_url || award.badge?.image_url" :alt="award.badge?.name" class="nge-special-modal-icon" />
+              <img v-art-glow :src="award.badge?.thumbnail_url || award.badge?.image_url" :alt="award.badge?.name" class="nge-special-modal-icon" />
               <div class="nge-special-modal-name">{{ award.badge?.name || 'Award' }}</div>
               <div v-if="award.reason" class="nge-special-modal-reason">{{ award.reason }}</div>
             </div>
@@ -3095,7 +3382,7 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
         <div v-if="badgeZoom" class="nge-badge-zoom" @click="badgeZoom = null">
           <div class="nge-badge-zoom-halo"></div>
           <div class="nge-badge-zoom-ring"></div>
-          <img :src="badgeZoom.img" :alt="badgeZoom.name" class="nge-badge-zoom-img" />
+          <img v-art-glow :src="badgeZoom.img" :alt="badgeZoom.name" class="nge-badge-zoom-img" />
           <div class="nge-badge-zoom-name">{{ badgeZoom.name }}</div>
           <div v-if="badgeZoom.desc" class="nge-badge-zoom-desc">{{ badgeZoom.desc }}</div>
           <div v-if="badgeZoom.meta" class="nge-badge-zoom-meta">{{ badgeZoom.meta }}</div>
@@ -3657,6 +3944,8 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
 .nge-profile-section:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
 
 /* Section label: "▌ EDITS" style */
+.nge-profile-sandbox-acc { flex: none; margin: 12px 0 0; font-size: 13px; color: #9ab; }
+.nge-profile-sandbox-acc b { color: #7fd8ff; font-size: 15px; margin: 0 2px; }
 .nge-profile-section-label {
   font-size: 0.78em;
   font-weight: 700;
@@ -4027,29 +4316,33 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
 .nge-profile-badge:not(.nge-profile-badge--locked) { cursor: pointer; }
 .nge-profile-badge:not(.nge-profile-badge--locked):hover { transform: scale(1.1); }
 /* Exploration badges: blue highlight (default) */
+/* Every glow and highlight takes the art's own main color, --art, which
+   v-art-glow (src/util/art_color.ts) reads from the picture (Ames 2026-11-20:
+   "match the primary color of the item in all cases"). The old colors stay
+   as the fallback while the art loads. */
 .nge-profile-badge--selected {
-  background: rgba(74, 158, 255, 0.1);
-  box-shadow: 0 0 0 1px rgba(74, 158, 255, 0.3) inset;
+  background: rgba(var(--art, 74, 158, 255), 0.1);
+  box-shadow: 0 0 0 1px rgba(var(--art, 74, 158, 255), 0.35) inset;
 }
 .nge-profile-badge--selected .nge-profile-badge-img {
-  filter: drop-shadow(0 0 6px rgba(100, 180, 255, 0.75));
+  filter: drop-shadow(0 0 6px rgba(var(--art, 100, 180, 255), 0.75));
 }
 .nge-profile-badge--latest .nge-profile-badge-img {
-  filter: drop-shadow(0 0 8px rgba(100, 180, 255, 0.6));
+  filter: drop-shadow(0 0 8px rgba(var(--art, 100, 180, 255), 0.6));
 }
 .nge-profile-badge--latest .nge-profile-badge-name {
   color: #8ac8ff;
 }
 /* Building badges: subtle golden highlight */
 .nge-profile-badge--building.nge-profile-badge--selected {
-  background: rgba(245, 166, 35, 0.06);
-  box-shadow: 0 0 0 1px rgba(245, 166, 35, 0.2) inset;
+  background: rgba(var(--art, 245, 166, 35), 0.08);
+  box-shadow: 0 0 0 1px rgba(var(--art, 245, 166, 35), 0.3) inset;
 }
 .nge-profile-badge--building.nge-profile-badge--selected .nge-profile-badge-img {
-  filter: drop-shadow(0 0 3px rgba(255, 200, 80, 0.35));
+  filter: drop-shadow(0 0 4px rgba(var(--art, 255, 200, 80), 0.45));
 }
 .nge-profile-badge--building.nge-profile-badge--latest .nge-profile-badge-img {
-  filter: drop-shadow(0 0 4px rgba(255, 200, 80, 0.3));
+  filter: drop-shadow(0 0 4px rgba(var(--art, 255, 200, 80), 0.35));
 }
 .nge-profile-badge--building.nge-profile-badge--latest .nge-profile-badge-name {
   color: #ffd08a;
@@ -4225,7 +4518,7 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
 
 /* max-width guards: the right column is 360px, and anything wider walked
    off its right edge (Amy's clipped Favorite Badge report, 2026-08-17). */
-.nge-profile-viz-badge-icon { width: 220px; height: 220px; max-width: 100%; object-fit: contain; filter: drop-shadow(0 0 20px rgba(74,158,255,0.4)); }
+.nge-profile-viz-badge-icon { width: 220px; height: 220px; max-width: 100%; object-fit: contain; filter: drop-shadow(0 0 20px rgba(var(--art, 74, 158, 255), 0.4)); }
 .nge-profile-viz-badge-icon--large { width: 240px; height: 240px; max-width: 100%; }
 /* Sized to the window, so the silver favorites and the streak chart fit under it. */
 .nge-profile-viz-badge-icon, .nge-profile-viz-badge-icon--large { width: min(220px, calc(25 * var(--nge-vh, 1vh))); height: min(220px, calc(25 * var(--nge-vh, 1vh))); }
@@ -4486,6 +4779,9 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
   flex-shrink: 0;
 }
 
+/* the tab's icon, Pyr's own (see TAB_ICONS) */
+.nge-profile-tab-ic { display: inline-flex; align-items: center; font-size: 1.15em; line-height: 1; margin-right: 6px; vertical-align: -0.14em; }
+.nge-profile-tab-ic--img { width: 1.3em; height: 1.3em; object-fit: contain; margin-right: 5px; vertical-align: -0.3em; }
 .nge-profile-tab {
   background: none;
   border: none;
@@ -4498,8 +4794,6 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
   transition: color 0.15s, border-color 0.15s;
   letter-spacing: 0.02em;
 }
-.nge-profile-tab-svg { display: inline-block; font-size: 1.25em; line-height: 1; vertical-align: -0.16em; margin-right: 2px; }
-.nge-profile-tab-svg :deep(svg) { color: currentColor !important; }
 .nge-profile-tab:hover {
   color: rgba(200, 220, 255, 0.8);
 }
@@ -4610,18 +4904,18 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
 }
 .nge-trophy-badge:hover {
   transform: scale(1.05);
-  background: rgba(74, 158, 255, 0.06);
-  border-color: rgba(74, 158, 255, 0.15);
+  background: rgba(var(--art, 74, 158, 255), 0.06);
+  border-color: rgba(var(--art, 74, 158, 255), 0.18);
 }
 .nge-trophy-badge--selected {
-  background: rgba(74, 158, 255, 0.1) !important;
-  border-color: rgba(74, 158, 255, 0.3) !important;
-  box-shadow: 0 0 12px rgba(74, 158, 255, 0.15);
+  background: rgba(var(--art, 74, 158, 255), 0.1) !important;
+  border-color: rgba(var(--art, 74, 158, 255), 0.35) !important;
+  box-shadow: 0 0 12px rgba(var(--art, 74, 158, 255), 0.18);
 }
 .nge-trophy-badge--building.nge-trophy-badge--selected {
-  background: rgba(245, 166, 35, 0.08) !important;
-  border-color: rgba(245, 166, 35, 0.25) !important;
-  box-shadow: 0 0 12px rgba(245, 166, 35, 0.1);
+  background: rgba(var(--art, 245, 166, 35), 0.08) !important;
+  border-color: rgba(var(--art, 245, 166, 35), 0.3) !important;
+  box-shadow: 0 0 12px rgba(var(--art, 245, 166, 35), 0.14);
 }
 
 .nge-trophy-badge--locked {
@@ -4639,7 +4933,7 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
   height: 56px;
   object-fit: contain;
   margin-bottom: 6px;
-  filter: drop-shadow(0 0 4px rgba(100, 180, 255, 0.2));
+  filter: drop-shadow(0 0 4px rgba(var(--art, 100, 180, 255), 0.25));
 }
 
 /* In the Trophy Case grid the art is the card: bigger, and the name and
@@ -4708,7 +5002,7 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
   height: 350px;
   object-fit: contain;
   flex-shrink: 0;
-  filter: drop-shadow(0 0 20px rgba(100, 180, 255, 0.4));
+  filter: drop-shadow(0 0 20px rgba(var(--art, 100, 180, 255), 0.4));
 }
 .nge-trophy-featured-info {
   flex: 1;
@@ -4720,6 +5014,10 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
   color: #e0ecff;
   margin-bottom: 6px;
 }
+/* the words have nothing below the line, so they sat high: a pixel more above (Ames 2026-12-02: "Vertically center this text") */
+.nge-fair-link { display: inline-flex; align-items: center; gap: 6px; height: auto; min-width: 0; margin: 8px 0 0; padding: 6px 13px 4px; border-radius: 99px; cursor: pointer;
+  font: 700 12px/1.3 Roboto, Inter, sans-serif; text-transform: none; letter-spacing: 0.01em; color: #ffe3a3; border: 1px solid rgba(255, 211, 110, 0.6); background: rgba(255, 211, 110, 0.12); box-shadow: none; }
+.nge-fair-link:hover, .nge-fair-link:focus-visible { color: #fff; border-color: #ffd36e; background: rgba(255, 211, 110, 0.26); outline: none; }
 .nge-trophy-featured-desc {
   font-size: 1em;
   color: #99aabb;
@@ -5213,7 +5511,7 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
   height: min(calc(64 * var(--nge-vw, 1vw)), 300px);
   object-fit: contain;
   margin-bottom: 6px;
-  filter: drop-shadow(0 0 24px rgba(100, 180, 255, 0.55));
+  filter: drop-shadow(0 0 24px rgba(var(--art, 100, 180, 255), 0.55));
   animation: nge-bz-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 .nge-badge-zoom-name {
@@ -5801,9 +6099,105 @@ body.nge-calm .nge-profile-streak-count { color: #e6c98a; text-shadow: none; }
 .nge-ds-access-text { display: flex; flex-direction: column; gap: 3px; }
 .nge-ds-access-name { font: 700 14px/1 'Orbitron', 'Rajdhani', sans-serif; letter-spacing: 0.08em; color: #eafcff; text-shadow: 0 0 8px rgba(var(--c), 0.45); }
 .nge-ds-access-state { font: 600 10px/1 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.12em; text-transform: uppercase; color: rgb(var(--c)); }
-.nge-ds-access-tile--edit { --c: 110, 240, 170; }
+.nge-ds-access-tile--edit { --c: 124, 200, 255; } /* blue, not green (Ames 2026-11-20) */
 .nge-ds-access-tile--locked { --c: 150, 170, 200; opacity: 0.7; }
 .nge-ds-access-tile--locked .nge-ds-access-icon { filter: grayscale(0.6) brightness(0.85); }
 .nge-ds-access-tile--unknown { opacity: 0.55; }
+.nge-ds-access-lock { position: absolute; left: 20px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); }
+.nge-ds-access-tile--locked .nge-ds-access-icon { filter: grayscale(1) brightness(0.5); }
+/* Datasets Unlocked, under the favorite Achievement (Ames 2026-11-19). */
+.nge-ds-unlocked { width: 100%; margin-top: 12px; box-sizing: border-box; }
+.nge-ds-unlocked { border-radius: 10px; }
+.nge-ds-unlocked--flash { animation: nge-ds-unlocked-flash 1.6s ease-out 2; }
+@keyframes nge-ds-unlocked-flash { 0% { box-shadow: 0 0 0 0 rgba(127, 224, 255, 0); background: transparent; } 25% { box-shadow: 0 0 0 2px rgba(127, 224, 255, 0.7), 0 0 24px rgba(127, 224, 255, 0.45); background: rgba(127, 224, 255, 0.08); } 100% { box-shadow: 0 0 0 0 rgba(127, 224, 255, 0); background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .nge-ds-unlocked--flash { animation: none; outline: 2px solid rgba(127, 224, 255, 0.7); } }
+/* No box and no glow (Ames 2026-11-19: "Lose the glow and outline around
+   them"); fewer than four sit centered ("If there are only 2, center them"). */
+/* Rows of four (Ames 2026-11-20: "how do we handle more than 4?"): a fifth
+   starts a second row, the same size, centered. */
+.nge-ds-unlocked-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 8px; padding: 6px 0 4px; }
+.nge-ds-unlocked-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; min-width: 0; border-radius: 10px; transition: background 0.15s; }
+.nge-ds-unlocked-tile--drag { cursor: grab; }
+.nge-ds-unlocked-tile--drag:active { cursor: grabbing; }
+.nge-ds-unlocked-tile--over { background: rgba(127, 224, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(127, 224, 255, 0.35); }
+.nge-ds-unlocked-icon { width: 52px; height: 52px; object-fit: contain; }
+.nge-ds-unlocked-name { font: 700 11px/1 'Orbitron', 'Rajdhani', sans-serif; letter-spacing: 0.08em; color: #eafcff; }
+.nge-ds-unlocked-state { font: 600 9px/1 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(200, 215, 235, 0.55); white-space: nowrap; min-height: 9px; }
+.nge-ds-unlocked-tile--unknown { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) { .nge-ds-access-tile { transition: none; } .nge-ds-access-tile--edit:hover { transform: none; } .nge-ds-access-tile--edit:hover::after { animation: none; opacity: 0; } }
+
+/* ── Laptops (Ames 2026-11-18: "this laptop layout for profile is ABYSMAL
+   we gotta do better"). Every item stays; what changes is the arrangement.
+   Cells, Edits and Days become three cards side by side, each with its
+   numbers, its Achievements and, at the foot, the bar to the next one with
+   how many to go. The last row (recent cells and the Scout report or
+   annotations) runs under all three and takes the rest of the height. ── */
+body:not(.nge-mobile) .is-compact .nge-track-rows {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto minmax(240px, 1fr); gap: 10px; align-content: stretch;
+}
+body:not(.nge-mobile) .is-compact .nge-track-rows:has(> .nge-profile-sandbox-acc) { grid-template-rows: auto auto minmax(240px, 1fr); }
+.is-compact .nge-track-rows > .nge-profile-sandbox-acc { grid-column: 1 / -1; margin: 4px 0 0; }
+body:not(.nge-mobile) .is-compact .nge-track-row--rest { grid-column: 1 / -1; min-height: 0; padding-top: 6px; }
+body:not(.nge-mobile) .is-compact .nge-track-row:not(.nge-track-row--rest) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label label" "stats stats" "ach ach" "bar count";
+  grid-template-rows: auto auto 1fr auto;
+  gap: 8px 10px; padding: 10px 12px 10px; min-width: 0;
+  border: 1px solid rgba(100, 180, 255, 0.12); border-radius: 10px;
+  background: linear-gradient(180deg, rgba(74, 158, 255, 0.05), rgba(74, 158, 255, 0.015));
+}
+body:not(.nge-mobile) .is-compact .nge-track-row:not(.nge-track-row--rest) .nge-track-head { display: contents; }
+body:not(.nge-mobile) .is-compact .nge-track-row:not(.nge-track-row--rest) .nge-track-head .nge-profile-section-label { grid-area: label; margin: 0; white-space: normal; }
+body:not(.nge-mobile) .is-compact .nge-track-row:not(.nge-track-row--rest) :is(.nge-track-wire, .nge-track-pads) { display: none; }
+body:not(.nge-mobile) .is-compact .nge-track-row:not(.nge-track-row--rest) .nge-track-bar {
+  grid-area: bar; align-self: center; height: 9px; min-width: 0;
+  --trace: var(--track);
+  background:
+    linear-gradient(var(--track), var(--track)) left 50% / calc(100% * var(--frac, 1) * var(--nge-track-fill)) 3px no-repeat,
+    linear-gradient(rgba(201, 228, 255, 0.14), rgba(201, 228, 255, 0.14)) left 50% / 100% 3px no-repeat;
+}
+body:not(.nge-mobile) .is-compact .nge-track-row:not(.nge-track-row--rest) .nge-track-count { grid-area: count; align-self: center; margin: 0; }
+body:not(.nge-mobile) .is-compact .nge-track-row:not(.nge-track-row--rest) > .nge-track-stats { grid-area: stats; }
+body:not(.nge-mobile) .is-compact .nge-track-row:not(.nge-track-row--rest) > .nge-track-achievements {
+  grid-area: ach; padding: 8px 0 0; border-left: none; background: none;
+  border-top: 1px solid rgba(74, 158, 255, 0.1); justify-content: flex-start;
+}
+.is-compact .nge-track-row:not(.nge-track-row--rest) .nge-profile-windows .nge-profile-stat-row { gap: 0 12px; grid-template-columns: repeat(3, minmax(min-content, 1fr)); }
+.is-compact .nge-track-row:not(.nge-track-row--rest) .nge-track-achievements .nge-profile-badges-grid { max-width: none; }
+/* the header: the name and bio on the first line; under them, on one line,
+   Special Awards at the left and Cells identified at the right, each with
+   its label above */
+.is-compact .nge-profile-header { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 6px; }
+.is-compact .nge-profile-header-main { flex: none; max-width: none; }
+.is-compact .nge-profile-header-side { flex: none; flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 22px; flex-wrap: nowrap; padding: 0; }
+.is-compact .nge-profile-header-side .nge-profile-section { flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.is-compact .nge-profile-header-side .nge-profile-section--identified { align-items: flex-end; }
+/* the card numbers: room for Past 7d on one line */
+.is-compact .nge-track-row:not(.nge-track-row--rest) .nge-profile-stat-label { white-space: nowrap; }
+/* recent cells: no empty Type column when none of them has a type */
+.nge-cell-list--notype :is(.nge-cell-list-columns, .nge-cell-row) { grid-template-columns: 18px 16px minmax(0, 1fr) 0 64px 18px; }
+.nge-cell-list--notype :is(.nge-cell-col-label--type, .nge-cell-type) { visibility: hidden; }
+/* the right column: the favorite art smaller, so Top of the Week and Streak
+   are in view without a scroll */
+@media (max-height: 960px) {
+  body:not(.nge-mobile) .nge-profile-col--right .nge-profile-viz-badge-icon,
+  body:not(.nge-mobile) .nge-profile-col--right .nge-profile-viz-badge-icon--large { width: min(140px, calc(16 * var(--nge-vh, 1vh))); height: min(140px, calc(16 * var(--nge-vh, 1vh))); }
+  body:not(.nge-mobile) .nge-profile-col--right .nge-profile-viz-badge { gap: 6px; padding-top: 8px; }
+}
+/* ── The Quests card (Ames 2026-11-19) ── */
+.nge-profile-quests { margin-top: 4px; padding: 10px 12px; border: 1px solid rgba(127, 224, 255, 0.16); border-radius: 10px;
+  background: linear-gradient(180deg, rgba(127, 224, 255, 0.06), rgba(127, 224, 255, 0.015)); }
+.nge-pq-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.nge-pq-head .nge-profile-section-label { color: #7fe0ff; margin-bottom: 8px; }
+.nge-pq-board { background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 11px; color: rgba(127, 224, 255, 0.75); white-space: nowrap; }
+.nge-pq-board:hover { color: #bff0ff; text-decoration: underline; }
+.nge-pq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
+.nge-pq-val { color: #7fe0ff; text-shadow: 0 0 14px rgba(127, 224, 255, 0.35); }
+.nge-pq-val--zero { color: rgba(220, 230, 245, 0.35); text-shadow: none; }
+.nge-pq-place { margin-top: 2px; font-size: 11px; color: rgba(191, 240, 255, 0.7); white-space: nowrap; }
+.nge-pq-next { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.nge-pq-bar { flex: 1; height: 3px; border-radius: 2px; background: rgba(201, 228, 255, 0.14); overflow: hidden; }
+.nge-pq-fill { height: 100%; background: #7fe0ff; box-shadow: 0 0 8px rgba(127, 224, 255, 0.6); }
+.nge-pq-count { font-size: 11px; color: rgba(220, 230, 245, 0.7); white-space: nowrap; }
 </style>

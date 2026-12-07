@@ -91,13 +91,23 @@ const MERGE_HINT_POINTS: Record<string, number[][]> = {
  * view the gems were giant and the join hard to see). Centres on them and
  * zooms in by the given factors, 3D and 2D.
  */
+/** How close the 2D images come in on a spot the tutorial points at, in
+ *  voxels a pixel: a join a few micrometres across fills the 2D view. The
+ *  2D zoom used to stay at the cell's own view, far out, while only 3D came
+ *  in (Ames 2026-11-17: "I keep asking for this section on merge or cut to
+ *  be more zoomed in"; kfay: the 2D images were too far away). */
+export const CLOSE_2D = 1.2;
+/** Bring the 2D images in to CLOSE_2D; never further out than they are. */
+export function closeIn2D() {
+  try { const z = getViewer()?.navigationState?.zoomFactor; if (z && z.value > CLOSE_2D) z.value = CLOSE_2D; } catch { /* keep the zoom */ }
+}
 function focusOn(pts: number[][], threeD: number, twoD: number) {
   const v = getViewer();
   if (!v || !pts.length) return;
   const mid = [0, 1, 2].map(i => pts.reduce((a, p) => a + Number(p[i]), 0) / pts.length);
   try { v.navigationState.position.value = Float32Array.from(mid); } catch { /* keep the view */ }
   try { const z = v.perspectiveNavigationState.zoomFactor; z.value = z.value * threeD; } catch { /* keep the zoom */ }
-  try { const z = v.navigationState.zoomFactor; z.value = z.value * twoD; } catch { /* keep the zoom */ }
+  try { const z = v.navigationState.zoomFactor; z.value = Math.min(z.value * twoD, CLOSE_2D); } catch { /* keep the zoom */ }
 }
 
 /** Drop a hint point with no other point near it (more than 3 um from all
@@ -622,7 +632,12 @@ function offerPlacePoints() {
                         : 'Could not place the points. Press M and Ctrl+click the two pieces yourself.');
     }, 700);
   });
-  chip.insertBefore(b, chip.querySelector('.nge-practice-help'));
+  // Into the help row, left of Help me. Help me lives in that row, not in
+  // the box itself, so inserting before it on the box threw every time and
+  // the practice check failed and retried every 2 s (synapse123, report 536).
+  const row = helpRow(chip);
+  const help = row.querySelector(':scope > .nge-practice-help');
+  row.insertBefore(b, help);
 }
 
 /** Wait for the chip to render, then keep a status line current while
@@ -1033,7 +1048,17 @@ export function watchTool(waiting: string, finished: string, offAgain = '') {
     if (token !== practiceWatch) return;
     const p = currentPractice();
     if (p.phase === 'unavailable') { practiceStatus('Practice cells need you to be signed in. Read along and press next.'); setTimeout(tick, 2000); return; }
-    if (p.phase === 'busy') { practiceStatus('Every practice cell is in use right now. Read along and press next.'); return; }
+    // Someone else has the cells (often after a reload partway through a
+    // tutorial, report 511): get in line here, not only at the start, and
+    // load the cell when it is our turn.
+    if (p.phase === 'busy') {
+      const kind = PRACTICE_KIND[useTutorialStore().activeTutorial];
+      if (!kind) { practiceStatus('Every practice cell is in use right now. Read along and press next.'); return; }
+      joinWaitlist(kind,
+        () => { if (token === practiceWatch) watchTool(waiting, finished, offAgain); },
+        (pos) => { if (token === practiceWatch) practiceStatus(waitingText(pos)); });
+      return;
+    }
     // Keeps looking after the tool comes on: pressing the key again turns
     // it off, and the box used to go on saying it was on.
     if (toolIsOn()) { wasOn = true; practiceStatus(finished, true); pointAtNext(true); setTimeout(tick, 500); return; }
@@ -1079,9 +1104,17 @@ function waitForCell(kind: PracticeKind, wantMerged: boolean, waiting: string, f
   const token = practiceWatch;
   joinWaitlist(kind,
     () => { if (token === practiceWatch) watchPractice(wantMerged, waiting, finished); },
-    (pos) => { if (token === practiceWatch) practiceStatus(pos <= 1
-      ? 'You are next in line for a practice cell. It becomes yours the moment it is free.'
-      : `Every practice cell is in use. You are number ${pos} in line; this box updates when one is yours. Read along meanwhile.`); });
+    (pos) => { if (token === practiceWatch) practiceStatus(waitingText(pos)); });
+}
+
+/** The status line while in line for a practice cell. Says why the cell on
+ *  screen is not a practice cell yet (report 511: after a reload it took a
+ *  while to see why nothing changed). */
+function waitingText(pos: number): string {
+  const why = 'Someone else is practicing on the tutorial cells right now, so yours has not loaded yet.';
+  return pos <= 1
+    ? `${why} You are next in line, and the cell loads here the moment it is free.`
+    : `${why} You are number ${pos} in line; this box updates when it is your turn. Read along meanwhile.`;
 }
 
 /** A small (i) in the step text. Hover for the tip, click to flash the
@@ -1179,13 +1212,15 @@ function friendlyLayerNames() {
   // name: a second one of the same kind keeps its own, so two tabs never
   // carry the same label.
   const used = new Set<string>();
+  // Looked up once, not once per layer (perf audit 2026-11-14: this runs every second).
+  const titles = Array.from(document.querySelectorAll<HTMLElement>('.nge-panel-title-name'));
   for (const ml of layers) {
     const kind = layerKind(ml);
     let name = kind === 'segmentation' ? segName : kind === 'image' ? imgName : '';
     if (name && used.has(name)) name = '';
     if (name) used.add(name);
     // The side panel's title for this layer says the same (layer_side_panel.ts).
-    for (const t of Array.from(document.querySelectorAll<HTMLElement>('.nge-panel-title-name'))) {
+    for (const t of titles) {
       if (t.dataset.layerName === ml.name && t.textContent !== (name || ml.name)) t.textContent = name || ml.name;
     }
     const label = chips.find(c => (c.querySelector('.neuroglancer-layer-item-label')?.textContent ?? '') === ml.name)
@@ -1205,7 +1240,8 @@ function friendlyLayerNames() {
     } else delete label.dataset.ngeLabel;
   }
 }
-setInterval(() => { try { friendlyLayerNames(); } catch { /* store not ready yet */ } }, 1000);
+// Not in a tab nobody sees: the next tick after it comes back puts the names right.
+setInterval(() => { if (document.hidden) return; try { friendlyLayerNames(); } catch { /* store not ready yet */ } }, 1000);
 
 // Opening split screen redraws the layer tabs, and until the next tick they
 // showed the raw names ("img") for up to a second (Ames 2026-10-23). A
@@ -1428,14 +1464,22 @@ function glowTopIcon(id: 'merge' | 'split') {
   const tutorial = store.activeTutorial, step = store.getTutorialStep();
   let ring = document.querySelector('.nge-tut-glow-ring') as HTMLElement | null;
   if (!ring) { ring = document.createElement('div'); ring.className = 'nge-tut-glow-ring'; document.body.appendChild(ring); }
+  let boxless = 0;
   const timer = setInterval(() => {
-    const here = store.activeTutorial === tutorial && store.getTutorialStep() === step && !!document.querySelector('.introductionStepAnchor');
+    // Still this step: its box comes only once the step's practice cell has
+    // loaded, and a check that wanted the box gave up in the first quarter
+    // second of that wait, so the glow never came (kfay 2026-11-17: "the
+    // merge icon isn't glowing"). The ring waits for the box instead.
+    const here = store.activeTutorial === tutorial && store.getTutorialStep() === step;
+    const boxUp = !!document.querySelector('.introductionStepAnchor');
     const icon = document.querySelector(`[data-icon-id="${id}"]`) as HTMLElement | null;
     const r = icon?.getBoundingClientRect();
-    const on = here && !practiceToolOn() && !!r && r.width > 0;
+    const on = here && boxUp && !practiceToolOn() && !!r && r.width > 0;
     if (on && r) Object.assign(ring!.style, { display: 'block', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
     else ring!.style.display = 'none';
-    if (!here) { clearInterval(timer); ring!.remove(); }
+    // No box for a minute: the tutorial was closed on this step.
+    boxless = boxUp ? 0 : boxless + 1;
+    if (!here || boxless > 240) { clearInterval(timer); ring!.remove(); }
   }, 250);
 }
 

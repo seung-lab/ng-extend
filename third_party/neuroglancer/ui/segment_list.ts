@@ -1831,11 +1831,47 @@ class SegmentListGroupQuery extends SegmentListGroupBase {
   }
 }
 
+/** nge: where each segment list section was scrolled to, per layer (report 545). */
+const ngeListPlaces = new WeakMap<object, Map<string, {top: number}>>();
+/** nge: where the whole Segments panel was scrolled to, per layer (report 593). */
+const ngePanelPlaces = new WeakMap<object, number>();
+
 export class SegmentDisplayTab extends Tab {
   constructor(public layer: SegmentationUserLayer) {
     super();
     const {element} = this;
     element.classList.add('neuroglancer-segment-display-tab');
+    // nge: with folders the whole panel scrolls too, and that scroll went
+    // back to the top each time the tab was left and opened again (Nseraf,
+    // report 593); only the lists inside kept their place (report 545).
+    {
+      const outerTop = ngePanelPlaces.get(layer) ?? 0;
+      let restoringOuter = outerTop > 0;
+      if (restoringOuter) {
+        const started = Date.now();
+        let held = 0;
+        const putBack = () => {
+          if (this.wasDisposed) return;
+          if (element.isConnected && element.clientHeight > 0 && element.scrollHeight >= outerTop + element.clientHeight) {
+            if (Math.abs(element.scrollTop - outerTop) > 1) element.scrollTop = outerTop;
+            if (++held >= 3) { restoringOuter = false; return; }
+          }
+          if (Date.now() - started > 3000) { restoringOuter = false; return; }
+          outerTimer = window.setTimeout(putBack, 50);
+        };
+        let outerTimer = window.setTimeout(putBack, 0);
+        this.registerDisposer(() => clearTimeout(outerTimer));
+      }
+      let noteOuter = 0;
+      element.addEventListener('scroll', (e) => {
+        if (e.target !== element || restoringOuter) return;
+        clearTimeout(noteOuter);
+        noteOuter = window.setTimeout(() => {
+          if (!this.wasDisposed && element.isConnected && element.clientHeight > 0) ngePanelPlaces.set(layer, element.scrollTop);
+        }, 150);
+      });
+      this.registerDisposer(() => clearTimeout(noteOuter));
+    }
     element.appendChild(
         this.registerDisposer(new DependentViewWidget(
                                   layer.displayState.segmentationGroupState.value.graph,
@@ -1959,10 +1995,62 @@ export class SegmentDisplayTab extends Tab {
                     // a segment's row is the same wherever it sits in the list
                     const vlist = owner.registerDisposer(new VirtualList(
                         {source, horizontalScroll: true, keepRowsOnSplice: true}));
+                    // nge: the list keeps its place when the tab is left and
+                    // opened again, or another layer is picked and this one
+                    // comes back (Nseraf, report 545: it went back to the top).
+                    const placeKey = typeof mode === 'object' ? 'folder:' + mode.folder : String(mode);
+                    let places = ngeListPlaces.get(layer);
+                    if (!places) ngeListPlaces.set(layer, places = new Map());
+                    const place = places.get(placeKey);
+                    // The rows come in after the list is made: the place is put
+                    // back once the list is tall enough to show it, and held
+                    // there for a moment while the last rows land.
+                    let placeTimer = 0;
+                    let restoring = false;
+                    if (place && place.top > 0) {
+                      restoring = true;
+                      // Hidden until it is back in place, so it does not open at the
+                      // top and then scroll down in view (Nseraf, report 550).
+                      vlist.element.style.visibility = 'hidden';
+                      const shown = () => { restoring = false; vlist.element.style.visibility = ''; };
+                      const started = Date.now();
+                      let held = 0;
+                      const putBack = () => {
+                        if (vlist.wasDisposed) return;
+                        const el = vlist.element;
+                        if (el.isConnected && el.clientHeight > 0 && el.scrollHeight >= place.top + el.clientHeight) {
+                          if (Math.abs(el.scrollTop - place.top) > 1) {
+                            el.scrollTop = place.top;
+                            el.dispatchEvent(new Event('scroll'));
+                          }
+                          if (++held >= 3) { shown(); return; }
+                        }
+                        if (Date.now() - started > 3000) { shown(); return; }
+                        placeTimer = window.setTimeout(putBack, 50);
+                      };
+                      placeTimer = window.setTimeout(putBack, 0);
+                    }
+                    // Noted as the player scrolls. Not while hidden or being
+                    // put back: leaving takes the rows out first, which sends
+                    // the list to the top.
+                    let noteTimer = 0;
+                    vlist.element.addEventListener('scroll', () => {
+                      if (restoring) return;
+                      clearTimeout(noteTimer);
+                      noteTimer = window.setTimeout(() => {
+                        const el = vlist.element;
+                        if (vlist.wasDisposed || !el.isConnected || el.clientHeight === 0) return;
+                        places!.set(placeKey, {top: el.scrollTop});
+                      }, 150);
+                    });
+                    owner.registerDisposer(() => { clearTimeout(noteTimer); clearTimeout(placeTimer); });
                     const grp = owner.registerDisposer(new SegmentListGroupSelected(
                         source, group, folders, sectionActions));
                     grp.element.appendChild(vlist.element);
                     vlist.element.classList.add('neuroglancer-segment-list');
+                    // nge: every row's ID in order, drawn or not, for Shift+click
+                    // ranges (drag_reorder.ts; Nseraf, report 683).
+                    (vlist.element as any).ngeRowIds = () => (source.explicitSegments ?? []).map(id => id.toString());
                     if (typeof mode === 'object') vlist.element.classList.add('nge-seg-list--folder');
                     if (mode === 'pasted') vlist.element.classList.add('nge-seg-list--pasted');
                     owner.registerDisposer(layer.bindSegmentListWidth(vlist.element));
@@ -2111,8 +2199,25 @@ export class SegmentDisplayTab extends Tab {
                   }, 'nge-pick-info');
                   mergeInfoBtn.setAttribute('aria-label', 'What does Merge do?');
                   mergeRow.append(mergePicked, mergeInfoBtn, mergeInfo);
+                  // nge: Select all picks every cell in the same folder (or the
+                  // In view list, or the pasted list) as the cell picked last.
+                  // Only that one list, never every folder (Nseraf, report 655).
+                  const sectionOfPick = () => {
+                    const ids = Array.from(pickedSegments.ids);
+                    const at = pickedSegments.anchor !== undefined && pickedSegments.ids.has(pickedSegments.anchor) ?
+                        pickedSegments.anchor : ids[ids.length - 1];
+                    if (at === undefined) return undefined;
+                    return allSections().find(sec => (sec.source.explicitSegments ?? []).some(id => id.toString() === at));
+                  };
+                  const selectAll = barBtn('Select all', 'Pick every cell in this folder', () => {
+                    const sec = sectionOfPick();
+                    if (sec === undefined) return;
+                    const anchor = pickedSegments.anchor;
+                    pickedSegments.set((sec.source.explicitSegments ?? []).map(id => id.toString()));
+                    pickedSegments.anchor = anchor;
+                  }, 'nge-pick-all');
                   bar.append(
-                      barCount, moveTo,
+                      barCount, selectAll, moveTo,
                       barBtn('Show', 'Show the picked cells', () => group.visibleSegments.set(pickedIds(), true)),
                       barBtn('Hide', 'Hide the picked cells', () => group.visibleSegments.set(pickedIds(), false)),
                       recolorPicked,
@@ -2147,6 +2252,14 @@ export class SegmentDisplayTab extends Tab {
                     const n = pickedSegments.ids.size;
                     bar.style.display = n ? '' : 'none';
                     barCount.textContent = `${n} picked`;
+                    // Its tooltip names the list it picks from.
+                    const sec = n ? sectionOfPick() : undefined;
+                    const mode = sec?.source.mode;
+                    const fname = typeof mode === 'object' ? folders?.value.find(f => f.id === mode.folder)?.name : undefined;
+                    selectAll.title = fname !== undefined ? `Pick every cell in the folder ${fname}` :
+                        mode === 'pasted' ? 'Pick every pasted cell' : 'Pick every cell in In view (not the ones in folders)';
+                    const all = sec !== undefined && (sec.source.explicitSegments ?? []).every(id => pickedSegments.ids.has(id.toString()));
+                    selectAll.style.display = sec === undefined || all ? 'none' : '';
                     mergeRow.style.display = n >= 2 ? '' : 'none';
                     removeChildren(moveTo);
                     const opt = (value: string, text: string) => {
@@ -2229,6 +2342,8 @@ export class SegmentDisplayTab extends Tab {
                   context.registerDisposer(
                       displayState.segmentationGroupState.value.selectedSegments.changed.add(
                           updateListItems));
+                  // nge: this also draws the list the first time; a place to go
+                  // back to (report 545) is put back right after it.
                   inview.vlist.scrollToTop();
                 }))
             .element);

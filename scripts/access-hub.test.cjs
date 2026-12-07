@@ -54,6 +54,11 @@ const PEOPLE = [
 PEOPLE.push({ ...base, email: 'ryan.t.morey@gmail.com', user_id: UID(16), name: 'Ryan Morey', pilot_enabled: true, joined_at: ago(30), tutorial_at: ago(29), tutorials: 3, first_edit_at: ago(28), last_edit_at: ago(1), edits: 50, edits_30d: 50 });
 PEOPLE.push({ ...base, email: 'boss@example.org', user_id: UID(15), name: 'Ames Admin', pilot_enabled: false, joined_at: ago(200), tutorial_at: ago(199), tutorials: 6, first_edit_at: ago(198), last_edit_at: ago(2), edits: 782, is_admin: true });
 for (let i = 0; i < 6; i++) PEOPLE.push({ ...base, email: `list${i}@example.org`, pilot_enabled: true, let_in_at: ago(40), from_list: true });
+const TEN = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, kind: i < 7 ? 'cut' : 'merge', slot: i }));
+const RETINA = [
+  { id: 7, status: 'submitted', tries: 2, email: 'jo@example.org', user_id: UID(12), player_name: 'Jo Kim', eyewire_username: 'jokim', player_note: 'Fixed the two merges.', submitted_at: ago(0.5), items: TEN },
+  { id: 8, status: 'submitted', tries: 1, email: 'pat@example.org', player_name: 'Pat New', submitted_at: ago(1.5), items: TEN },
+];
 const EDITS = Array.from({ length: 10 }, (_, i) => ({ at: ago(0.1 + i * 0.01), dataset: 'stroeh_mouse_retina', operation: i % 3 ? 'split' : 'merge', success: i !== 1 }));
 const THEIRS = [{ user_id: UID(13), dataset: 'stroeh_mouse_retina', edits: 1500, cells: 40, chats: 150, last_edit_at: ago(0.1) },
   { user_id: UID(13), dataset: 'pni_mec', edits: 300, cells: 1, chats: 50, last_edit_at: ago(2) },
@@ -80,6 +85,12 @@ const STATS = [{ tutorial: 2, step: 26, last_box: 'Your mission: a collaborator 
 const TUTS = [{ user_id: UID(11), tutorial: 3, last_step: 2, last_left: 'next', last_at: ago(2), done_at: null },
   { user_id: UID(11), tutorial: 1, last_step: 18, last_left: 'next', last_at: ago(2.1), done_at: ago(2.1) }];
 
+// Admin stats: 520 days of 60 minutes open and 30 active for one admin (more than
+// one page of 500), so all time is 260 h active.
+const etDay = i => new Date(Date.now() - i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const TEAM = [...Array.from({ length: 520 }, (_, i) => ({ user_id: UID(1), name: 'amy', day: etDay(i), area: 'viewer', dataset: 'pinky_nf_v2', active_min: 30, open_min: 60, last_at: ago(i) })),
+  { user_id: UID(2), name: 'celiad', day: etDay(8), area: 'viewer', dataset: '', active_min: 5, open_min: 9, last_at: ago(8) }];
+
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
@@ -93,6 +104,7 @@ const TUTS = [{ user_id: UID(11), tutorial: 3, last_step: 2, last_left: 'next', 
   let marks = { 'rae@example.org': { mark: 'listed', at: ago(1) }, 'gone@example.org': { mark: 'removed', at: ago(4) } };
   const notes = {};
   let noteN = 0;
+  let waitSent = {};
   await context.route(/global\.daf-apis\.com|global\.brain-wire-test\.org|minnie\.microns-daf\.com/, r => {
     if (/user\/me/.test(r.request().url())) return r.fulfill(json({ id: 1, email: 'amy@example.org', name: 'Amy Sterling' }));
     return r.fulfill(json({}));
@@ -103,13 +115,27 @@ const TUTS = [{ user_id: UID(11), tutorial: 3, last_step: 2, last_left: 'next', 
       calls.push({ action: input.action, args: input });
       const a = input.action;
       if (a === 'access.betaMarks') return r.fulfill(ok(marks));
-      if (a === 'access.betaMark') { if (input.mark === 'waiting') delete marks[input.email]; else marks = { ...marks, [input.email]: { mark: input.mark, at: new Date().toISOString() } }; return r.fulfill(ok(marks)); }
+      if (a === 'access.betaMark') { marks = { ...marks, [input.email]: { mark: input.mark, at: new Date().toISOString() } }; return r.fulfill(ok(marks)); }
       if (a === 'access.datasetList') return r.fulfill(ok(DS));
+      if (a === 'access.datasetDecide') return r.fulfill(ok(DS));
+      // Retina requests waiting on us (Ames 2026-11-17): Jo Kim's second try, and
+      // someone not on the list.
+      if (a === 'match.gradeRequest') return r.fulfill(ok({ requestId: input.requestId, score: 70, graded: 10, total: 10, right: 5, close: 4, wrong: 1,
+        examples: [{ kind: 'cut', slot: 1, verdict: 'close', why: 'separated two cells, the line took a little of one', crossing: 67 }, { kind: 'cut', slot: 6, verdict: 'wrong', why: 'took much of the cell along with the other one', misplaced: 31 }, { kind: 'merge', slot: 1, verdict: 'right', why: 'joined pieces of one cell' }] }));
+      if (a === 'access.decide') return r.fulfill(ok({ id: input.requestId, status: 'invited', cave_granted: true, pilot_added: true, redos: 0 }));
+      if (a === 'access.list') return r.fulfill(ok({ requests: input.status === 'submitted' ? RETINA : [] }));
+      if (a === 'access.grantEmail') return r.fulfill(ok(input.preview ? { to: 'lou@example.org', subject: 'You can now edit MEC in Pyr', text: "Hi Lou, congratulations!" } : { sent: true, to: 'lou@example.org' }));
       if (a === 'test.tries') return r.fulfill(ok({ kept: true, test: null, key: null, line: [], tries: TRIES }));
       if (a === 'access.notes') return r.fulfill(ok(notes));
       if (a === 'access.note') { (notes[input.key] = notes[input.key] || []).push({ id: 'n' + (++noteN), text: input.text, by: 'Amy Sterling', at: new Date().toISOString() }); return r.fulfill(ok(notes)); }
       if (a === 'access.welcomeEmail') return r.fulfill(ok({ sent: true }));
       if (a === 'access.askSent') return r.fulfill(ok({}));
+      if (a === 'access.waitlistSent') return r.fulfill(ok(waitSent));
+      if (a === 'access.waitlistEmail') {
+        if (input.preview) return r.fulfill(ok({ to: input.email, subject: "You're on the list for the Pyr beta", text: `Hi ${String(input.name).split(' ')[0]},\n\nYou are #3 in line.`, n: 3, total: 6, fromForm: 2, sentAt: null }));
+        waitSent = { ...waitSent, [input.email]: { at: new Date().toISOString(), by: 'amy@example.org', n: 3 } };
+        return r.fulfill(ok({ sent: true, at: new Date().toISOString(), n: 3 }));
+      }
       if (a === 'access.setEwName') return r.fulfill(ok({ ewName: String(input.ewName).toLowerCase() }));
       if (a === 'access.inviteCount') return r.fulfill(ok({ invited: 414, signedIn: 20 }));
       if (a === 'access.askDraft') return r.fulfill(ok({ subject: 'Your Pyr beta request', text: `Hi ${String(input.name).split(' ')[0]},
@@ -131,7 +157,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     const q = new URLSearchParams(input.query || '');
     const limit = Number(q.get('limit') ?? 500), offset = Number(q.get('offset') ?? 0);
     if (!Number.isInteger(limit) || limit < 0 || limit > 500) return r.fulfill(json({ status: 400, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Invalid limit' }) }));
-    const all = input.table === 'access_hub_player_datasets' ? THEIRS : input.table === 'access_hub_recent_edits' ? EDITS : input.table === 'access_hub_people' ? PEOPLE : input.table === 'access_hub_activity' ? ACTIVITY : input.table === 'tutorial_step_stats' ? STATS : input.table === 'access_hub_tutorials' ? TUTS : input.table === 'users' && /cave_user_id/.test(String(input.query || '')) ? [{ cave_user_id: 4321 }] : [];
+    const all = input.table === 'access_hub_player_datasets' ? THEIRS : input.table === 'access_hub_recent_edits' ? EDITS : input.table === 'access_hub_people' ? PEOPLE : input.table === 'access_hub_activity' ? ACTIVITY : input.table === 'tutorial_step_stats' ? STATS : input.table === 'access_hub_tutorials' ? TUTS : input.table === 'team_time_days' ? TEAM : input.table === 'users' && /cave_user_id/.test(String(input.query || '')) ? [{ cave_user_id: 4321 }] : [];
     const rows = all.slice(offset, offset + limit);
     return r.fulfill(json({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rows) }));
   });
@@ -163,7 +189,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     let b = await board();
     const errText = await page.$eval('.ah-error', e => e.textContent).catch(() => '');
     check('every part reads without an error (the 500 row limit)', !errText, errText);
-    check('waiting on us first, then the steps, Editing off by default', b.map(c => c.title).join('|') === 'Asked|Emailed|Asked for a dataset|Let in|Signed in|Tutorial done', b.map(c => c.title));
+    check('waiting on us first, then the steps, Editing off by default', b.map(c => c.title).join('|') === 'Asked|Asked for the Retina|Asked for a dataset|Emailed|Waitlist|Let in|Signed in|Tutorial done', b.map(c => c.title));
     const groups = await page.$$eval('.ah-group-title', els => els.map(e => e.textContent.replace(/[▾▸]/g, '').trim()));
     check('two rows: Waiting on us above Getting started', groups.join('|') === 'Waiting on us|Getting started', groups);
     // The admins' leaderboard ranks everyone who edited (Ames 2026-11-10).
@@ -196,6 +222,21 @@ Amy Sterling and the Pyr Team at Princeton` }));
     const cave = await page.waitForSelector('.ah-caveid', { timeout: 3000 }).then(e => e.textContent()).catch(() => '');
     check('the panel shows their CAVE ID (Celia #528)', cave.trim() === '4321', cave);
     const tries = await page.$$eval('.ah-tries li', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    // Ames 2026-11-14: "Let them in & send notification", and a test to my own bell.
+    const dsBtns = await page.$$eval('.ah-ds .ah-actions button', els => els.map(e => e.textContent.trim()));
+    check('the dataset buttons say they send the notification', dsBtns.join('|') === 'Let them in & send notification|I added them by hand, send notification|Not now|Send me a test', dsBtns);
+    await page.click('.ah-ds button:has-text("Send me a test")');
+    await page.waitForTimeout(300);
+    check('Send me a test asks the server for this dataset\'s bell, to me', calls.some(c => c.action === 'access.datasetTestBell' && c.args.dataset === 'pni_mec') && /Test sent to your bell/.test(await page.textContent('.ah-ds .ah-actions')), calls.filter(c => c.action === 'access.datasetTestBell'));
+    // The grant email (Ames 2026-11-14): ticked by default, shown first, sent after the grant.
+    check('Email them too is ticked', await page.isChecked('.ah-ds-email input[type=checkbox]'));
+    await page.click('.ah-ds button:has-text("See the email")');
+    await page.waitForTimeout(300);
+    const emailShown = await page.textContent('.ah-ds .ah-ask').catch(() => '');
+    check('See the email shows it before anything is sent', /To lou@example\.org, from Amy at Pyr/.test(emailShown) && /You can now edit MEC in Pyr/.test(emailShown) && calls.some(c => c.action === 'access.grantEmail' && c.args.preview === true) && !calls.some(c => c.action === 'access.grantEmail' && !c.args.preview), emailShown);
+    await page.click('.ah-ds button:has-text("Let them in & send notification")');
+    await page.waitForTimeout(400);
+    check('Let them in sends the email after the grant', calls.findIndex(c => c.action === 'access.grantEmail' && !c.args.preview) > calls.findIndex(c => c.action === 'access.datasetDecide') && /Email sent to lou@example\.org/.test(await page.textContent('.ah-ds').catch(() => '')), calls.filter(c => /grantEmail|datasetDecide/.test(c.action || '')));
     check('their dataset request shows their Proofreading Test tries, newest first, only theirs', tries.length === 2 && /^Passed \(88%\) · 9 of 10 mistakes fixed · 4 of 4 ends marked · nothing damaged/.test(tries[0]) && /^Did not pass \(41%\).*2 real branches cut off/.test(tries[1]), tries);
     await page.screenshot({ path: path.join(OUT, 'access-hub-tries.png'), fullPage: false });
     await page.click('.ah-close');
@@ -215,14 +256,26 @@ Amy Sterling and the Pyr Team at Princeton` }));
     check('overall numbers, admins left out; dataset access from CAVE (the sheet), public datasets not counted', totals.join('|') === '414 Invited by email|6 Total access requests|20 Signed in ↗|3 Finished a tutorial|2 Made an edit|2 Dataset access', totals);
     check('Let in counts the list but shows only the one who asked', col(b, 'Let in').n === '7' && col(b, 'Let in').cards.map(c => c.name).join(',') === 'Sam Park', col(b, 'Let in'));
     check('Signed in shows the tutorial they are in', col(b, 'Signed in').cards.length === 1 && /in tutorial 3/.test(col(b, 'Signed in').cards[0].text), col(b, 'Signed in'));
-    check('Tutorial done and Editing', col(b, 'Tutorial done').cards[0]?.name === 'Jo Kim' && col(b, 'Editing').cards.map(c => c.name).join(',') === 'Nik Serafin', [col(b, 'Tutorial done'), col(b, 'Editing')]);
+    const emailedCol = await page.$eval('.ah-col--theirs .ah-col-title', e => [e.textContent.trim(), e.closest('.ah-group').querySelector('.ah-group-title').textContent.replace(/[▾▸]/g, '').trim()]).catch(() => []);
+    check('Emailed sits in the second row, in its own color', emailedCol.join('|') === 'Emailed|Getting started', emailedCol);
+    check('a Retina card names them in Pyr', /Pyr Jo Kim/.test(col(b, 'Asked for the Retina').cards[1]?.text || ''), col(b, 'Asked for the Retina').cards[1]);
+    check('a Retina request takes its own column, oldest first, with examples and try', col(b, 'Asked for the Retina').cards.map(c => c.name).join(',') === 'Pat New,Jo Kim'
+      && /10 examples/.test(col(b, 'Asked for the Retina').cards[1]?.text) && /try 2/.test(col(b, 'Asked for the Retina').cards[1]?.text), col(b, 'Asked for the Retina'));
+    check('Tutorial done and Editing', !col(b, 'Tutorial done').cards.length && col(b, 'Editing').cards.map(c => c.name).join(',') === 'Nik Serafin', [col(b, 'Tutorial done'), col(b, 'Editing')]);
     check('a waiting dataset request takes its own column', col(b, 'Asked for a dataset').cards.length === 1 && /Medial Entorhinal Cortex/.test(col(b, 'Asked for a dataset').cards[0].text), col(b, 'Asked for a dataset'));
+    await page.click('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")');
+    await page.waitForSelector('.ah-panel .ah-ds', { timeout: 3000 }).catch(() => {});
+    const rqPanel = await page.textContent('.ah-panel .ah-ds').catch(() => '');
+    const rqHref = await page.getAttribute('.ah-panel .ah-ds a.ah-btn', 'href').catch(() => '');
+    const pyrLink = await page.$eval('.ah-panel .ah-pyr-link', e => [e.textContent.trim(), e.getAttribute('href')]).catch(() => []);
+    check('their Pyr username opens their profile in Pyr', /\?player=00000000-0000-4000-8000-000000000012$/.test(pyrLink[1] || ''), pyrLink);
+    check('the Retina panel shows the request and links to their examples in Pyr', /The Retina/.test(rqPanel) && /try 2/.test(rqPanel) && /EyeWire jokim/.test(rqPanel) && /Fixed the two merges/.test(rqPanel) && /\?review=7$/.test(rqHref || ''), { rqPanel, rqHref });
+    // Grant from the Access page (Ames 2026-11-19).
+    check('the Retina panel has Grant', (await page.$$('.ah-panel .ah-grant button:has-text("Grant Retina access")')).length === 1);
+    await page.click('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")');
     const summary = await page.textContent('.ah-sum');
-    check('the head counts what waits on us, and Later', /3 Beta requests and 1 dataset request waiting on us, 1 for later/.test(summary), summary);
-    await page.click('.ah-later-fold');
-    const later = await page.$$eval('.ah-later .ah-card', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
-    check('Later folds away below', later.length === 1 && /Rae Lin/.test(later[0]), later);
-    await page.click('.ah-later-fold');
+    check('the head counts what waits on us, and Later', /3 Beta requests, 1 dataset request and 2 Retina requests waiting on us, 1 on the Waitlist/.test(summary), summary);
+    check('the Waitlist is a column of its own', col(b, 'Waitlist') && col(b, 'Waitlist').n === '1' && col(b, 'Waitlist').cards[0].name === 'Rae Lin', col(b, 'Waitlist'));
     await page.screenshot({ path: path.join(OUT, 'access-hub.png'), fullPage: false });
 
     await page.click('.ah-fold');
@@ -260,6 +313,23 @@ Amy Sterling and the Pyr Team at Princeton` }));
     check('the panel shows their EyeWire email (Ames 2026-11-12)', /EyeWire email kmierow@old\.example/.test(panel), panel.slice(0, 400));
     const ew = await page.$eval('.ah-ew', e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
     check('the panel shows their EyeWire stats', /31,685,747 points · 224,881 cubes · 92% accuracy/.test(ew) && /Scout, Scythe · joined EyeWire May 4, 2014 · Germany/.test(ew) && calls.some(c => c.ewBio === 'kmierow'), ew);
+    // You're on the list (Ames 2026-11-17): see the email, then send it.
+    await page.click('.ah-wait button:has-text("Tell them they are on the list")');
+    await page.waitForSelector('.ah-wait .ah-ask-draft', { timeout: 3000 }).catch(() => {});
+    const waitDraft = await page.textContent('.ah-wait').catch(() => '');
+    check('Tell them they are on the list shows the email first, numbered, nothing sent', /#3 of 6 who have ever asked, 2 of them through the connectome\.quest form/.test(waitDraft) && /You're on the list for the Pyr beta/.test(waitDraft) && /Hi Ken/.test(waitDraft)
+      && !calls.some(c => c.action === 'access.waitlistEmail' && !c.args.preview), waitDraft);
+    await page.click('.ah-wait button:has-text("Send it")');
+    await page.waitForTimeout(300);
+    const waitAfter = await page.textContent('.ah-wait').catch(() => '');
+    check('Send it sends once and says so, and the card is tagged', calls.filter(c => c.action === 'access.waitlistEmail' && !c.args.preview).length === 1 && /On the list email sent .*, as #3/.test(waitAfter)
+      && /On the list email sent .*, as #3/.test(waitAfter), waitAfter);
+    // On the list is the list (Ames 2026-11-30): he leaves Asked for Later,
+    // and Back to Asked brings him back.
+    check('told they are on the list, they move from Asked to the Waitlist', !col(await board(), 'Asked').cards.some(c => c.name === 'Ken Mierow'), col(await board(), 'Asked'));
+    await page.click('.ah-panel button:has-text("Back to Asked")');
+    await page.waitForTimeout(300);
+    check('Back to Asked outranks the On the list email', /On the list #3, sent/.test(col(await board(), 'Asked').cards.find(c => c.name === 'Ken Mierow')?.text || ''), col(await board(), 'Asked'));
     await page.fill('.ah-panel textarea', 'Do we know him?');
     await page.click('.ah-panel button:has-text("Add note")');
     await page.waitForSelector('.ah-note-text');
@@ -319,7 +389,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     check('Change opens the field again with the name in it', await page.$eval('.ah-ewset-input', e => e.value).catch(() => '') === 'kmierow');
     await page.click('.ah-ewset button:has-text("Cancel")');
     // Later takes them off the Asked list.
-    await page.click('.ah-panel button:has-text("Later")');
+    await page.click('.ah-panel button:has-text("Waitlist")');
     await page.waitForTimeout(400);
     const laterCall = [...calls].reverse().find(c => c.action === 'access.betaMark');
     b = await board();
@@ -373,6 +443,59 @@ Amy Sterling and the Pyr Team at Princeton` }));
     check('a tag link opens that person, and leaves the address', (await p2.textContent('.ah-panel h2').catch(() => '')) === 'Ames Admin' && !/person=/.test(p2.url()), [p2.url(), e2.slice(0, 4), (await p2.evaluate(() => document.body.innerText).catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)]);
     check('the note box says how to tag', /@Celia or @Marissa/.test(await p2.getAttribute('.ah-panel textarea', 'placeholder').catch(() => '') || ''));
     await p2.close();
+
+    // Several at once (Ames 2026-11-17: "let me select multiple users").
+    b = await board();
+    const askedNow = col(b, 'Asked').cards.map(c => c.name);
+    const boxes = await page.$$eval('.ah-col:has(.ah-col-title:text-is("Asked")) .ah-pick', els => els.length).catch(() => 0);
+    await page.click('.ah-col:has(.ah-col-title:text-is("Asked")) .ah-pick-all');
+    const bar = await page.textContent('.ah-bulk').catch(() => '');
+    check('every Asked card has a box, and Select all picks the column', boxes === askedNow.length && new RegExp(`${askedNow.length} selected`).test(bar) && /Let them in/.test(bar) && /Tell them they are on the list/.test(bar), { boxes, askedNow, bar });
+    const marksBefore = calls.filter(c => c.action === 'access.betaMark').length;
+    let asked1 = '';
+    page.once('dialog', d => { asked1 = d.message(); d.accept(); });
+    await page.click('.ah-bulk button:has-text("Waitlist")');
+    await page.waitForSelector('.ah-bulk-said', { timeout: 5000 }).catch(() => {});
+    const said1 = await page.textContent('.ah-bulk-said').catch(() => '');
+    const laterCalls = calls.filter(c => c.action === 'access.betaMark').slice(marksBefore);
+    check('one action does them all, after asking first', new RegExp(`Move ${askedNow.length} people to the Waitlist\?`).test(asked1) && laterCalls.length === askedNow.length && laterCalls.every(c => c.args.mark === 'listed') && new RegExp(`Waitlist: ${askedNow.length} done`).test(said1), { asked1, said1, n: laterCalls.length });
+    b = await board();
+    check('and they move to Later', !col(b, 'Asked').cards.length, col(b, 'Asked'));
+
+    // A notification opens their card (Ames 2026-11-17): by the name in its
+    // title when it names no email (the Retina's), or by any of their emails.
+    for (const [q, want] of [['who=Pat%20New', 'Pat New'], ['who=jo%20kim', 'Jo Kim'], ['person=kmierow%40old.example&who=Somebody', 'Ken Mierow']]) {
+      const p3 = await context.newPage();
+      await p3.goto(`http://localhost:${PORT}/?triage=access&${q}`, { waitUntil: 'load' });
+      await p3.waitForSelector('.ah-panel h2', { timeout: 60000 }).catch(() => {});
+      const h = await p3.textContent('.ah-panel h2').catch(() => '');
+      check(`a notification link opens their card (${q})`, h === want && !/who=|person=/.test(p3.url()), [h, p3.url()]);
+      await p3.close();
+    }
+
+    // Admin stats (Ames 2026-12-01): renamed, no line of explanation, and an all time number.
+    const tt = (await page.textContent('.tt').catch(() => '')).replace(/\s+/g, ' ').trim();
+    check('Admin stats: the name only, with all time past one page of rows', /^Admin stats ?▾/.test(tt) && /260 h 00 ?active, all time ?520 h 00 open/.test(tt) && !/Time in Pyr|Active means/.test(tt), tt.slice(0, 400));
+    check('Admin stats: thirty days of bars', (await page.$$('.tt-card:first-child .tt-bar')).length === 30);
+    await (await page.$('.tt')).screenshot({ path: path.join(OUT, 'access-hub-adminstats.png') }).catch(() => {});
+    // Grant Retina access from the Access page (Ames 2026-11-19).
+    await page.click('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")');
+    await page.waitForSelector('.ah-panel .ah-grant', { timeout: 3000 }).catch(() => {});
+    // The answer key grade loads on opening (Ames 2026-11-30).
+    await page.waitForSelector('.ah-panel .ah-grades li', { timeout: 5000 }).catch(() => {});
+    const gradeText = await page.textContent('.ah-panel .ah-gradeall').catch(() => '');
+    const gradeCall = calls.find(c => c.action === 'match.gradeRequest');
+    check('opening a Retina request grades its examples with the answer key', gradeCall?.args.requestId === 7 && /Answer key grade: 70 \/ 100/.test(gradeText)
+      && /5 right, 4 close, 1 wrong/.test(gradeText) && /Cut 6 Wrong: took much of the cell along with the other one \(31% of the piece cut off belongs to the cell\)/.test(gradeText) && /Merge 1 Right/.test(gradeText), { gradeCall, gradeText });
+    await (await page.$('.ah-panel')).screenshot({ path: path.join(OUT, 'access-hub-grade.png') }).catch(() => {});
+    let grantAsk = '';
+    page.once('dialog', d => { grantAsk = d.message(); d.accept(); });
+    await page.click('.ah-panel .ah-grant button:has-text("Grant Retina access")');
+    await page.waitForSelector('.ah-grant-said', { timeout: 5000 }).catch(() => {});
+    const grantSaid = await page.textContent('.ah-grant-said').catch(() => '');
+    const dec = calls.find(c => c.action === 'access.decide');
+    check('Grant asks first, grants request 7, emails them, and moves Jo on', /Grant Jo Kim Retina edit access/.test(grantAsk) && dec?.args.requestId === 7 && dec?.args.outcome === 'invited'
+      && /Granted: Jo Kim is in Eyewire_2_Edit/.test(grantSaid) && /Email sent/.test(grantSaid) && !(await page.$$('.ah-col:has(.ah-col-title:text-is("Asked for the Retina")) .ah-card:has-text("Jo Kim")')).length, { grantAsk, dec, grantSaid });
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);

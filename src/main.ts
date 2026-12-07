@@ -8,7 +8,10 @@ import { startImageLoadingHint } from './util/image_loading_hint';
 import {startLantern} from './util/lantern';
 import {startSpooky} from './util/spooky';
 import {startPumpkin} from './util/pumpkin';
+import {startNeuronLights} from './util/neuron_lights';
 import {setAsideStaleAddress, startReloadGuard} from './util/reload_guard';
+import {installLocalView, setLocalViewDataset} from './util/local_view';
+import {currentSegLayerName, currentSegLayer} from './datasets';
 import {startColorFamilies} from './util/color_families';
 import {startSlowFrameLog} from './util/slow_frames';
 import {startScytheControls} from './util/scythe';
@@ -32,8 +35,12 @@ import { showOutageBanner } from './util/outage_banner';
 import { startPanelFront } from './util/panel_front';
 import { startContextLostNotice } from './util/context_lost';
 import { startPulseKey } from './util/pulse_key';
+import { startTwoDColorKey } from './util/two_d_color_key';
 import { startViewerPerf } from './util/viewer_perf';
 import { startThreeDControls } from './util/three_d_controls';
+import { startViewSpin } from './util/view_spin';
+import { startRightHoldDelta } from './util/right_hold_delta';
+import { startCellActivity } from './util/cell_activity';
 import { startKeepToolAcrossViews } from './util/keep_tool_across_views';
 import { startCutPreview } from './util/cut_preview';
 import { hideCellsOfKind, showHiddenCells, type HideResult, type CellKind } from './util/hide_completed';
@@ -69,8 +76,7 @@ import {runPendingDatasetTour} from './dataset_tour';
 import App from 'components/App.vue';
 import TriagePage from 'components/TriagePage.vue';
 import {useIssueTagStore, useLayersStore, useProofreadingBackendStore, useSegmentAnnotationStore, useSplitMergeOverlayStore, useUserPreferencesStore, useVolumesStore} from 'src/store';
-import {useStatsStore} from './store-pyr';
-import {exitGrapheneTool, activeGrapheneToolKind} from './widgets/graphene_tool_utils';
+import {exitGrapheneTool, activeGrapheneToolKind, cutToolLayer, restoreLayerAfterTool} from './widgets/graphene_tool_utils';
 import {Viewer} from 'neuroglancer/viewer';
 import {setDefaultInputEventBindings} from 'neuroglancer/ui/default_input_event_bindings';
 import {bindDefaultCopyHandler, bindDefaultPasteHandler} from 'neuroglancer/ui/default_clipboard_handling';
@@ -90,6 +96,7 @@ import {UrlHashBinding} from "neuroglancer/ui/url_hash_binding";
 import {bindTitle} from "neuroglancer/ui/title";
 import {UserLayer, UserLayerConstructor, layerTypes} from "neuroglancer/layer";
 import {Tool, restoreTool} from 'neuroglancer/ui/tool';
+import {ngeSetMeshViewOnly} from 'neuroglancer/mesh/frontend';
 import {verifyObject, verifyObjectProperty, verifyString} from 'neuroglancer/util/json';
 import {getLayerScales} from "./widgets/widget_utils";
 import pyrIconUrl from './images/pyr-icon.png';
@@ -98,6 +105,7 @@ import pyrTriageIconUrl from './images/pyr-icon-triage.png';
 // The Access page's own gem, purple, so its tab stands apart from Triage's (Ames 2026-11-12).
 import pyrAccessIconUrl from './images/pyr-icon-access.png';
 import {clearStaleCutPoints} from './util/stale_cut_points';
+import {statusWords} from './util/status_words';
 import {startStarshipFlyby} from './util/starship_flyby';
 
 declare var NEUROGLANCER_DEFAULT_STATE_FRAGMENT: string|undefined;
@@ -131,6 +139,23 @@ function mergeTopBars() {
     for (const suffix of ['help panel', 'layer side panel']) {
       const btn = topBarVueParent.querySelector(`[title$="${suffix}"]`);
       if (btn) farRight.appendChild(btn);
+      // The side panel button shows the SELECTED layer's panel, so with no
+      // layer selected it did nothing (kfay, report 565: "The side panel don't
+      // show up when I click on the top right button"). With none selected, it
+      // opens the cell layer's panel (else the first layer's).
+      if (btn && suffix === 'layer side panel') {
+        btn.addEventListener('click', () => {
+          try {
+            const v: any = (window as any).viewer;
+            if (!v || v.selectedLayer.layer) return;
+            const ml = currentSegLayer() ?? v.layerManager.managedLayers.find((l: any) => !l.archived);
+            if (!ml) return;
+            // Neuroglancer's own click then flips it to shown.
+            v.selectedLayer.layer = ml;
+            v.selectedLayer.visible = false;
+          } catch (e) { console.debug('[side panel] could not pick a layer', e); }
+        }, true);
+      }
     }
   }
 }
@@ -209,6 +234,7 @@ window.addEventListener('DOMContentLoaded', () => {
   startContextLostNotice();
   // P over a cell in 3D: it sends a ring of light along itself.
   startPulseKey();
+  startTwoDColorKey();
   app.use(pinia);
   const {initializeWithViewer} = useLayersStore();
   const {loadVolumes} = useVolumesStore();
@@ -229,8 +255,10 @@ window.addEventListener('DOMContentLoaded', () => {
     liveNeuroglancerInjection();
   });
 
-  const {loopUpdateLeaderboard} = useStatsStore();
-  loopUpdateLeaderboard();
+  // The old pyrdev.eyewire.org leaderboard loop (useStatsStore) is not
+  // started: nothing shows what it fetched, and every tab asked that server
+  // twice every 20 s, hidden or not (perf audit 2026-11-14). Pyr's
+  // leaderboard is the Supabase one (loadLeaderboard).
 
   // Start the scout tag store now, not on first use: its layer watcher is
   // what strips "⚑ Scout tags" / "⚑ Scout pins" layers that arrive in a saved
@@ -427,8 +455,16 @@ function setupViewer() {
     map.delete('backslash');
   }
 
+  // The address holds a short code; the view is kept in this browser
+  // (util/local_view.ts, report 541). Before the binding reads the address.
+  installLocalView();
+  setLocalViewDataset(currentSegLayerName);
   const hashBinding = viewer.registerDisposer(
       new UrlHashBinding(viewer.state, viewer.dataSourceProvider.credentialsManager, {
+        // The address is written once the view has been still for 1.5 s, not
+        // five times a second while it moves: Firefox keeps every address a
+        // page sets, and those copies filled hi529's history (report 541).
+        updateDelayMilliseconds: 1500,
         defaultFragment: typeof NEUROGLANCER_DEFAULT_STATE_FRAGMENT !== 'undefined' ?
             NEUROGLANCER_DEFAULT_STATE_FRAGMENT :
             undefined
@@ -460,6 +496,7 @@ function setupViewer() {
   startLantern(viewer);
   startSpooky(viewer);
   startPumpkin(viewer);
+  startNeuronLights(viewer);
   startScytheControls();
   startStarshipIntro();
   startStarshipFlyby();
@@ -472,6 +509,12 @@ function setupViewer() {
   recoverCellHistory();
   startAnnotationClickSelect(viewer);
   startThreeDControls(viewer);
+  // The 3D view turns slowly on load until the first touch, and the spin
+  // button in its corner turns it on demand (reports 651, 653).
+  startViewSpin();
+  startRightHoldDelta();
+  // Cells someone else is editing right now, from the lab's edit log.
+  startCellActivity();
   // Merge or cut mode keeps working in a view loaded in place (Nseraf #203).
   startKeepToolAcrossViews();
   startCloseGuard();
@@ -701,6 +744,22 @@ function injectSegmentLegend() {
       // "Proofread" to say what the user actually did to the cell.
       const note = makeLegendNote(legend);
       for (const spec of LEGEND_KINDS) legend.appendChild(makeLegendItem(legend, note, spec));
+      // In progress is a color, not a kind to hide: someone else is editing
+      // the cell now (util/cell_activity). Shown only where that is read.
+      {
+        const item = document.createElement('span');
+        item.className = 'nge-seg-legend-item nge-seg-legend-item--busy';
+        const pip = document.createElement('span');
+        pip.className = 'nge-legend-pip nge-legend-pip--busy';
+        const text = document.createElement('span');
+        text.className = 'nge-seg-legend-text';
+        text.textContent = 'In progress';
+        item.append(pip, text);
+        const words = 'In progress: someone else edited this cell in the last 30 minutes.';
+        item.addEventListener('mouseenter', () => note.tip(words));
+        item.addEventListener('mouseleave', () => note.tip(null));
+        legend.appendChild(item);
+      }
       tab.appendChild(legend);
     } else if (legend.parentElement !== tab) {
       // Move to the end of the tab if it ended up somewhere else
@@ -771,6 +830,21 @@ function observeSegmentSelect(targetNode: Element) {
     const icon = (e.target as HTMLElement)?.closest?.('.neuroglancer-layer-item-button-container .neuroglancer-icon') as HTMLElement | null;
     if (icon?.title.startsWith('Close this layer')) icon.title = 'Remove layer from this layer group';
   }, true);
+
+  // Settings, "New layer key" (Nseraf, report 516). Shift+N unless changed:
+  // plain N sat next to M (merge). neuroglancer's own N is taken out of every
+  // map it could be in.
+  watch(() => useUserPreferencesStore().prefs.newLayerKey || 'shift', mode => {
+    const g = (window as any).viewer?.inputEventBindings?.global;
+    if (!g) return;
+    for (const map of [g, ...g.parents]) for (const k of ['keyn', 'shift+keyn', 'alt+keyn']) map.delete(k);
+    if (mode === 'shift') g.set('shift+keyn', 'add-layer');
+    else if (mode === 'n') g.set('keyn', 'add-layer');
+    else if (mode === 'alt') g.set('alt+keyn', 'add-layer');
+  }, { immediate: true });
+
+  // Report 649: load only the parts of the 3D cells inside the view.
+  watch(() => useUserPreferencesStore().prefs.meshViewOnly !== false, on => ngeSetMeshViewOnly(on), { immediate: true });
 
   watch(() => useUserPreferencesStore().prefs.segShowId === true, on => {
     document.body.classList.toggle('nge-seg-show-id', on);
@@ -1031,19 +1105,80 @@ function observeSplitMergeTools() {
     const container = document.getElementById('statusContainer');
     if (!container) { setTimeout(watchStatusLines, 1000); return; }
     new MutationObserver(() => {
-      if (!store.toolActive && !store.pendingClose) return;
+      const toolOn = !!store.toolActive || store.pendingClose;
       for (const child of Array.from(container.children)) {
         const el = child as HTMLElement;
-        if (shownErrorLines.has(el) || el.style.display === 'none') continue;
+        if (shownErrorLines.has(el)) continue;
         const text = el.textContent?.trim() || '';
+        // Raw lines with words of our own (src/util/status_words.ts), in or
+        // out of cut and merge mode: the pop-up says them, the line goes, and
+        // nothing at the bottom is lifted (Nseraf, reports 631 and 642).
+        if (el.style.display !== 'none' && !el.classList.contains('neuroglancer-tool-status')) {
+          const said = statusWords(text);
+          if (said) {
+            shownErrorLines.add(el);
+            el.classList.add('nge-status-taken');
+            el.style.display = 'none';
+            store.showResult(said.kind, said.text, said.ms);
+            continue;
+          }
+        }
+        if (!toolOn) continue;
         const lower = text.toLowerCase();
+        // Progress lines the bar already says ("Splitting...", "Merged.",
+        // the root lookup while a merge point is placed) are kept out of
+        // sight too: shown, they lifted the bar, the chat and the side
+        // panel's TODO / PROOFREAD legend for a moment (Nseraf, reports 547
+        // and 553). Marked even while hidden: neuroglancer adds "Splitting"
+        // hidden and shows it a moment later, which this used to miss.
+        if (/^splitting \d+ sources? from \d+ sinks?|^merged\b|^retrieving root for segment/.test(lower)) el.classList.add('nge-status-taken');
+        if (el.style.display === 'none') continue;
+        // Short notes while points are placed ("Supervoxel ... has already
+        // been selected", a point on another cell) show where errors do, for
+        // as long as neuroglancer would have shown them: under the cut bar
+        // they lifted it and the TODO / PROOFREAD legend for a moment (Nseraf,
+        // report 553 reply: "make them appear like the errors do").
+        // A right click on a cell not drawn in 3D (Nseraf, report 620: the
+        // line lifted the TODO list) says so the same way, in plain words.
+        const noPlace = /^no position information loaded for segment (\d+)/.exec(lower);
+        const note = noPlace ? 6000
+          : /has already been selected/.test(lower) ? 7000
+          : /but the supervoxels already selected have root/.test(lower) ? 12000 : 0;
+        if (note) {
+          shownErrorLines.add(el);
+          store.showResult('error', noPlace
+            ? `Can't go to ${noPlace[1]}: it isn't drawn in 3D yet. Show it in 3D first.`
+            : text.replace(/\s*dismiss\s*$/i, '').trim(), note);
+          el.classList.add('nge-status-taken');
+          el.style.display = 'none';
+          continue;
+        }
         if (!/split|merge|multicut|supervoxel|segment/.test(lower)) continue;
         if (!/failed|error/.test(lower)) continue;
         takeErrorLine(el, text.replace(/\s*dismiss\s*$/i, '').trim());
       }
-    }).observe(container, { childList: true, subtree: true, characterData: true });
+    // style too: a line neuroglancer shows later only changes its style.
+    }).observe(container, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style'] });
   }
   watchStatusLines();
+
+  /** Neuroglancer's own cut and merge tool line ("Multicut segments" and its
+   *  raw key names) is hidden under the bar by a CSS rule that finds it by
+   *  what it holds (ng-override.css). That rule missed for Ames (2026-11-19:
+   *  "bottom bar issue is back"), so the line is also marked by class the
+   *  moment it appears, which the same rule hides whatever the browser. */
+  function markToolLines() {
+    const container = document.getElementById('statusContainer');
+    if (!container) { setTimeout(markToolLines, 1000); return; }
+    const mark = () => {
+      for (const li of Array.from(container.querySelectorAll('li.neuroglancer-tool-status'))) {
+        if (li.querySelector('.graphene-multicut, .graphene-merge-segments')) li.classList.add('nge-status-taken');
+      }
+    };
+    new MutationObserver(mark).observe(container, { childList: true, subtree: true });
+    mark();
+  }
+  markToolLines();
 
   /** Scan #statusContainer for split/merge related errors/info */
   function checkStatusMessages() {
@@ -1146,9 +1281,9 @@ function observeSplitMergeTools() {
       }
 
       // Read point counts from internal multicut state (sinks = red, sources = blue)
-      const viewer: any = (<any>window)['viewer'];
       try {
-        const segLayer = viewer?.selectedLayer?.layer?.layer;
+        // The cut's own layer, not the selected one (reports 694, 695).
+        const segLayer = cutToolLayer();
         const gc = segLayer?.graphConnection?.value;
         // Cut mode just opened: points left on a cell that is not shown would
         // make the tool hide every other cell. Clear them, offering Undo.
@@ -1262,6 +1397,7 @@ function observeSplitMergeTools() {
 
     } else {
       // Tool DOM disappeared
+      if (wasMulticutActive || wasMergeActive) restoreLayerAfterTool();
       if (wasMulticutActive) {
         const recentError = store.resultFlash === 'error';
         if (splitSubmitted && !recentError) {
@@ -1316,7 +1452,7 @@ function observeSplitMergeTools() {
       prevSinkCount = 0;
       prevSourceCount = 0;
       store.showResult('success', 'Cut complete', 1500);
-    } else if (!store.resultFlash) {
+    } else if (!store.resultFlash || store.resultFlash === 'info') {
       store.submitting = false;
       store.setStatusMessage('');
     }

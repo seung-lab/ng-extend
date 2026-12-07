@@ -24,12 +24,12 @@ import {makeIdentityTransform} from 'neuroglancer/coordinate_transform';
 import {CredentialsManager} from 'neuroglancer/credentials_provider';
 import {WithCredentialsProvider} from 'neuroglancer/credentials_provider/chunk_source_frontend';
 import {DataSource, DataSubsourceEntry, GetDataSourceOptions, RedirectError} from 'neuroglancer/datasource';
-import {CHUNKED_GRAPH_LAYER_RPC_ID, CHUNKED_GRAPH_RENDER_LAYER_UPDATE_SOURCES_RPC_ID, ChunkedGraphChunkSource as ChunkedGraphChunkSourceInterface, ChunkedGraphChunkSpecification, ChunkedGraphSourceParameters, getGrapheneFragmentKey, GRAPHENE_MESH_NEW_SEGMENT_RPC_ID, isBaseSegmentId, makeChunkedGraphChunkSpecification, MeshSourceParameters, MultiscaleMeshMetadata, PYCG_APP_VERSION, responseIdentity} from 'neuroglancer/datasource/graphene/base';
+import {CHUNKED_GRAPH_LAYER_RPC_ID, CHUNKED_GRAPH_RENDER_LAYER_UPDATE_SOURCES_RPC_ID, ChunkedGraphChunkSource as ChunkedGraphChunkSourceInterface, ChunkedGraphChunkSpecification, ChunkedGraphSourceParameters, getGrapheneFragmentBounds, getGrapheneFragmentKey, GrapheneFragmentBoundsParameters, GRAPHENE_MESH_NEW_SEGMENT_RPC_ID, isBaseSegmentId, makeChunkedGraphChunkSpecification, MeshSourceParameters, MultiscaleMeshMetadata, PYCG_APP_VERSION, responseIdentity} from 'neuroglancer/datasource/graphene/base';
 import {DataEncoding, ShardingHashFunction, ShardingParameters} from 'neuroglancer/datasource/precomputed/base';
 import {getSegmentPropertyMap, MultiscaleVolumeInfo, parseMultiscaleVolumeInfo, parseProviderUrl, PrecomputedDataSource, PrecomputedMultiscaleVolumeChunkSource, resolvePath} from 'neuroglancer/datasource/precomputed/frontend';
 import {LayerView, MouseSelectionState, VisibleLayerInfo} from 'neuroglancer/layer';
 import {LoadedDataSubsource} from 'neuroglancer/layer_data_source';
-import {MeshLayer, MeshSource, MultiscaleMeshLayer} from 'neuroglancer/mesh/frontend';
+import {MeshLayer, MeshSource, MultiscaleMeshLayer, ngeMeshLoadWhole, ngeMeshViewOnly} from 'neuroglancer/mesh/frontend';
 import {DisplayDimensionRenderInfo} from 'neuroglancer/navigation_state';
 import {ChunkTransformParameters, getChunkPositionFromCombinedGlobalLocalPositions, getChunkTransformParameters, RenderLayerTransformOrError} from 'neuroglancer/render_coordinate_transform';
 import {RenderLayer, RenderLayerRole} from 'neuroglancer/renderlayer';
@@ -70,6 +70,17 @@ import {removeChildren} from 'neuroglancer/util/dom';
 import {getDefaultAnnotationListBindings} from 'neuroglancer/ui/default_input_event_bindings';
 import {MouseEventBinder} from 'neuroglancer/util/mouse_bindings';
 
+// nge: the server's refusal, in a player's words. Merge points too far apart
+// came back as "[400] Chebyshev distance between merge points exceeded
+// allowed maximum (3 chunks)" (Claude's own play, 2026-11-18).
+const NGE_TOO_FAR = /chebyshev|exceeded allowed maximum/i;
+function ngePlainMergeError(msg: string): string {
+  if (NGE_TOO_FAR.test(msg)) {
+    return 'Those two points are too far apart. Click both pieces close together, right where they touch.';
+  }
+  return msg;
+}
+
 function vec4FromVec3(vec: vec3, alpha = 0) {
   const res = vec4.clone([...vec]);
   res[3] = alpha;
@@ -94,6 +105,10 @@ class GrapheneMeshSource extends
   getFragmentKey(objectKey: string|null, fragmentId: string) {
     objectKey;
     return getGrapheneFragmentKey(fragmentId);
+  }
+  getFragmentBounds(fragmentId: string) {
+    const p = this.parameters.ngeBounds;
+    return p === undefined ? undefined : getGrapheneFragmentBounds(fragmentId, p);
   }
 }
 
@@ -317,15 +332,22 @@ function getShardedMeshSource(
 
 async function getMeshSource(
     chunkManager: ChunkManager, credentialsProvider: SpecialProtocolCredentialsProvider,
-    url: string, fragmentUrl: string, nBitsForLayerId: number) {
+    url: string, fragmentUrl: string, nBitsForLayerId: number,
+    ngeBounds?: GrapheneFragmentBoundsParameters) {
   const {metadata, segmentPropertyMap} =
       await getMeshMetadata(chunkManager, undefined, fragmentUrl);
+  // nge: piece boxes are in the mesh's own space; a mesh transform other than
+  // the identity would move them, so then every piece counts as in view.
+  if (metadata?.transform !== undefined && !mat4.equals(metadata.transform, mat4.create())) {
+    ngeBounds = undefined;
+  }
   const parameters: MeshSourceParameters = {
     manifestUrl: url,
     fragmentUrl: fragmentUrl,
     lod: 0,
     sharding: metadata?.sharding,
     nBitsForLayerId,
+    ngeBounds,
   };
   const transform = metadata?.transform || mat4.create();
   return {
@@ -344,6 +366,37 @@ function getJsonMetadata(
         return await cancellableFetchSpecialOk(
             credentialsProvider, `${url}/info`, {}, responseJson);
       });
+}
+
+/** nge (report 649): what the mesh pieces' ids need to give their boxes,
+ *  from the dataset's info; undefined if any of it is missing. */
+function ngeFragmentBoundsParameters(
+    metadata: any, info: GrapheneMultiscaleVolumeInfo): GrapheneFragmentBoundsParameters|undefined {
+  const graph = metadata?.['graph'];
+  const masks = graph?.['spatial_bit_masks'];
+  const chunkSize = graph?.['chunk_size'];
+  const resolution = Array.from(info.scales[0]?.resolution ?? []) as number[];
+  if (typeof masks !== 'object' || masks === null || !Array.isArray(chunkSize) ||
+      chunkSize.length < 3 || resolution.length < 3) {
+    return undefined;
+  }
+  const fanout = Number(graph?.['fanout'] ?? 2);
+  const spatialBitMasks: {[layer: string]: number} = {};
+  for (const k of Object.keys(masks)) spatialBitMasks[k] = Number(masks[k]);
+  const offset = info.scales[0].voxelOffset;
+  const chunkOrigin = offset ? [offset[0], offset[1], offset[2]] : [0, 0, 0];
+  if (!Number.isFinite(fanout) || fanout < 1 ||
+      ![...chunkSize, ...resolution.slice(0, 3), ...chunkOrigin].every(v => Number.isFinite(Number(v)))) {
+    return undefined;
+  }
+  return {
+    nBitsForLayerId: info.graph.nBitsForLayerId,
+    spatialBitMasks,
+    fanout,
+    chunkSize: chunkSize.slice(0, 3).map(Number),
+    resolution: resolution.slice(0, 3),
+    chunkOrigin,
+  };
 }
 
 function getSubsourceToModelSubspaceTransform(info: MultiscaleVolumeInfo) {
@@ -400,7 +453,8 @@ async function getVolumeDataSource(
   if (info.mesh !== undefined) {
     const {source: meshSource, transform} = await getMeshSource(
         options.chunkManager, credentialsProvider, info.app!.meshingUrl,
-        resolvePath(info.dataUrl, info.mesh), info.graph.nBitsForLayerId);
+        resolvePath(info.dataUrl, info.mesh), info.graph.nBitsForLayerId,
+        ngeFragmentBoundsParameters(metadata, info));
     const subsourceToModelSubspaceTransform = getSubsourceToModelSubspaceTransform(info);
     mat4.multiply(subsourceToModelSubspaceTransform, subsourceToModelSubspaceTransform, transform);
     subsources.push({
@@ -1026,6 +1080,7 @@ class GraphConnection extends SegmentationGraphSourceConnection {
       for (const merge of merges.value) {
         mergeAnnotationState.source.add(mergeToLine(merge));
       }
+      void this.ngeTidySavedMerges();
 
       // initialize source changes
       this.registerDisposer(mergeAnnotationState.source.childAdded.add((x) => {
@@ -1079,6 +1134,16 @@ class GraphConnection extends SegmentationGraphSourceConnection {
           }
         }
         ref.dispose();
+      }));
+
+      // A loaded or reset merge list replaces the queue but used to leave
+      // the old lines drawn, so a red dot could stay that no Clear removed
+      // (Nseraf #544). Lines with no merge in the queue go.
+      let sweepQueued = false;
+      this.registerDisposer(merges.changed.add(() => {
+        if (sweepQueued) return;
+        sweepQueued = true;
+        setTimeout(() => { sweepQueued = false; if (!this.wasDisposed) this.ngeSweepMergeDots(); }, 0);
       }));
 
       this.registerDisposer(mergeAnnotationState.source.childDeleted.add((id) => {
@@ -1404,7 +1469,25 @@ class GraphConnection extends SegmentationGraphSourceConnection {
     if (cells.length > NGE_MERGE_CELLS_MAX_COUNT) { say(`Pick up to ${NGE_MERGE_CELLS_MAX_COUNT} cells to merge at once.`); return; }
     const {visibleSegments} = this.segmentsState;
     if (cells.some(c => !visibleSegments.has(c))) { say('Show all the picked cells first: Pyr finds where they touch from their 3D shapes.'); return; }
-    const verts = cells.map(c => ngeCellVertices(this.layer, c));
+    // nge (report 649): with 3D View Only on, the parts of a cell out of view
+    // are not fetched. Load the picked cells whole first.
+    let release: (() => void)|undefined;
+    if (ngeMeshViewOnly()) {
+      release = ngeMeshLoadWhole(cells.map(c => `${c.low},${c.high}`));
+      if (!ngeCellsWhole(this.layer, cells)) {
+        say('Loading the whole 3D shape of the picked cells.', 3000);
+        const until = Date.now() + 20000;
+        while (!ngeCellsWhole(this.layer, cells) && Date.now() < until) {
+          await new Promise(r => setTimeout(r, 250));
+        }
+      }
+    }
+    let verts: Float32Array[][];
+    try {
+      verts = cells.map(c => ngeCellVertices(this.layer, c));
+    } finally {
+      release?.();
+    }
     if (verts.some(v => !v.length)) { say('The 3D shape of one of these cells has not loaded yet. Wait a moment, then try again.'); return; }
     // Where each pair of cells comes closest, then the shortest set of
     // joins that links them all: one merge per join, closest first.
@@ -1494,13 +1577,72 @@ class GraphConnection extends SegmentationGraphSourceConnection {
     return sent.mergedRoot;
   }
 
+  /** nge: removes merge lines and dots that belong to no merge in the queue,
+   *  except the one the merge tool is placing right now (#544). */
+  ngeSweepMergeDots = () => {
+    const {mergeAnnotationState} = this;
+    const merges = this.state.mergeState?.merges.value ?? [];
+    const keep = new Set(merges.map(x => x.id));
+    const tool = this.layer.tool.value;
+    const placing = tool instanceof MergeSegmentsPlaceLineTool ? tool.inProgressAnnotation.value?.reference.id : undefined;
+    if (placing) keep.add(placing);
+    for (const annotation of [...mergeAnnotationState.source]) {
+      if (keep.has(annotation.id)) continue;
+      const ref = mergeAnnotationState.source.getReference(annotation.id);
+      try { if (ref.value) mergeAnnotationState.source.delete(ref); } finally { ref.dispose(); }
+    }
+  }
+
   deleteMergeSubmission = (submission: MergeSubmission) => {
     const {mergeAnnotationState} = this;
     submission.locked = false;
+    // nge: the x on a half-placed merge (only the first point): let the line
+    // tool drop it itself, so its mouse listener and picking are reset too
+    // (synapse123 report 643: the views went black afterwards).
+    const tool = this.layer.tool.value;
+    if (tool instanceof MergeSegmentsPlaceLineTool && tool.inProgressAnnotation.value?.reference.id === submission.id) {
+      tool.deactivate();
+      return;
+    }
     // It may already be gone (Clear can now remove one that is still being
     // sent, and a finished one removes itself a few seconds later).
     const ref = mergeAnnotationState.source.getReference(submission.id);
     try { if (ref.value) mergeAnnotationState.source.delete(ref); } finally { ref.dispose(); }
+  }
+
+  /** nge: the root both points of a merge share now, or null when they are
+   *  two cells or the server cannot say. */
+  private ngeSharedRoot = async (submission: MergeSubmission): Promise<Uint64 | null> => {
+    try {
+      const [a, b] = await Promise.all([this.graph.getRoot(submission.sink.segmentId), this.graph.getRoot(submission.source!.segmentId)]);
+      return a && b && Uint64.equal(a, b) && !Uint64.equal(a, Uint64.ZERO) ? a : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** nge: after a merge is refused as "must belong to different objects",
+   *  the root both points now share, when they do; else null. Right after a
+   *  merge the server can still answer the old roots for a moment, so a
+   *  refusal that finds them apart asks once more. */
+  private ngeAlreadyJoined = async (submission: MergeSubmission, err: any): Promise<Uint64 | null> => {
+    if (!ngeRefusedAsJoined(err)) return null;
+    const first = await this.ngeSharedRoot(submission);
+    if (first) return first;
+    await wait(1500);
+    return this.ngeSharedRoot(submission);
+  }
+
+  /** nge: a failed merge is saved with the view, so it came back FAILED on
+   *  every load, long after its two pieces were joined (Kfay #581: a FAILED
+   *  from two days before sat beside a merge that had just worked). A saved
+   *  failed merge whose two points are one cell now is done: it goes. One
+   *  still apart stays, to try again or clear. */
+  private ngeTidySavedMerges = async () => {
+    const {merges} = this.state.mergeState;
+    for (const m of merges.value.filter(x => x.error && !x.locked && x.source)) {
+      if (await this.ngeSharedRoot(m) && merges.value.includes(m) && m.error && !m.locked) this.deleteMergeSubmission(m);
+    }
   }
 
   private submitMerge = async (submission: MergeSubmission, attempts=1): Promise<Uint64> => {
@@ -1514,24 +1656,36 @@ class GraphConnection extends SegmentationGraphSourceConnection {
     const stop = new CancellationTokenSource();
     submission.cancel = (why: string) => { submission.error = why; stop.cancel(); };
     const limit = setTimeout(() => submission.cancel?.('The server did not answer in time. Nothing was merged as far as the game can tell; check the cell, then try again.'), MERGE_WAIT_MS);
+    const keptColor = this.ngeColorOf(submission.sink.rootId);
+    const merged = (newRoot: Uint64) => {
+      this.ngeKeepColor(keptColor, newRoot);
+      const oldValues = new Uint64Set();
+      oldValues.add(submission.sink.rootId);
+      oldValues.add(submission.source!.rootId);
+      const newValues = new Uint64Set();
+      newValues.add(newRoot);
+      this.state.replaceSegments(oldValues, newValues);
+      return newRoot;
+    };
     try {
     for (let i = 1; i <= attempts; i++) {
       try {
         if (stop.isCanceled) throw new Error(submission.error || 'Stopped.');
-        const keptColor = this.ngeColorOf(submission.sink.rootId);
         const newRoot = await this.graph.graphServer.mergeSegments(submission.sink, submission.source!, annotationToNanometers, stop);
-        this.ngeKeepColor(keptColor, newRoot);
-        const oldValues = new Uint64Set();
-        oldValues.add(submission.sink.rootId);
-        oldValues.add(submission.source!.rootId);
-        const newValues = new Uint64Set();
-        newValues.add(newRoot);
-        this.state.replaceSegments(oldValues, newValues);
-        return newRoot;
+        return merged(newRoot);
       } catch (err) {
-        if (i === attempts || stop.isCanceled) {
+        // nge: the merge went through on an earlier try whose answer was slow
+        // or lost, and the retry was refused because the two points are one
+        // cell now: "Supervoxels must belong to different objects". It showed
+        // FAILED on a merge that worked (Ames 2026-11-17). The two points
+        // sharing a root now means the merge is done.
+        const joined = await this.ngeAlreadyJoined(submission, err);
+        if (joined) return merged(joined);
+        // Too far apart is the same answer every time: no use asking again.
+        const tooFar = NGE_TOO_FAR.test(err?.message || '');
+        if (i === attempts || stop.isCanceled || tooFar) {
           // A stop set its own reason: keep it over the bare "cancelled".
-          if (!stop.isCanceled || !submission.error) submission.error = err.message || "unknown";
+          if (!stop.isCanceled || !submission.error) submission.error = ngePlainMergeError(err.message || "unknown");
           throw err;
         }
       }
@@ -1902,7 +2056,7 @@ class GrapheneGraphServerInterface {
   }
 
   async findPath(first: SegmentSelection, second: SegmentSelection, precisionMode: boolean, annotationToNanometers: Float64Array,
-      cancellationToken: CancellationToken = uncancelableToken):
+      cancellationToken: CancellationToken = uncancelableToken, quiet = false):
       Promise<number[][]> {
     const {url} = this;
     if (url === '') {
@@ -1920,7 +2074,11 @@ class GrapheneGraphServerInterface {
 
     const response = await withErrorMessageHTTP(promise, {
       initialMessage: `Finding path between ${first.segmentId} and ${second.segmentId}`,
-      errorPrefix: 'Path finding failed: '
+      errorPrefix: 'Path finding failed: ',
+      // nge: Highlight has another way to mark the stretch and its own place
+      // to say so; the server's error bar stayed up although the mark was
+      // made (Nseraf 2026-12-01).
+      ...(quiet ? {onErrorStatus: (status: StatusMessage) => status.dispose()} : {}),
     });
     const jsonResponse = await response.json();
     const supervoxelCentroidsKey = 'centroids_list';
@@ -2577,7 +2735,44 @@ class MulticutSegmentsTool extends LayerTool<SegmentationUserLayer> {
       displayState.highlightColor.value = priorHighlightColor;
     });
 
+    // What the temporary (multicut) sets were last built for. Each Ctrl+click used to clear and
+    // relink every known supervoxel of the cell (one worker message each, about 3.5 ms of blocked
+    // main thread per 1000 supervoxels), so a point on a big cell took seconds to appear. Now the
+    // whole cell is linked once, in one batch, and a point only moves its own supervoxel.
+    let builtFocus: Uint64|undefined;
+    let builtMainGeneration = -1;
+    let builtMainCount = 0;
+    let builtTemporaryGeneration = -1;
+    const excluded = new Map<string, Uint64>();
+
+    // Something else (Pyr's tool watcher, another tool) may have cleared the temporary sets.
+    const temporarySetsIntact = (focus: Uint64) =>
+        segmentsState.useTemporaryVisibleSegments.value &&
+        segmentsState.useTemporarySegmentEquivalences.value &&
+        segmentsState.temporaryVisibleSegments.has(focus) &&
+        segmentsState.temporarySegmentEquivalences.disjointSets.generation ===
+            builtTemporaryGeneration;
+
+    const countMainSet = (focus: Uint64) => {
+      let n = 0;
+      for (const _ of segmentsState.segmentEquivalences.setElements(focus)) ++n;
+      return n;
+    };
+
+    // The cell can gain supervoxels while cutting (2D chunks keep loading). Supervoxels are only
+    // ever added to the main equivalences, so a changed member count means a rebuild is needed.
+    const mainSetChanged = (focus: Uint64) => {
+      const {generation} = segmentsState.segmentEquivalences.disjointSets;
+      if (generation === builtMainGeneration) return false;
+      const count = countMainSet(focus);
+      if (count !== builtMainCount) return true;
+      builtMainGeneration = generation;
+      return false;
+    };
+
     const resetMulticutDisplay = () => {
+      builtFocus = undefined;
+      excluded.clear();
       resetTemporaryVisibleSegmentsState(segmentationGroupState);
       displayState.useTempSegmentStatedColors2d.value = false;
       displayState.tempSegmentStatedColors2d.value
@@ -2586,42 +2781,89 @@ class MulticutSegmentsTool extends LayerTool<SegmentationUserLayer> {
       displayState.highlightColor.value = undefined;
     };
 
+    const rebuildTemporarySets = (focusSegment: Uint64, segments: Uint64[]) => {
+      const {temporaryVisibleSegments, temporarySegmentEquivalences, segmentEquivalences} =
+          segmentsState;
+      temporaryVisibleSegments.clear();
+      temporarySegmentEquivalences.clear();
+      excluded.clear();
+      // add to focus segments and temporary sets
+      temporaryVisibleSegments.add(focusSegment);
+      for (const segment of segments) {
+        temporaryVisibleSegments.add(segment);
+        excluded.set(segment.toString(), segment);
+      }
+      // all other segments are added to the focus segment equivalences, in one batch
+      const others: Uint64[] = [];
+      for (const equivalence of segmentEquivalences.setElements(focusSegment)) {
+        if (!temporaryVisibleSegments.has(equivalence)) others.push(equivalence);
+      }
+      temporarySegmentEquivalences.linkMany(focusSegment, others);
+      builtFocus = focusSegment.clone();
+      builtMainGeneration = segmentEquivalences.disjointSets.generation;
+      builtMainCount = countMainSet(focusSegment);
+    };
+
+    const updateTemporarySets = (focusSegment: Uint64, segments: Uint64[]) => {
+      const {temporaryVisibleSegments, temporarySegmentEquivalences, segmentEquivalences} =
+          segmentsState;
+      const wanted = new Map<string, Uint64>();
+      for (const segment of segments) wanted.set(segment.toString(), segment);
+      // a point was taken away: its supervoxel goes back into the cell
+      for (const [key, segment] of excluded) {
+        if (wanted.has(key)) continue;
+        excluded.delete(key);
+        temporaryVisibleSegments.delete(segment);
+        if (segmentEquivalences.has(segment) &&
+            Uint64.equal(segmentEquivalences.get(segment), segmentEquivalences.get(focusSegment))) {
+          temporarySegmentEquivalences.link(focusSegment, segment);
+        }
+      }
+      // a new point: only its supervoxel leaves the cell
+      for (const [key, segment] of wanted) {
+        if (excluded.has(key)) continue;
+        excluded.set(key, segment);
+        temporaryVisibleSegments.add(segment);
+        temporarySegmentEquivalences.deleteElement(segment);
+      }
+    };
+
     const updateMulticutDisplay = () => {
-      resetMulticutDisplay();
       activeGroupIndicator.classList.toggle('blueGroup', multicutState.blueGroup.value);
 
       const focusSegment = multicutState.focusSegment.value;
-      if (focusSegment === undefined) return;
+      if (focusSegment === undefined) {
+        resetMulticutDisplay();
+        return;
+      }
 
       displayState.baseSegmentHighlighting.value = true;
       displayState.highlightColor.value =
           multicutState.blueGroup.value ? BLUE_COLOR_HIGHTLIGHT : RED_COLOR_HIGHLIGHT;
+
+      const segments = multicutState.segments;
+      const intact = builtFocus !== undefined && Uint64.equal(builtFocus, focusSegment) &&
+          temporarySetsIntact(focusSegment);
       segmentsState.useTemporaryVisibleSegments.value = true;
       segmentsState.useTemporarySegmentEquivalences.value = true;
-
-      // add to focus segments and temporary sets
-      segmentsState.temporaryVisibleSegments.add(focusSegment);
-
-      for (const segment of multicutState.segments) {
-        segmentsState.temporaryVisibleSegments.add(segment);
+      if (!intact || mainSetChanged(focusSegment)) {
+        rebuildTemporarySets(focusSegment, segments);
+      } else {
+        updateTemporarySets(focusSegment, segments);
       }
-
-      // all other segments are added to the focus segment equivalences
-      for (const equivalence of segmentsState.segmentEquivalences.setElements(focusSegment)) {
-        if (!segmentsState.temporaryVisibleSegments.has(equivalence)) {
-          segmentsState.temporarySegmentEquivalences.link(focusSegment, equivalence);
-        }
-      }
+      builtTemporaryGeneration = segmentsState.temporarySegmentEquivalences.disjointSets.generation;
 
       // set colors
+      const statedColors = displayState.tempSegmentStatedColors2d.value;
+      statedColors.clear();
       displayState.tempSegmentDefaultColor2d.value = MULTICUT_OFF_COLOR;
-      displayState.tempSegmentStatedColors2d.value.set(focusSegment, TRANSPARENT_COLOR_PACKED);
+      statedColors.set(focusSegment, TRANSPARENT_COLOR_PACKED);
 
       for (const segment of multicutState.redSegments) {
-        displayState.tempSegmentStatedColors2d.value.set(segment, RED_COLOR_SEGMENT_PACKED);
+        statedColors.set(segment, RED_COLOR_SEGMENT_PACKED);
       }
       for (const segment of multicutState.blueSegments) {
-        displayState.tempSegmentStatedColors2d.value.set(segment, BLUE_COLOR_SEGMENT_PACKED);
+        statedColors.set(segment, BLUE_COLOR_SEGMENT_PACKED);
       }
 
       displayState.useTempSegmentStatedColors2d.value = true;
@@ -2710,6 +2952,11 @@ const wait = (t: number) => {
 
 /** How long one merge may wait on the server before it gives up. */
 const MERGE_WAIT_MS = 90_000;
+/** nge: the graph server's refusal of a merge whose two points are already
+ *  one cell (seen after a retry of a merge that went through). */
+export function ngeRefusedAsJoined(err: any): boolean {
+  return /must belong to different objects/i.test(String(err?.message ?? err ?? ''));
+}
 
 interface MergeSubmission {
   id: string;
@@ -2811,6 +3058,23 @@ if (typeof window !== 'undefined') {
 const NGE_MERGE_CELLS_MAX_NM = 2000;
 /** nge: how many picked cells Pyr merges at once. */
 const NGE_MERGE_CELLS_MAX_COUNT = 10;
+
+/** nge (report 649): has every piece of these cells' 3D shapes loaded? */
+function ngeCellsWhole(layer: SegmentationUserLayer, cells: Uint64[]): boolean {
+  for (const rl of (layer as any).renderLayers ?? []) {
+    const src = rl?.source;
+    if (!src?.fragmentSource?.chunks || !src?.chunks || typeof src.getFragmentKey !== 'function') continue;
+    for (const c of cells) {
+      const key = `${c.low},${c.high}`;
+      const manifest = src.chunks.get(key);
+      if (manifest === undefined) return false;
+      for (const fid of manifest.fragmentIds ?? []) {
+        if (!src.fragmentSource.chunks.get(src.getFragmentKey(key, fid).key)?.meshData) return false;
+      }
+    }
+  }
+  return true;
+}
 
 /** nge: every vertex of a cell's 3D shape as loaded in the view, in nm. */
 function ngeCellVertices(layer: SegmentationUserLayer, root: Uint64): Float32Array[] {
@@ -3038,6 +3302,8 @@ class MergeSegmentsTool extends LayerTool<SegmentationUserLayer> {
           if (merge.locked) merge.cancel?.('Stopped. If the server had already taken this merge it may still go through: check the cell.');
           graphConnection.deleteMergeSubmission(merge);
         }
+        // And any dot left over from a merge that never made the queue.
+        graphConnection.ngeSweepMergeDots();
       }
     }));
     const checkbox = activation.registerDisposer(new TrackableBooleanCheckbox(autoSubmit));
@@ -3306,7 +3572,7 @@ export async function ngeGrapheneFindPath(
   const toNm = loadedSubsource.loadedDataSource.transform.inputSpace.value.scales.map(x => x / 1e-9);
   // Precise: points at the real middle of each piece of the branch. The
   // quick mode returns chunk positions, a staircase beside the branch.
-  const centroids = await connection.graph.graphServer.findPath(a, b, precise, toNm);
+  const centroids = await connection.graph.graphServer.findPath(a, b, precise, toNm, uncancelableToken, true);
   return centroids.map(pt => pt.map((v, i) => v * toNm[i]));
 }
 

@@ -21,8 +21,8 @@
  */
 import {watch} from 'vue';
 import {getNgeMeshTint, setNgeMeshTint, setNgeReveal, type NgeMeshTint} from 'neuroglancer/mesh/nge_tint';
-import {setNgeGlow, type NgeGlow} from 'neuroglancer/perspective_view/nge_props';
-import {mat4} from 'neuroglancer/util/geom';
+import {setNgeGlow, setNgeProps, type NgeGlow, type NgeProp} from 'neuroglancer/perspective_view/nge_props';
+import {mat4, quat, vec3} from 'neuroglancer/util/geom';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {makeLayer} from 'neuroglancer/layer';
 import {getObjectKey} from 'neuroglancer/segmentation_display_state/base';
@@ -35,6 +35,7 @@ import {IS_LIVE_SITE, simulating} from './toolbar_staging';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
 import {useTutorialStore} from '../store-pyr';
 import {useProofreadingBackendStore} from '../store';
+import {TREE_VIEW} from './neuron_lights';
 
 type V3 = [number, number, number];
 interface Tour {
@@ -73,11 +74,11 @@ const BEATS: Beat[] = [
   {key: 'axon', callout: {anchor: 'axon', title: 'Axon', stats: [['Width', 'about 0.4 µm'], ['Outputs', '59 synapses']]}, part: 3, view: {at: 'axon', nm: 160_000},
     body: "The {axon:axon}, shown in blue, is the neuron's long, thin cable. It carries the cell's own signal out to other cells."},
   {key: 'synapse', part: 3, header: 'Synapse', view: {at: 'synapse', nm: 40_000},
-    body: 'The connection where two neurons meet and communicate. Signals always travel one way, from an axon to a dendrite: a cell listens with its dendrites and sends with its axon. Here our {axon:axon} passes its signal to {down:the dendrite of a downstream cell}.'},
+    body: 'The connection where two neurons meet and communicate. Signals always travel one way, from an axon to a dendrite: a cell listens with its dendrites and sends with its axon. Here our {axon:axon} passes its signal to {down:the dendrite of a downstream cell}. The orange cell is a stand-in: a real neuron from the MICrONS dataset, placed here to show the connection.'},
   {key: 'allsyn', header: 'All its synapses', view: {at: 'cell', nm: 230_000},
     body: 'Each dot is a synapse. This cell receives {in:3,386 connections} from upstream cells, and the axon contained in this volume has {out:59 outgoing connections}.'},
   {key: 'synapse2', header: 'Signals come in', part: 2, view: {at: 'synapse2', nm: 30_000},
-    body: 'Out here near the tip of a {dendrite:dendrite}, {nbr:another neuron\u2019s axon} passes its signal in at a **synapse**, the glow. Thousands of inputs like this one add up, and when enough arrive together, the cell fires.'},
+    body: 'Out here near the tip of a {dendrite:dendrite}, {nbr:another neuron\u2019s axon} passes its signal in at a **synapse**, the glow. Thousands of inputs like this one add up, and when enough arrive together, the cell fires. The blue cell is a stand-in too.'},
   {key: 'spike', header: 'Action potential', part: 3, view: {at: 'cell', nm: 220_000},
     body: 'Signals run in to the {cellbody:soma}. When enough arrive, the cell fires a quick electric pulse out its {axon:axon} to {down:the next cell}. It lasts about 1 ms (a blink takes 300 times longer) and can travel 220 mph. Here it is slowed down 5,000 times.'},
   {key: 'connectome', header: 'Connectome', view: {at: 'cell', nm: 340_000},
@@ -220,6 +221,9 @@ function framed(at: V3, viewNm: number): V3 {
   const k = px * viewNm / r.height;
   return [0, 1, 2].map(i => at[i] + cam.up[i] * k) as V3;
 }
+/** How far out the view of a cell and one partner sits: below 1 is closer
+ *  in, 1 was the old framing (Marissa #534: "very zoomed out here"). */
+const PARTNER_ZOOM = 0.65;
 /** The camera onto a MICrONS view, in the space above the card, once the
  *  card has its new size; zoomed out to suit that smaller space. */
 function frameAboveCard(at: V3, viewNm: number, ms: number) {
@@ -232,6 +236,93 @@ function frameAboveCard(at: V3, viewNm: number, ms: number) {
     moveCamera(framed(at, nmWide), nmWide, ms);
   }, 80);
 }
+/** The open card: the tour's panel, or in MICrONS its transmission card. */
+function openCard(): HTMLElement | null {
+  return panel ?? [...document.querySelectorAll<HTMLElement>('section.nge-intro')].find(e => !e.classList.contains('nge-intro--out')) ?? null;
+}
+
+/* ── the camera turns and zooms about the subject ──
+ * framed() puts the camera's own centre below the subject, so the subject
+ * shows in the open space above the card. Neuroglancer zooms and turns about
+ * that centre, a point hidden behind the card: scrolling did not zoom in on
+ * the cell, and dragging swung it away (Marissa #535). While the tour or a
+ * MICrONS card is up, every zoom or turn the camera centre did not move for
+ * is corrected so it happens about the middle of the open space instead. */
+let pivotRaf = 0;
+let pivotAxis: {i: number; s: number} | null = null;
+let pivotLast: {p: Float32Array; s: number; q: Float32Array} | null = null;
+const BASIS: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+function upOf(q: Float32Array): V3 | null {
+  if (!pivotAxis) return null;
+  const out = vec3.transformQuat(vec3.create(), vec3.fromValues(...BASIS[pivotAxis.i]), q as unknown as quat);
+  return [out[0] * pivotAxis.s, out[1] * pivotAxis.s, out[2] * pivotAxis.s];
+}
+/** How far above the 3D view's middle (px, negative) the open space's
+ *  middle is, and the 3D view's height. */
+function pivotGeometry(): {px: number; h: number} | null {
+  const pe = threeDPanel()?.element as HTMLElement | undefined, box = openCard();
+  if (!pe || !box) return null;
+  const r = pe.getBoundingClientRect();
+  if (r.height < 50) return null;
+  const bottom = Math.min(r.bottom, box.offsetTop - 10);
+  return {px: (r.top + bottom) / 2 - (r.top + r.bottom) / 2, h: r.height};
+}
+function keepPivot() {
+  if (pivotRaf) return;
+  pivotLast = null;
+  const step = () => {
+    if (!active && !cardsOpen) { pivotRaf = 0; pivotLast = null; return; }
+    pivotRaf = requestAnimationFrame(step);
+    const v = viewerNow(), nm = nmPerUnit();
+    if (!v || !nm) return;
+    const p = v.navigationState.position.value as Float32Array, s = v.projectionScale.value as number;
+    const q = v.projectionOrientation.orientation as Float32Array;
+    if (!pivotAxis) {
+      // which of the turned axes is the screen's up, read once from the view
+      const cam = cameraAxes(nm);
+      if (!cam) return;
+      let best = 0, bi = -1;
+      BASIS.forEach((b, i) => {
+        const r = vec3.transformQuat(vec3.create(), vec3.fromValues(...b), q as unknown as quat);
+        const d = r[0] * cam.up[0] + r[1] * cam.up[1] + r[2] * cam.up[2];
+        if (Math.abs(d) > Math.abs(best)) { best = d; bi = i; }
+      });
+      if (Math.abs(best) < 0.95) return;
+      pivotAxis = {i: bi, s: Math.sign(best)};
+    }
+    const L = pivotLast;
+    pivotLast = {p: Float32Array.from(p), s, q: Float32Array.from(q)};
+    // the tour's own camera moves and the ship's flights are left as they are
+    if (!L || performance.now() < camBusyUntil || starshipMoving()) return;
+    const moved = p.some((x, i) => x !== L.p[i]);
+    const turned = q.some((x, i) => x !== L.q[i]);
+    if (moved || (!turned && s === L.s)) return;
+    const geo = pivotGeometry(), u0 = upOf(L.q), u1 = upOf(q);
+    if (!geo || !u0 || !u1 || geo.px > -2) return;
+    const unit = Math.min(nm[0], nm[1], nm[2]);
+    const k0 = geo.px * L.s * unit / geo.h, k1 = geo.px * s * unit / geo.h;
+    v.navigationState.position.value = Float32Array.from([0, 1, 2].map(i => p[i] + (u1[i] * k1 - u0[i] * k0) / nm[i]));
+    pivotLast.p = Float32Array.from(v.navigationState.position.value as Float32Array);
+  };
+  pivotRaf = requestAnimationFrame(step);
+}
+
+/* ── no double-click during the tour ──
+ * In the 3D view a double-click hides the cell under it (Marissa #533: the
+ * tour's cells vanished). While the tour or a MICrONS card is up it does
+ * nothing. */
+let dblBlocked = false;
+function blockDoubleClick() {
+  if (dblBlocked) return;
+  dblBlocked = true;
+  const stop = (e: MouseEvent) => {
+    if (!active && !cardsOpen) { window.removeEventListener('dblclick', stop, true); dblBlocked = false; return; }
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.('.neuroglancer-panel, .neuroglancer-rendered-data-panel, canvas')) { e.stopPropagation(); e.preventDefault(); }
+  };
+  window.addEventListener('dblclick', stop, true);
+}
+
 /** How far the camera has to pull back (about the framed subject) for the
  *  whole parked ship to be in the open space of the 3D view: not cut by its
  *  top edge, its sides, or hidden behind the panel. 1 when it already is.
@@ -316,6 +407,188 @@ function hideCell(id: string) {
   if (k < 0 || !ml) return;
   try { ml.layer.displayState.segmentationGroupState.value.visibleSegments.delete(Uint64.parseString(id)); added.splice(k, 1); }
   catch (e) { console.warn('[intro] could not hide', id, e); }
+}
+
+/* ── whole partner cells ──
+   (Ames 2026-12-07: "could you use the cell setup from whatisabrain VR demo?
+   it has a whole cell downstream for its synapse".) In the Sandbox the cells
+   on the other side of our two synapses are only pieces. So, as in the VR
+   demo, two real neurons from the public MICrONS release stand in, each
+   placed so one of its branches meets the synapse: a whole cell that listens
+   (orange) and a whole pyramidal cell whose axon reaches in (blue). The words
+   on those steps say they are stand-ins. They are drawn as props inside the
+   3D view, so branches hide them like any cell. If a model does not load (or
+   on a phone, where they are too heavy) the Sandbox's own piece shows, as
+   before. Same models, same placement as whatisabrain.com/vr (vr/intro.js). */
+type Which = 'out' | 'in';
+interface StandIn { prop: NgeProp; path: V3[]; toModel: (v: V3) => V3; grow: number; place: (nm: V3) => void }
+const STAND_INS: Record<Which, {url: string; color: number; pick: 'far' | 'low'; anchor: 'synapse' | 'synapse2'}> = {
+  out: {url: 'intro/partner-out.glb', color: 0xffa64d, pick: 'far', anchor: 'synapse'},
+  in: {url: 'intro/partner-in.glb', color: 0x2f6bff, pick: 'low', anchor: 'synapse2'},
+};
+/** The models' units to nanometres (the VR demo's cells are 2.5e-6 per nm). */
+const STAND_IN_NM = 1 / 2.5e-6;
+const standIn: Record<Which, StandIn | null> = {out: null, in: null};
+const standInOn: Record<Which, boolean> = {out: false, in: false};
+let standInsAsked = false, standInRaf = 0;
+
+async function loadStandIn(t: Tour, which: Which): Promise<StandIn> {
+  const spec = STAND_INS[which];
+  const res = await fetch(spec.url);
+  if (!res.ok) throw new Error(`model ${res.status}`);
+  const file = await res.arrayBuffer(), head = new DataView(file);
+  const jsonLength = head.getUint32(12, true);
+  const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 20, jsonLength)));
+  const binStart = 20 + jsonLength + 8;
+  const prim = gltf.meshes[0].primitives[0];
+  const part = (index: number) => {
+    const a = gltf.accessors[index], bv = gltf.bufferViews[a.bufferView];
+    return {a, start: binStart + (bv.byteOffset || 0) + (a.byteOffset || 0)};
+  };
+  const pp = part(prim.attributes.POSITION), ix = part(prim.indices);
+  if (pp.a.componentType !== 5126 || ix.a.componentType !== 5125) throw new Error('unsupported model data');
+  const P = new Float32Array(file.slice(pp.start, pp.start + pp.a.count * 12));
+  const I = new Uint32Array(file.slice(ix.start, ix.start + ix.a.count * 4));
+  const count = P.length / 3;
+  // smooth normals (the files carry none)
+  const N = new Float32Array(P.length);
+  for (let k = 0; k < I.length; k += 3) {
+    const a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
+    const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const q of [a, b, c]) { N[q] += nx; N[q + 1] += ny; N[q + 2] += nz; }
+  }
+  for (let k = 0; k < N.length; k += 3) { const l = Math.hypot(N[k], N[k + 1], N[k + 2]) || 1; N[k] /= l; N[k + 1] /= l; N[k + 2] /= l; }
+  // its middle, and the point that meets the synapse: 'far', the tip of its
+  // longest branch (a dendrite, for the cell that listens); 'low', its
+  // deepest point, where a pyramidal cell's axon runs (for the cell that sends)
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < P.length; k++) { const j = k % 3; lo[j] = Math.min(lo[j], P[k]); hi[j] = Math.max(hi[j], P[k]); }
+  const c: V3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+  let best: V3 = [P[0], P[1], P[2]], bd = spec.pick === 'low' ? Infinity : -1;
+  const soma: V3 = [0, 0, 0];
+  let nS = 0;
+  for (let k = 0; k < count; k += 5) {
+    const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2];
+    const d = spec.pick === 'low' ? y : (x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2;
+    if (spec.pick === 'low' ? d < bd : d > bd) { bd = d; best = [x, y, z]; }
+    soma[0] += x; soma[1] += y; soma[2] += z; nS++;
+  }
+  soma[0] /= nS; soma[1] /= nS; soma[2] /= nS;
+  // a path from the synapse in along that branch to the cell body: mesh
+  // points near the straight run from tip to soma, averaged in steps
+  const run: V3 = [soma[0] - best[0], soma[1] - best[1], soma[2] - best[2]], runL = Math.hypot(run[0], run[1], run[2]) || 1;
+  const runD: V3 = [run[0] / runL, run[1] / runL, run[2] / runL];
+  const BINS = 36, bins = Array.from({length: BINS}, () => ({p: [0, 0, 0] as V3, n: 0})), rad = runL * 0.08;
+  for (let k = 0; k < count; k += 3) {
+    const rx = P[k * 3] - best[0], ry = P[k * 3 + 1] - best[1], rz = P[k * 3 + 2] - best[2];
+    const tt = rx * runD[0] + ry * runD[1] + rz * runD[2];
+    if (tt < 0 || tt > runL) continue;
+    if (Math.hypot(rx - runD[0] * tt, ry - runD[1] * tt, rz - runD[2] * tt) > rad) continue;
+    const bin = bins[Math.min(BINS - 1, Math.floor(tt / runL * BINS))];
+    bin.p[0] += P[k * 3]; bin.p[1] += P[k * 3 + 1]; bin.p[2] += P[k * 3 + 2]; bin.n++;
+  }
+  const inPath: V3[] = [best];
+  bins.forEach((q, k) => inPath.push(q.n ? [q.p[0] / q.n, q.p[1] / q.n, q.p[2] / q.n]
+    : [0, 1, 2].map(j => best[j] + run[j] * (k + 0.5) / BINS) as V3));
+  inPath.push(soma);
+  // Placed as the VR demo places it: its body lies away from our cell,
+  // beyond the synapse. (The demo's frame is ours turned half way round x,
+  // so the same turn is worked out there and brought back.)
+  const anchor = t.anchors[spec.anchor], so = t.anchors.soma;
+  const dl = Math.hypot(anchor[0] - so[0], anchor[1] - so[1], anchor[2] - so[2]) || 1;
+  const dVr = vec3.fromValues((anchor[0] - so[0]) / dl, -(anchor[1] - so[1]) / dl, -(anchor[2] - so[2]) / dl);
+  const u = vec3.fromValues(c[0] - best[0], c[1] - best[1], c[2] - best[2]);
+  vec3.normalize(u, u);
+  const q = quat.rotationTo(quat.create(), u, dVr), qi = quat.conjugate(quat.create(), q);
+  const tmp = vec3.create();
+  const rot = (v: number[]): V3 => { vec3.transformQuat(tmp, vec3.fromValues(v[0], v[1], v[2]), q); return [tmp[0], -tmp[1], -tmp[2]]; };
+  const toModel = (v: V3): V3 => { vec3.transformQuat(tmp, vec3.fromValues(v[0], -v[1], -v[2]), qi); return [tmp[0], tmp[1], tmp[2]]; };
+  const rb = rot(best);
+  const toNm = (p: V3): V3 => { const r = rot(p); return [0, 1, 2].map(j => anchor[j] + STAND_IN_NM * (r[j] - rb[j])) as V3; };
+  // model units to the view's own coordinates (set again whenever it is
+  // shown, in case the view's units have changed since it loaded)
+  const m = mat4.create();
+  const cols = [rot([1, 0, 0]), rot([0, 1, 0]), rot([0, 0, 1])];
+  const place = (nm: V3) => {
+    for (let col = 0; col < 3; col++) for (let row = 0; row < 3; row++) m[col * 4 + row] = STAND_IN_NM * cols[col][row] / nm[row];
+    for (let row = 0; row < 3; row++) m[12 + row] = (anchor[row] - STAND_IN_NM * rb[row]) / nm[row];
+  };
+  place(nmPerUnit() ?? [4, 4, 40]);
+  // one flat color, lit by the view's head light
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 2;
+  const g2 = canvas.getContext('2d')!;
+  g2.fillStyle = '#' + spec.color.toString(16).padStart(6, '0');
+  g2.fillRect(0, 0, 2, 2);
+  const rgb: V3 = [(spec.color >> 16 & 255) / 255, (spec.color >> 8 & 255) / 255, (spec.color & 255) / 255];
+  const prop: NgeProp = {mesh: {key: {}, positions: P, normals: N, uvs: new Float32Array(count * 2), indices: I, image: canvas},
+    modelMat: m, alpha: 1, dissolve: 0, seed: which === 'out' ? 0.7 : 2.1,
+    glow: [rgb[0] * 0.2, rgb[1] * 0.2, rgb[2] * 0.2], rim: [rgb[0] * 0.3, rgb[1] * 0.3, rgb[2] * 0.3], shade: 0.9, eye: [0, 0, 1]};
+  return {prop, path: inPath.map(toNm), toModel, grow: 0, place};
+}
+
+/** Fetch both models once; whichever arrives joins a tour already under way. */
+function askStandIns(t: Tour) {
+  if (standInsAsked || isPhone()) return;
+  standInsAsked = true;
+  for (const which of ['out', 'in'] as Which[]) {
+    loadStandIn(t, which).then(s => {
+      standIn[which] = s;
+      if (!active || !standInOn[which]) return;
+      hideCell(which === 'out' ? t.synapsePartner : t.syn2Partner);
+      s.prop.dissolve = 1; s.grow = performance.now();
+      syncStandIns();
+    }).catch(e => console.warn('[intro] no whole partner cell', which, e));
+  }
+}
+
+/** Draw the stand-ins that are on; keep their light toward the camera, and
+ *  run the dissolve one arrives with. */
+function syncStandIns() {
+  const on = (['out', 'in'] as Which[]).map(w => standInOn[w] ? standIn[w] : null).filter((s): s is StandIn => !!s);
+  const nmNow = nmPerUnit();
+  if (nmNow) for (const s of on) s.place(nmNow);
+  setNgeProps(on.map(s => s.prop), 'intro-partners');
+  cancelAnimationFrame(standInRaf);
+  const redraw = () => { try { viewerNow()?.display?.scheduleRedraw(); } catch { /* nothing to redraw */ } };
+  redraw();
+  if (!on.length) return;
+  const step = (now: number) => {
+    const nm = nmPerUnit(), cam = nm && cameraAxes(nm);
+    let moving = false;
+    for (const s of on) {
+      if (cam) s.prop.eye = s.toModel(cam.toEye);
+      if (s.grow) {
+        const q = (now - s.grow) / 2600;
+        s.prop.dissolve = Math.max(0, 1 - q);
+        if (q < 1) moving = true; else s.grow = 0;
+      }
+    }
+    if (moving) redraw();
+    standInRaf = requestAnimationFrame(step);
+  };
+  standInRaf = requestAnimationFrame(step);
+}
+
+/** A partner cell on or off: the whole stand-in when it has loaded, the
+ *  Sandbox's own piece when not. */
+function setPartner(t: Tour, which: Which, on: boolean, grow = false) {
+  const id = which === 'out' ? t.synapsePartner : t.syn2Partner;
+  const was = standInOn[which];
+  standInOn[which] = on;
+  const s = standIn[which];
+  if (!s) {
+    if (!on) { hideCell(id); return; }
+    if (grow && which === 'out') growPartner(id, t.anchors.synapse);
+    showCell(id, STAND_INS[which].color);
+    return;
+  }
+  hideCell(id);
+  if (on && !was && grow) { s.prop.dissolve = 1; s.grow = performance.now(); }
+  else if (on && !s.grow) s.prop.dissolve = 0;
+  syncStandIns();
 }
 
 /** Cells with their somas in the Sandbox volume (the cell library's,
@@ -421,8 +694,20 @@ function runSpark(t: Tour) {
     for (let k = 1; k < P.length; k++) cum.push(cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1], P[k][2] - P[k - 1][2]));
     return {path: P, cum, ms, rgb, size};
   };
-  const legIn = leg(t.apIn, 1100, [0.55, 0.7, 1], 2600), legD = leg(t.apDend, 3200, [0.8, 0.7, 1], 3600);
-  const legN = leg(t.apNext ?? [t.anchors.synapse], 2200, [1, 0.7, 0.35], 3200);
+  // with the whole partner cells in (the VR demo's setup): in down the blue
+  // cell's axon, and on along the orange cell's dendrite to its body, which
+  // lights as the signal arrives
+  const whole = {out: standInOn.out ? standIn.out : null, in: standInOn.in ? standIn.in : null};
+  let inPath = t.apIn;
+  if (whole.in) {
+    const rev = [...whole.in.path].reverse();
+    let k = rev.length - 1, far = 0;
+    while (k > 0 && far < 70_000) { far += Math.hypot(rev[k][0] - rev[k - 1][0], rev[k][1] - rev[k - 1][1], rev[k][2] - rev[k - 1][2]); k--; }
+    inPath = rev.slice(k);
+  }
+  const legIn = leg(inPath, whole.in ? 1300 : 1100, [0.55, 0.7, 1], 2600), legD = leg(t.apDend, 3200, [0.8, 0.7, 1], 3600);
+  const legN = leg(whole.out ? whole.out.path : t.apNext ?? [t.anchors.synapse], whole.out ? 2800 : 2200, [1, 0.7, 0.35], 3200);
+  const nextBody = whole.out ? whole.out.path[whole.out.path.length - 1] : null;
   const along = (L: Leg, s: number): V3 => {
     const tot = L.cum[L.cum.length - 1]; s = Math.max(0, Math.min(tot, s));
     let k = 1; while (k < L.cum.length - 1 && L.cum[k] < s) k++;
@@ -488,6 +773,11 @@ function runSpark(t: Tour) {
     const f1 = pulse((ms - T_N0 + 250) / 700);
     put(s1, [1, 0.5, 0.9], f1, 8000); put(s1, [1, 1, 1], f1, 2800);
     if (ms >= T_N0 && ms < T_N1 + 200) run(legN, (ms - T_N0) / legN.ms);
+    if (nextBody) {
+      const fn = pulse((ms - T_N1 + 100) / 1300);
+      put(nextBody, [1, 0.6, 0.25], 0.5 * fn, 70000 * (0.6 + 0.4 * fn));
+      put(nextBody, [1, 0.85, 0.55], 0.85 * fn, 30000);
+    }
   };
   const step = (now: number) => {
     n = 0;
@@ -1115,7 +1405,7 @@ function type(el: HTMLElement, marked: string) {
  *  corners whose joints are softly rounded, and circuit traces that run
  *  along the inside of each edge, step in on 45 degree bends with rounded
  *  elbows, and end in small ring pads. Drawn to the box's own size. */
-function frameSvg(w: number, h: number, cut = 14): string {
+export function frameSvg(w: number, h: number, cut = 14): string {
   const c = cut, r = 4;
   // a polyline with each elbow rounded by r
   const soft = (pts: number[][], closed = false): string => {
@@ -1252,7 +1542,10 @@ function showCallout(anchor: V3, title: string, stats: [string, string][] = [], 
     // and once the camera has settled too (Ames: "soma box appears while the ship is flying")
     callout?.classList.toggle('nge-callout--in', !starshipMoving() && performance.now() > camBusyUntil);
     if (s && callout) {
-      const W = window.innerWidth, panelTop = panel ? panel.getBoundingClientRect().top : window.innerHeight;
+      // the tour's panel, or in MICrONS its card (Marissa #532: the scan box
+      // sat over the card)
+      const cardEl = openCard(), cardR = cardEl?.getBoundingClientRect();
+      const W = window.innerWidth, panelTop = cardR ? cardR.top : window.innerHeight;
       const bw = box.offsetWidth, bh = box.offsetHeight;
       const onScreen = ship && ship[0] > 0 && ship[0] < W && ship[1] > 60 && ship[1] < panelTop;
       let bx: number, by: number;
@@ -1268,6 +1561,13 @@ function showCallout(anchor: V3, title: string, stats: [string, string][] = [], 
       }
       bx = Math.max(10, Math.min(W - bw - 10, bx));
       by = Math.max(70, Math.min(panelTop - bh - 16, by));
+      // no room above the card: beside it, on whichever side has room
+      if (cardR && by + bh > cardR.top - 4 && bx < cardR.right && bx + bw > cardR.left) {
+        const H = window.innerHeight;
+        if (W - cardR.right - 26 >= bw) bx = cardR.right + 16;
+        else if (cardR.left - 26 >= bw) bx = cardR.left - 16 - bw;
+        by = Math.max(70, Math.min(H - bh - 16, by));
+      }
       // the box glides after its spot rather than jumping with every bob
       if (cx < 0 || starshipMoving()) { cx = bx; cy = by; stillSince = performance.now(); }
       else if (performance.now() - stillSince < 400) { cx += (bx - cx) * 0.2; cy += (by - cy) * 0.2; }
@@ -1399,6 +1699,8 @@ function endTour() {
   setHoverHighlight(true);
   // the partner cells the tour brought in go again
   for (const id of [...added]) hideCell(id);
+  standInOn.out = standInOn.in = false;
+  syncStandIns();
   setStarshipCameraHeld(false);
   document.body.classList.remove('nge-intro-on');
   if (panel) { const p = panel; p.classList.add('nge-intro--out'); setTimeout(() => p.remove(), 450); panel = null; }
@@ -1411,6 +1713,8 @@ export async function startIntroTour() {
   try { await loadTour(); } catch (e) { console.warn('[intro] no tour:', e); return; }
   const t = tour!;
   active = true;
+  askStandIns(t);
+  keepPivot(); blockDoubleClick();
   savedTint = getNgeMeshTint();
   setStarshipCameraHeld(true);
   try { viewerNow().selectedLayer.visible = false; } catch { /* no panel */ }
@@ -1457,7 +1761,9 @@ export async function startIntroTour() {
   };
   // the X asks first; pressed again while it asks, it leaves (Ames: "wouldn't let me click the X")
   // leaving takes the Starship (and its portal and holograms) away too (Ames)
-  const leave = () => { endTour(); stopZap(); clearStarship(); };
+  // A new player who leaves early still gets Get Started: the tour closed it
+  // as it began, which marks it finished (Ames 2026-11-16).
+  const leave = () => { endTour(); stopZap(); clearStarship(); if (newPlayerRun) { newPlayerRun = false; startGetStarted(); } };
   (panel.querySelector('.nge-intro-x') as HTMLButtonElement).onclick = () => { if (panel?.classList.contains('nge-intro--asking')) leave(); else ask(true); };
   (panel.querySelector('.nge-intro-leave') as HTMLButtonElement).onclick = leave;
   stayEl.onclick = () => ask(false);
@@ -1570,8 +1876,12 @@ export async function startIntroTour() {
     camBusyUntil = Math.max(camBusyUntil, performance.now() + camDelay + 120);
     setTimeout(camera, camDelay);
     // the partner cells are there from their beat on, and gone if we step back
-    if (i < SYN) hideCell(t.synapsePartner);
-    if (i < SYN2) hideCell(t.syn2Partner);
+    // (also when the tour starts part way in, as the Lab meeting's demo link
+    // does at the action potential step: the cells an earlier beat brings in
+    // are there, Ames 2026-12-07.) The downstream cell grows out from the
+    // synapse, not just appearing (Ames).
+    setPartner(t, 'out', i >= SYN, i === SYN && from < n);
+    setPartner(t, 'in', i >= SYN2, i === SYN2 && from < n);
     // what happens in this beat
     // out to the edge of the cell for its stats card, home for the soma,
     // out by the dendrite tips, down the axon, over the synapse
@@ -1581,12 +1891,8 @@ export async function startIntroTour() {
       setTimeout(() => { if (active) moveShip(prev, want, camDelay - shipDelay); }, shipDelay);
     }
     if (b.key === 'axon' && isPhone()) setTimeout(() => { if (active && i === n) runAxonPulse(t.axonPath); }, shipDelay + 1600);
-    if (b.key === 'synapse') {
-      // the downstream cell grows out from the synapse, not just appearing (Ames)
-      if (from < n) growPartner(t.synapsePartner, t.anchors.synapse);
-      showCell(t.synapsePartner, PARTNER_COLOR); runPulse(t.anchors.synapse);
-    }
-    if (b.key === 'synapse2') { showCell(t.syn2Partner, SYN2_COLOR); runPulse(t.anchors.synapse2, [1, 0.86, 0.45]); }
+    if (b.key === 'synapse') runPulse(t.anchors.synapse);
+    if (b.key === 'synapse2') runPulse(t.anchors.synapse2, [1, 0.86, 0.45]);
     // (not on the connectome step: the cells filling the volume say it, Ames)
     if (b.key === 'allsyn') runAllSynapses(t);
     if (b.key === 'connectome') fillVolume(); else emptyVolume();
@@ -1700,6 +2006,15 @@ export function replayMicronsJump() {
   cardsOpen = 0;
   void exploreBiggerNeuron();
 }
+/** Straight to one step of the tour by its key, with the ship already down
+ *  (Ames 2026-12-07: the Lab meeting menu opens the action potential step). */
+export function jumpToIntroStep(key: string) {
+  document.dispatchEvent(new CustomEvent('nge:tutorial-close'));
+  endTour();
+  clearStarship();
+  pendingStart = key;
+  setTimeout(() => { void flyStarship(() => { void startIntroTour(); }, true); }, 150);
+}
 export function jumpToIntroChoice() {
   endTour();
   clearStarship();
@@ -1771,6 +2086,7 @@ let cardsOpen = 0;
 function transmissionCard() {
   ensureStyle();
   cardsOpen++;
+  keepPivot(); blockDoubleClick();
   document.body.classList.add('nge-intro-on', 'nge-intro-mc');
   const card = document.createElement('section');
   card.className = 'ng-extend nge-intro' + (window.innerWidth < 700 ? ' nge-intro--phone' : '');
@@ -2147,7 +2463,7 @@ async function showConnections(card: ReturnType<typeof transmissionCard>, ml: an
     const a = BIG_NEURON_NM, b = p.soma as unknown as V3;
     const mid: V3 = [0, 1, 2].map(i => (a[i] + b[i]) / 2) as V3;
     const span = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    frameAboveCard(mid, Math.max(500_000, span * 1.8 + 350_000), 2800);
+    frameAboveCard(mid, Math.max(500_000, span * 1.8 + 350_000) * PARTNER_ZOOM, 2800);
     // the ship sweeps the synapses they share, nearest first, zapping each,
     // and ends over the partner's cell body, where it shows its stats
     const pts = (p.shared ?? []).map(q => q as V3);
@@ -2214,17 +2530,6 @@ async function showConnections(card: ReturnType<typeof transmissionCard>, ml: an
     wire();
   };
   overview();
-}
-
-/** The rocket by the chat box (Ames 2026-11-08): the prototype tour, offered
- *  to every player to try and give feedback on. */
-export function showTourInvite() {
-  if (document.querySelector('.nge-tour-invite')) return;
-  const card = transmissionCard();
-  card.el.classList.add('nge-tour-invite');
-  card.set('Try the new tour of Pyr',
-    "This is the prototype new tour that people will see when opening Pyr for the first time. Want to try it and give us feedback? It's supposed to be fun, beautiful, cool, and informative. Thanks for testing it! There are still some bugs but feel free to submit issues/ideas via bug report! -Amy",
-    [], {label: 'Start the tour', go: () => playIntro()}, '', {alt: {label: 'Not now', go: () => card.close()}});
 }
 
 /** The whole intro: the Starship flies in and lands, then the tour. */
@@ -2319,8 +2624,35 @@ export function playIntro() {
  * seconds.
  */
 let playedThisLoad = false;
+/** This load's tour is a new player's first one: leaving it early still
+ *  starts Get Started. */
+let newPlayerRun = false;
+/** A player who has not begun Get Started and has not seen the tour (Ames
+ *  2026-11-16: "put the starship back!"): on the live site too, new players
+ *  fly in first, then Get Started. */
+const INTRO_SEEN = 'pyr-intro-seen';
+function newPlayerFirstVisit(): boolean {
+  try {
+    if (localStorage.getItem(INTRO_SEEN)) return false;
+    const active = localStorage.getItem('nge-active-tutorial');
+    const step = localStorage.getItem('nge-tutorial-step');
+    return (active === null || active === '1') && (step === null || step === '0');
+  } catch { return false; }
+}
+/** A new player whose starship tour has not played yet: the Play button
+ *  waits (Ames 2026-11-19: no Play during the rocket ship demo). */
+// A test site is a new address, so every browser is a "new player" there:
+// the rocket would fly on every one (Ames 2026-11-20: "the test sites should
+// not trigger rocket state every time"). There it plays when Pretend I am a
+// new player is on, the rocket is pressed, or ?starship is in the address.
+const QUIET_TEST_SITE = !IS_LIVE_SITE && typeof location !== 'undefined' && !location.hostname.startsWith('claude-starship-intro-dot-');
+export function introPending(): boolean { return newPlayerFirstVisit() && (!QUIET_TEST_SITE || simulating.value); }
 export function startStarshipIntro() {
-  if (IS_LIVE_SITE) return;
+  // Not on the tree's share link: its own slow turn stopped the tree's spin
+  // (Ames 2026-12-02: "Spin the tree" showed while it was spinning).
+  if (TREE_VIEW) return;
+  const newPlayer = newPlayerFirstVisit() && !QUIET_TEST_SITE;
+  if (IS_LIVE_SITE && !newPlayer) return;
   // the cell turns slowly from the moment it shows, before anything flies
   setTimeout(startIdleTurn, 1200);
   // On the intro's own preview it plays by itself, once per browser, for the
@@ -2330,7 +2662,7 @@ export function startStarshipIntro() {
   if (location.hostname.startsWith('claude-starship-intro-dot-')) {
     try { firstVisit = !localStorage.getItem(PREVIEW_SEEN); } catch { /* no storage */ }
   }
-  const wanted = () => simulating.value || firstVisit || /[?&]starship\b/.test(location.search);
+  const wanted = () => simulating.value || firstVisit || newPlayer || /[?&]starship\b/.test(location.search);
   const signedIn = () => { try { return !!useProofreadingBackendStore().userId; } catch { return false; } };
   const go = async () => {
     if (!wanted() || playedThisLoad) return;
@@ -2341,9 +2673,16 @@ export function startStarshipIntro() {
     for (let k = 0; k < 3600 && !signedIn() && !cellDrawn(); k++) await new Promise(r => setTimeout(r, 250));
     if (!signedIn() && !cellDrawn()) { playedThisLoad = false; return; }
     for (let k = 0; k < 80 && !cellDrawn(); k++) await new Promise(r => setTimeout(r, 250));
+    // never behind the sign in box or the phone welcome sheet: the tour plays
+    // once and cannot be replayed, so it waits until they are gone (Ames
+    // 2026-11-17)
+    const covered = () => !!document.querySelector('.nge-login-blocker, .nge-mw-blocker');
+    for (let k = 0; k < 3600 && covered(); k++) await new Promise(r => setTimeout(r, 250));
+    if (covered()) { playedThisLoad = false; return; }
     if (wanted()) {
-      try { localStorage.setItem(PREVIEW_SEEN, '1'); } catch { /* no storage */ }
+      try { localStorage.setItem(PREVIEW_SEEN, '1'); localStorage.setItem(INTRO_SEEN, '1'); } catch { /* no storage */ }
       firstVisit = false;
+      newPlayerRun = newPlayer;
       playIntro();
     }
   };

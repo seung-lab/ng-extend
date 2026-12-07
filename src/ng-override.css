@@ -1350,6 +1350,20 @@ body.nge-seg-show-id .neuroglancer-segment-list-entry.nge-seg-labelled .nge-labe
    (SplitMergeOverlay.vue), with the coordinates and chat stacked above it.
    The line stays in the page, because the bar reads its state from it and
    presses its buttons. */
+/* Two rules, not one list: a browser that cannot read :has drops a whole
+   selector list it is in, and the class rule went with it (Ames 2026-11-19).
+   main.ts puts the class on the cut and merge lines as they appear. */
+#statusContainer li.nge-status-taken {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  max-height: 1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip-path: inset(50%);
+  opacity: 0;
+  pointer-events: none;
+}
 #statusContainer li.neuroglancer-tool-status:has(.graphene-multicut),
 #statusContainer li.neuroglancer-tool-status:has(.graphene-merge-segments) {
   position: absolute !important;
@@ -1552,6 +1566,16 @@ body.nge-seg-show-id .neuroglancer-segment-list-entry.nge-seg-labelled .nge-labe
 .neuroglancer-segment-display-tab { overflow-y: auto !important; }
 .nge-seg-list--folder, .nge-seg-list--pasted { flex: 0 1 auto !important; max-height: 220px !important; }
 .nge-seg-list-group--inview > .neuroglancer-segment-list { flex: 1 1 auto !important; min-height: min(320px, calc(45 * var(--nge-vh, 1vh))); }
+/* Report 583: with In view the only list (no folders, nothing pasted) there
+   is nothing to make room for, so it shrinks to the panel, e.g. when the
+   Selection panel shares the column on a short screen, and only the list
+   scrolls. Before, the panel scrolled too: two scrollbars side by side, and
+   the outer one squeezed the rows into a sideways scrollbar. */
+.neuroglancer-segment-display-tab:not(:has(.nge-seg-list-group--folder, .nge-seg-list-group--pasted:not([style*="none"]))) .nge-seg-list-group--inview > .neuroglancer-segment-list { min-height: 0; }
+/* The panel never scrolls sideways; when it does scroll (folders), the room
+   for its scrollbar is kept so the rows never get narrower. */
+.neuroglancer-segment-display-tab { overflow-x: hidden !important; }
+.neuroglancer-segment-display-tab:has(.nge-seg-list-group--folder, .nge-seg-list-group--pasted:not([style*="none"])) { scrollbar-gutter: stable; }
 
 /* the heading's icons keep their place while hidden, so nothing on the
    heading moves when the pointer comes over it (Ames 2026-10-14) */
@@ -2140,8 +2164,10 @@ body.nge-cursor-xl .nge-3d-panel.neuroglancer-rendered-data-panel {
 }
 .nge-lb-note-box {
   display: block; width: 100%; box-sizing: border-box; resize: vertical; padding: 6px; border-radius: 5px;
+  /* Bigger, and it can be dragged taller (toknow, report 648). */
+  min-height: 84px; max-height: 45vh;
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(140, 180, 235, 0.3); color: #fff;
-  font: 12px Inter, system-ui, sans-serif; outline: none;
+  font: 12px/1.4 Inter, system-ui, sans-serif; outline: none;
 }
 .nge-lb-note-box:focus { border-color: rgba(140, 180, 235, 0.8); }
 .nge-lb-note-foot {
@@ -2151,4 +2177,62 @@ body.nge-cursor-xl .nge-3d-panel.neuroglancer-rendered-data-panel {
 .nge-lb-note-count { flex: none; }
 
 /* How solid the 2D slice is in the 3D view (report 322). */
-input.nge-slice-opacity { width: 70px; height: 12px; margin: 0 0 0 6px; vertical-align: middle; accent-color: #7ee0ff; cursor: pointer; }
+/* The 3D view's Sections switch, in the look of the music button beside it
+   (Ames 2026-11-17: "not stylized to match the site"): a dark rounded chip,
+   the site's lettering, and a cyan tick box. */
+label.perspective-panel-show-slice-views {
+  pointer-events: auto; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 26px; padding: 0 9px 0 10px; box-sizing: border-box;
+  border-radius: 8px; background: rgba(6, 12, 24, 0.82); border: 1px solid rgba(100, 180, 255, 0.16);
+  font: 600 12px/1 'Inter', system-ui, sans-serif; letter-spacing: 0.02em; color: #b3c6de;
+  transition: bottom 0.2s ease, border-color 0.15s, color 0.15s, border-radius 0.15s;
+}
+label.perspective-panel-show-slice-views:hover { color: #e6f3ff; border-color: rgba(100, 180, 255, 0.4); }
+input[type="checkbox"].perspective-panel-show-slice-views {
+  -webkit-appearance: none; appearance: none; margin: 0; flex-shrink: 0;
+  width: 14px; height: 14px; border-radius: 4px; cursor: pointer;
+  border: 1.5px solid rgba(126, 224, 255, 0.55); background: rgba(10, 20, 38, 0.9);
+  display: inline-grid; place-content: center; transition: background 0.15s, border-color 0.15s;
+}
+input[type="checkbox"].perspective-panel-show-slice-views::after {
+  content: ''; width: 7px; height: 4px; margin-top: -2px;
+  border: solid #06121f; border-width: 0 0 2px 2px; transform: rotate(-45deg) scale(0);
+  transition: transform 0.12s ease;
+}
+input[type="checkbox"].perspective-panel-show-slice-views:checked { background: #42d5ec; border-color: #42d5ec; }
+input[type="checkbox"].perspective-panel-show-slice-views:checked::after { transform: rotate(-45deg) scale(1); }
+input[type="checkbox"].perspective-panel-show-slice-views:focus-visible { outline: 2px solid #7ee0ff; outline-offset: 2px; }
+/* The opacity slider shows only while the pointer is on Sections or on the
+   slider (Ames 2026-11-17: "so it isn't there always"). It opens out of the
+   chip's left side, joined to it, so nothing moves when it appears. */
+input.nge-slice-opacity {
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+  position: absolute; right: calc(100% - 1px); top: -1px; margin: 0;
+  width: 92px; height: 26px; padding: 0 6px 0 12px; box-sizing: border-box;
+  border-radius: 8px 0 0 8px; background: rgba(6, 12, 24, 0.82);
+  border: 1px solid rgba(100, 180, 255, 0.4); border-right: 0;
+  opacity: 0; pointer-events: none; transition: opacity 0.15s;
+}
+input.nge-slice-opacity::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, rgba(66, 213, 236, 0.25), #42d5ec); }
+input.nge-slice-opacity::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4px;
+  border-radius: 50%; background: #e6f9ff; border: 2px solid #42d5ec; box-shadow: 0 0 6px rgba(66, 213, 236, 0.6);
+}
+label.perspective-panel-show-slice-views:hover input.nge-slice-opacity,
+label.perspective-panel-show-slice-views:has(input:focus-visible) input.nge-slice-opacity,
+label.perspective-panel-show-slice-views input.nge-slice-opacity:active { opacity: 1; pointer-events: auto; }
+label.perspective-panel-show-slice-views:has(input.nge-slice-opacity:not([style*="none"])):hover { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+/* Your nickname in the chip (Nseraf, report 602): marked so it is never
+   mistaken for the lab's cell type. */
+.neuroglancer-segment-list-entry.nge-seg-labelled .neuroglancer-segment-list-entry-id.nge-id-nick::after {
+  content: '\2726  ' attr(data-nge-label);
+}
+
+/* The spin button in the 3D view's corner (util/view_spin.ts, reports 651
+   and 653), beside the layout buttons and drawn like them. Lit while the
+   view turns. */
+.neuroglancer-data-panel-layout-controls > button.nge-spin-btn { padding: 0; cursor: pointer; }
+.neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { display: block; }
+.neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on { color: #6ff; border-color: #6ff; background-color: rgba(0, 60, 70, 0.7); }

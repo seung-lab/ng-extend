@@ -46,8 +46,18 @@ export interface UrlHashBindingOptions {
  * An instance of this class manages a binding between a Trackable value and the URL hash state.
  * The binding is initialized in the constructor, and is removed when dispose is called.
  */
-/** nge: the longest view written to the page address (characters). */
-const NGE_MAX_HASH_CHARS = 900_000;
+/** nge: the longest view written to the page address (characters). Firefox
+ *  keeps every address a page sets in its history files, so big views written
+ *  there after every change filled one player's history with 12 GB of copies
+ *  (hi529, report 541). A bigger view is kept by Pyr instead, in this
+ *  browser's own database (src/util/reload_guard.ts). */
+const NGE_MAX_HASH_CHARS = 100_000;
+
+/** nge: a view's text without its 3D angle (the first projectionOrientation,
+ *  the viewer's own: it comes before the layers). */
+export function withoutTurn(json: string): string {
+  return json.replace(/"projectionOrientation":\[[^\]]*\],?/, '');
+}
 
 export class UrlHashBinding extends RefCounted {
   /**
@@ -73,11 +83,26 @@ export class UrlHashBinding extends RefCounted {
     super();
     const {updateDelayMilliseconds = 200, defaultFragment = '{}'} = options;
     this.registerEventListener(window, 'hashchange', () => this.updateFromUrlHash());
-    const throttledSetUrlHash = debounce(() => this.setUrlHash(), updateDelayMilliseconds);
+    // nge: a view that keeps changing is still written at least every 5 s.
+    const throttledSetUrlHash = debounce(() => this.setUrlHash(), updateDelayMilliseconds, {maxWait: Math.max(updateDelayMilliseconds, 5000)});
     this.registerDisposer(root.changed.add(throttledSetUrlHash));
     this.registerDisposer(() => throttledSetUrlHash.cancel());
+    // nge: leaving the page (a reload among it) keeps the latest view, with
+    // a copy that is written at once (src/util/local_view.ts).
+    const leave = () => {
+      throttledSetUrlHash.flush();
+      const hooks = (window as any).__ngeLocalView;
+      if (hooks && this.lastLocalJson) hooks.backup(this.lastLocalJson);
+    };
+    this.registerEventListener(window, 'pagehide', leave);
+    this.registerEventListener(document, 'visibilitychange', () => { if (document.visibilityState === 'hidden') leave(); });
     this.defaultFragment = defaultFragment;
   }
+
+  /** nge: the last view kept under this tab's code. */
+  private lastLocalJson: string | undefined;
+  /** nge: that view without its 3D angle. */
+  private lastSansTurn: string | undefined;
 
   /**
    * Sets the URL hash to match the current state.
@@ -88,6 +113,31 @@ export class UrlHashBinding extends RefCounted {
     if (generation !== this.prevStateGeneration) {
       this.prevStateGeneration = cacheState.generation;
       const json = JSON.stringify(cacheState.value);
+      // nge: the address holds a short code; the view is kept in this
+      // browser (src/util/local_view.ts, report 541).
+      const hooks = (window as any).__ngeLocalView;
+      if (hooks) {
+        (window as any).__ngeHashStale = false;
+        (window as any).__ngeStaleJson = undefined;
+        this.prevStateString = undefined;
+        // A view with no layers leaves the address as it is: a link still
+        // loading (a state server link waiting for sign in) stays there.
+        if (json === '{}' || !json.includes('"layers"')) return;
+        // The Starship's slow turn changes only the 3D angle, several times
+        // a second. While it turns, that alone is not kept again (it rewrote
+        // the whole view every 5 s); leaving the page still keeps it.
+        const turning = performance.now() - ((window as any).__ngeAutoTurnAt || -1e9) < 2000;
+        const sansTurn = withoutTurn(json);
+        const onlyTurned = turning && this.lastLocalJson !== undefined && sansTurn === this.lastSansTurn;
+        this.lastLocalJson = json;
+        if (onlyTurned) return;
+        this.lastSansTurn = sansTurn;
+        const want = hooks.prefix + hooks.save(json);
+        if (location.hash !== want) {
+          try { history.replaceState(null, '', want); } catch { /* keep the old address */ }
+        }
+        return;
+      }
       // nge: a view too big for the address is not encoded for it (that took
       // a second on a big MEC view, after every edit: Nseraf, report 383).
       // Pyr keeps it itself, from this same text (src/util/reload_guard.ts).
@@ -132,6 +182,23 @@ export class UrlHashBinding extends RefCounted {
       let s = location.href.replace(/^[^#]+/, '');
       if (s === '' || s === '#' || s === '#!') {
         s = '#!' + this.defaultFragment;
+      }
+      // nge: a code for a view kept in this browser (src/util/local_view.ts).
+      const hooks = (window as any).__ngeLocalView;
+      if (hooks && s.startsWith(hooks.prefix)) {
+        const code = s.slice(hooks.prefix.length);
+        // The address this tab wrote itself: the view is already on screen.
+        if (code === hooks.code() && this.lastLocalJson !== undefined) return;
+        hooks.load(code).then((json: string | null) => {
+          if (!json) {
+            console.warn('[view] no kept view for this address in this browser');
+            return;
+          }
+          this.root.reset();
+          this.root.restoreState(JSON.parse(json));
+          this.parseError.value = undefined;
+        }).catch((e: Error) => { this.parseError.value = e; });
+        return;
       }
       // Handle remote JSON state
       if (s.match(/^#!([a-z][a-z\d+-.]*):\/\//)) {

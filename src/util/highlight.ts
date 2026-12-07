@@ -8,9 +8,9 @@
 import { ref } from 'vue';
 import { makeLayer } from 'neuroglancer/layer';
 import { SegmentationUserLayer } from 'neuroglancer/segmentation_user_layer';
-import { ngeGrapheneSelectionUnderMouse, ngeGrapheneFindPath, ngeGrapheneBranchGraph, ngeGraphenePieceOf, SegmentSelection } from 'neuroglancer/datasource/graphene/frontend';
-import { branchSegments, nearestPiece, piecesBeyond, edgeEnds, type BranchGraph, type BranchWay } from './branch_tree';
-import { MEC_KINDS, MEC_AIS, MEC_EDGE, MEC_SOMA, startXyz, isMec, meshEdgeSpots, maskEdgeSpots, cellMeshLoad, dataBoundsNm, AXON_LAYER, mecKindOfLayer, mecLayers, segBoundsNm, EDGE_NM, type MecKind } from './mec_marks';
+import { ngeGrapheneSelectionUnderMouse, ngeGrapheneFindPath, ngeGrapheneBranchGraph, ngeGraphenePieceOf, ngeGrapheneThickness, ngeGrapheneBoxesOf, SegmentSelection } from 'neuroglancer/datasource/graphene/frontend';
+import { branchSegments, nearestPiece, piecesBeyond, edgeEnds, stretchAround, type BranchGraph, type BranchWay } from './branch_tree';
+import { MEC_KINDS, MEC_AIS, MEC_EDGE, MEC_SOMA, startXyz, isMec, meshEdgeSpots, maskEdgeSpots, cellMeshLoad, dataBoundsNm, AXON_LAYER, mecKindOfLayer, mecLayers, segBoundsNm, EDGE_NM, layerKey, type MecKind } from './mec_marks';
 import { currentSegLayer, currentSegLayerName, findDatasetBySegName, findDatasetByCanonical, canonicalDataset } from '../datasets';
 import { useUserPreferencesStore, useProofreadingBackendStore } from '../store';
 import { setNgeMeshTint, getNgeMeshTint, type NgeMeshTint } from 'neuroglancer/mesh/nge_tint';
@@ -38,11 +38,31 @@ export const DEFAULT_HIGHLIGHT_STYLES: HighlightStyle[] = [
 export const MAX_HIGHLIGHT_STYLES = 8;
 const HEX = /^#[0-9a-f]{6}$/i;
 
+/** Race Team (Ames 2026-12-02: "we want a shared highlight box with
+ *  "checked" (green) and "help" (red)"): while a player is on a race team, the
+ *  Highlight box offers just these two, in these colors, for everyone on the
+ *  team. Each is one annotation layer, and the team session shares every
+ *  annotation layer live, so the whole team paints into the same two. */
+export const RACE_TEAM_STYLES: HighlightStyle[] = [
+  { key: 'checked', label: 'Checked', layer: 'Checked ✓', color: '#3dff9a' },
+  { key: 'help', label: 'Help', layer: 'Help', color: '#ff4d5e' },
+];
+let teamStyles: HighlightStyle[] | null = null;
+export const teamHighlightOn = () => !!teamStyles;
+/** On or off: the Highlight box switches to the team's two colors, and any of
+ *  those layers already here take the team's color. */
+export function setTeamHighlight(on: boolean) {
+  teamStyles = on ? RACE_TEAM_STYLES : null;
+  for (const st of highlightStyles()) applyStyleColor(st);
+  try { document.dispatchEvent(new CustomEvent('nge:highlight-styles-changed')); } catch { /* no page */ }
+}
+
 /** The player's colours (Ames 2026-10-02): the three built in ones, in any
  *  colour they chose, plus the ones they added. Saved in their preferences,
  *  so they follow the account. A built in colour keeps its layer name; an
  *  added one's layer is named after it. */
 export function highlightStyles(): HighlightStyle[] {
+  if (teamStyles) return teamStyles.map(t => ({ ...t }));
   let saved: { key: string; label: string; color: string }[] = [];
   try { saved = useUserPreferencesStore().prefs.highlightStyles ?? []; } catch { /* store not ready */ }
   if (!Array.isArray(saved)) saved = [];
@@ -65,6 +85,8 @@ export function highlightStyles(): HighlightStyle[] {
   return out;
 }
 export function saveHighlightStyles(styles: HighlightStyle[]) {
+  // The team's box is the team's, never saved as the player's own colors.
+  if (teamStyles) return;
   // The tutorial's Checked color is never saved: keep the player's own.
   const shown = (window as any).__ngeCheckedColor;
   let mineChecked: string | undefined;
@@ -103,8 +125,16 @@ function watchHandPoints(src: any) {
   watchedSources.add(src);
   const known = new Set<string>();
   for (const ann of src) known.add(String(ann.id));
+  // Only a change that adds a point needs the walk: a drag or a move fires
+  // this many times a second, and with 13,000 marks each walk was felt (perf
+  // audit 2026-11-14).
+  const sizeOf = () => { const n = src.annotationMap?.size; return typeof n === 'number' ? n : -1; };
+  let lastSize = sizeOf();
   try {
     src.changed.add(() => {
+      const n = sizeOf();
+      if (n >= 0 && n <= lastSize) { lastSize = n; return; }
+      lastSize = n;
       for (const ann of src) {
         const id = String(ann.id);
         if (known.has(id)) continue;
@@ -131,7 +161,7 @@ function highlightLayers(): { managed: any; src: any; style: HighlightStyle }[] 
     }
     const mine = styles.find(s => s.layer === managed.name);
     let holds = false;
-    for (const ann of src) { if (String(ann.id).startsWith(ID_PREFIX)) { holds = true; } break; }
+    for (const ann of src) { const id = String(ann.id); holds = id.startsWith(ID_PREFIX) || id.startsWith(PLAIN_PREFIX); break; }
     if (!mine && !holds) continue;
     let color = mine?.color ?? '#3dff9a';
     try { const c = String(managed.layer.annotationDisplayState.color.toString()); if (HEX.test(c)) color = c.toLowerCase(); } catch { /* keep */ }
@@ -148,6 +178,16 @@ const STROKE_SHADER = 'void main() {\n' +
   '}\n';
 
 const ID_PREFIX = 'hl_';
+/** A plain point (Click: Point): in a highlight layer, but never a glow. */
+const PLAIN_PREFIX = 'pt_';
+/** A new mark's id: hl_ and the time in base 36, never the same as the last
+ *  one, so two marks landing in the same millisecond (a chain's queue) keep
+ *  their own ids and their order. */
+let lastMarkAt = 0;
+function newMarkId(): string {
+  lastMarkAt = Math.max(Date.now(), lastMarkAt + 1);
+  return `${ID_PREFIX}${lastMarkAt.toString(36)}`;
+}
 const LINE = 1; // AnnotationType.LINE
 const POINT = 0; // AnnotationType.POINT
 const POLYLINE = 4; // AnnotationType.POLYLINE
@@ -354,6 +394,52 @@ export function clearStartMarker(removeLayer = false) {
   try { managed.layer?.localAnnotations?.clear(); } catch { /* not loaded yet */ }
 }
 
+// ── Chain (toknow, report 650) ──────────────────────────────────────────
+// Points A, B, C... placed one after another, like neuroglancer's line tool:
+// each new point is joined to the one before by a straight line at once, in
+// the start layer, while the real stretch is traced in the background. The
+// line goes when its stretch lands (or fails). Only the newest point keeps
+// its gem (HighlightModePanel).
+async function guideSource(style: HighlightStyle): Promise<any> {
+  const viewer = viewerOf();
+  let managed = managedLayer(START_LAYER);
+  if (!managed) {
+    managed = makeLayer(viewer.layerSpecification, START_LAYER, {
+      type: 'annotation', source: 'local://annotations', annotations: [],
+      annotationColor: style.color, pointMarker: 'pyr', pointSize: 1.5, onTop: true,
+    });
+    viewer.layerSpecification.add(managed);
+  }
+  for (let i = 0; i < 60; i++) {
+    const src = managed.layer?.localAnnotations;
+    if (src) {
+      try { managed.layer.annotationDisplayState.color.restoreState(style.color); } catch { /* keep its colour */ }
+      return src;
+    }
+    await new Promise(r => setTimeout(r, 50));
+  }
+  return null;
+}
+/** One point of a chain, shown as a gem where it was placed. */
+export async function showChainPoint(id: string, pick: Pick, style: HighlightStyle): Promise<void> {
+  const src = await guideSource(style);
+  src?.add({ id, type: POINT, point: Float32Array.from(pick.global), properties: [], description: 'A point of the chain being marked' }, true).dispose();
+}
+/** The straight line between two chain points, until its stretch lands. */
+export async function showChainLine(id: string, a: Pick, b: Pick, style: HighlightStyle): Promise<void> {
+  const src = await guideSource(style);
+  src?.add({ id, type: LINE, pointA: Float32Array.from(a.global), pointB: Float32Array.from(b.global), properties: [], description: 'Being traced' }, true).dispose();
+}
+/** Take one chain point or line away. */
+export function removeChainGuide(id: string): void {
+  const src = managedLayer(START_LAYER)?.layer?.localAnnotations;
+  if (!src) return;
+  try {
+    const ref = src.getReference(id);
+    try { if (ref.value) src.delete(ref); } finally { ref.dispose(); }
+  } catch { /* already gone */ }
+}
+
 /** Mark the stretch between two picks. Returns how many path points it has. */
 export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stillWanted: () => boolean = () => true): Promise<number> {
   const viewer = viewerOf();
@@ -391,6 +477,13 @@ export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stil
         : (pathError?.message || 'No path came back between those points. Try two points farther apart.'));
     }
   }
+  // A path of only its two ends is a straight line, whatever the branch does
+  // between them (hi529, report 627: "only color in a straight line"). The
+  // cell's branch map follows the branch, so it goes first there.
+  if (nm.length <= 2 && Math.hypot(...[0, 1, 2].map(i => nm![0][i] - nm![nm!.length - 1][i])) > 1500) {
+    try { return await addBranchHighlight(a, 'toward', style, b, stillWanted, ''); }
+    catch (e) { if (!stillWanted()) return 0; console.warn('[highlight] branch map failed, drawing the straight path:', e); }
+  }
   // Annotation layers live in the viewer's own coordinates.
   const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
   const pts = nm.map(p => Float32Array.from(p.map((v, i) => v / (scalesNm[i] || 1))));
@@ -404,15 +497,21 @@ export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stil
     Math.hypot(...[0, 1, 2].map(i => (p[i] - q[i]) * (scalesNm[i] || 1)));
   const ga = Float32Array.from(a.global), gb = Float32Array.from(b.global);
   if (ga.length === 3 && gb.length === 3 && ga.every(Number.isFinite) && gb.every(Number.isFinite)) {
-    const first = pts[0], last = pts[pts.length - 1];
+    let first = pts[0], last = pts[pts.length - 1];
     const straight = distNm(ga, first) + distNm(gb, last) <= distNm(ga, last) + distNm(gb, first);
     const [head, tail] = straight ? [ga, gb] : [gb, ga];
+    // A piece's middle can lie past the click: the line ran on beyond the
+    // end point and back (hi529, report 627). Such a middle is left out
+    // when the click is nearer the point before it than the middle is.
+    while (pts.length > 2 && distNm(tail, pts[pts.length - 2]) < distNm(pts[pts.length - 1], pts[pts.length - 2])) pts.pop();
+    while (pts.length > 2 && distNm(head, pts[1]) < distNm(pts[0], pts[1])) pts.shift();
+    first = pts[0]; last = pts[pts.length - 1];
     // Skip an end that is already there (a click right on a piece's middle).
     if (distNm(head, first) > 1) pts.unshift(head);
     if (distNm(tail, last) > 1) pts.push(tail);
   }
   const src = await strokeSource(style);
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   const ptsNm = pts.map(p => [0, 1, 2].map(i => p[i] * (scalesNm[i] || 1)));
   addStroke(src, mark, ptsNm.slice(1).map((q, i) => [ptsNm[i], q] as [number[], number[]]), scalesNm, `${style.label}: cell ${a.root}`);
   setLatestMark(mark);
@@ -499,6 +598,47 @@ async function branchGraphOf(layer: SegmentationUserLayer, root: string): Promis
   return graph;
 }
 
+// To soma takes in the soma itself (Ames 2026-12-04: "The soma should also
+// be highlighted"). A stroke ends at one point in the soma, and a soma is far
+// wider than any color's reach. The soma is the thickest part of a cell (the
+// server's max_dt_nm): the thick pieces near the end of the mark are filled
+// whole, each its own block of the volume, which holds all of that piece.
+// Kept in the mark as a point at each block's middle with the block's size in
+// its id (SOMA_BLOCK), so Undo, Clear and a saved view carry it like a stroke.
+const SOMA_NEAR_NM = 15000;
+const SOMA_THICK_SHARE = 0.4;
+const SOMA_BLOCK = /_s\d+b(\d+)x(\d+)x(\d+)$/;
+let thickCache: { root: string; at: number; thick: Map<string, number> } | null = null;
+/** The blocks of the soma at piece `ref`, nanometres [x0, y0, z0, x1, y1, z1];
+ *  none where the dataset keeps no thickness, or no thick piece is near. */
+async function somaBlocks(layer: SegmentationUserLayer, root: string, graph: BranchGraph, ref: string): Promise<number[][]> {
+  const at = graph.points.get(ref);
+  if (!at) return [];
+  let thick = thickCache && thickCache.root === root && Date.now() - thickCache.at < 5 * 60 * 1000 ? thickCache.thick : undefined;
+  if (!thick) {
+    thick = await ngeGrapheneThickness(layer, [...graph.points.keys()]);
+    thickCache = { root, at: Date.now(), thick };
+  }
+  let most = 0;
+  for (const v of thick.values()) if (v > most) most = v;
+  if (!most) return [];
+  const soma: string[] = [];
+  for (const [id, p] of graph.points) {
+    if ((thick.get(id) ?? 0) < most * SOMA_THICK_SHARE) continue;
+    if (Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) <= SOMA_NEAR_NM) soma.push(id);
+  }
+  if (!soma.length) return [];
+  const boxes = await ngeGrapheneBoxesOf(layer, soma);
+  return soma.map(id => boxes.get(id)).filter((b): b is number[] => Array.isArray(b) && b.length === 6);
+}
+function addSomaBlocks(src: any, mark: string, blocks: number[][], scalesNm: number[]) {
+  blocks.forEach((b, k) => {
+    const size = [0, 1, 2].map(i => Math.round(b[i + 3] - b[i]));
+    const point = Float32Array.from([0, 1, 2].map(i => (b[i] + b[i + 3]) / 2 / (scalesNm[i] || 1)));
+    src.add({ id: `${mark}_s${k}b${size.join('x')}`, type: POINT, point, properties: [], description: 'Soma' }, true).dispose();
+  });
+}
+
 /** Thrown when the soma is not known: the panel asks for one more click. */
 export class NeedsSomaSide extends Error {
   constructor() { super(isTouchRef.value ? "Now tap this cell's soma." : "Now Ctrl + click this cell's soma."); }
@@ -561,10 +701,16 @@ export async function addBranchHighlight(a: Pick, way: BranchWay, style: Highlig
   if (segments.length > MAX_BRANCH_STROKES) {
     throw new Error(`That is ${pieces.toLocaleString()} pieces of the cell, too much to mark at once. Pick a point farther out along the branch.`);
   }
+  let soma: number[][] = [];
+  if (way === 'toward' && label === undefined) {
+    try { soma = await somaBlocks(layer, a.root, graph, ref); } catch (e) { console.info('[highlight] the soma is not filled:', e); }
+    if (!stillWanted()) return 0;
+  }
   const src = await strokeSource(style);
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   const what = label ?? (way === 'toward' ? 'to soma' : 'beyond');
   addStroke(src, mark, segments, scalesNm, `${style.label}${what ? ', ' + what : ''}: cell ${a.root}`);
+  addSomaBlocks(src, mark, soma, scalesNm);
   setLatestMark(mark);
   // A soma that was clicked for this is kept for next time.
   if (somaSide && label === undefined) rememberSoma(somaSide, scalesNm);
@@ -612,9 +758,51 @@ export const sharedLabPick = ref<string | null>(null);
  *  "We should at least be able to add more highlight points"). */
 export async function addHighlightSpot(pick: Pick, style: HighlightStyle): Promise<void> {
   const src = await strokeSource(style);
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   src.add({ id: `${mark}_0`, type: POINT, point: Float32Array.from(pick.global), properties: [], description: `${style.label}: cell ${pick.root}` }, true).dispose();
   setLatestMark(mark);
+}
+
+/** One click, a stretch of the branch around it in the color (Ames
+ *  2026-11-24), from the cell's branch map: no start point, no second click.
+ *  Returns how many line pieces were drawn. */
+export async function addHighlightAround(pick: Pick, style: HighlightStyle, reachNm = spotReachNm()): Promise<number> {
+  const viewer = viewerOf();
+  const layer = currentSegLayer()?.layer;
+  if (!(layer instanceof SegmentationUserLayer)) throw new Error('No segmentation layer is open.');
+  refuseTrace();
+  const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
+  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+  const graph = await branchGraphOf(layer, pick.root);
+  let id: string | undefined;
+  try { id = (await ngeGraphenePieceOf(layer, pick.selection)) || undefined; } catch { /* the nearest piece, then */ }
+  const from = id && graph.points.has(id) ? id : nearestPiece(graph, toNm(pick.global))?.id;
+  if (!from) throw new Error('That point is not on a mapped part of this cell.');
+  const segments = stretchAround(graph, from, toNm(pick.global), reachNm);
+  if (!segments.length) throw new Error('No branch was found around that point. Try a spot a little farther along the branch.');
+  const src = await strokeSource(style);
+  const mark = newMarkId();
+  addStroke(src, mark, segments, scalesNm, `${style.label}, one click: cell ${pick.root}`);
+  setLatestMark(mark);
+  return segments.length;
+}
+const SPOT_KEY = 'nge_highlight_spot_um';
+const DEFAULT_SPOT_NM = 3000;
+/** How far along the branch one click colors, each way, in nanometers. */
+export function spotReachNm(): number {
+  try { const v = Number(localStorage.getItem(SPOT_KEY)); if (v > 0) return v * 1000; } catch { /* */ }
+  return DEFAULT_SPOT_NM;
+}
+const ONE_CLICK_KEY = 'nge_highlight_one_click';
+/** Whether a click colors a stretch around itself, instead of starting a two click mark. */
+export function oneClickHighlight(): boolean {
+  try { return localStorage.getItem(ONE_CLICK_KEY) === '1'; } catch { return false; }
+}
+const CHAIN_KEY = 'nge_highlight_chain';
+/** Whether two point marks chain: each new point pairs with the one before
+ *  (toknow, report 650). One click wins when both are set. */
+export function chainHighlight(): boolean {
+  try { return localStorage.getItem(CHAIN_KEY) === '1'; } catch { return false; }
 }
 
 export async function addLabMark(pick: Pick, style: HighlightStyle): Promise<void> {
@@ -669,7 +857,7 @@ async function addLabPoint(kind: MecKind, point: ArrayLike<number>, description:
     for (const ann of src) if (String(ann.id).startsWith(ID_PREFIX)) old.push(String(ann.id));
     for (const id of old) { const ref = src.getReference(id); try { src.delete(ref); } finally { ref.dispose(); } }
   }
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   src.add({ id: `${mark}_0`, type: POINT, point: Float32Array.from(point), properties: [], description }, true).dispose();
   setLatestMark(mark);
 }
@@ -729,7 +917,7 @@ export async function addAxonHighlight(root: string, stillWanted: () => boolean 
   const { segments, pieces } = branchSegments(graph, from, ref, 'away', aisNm);
   if (segments.length > MAX_BRANCH_STROKES) throw new Error(`That is ${pieces.toLocaleString()} pieces, too much to colour at once.`);
   const src = await strokeSource({ key: 'axon', label: AXON_LAYER, layer: AXON_LAYER, color: MEC_AIS.color });
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   addStroke(src, mark, segments, scalesNm, `Axon, beyond the AIS: cell ${root}`);
   setLatestMark(mark);
   return pieces;
@@ -795,7 +983,7 @@ export async function addEdgeMarks(root: string, stillWanted: () => boolean = ()
   const result = { added: fresh.length, already: ends.length - fresh.length, axonOnly: !!only, fromMesh: !graph, closestNm };
   if (!fresh.length || !stillWanted()) return result;
   const src = await labSource(MEC_EDGE);
-  const mark = `${ID_PREFIX}${Date.now().toString(36)}`;
+  const mark = newMarkId();
   fresh.forEach((p, i) => {
     src.add({
       id: `${mark}_${i}`, type: POINT, point: Float32Array.from(p.map((v, k) => v / (scalesNm[k] || 1))), properties: [],
@@ -841,6 +1029,17 @@ function setLatestMark(mark: string | null) {
 (window as any).__ngeHighlightSetLatest = setLatestMark;
 /** Forget the newest mark (the Highlight panel closing). */
 export function clearLatestHighlight() { setLatestMark(null); }
+/** The newest mark made this session, if any (a chain notes which mark each
+ *  of its stretches became, so Undo can take that one). */
+export function latestHighlightMark(): string | null { return latestMark; }
+/** Remove one mark by its id. False when it is not in the view. */
+export function removeHighlightMark(mark: string): boolean {
+  const m = listHighlights().find(x => x.mark === mark);
+  if (!m) return false;
+  removeIds(m.style, m.ids);
+  if (mark === latestMark) setLatestMark(null);
+  return true;
+}
 
 /** Every mark in the view, oldest first, read back from the layers
  *  themselves (so marks restored from a saved view count too). */
@@ -870,8 +1069,7 @@ function removeIds(style: HighlightStyle, ids: string[]) {
 /** How many points placed by hand this session Undo could take. */
 export function handPointsToUndo(): number {
   let n = 0;
-  for (const { src, style } of highlightLayers()) {
-    if (!style.lab) continue;
+  for (const { src } of highlightLayers()) {
     for (const ann of src) if (handPointAt.has(String(ann.id))) n++;
   }
   return n;
@@ -885,7 +1083,6 @@ export function undoHighlight(): boolean {
   const markAt = last ? parseInt(last.mark.slice(ID_PREFIX.length), 36) || 0 : 0;
   let hand: { id: string; style: HighlightStyle; at: number } | null = null;
   for (const { src, style } of highlightLayers()) {
-    if (!style.lab) continue;
     for (const ann of src) {
       const at = handPointAt.get(String(ann.id));
       if (at && at >= markAt && (!hand || at >= hand.at)) hand = { id: String(ann.id), style, at };
@@ -915,7 +1112,24 @@ function cellOfMark(m: { mark: string; style: HighlightStyle }): string {
 }
 
 /** A mark or hand placed point, wherever it is now. */
-export interface TrackedMark { label: string; style: HighlightStyle; ids: string[]; }
+export interface TrackedMark { label: string; style: HighlightStyle; ids: string[]; at?: number[] | null }
+
+/** The supervoxel under a place, by place: a supervoxel never moves, so each
+ *  mark is looked up once. Every lookup is a fetch, and with hundreds of marks
+ *  the "delete its marks?" box came long after the segment went (annkri,
+ *  report 558). */
+const svAtPlace = new Map<string, Promise<string | null>>();
+function cachedSupervoxelAt(at: number[]): Promise<string | null> {
+  const key = at.map(n => Math.round(n * 100) / 100).join(',');
+  let p = svAtPlace.get(key);
+  if (!p) {
+    p = supervoxelAtPlace(at).catch(() => null);
+    p.then(sv => { if (sv == null) svAtPlace.delete(key); });
+    if (svAtPlace.size > 20000) svAtPlace.clear();
+    svAtPlace.set(key, p);
+  }
+  return p;
+}
 
 /** Where an annotation starts, in viewer coordinates. */
 function startOf(ann: any): number[] | null {
@@ -945,9 +1159,12 @@ export async function marksNowOn(roots: string[], stillShown: string[] = [], add
   const madeBefore = (t: number) => addedAt > 0 && t < addedAt;
   for (const m of listHighlights()) {
     if (madeBefore(parseInt(m.mark.slice(ID_PREFIX.length), 36) || 0)) continue;
+    // The mark's first point by its id. It was found by walking every point in
+    // the layer for every mark: with 13,000 points that froze the page for
+    // seconds each time a segment was removed (Nseraf, reports 537 and 538).
     const src = managedLayer(m.style.layer)?.layer?.localAnnotations;
-    let at: number[] | null = null;
-    for (const ann of src ?? []) if (String(ann.id).startsWith(m.mark + '_')) { at = startOf(ann); break; }
+    const first = m.ids[0] ? src?.annotationMap?.get?.(m.ids[0]) : undefined;
+    const at: number[] | null = first ? startOf(first) : null;
     items.push({ label: m.style.label, style: m.style, ids: m.ids, at, cell: cellOfMark(m) });
   }
   for (const { src, style } of highlightLayers()) {
@@ -958,7 +1175,7 @@ export async function marksNowOn(roots: string[], stillShown: string[] = [], add
   }
   for (let i = 0; i < items.length; i += 8) {
     await Promise.all(items.slice(i, i + 8).map(async it => {
-      const sv = it.at ? await supervoxelAtPlace(it.at).catch(() => null) : null;
+      const sv = it.at ? await cachedSupervoxelAt(it.at) : null;
       if (sv && sv !== '0') it.piece = sv;
     }));
   }
@@ -994,7 +1211,7 @@ export async function marksNowOn(roots: string[], stillShown: string[] = [], add
   const out: TrackedMark[] = [];
   for (const it of items) {
     const now = it.piece ? rootOf.get(it.piece) : undefined;
-    if (now ? want.has(now) : (!!it.cell && await descends(it.cell))) out.push({ label: it.label, style: it.style, ids: it.ids });
+    if (now ? want.has(now) : (!!it.cell && await descends(it.cell))) out.push({ label: it.label, style: it.style, ids: it.ids, at: it.at });
   }
   return out;
 }
@@ -1037,35 +1254,154 @@ export function clearHighlights() {
 // whenever the highlight layers change, panel open or not, so marks restored
 // from a saved view tint the cell too.
 
+// ── What each color remembers (annkri 2026-12-01: "make each layer of
+// highlight remember what kind of point it has") ──────────────────────────
+// How its clicks work, how far its color reaches, and how far one click
+// colors each way. A color never changed uses the settings from before this,
+// which were one for all. In this browser.
+export type HighlightClickMode = 'two' | 'chain' | 'one' | 'point';
+interface ColorSettings { mode?: HighlightClickMode; reachNm?: number; spotUm?: number; points?: boolean }
+const BY_COLOR_KEY = 'nge_highlight_by_color';
+let byColor: Record<string, ColorSettings> | null = null;
+/** Set while a tutorial teaches Highlight: every color starts plain, so the
+ *  box's words fit what the player sees, and nothing is read from or written
+ *  to what the player's colors remember. */
+let lesson: { settings: Record<string, ColorSettings>; dim: string[] } | null = null;
+export function setHighlightLesson(on: boolean) {
+  if (on === !!lesson) return;
+  lesson = on ? { settings: {}, dim: [] } : null;
+  document.dispatchEvent(new CustomEvent('nge:highlight-settings'));
+  scheduleTint();
+}
+function colorSettings(): Record<string, ColorSettings> {
+  if (lesson) return lesson.settings;
+  if (byColor) return byColor;
+  try { const v = JSON.parse(localStorage.getItem(BY_COLOR_KEY) || '{}'); byColor = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { byColor = {}; }
+  return byColor!;
+}
+function saveColorSetting(key: string, patch: ColorSettings) {
+  // Read again: another tab may have saved a color since.
+  if (!lesson) byColor = null;
+  const all = colorSettings();
+  all[key] = { ...all[key], ...patch };
+  if (lesson) return;
+  try { localStorage.setItem(BY_COLOR_KEY, JSON.stringify(all)); } catch { /* private mode */ }
+}
+/** Point, in Highlight's Click row, only when Settings turns it on (Ames
+ *  2026-12-05: "I dunno about point ... make it so you can turn it on via
+ *  settings"). Off by default. MEC keeps it: it can't trace. */
+export function highlightPointOn(): boolean {
+  try { return useUserPreferencesStore().prefs.highlightPoint === true; } catch { return false; }
+}
+export function clickModeOf(key: string): HighlightClickMode {
+  const m = colorSettings()[key]?.mode;
+  if (m === 'two' || m === 'chain' || m === 'one' || m === 'point') return m;
+  if (lesson) return 'two';
+  return oneClickHighlight() ? 'one' : chainHighlight() ? 'chain' : 'two';
+}
+export function setClickModeOf(key: string, mode: HighlightClickMode) { saveColorSetting(key, { mode }); }
+/** How far from the path this color's tint reaches, in nanometres. */
+export function reachNmOf(key: string): number {
+  const v = Number(colorSettings()[key]?.reachNm);
+  return v >= 500 && v <= 10000 ? v : lesson ? DEFAULT_REACH_NM : tintRadiusNm();
+}
+export function setReachNmOf(key: string, nm: number) { saveColorSetting(key, { reachNm: Math.round(nm) }); scheduleTint(); }
+/** The color whose Color reach a layer is drawn with: its own, or on MEC the
+ *  lab mark its stretches belong to ("True End highlight", and the axon, which
+ *  is colored beyond the AIS). Those layers are in no color list. */
+function reachKeyOf(style: HighlightStyle): string {
+  if (style.lab || !style.key.startsWith('layer:') || !isMec()) return style.key;
+  if (style.layer === AXON_LAYER) return MEC_AIS.key;
+  return MEC_KINDS.find(k => style.layer === `${k.label} highlight`)?.key ?? style.key;
+}
+/** How far one click colors each way, in micrometres. */
+export function spotUmOf(key: string): number {
+  const v = Number(colorSettings()[key]?.spotUm);
+  return v > 0 && v <= 100 ? v : lesson ? DEFAULT_SPOT_NM / 1000 : spotReachNm() / 1000;
+}
+export function setSpotUmOf(key: string, um: number) { saveColorSetting(key, { spotUm: um }); }
+/** Highlight + annotation (Ames 2026-12-02): each click that makes a mark in
+ *  this color also leaves a plain point there. Off unless chosen. */
+export function clickPointsOf(key: string): boolean { return colorSettings()[key]?.points === true; }
+export function setClickPointsOf(key: string, on: boolean) { saveColorSetting(key, { points: on }); }
+/** A click point's id: the mark's own id and _c, so Undo, Clear all and a
+ *  chain's Undo take it with its mark. It never glows. */
+const CLICK_POINT = /_c\d+$/;
+/** Leave a plain point at each click that made the newest mark, when the
+ *  color asks for them. `before` is the newest mark before the clicks were
+ *  traced: nothing is added if no new mark was made. */
+export function addClickPoints(style: HighlightStyle, before: string | null, picks: Pick[]): void {
+  if (style.lab || !picks.length || !clickPointsOf(style.key)) return;
+  const mark = latestMark;
+  if (!mark || mark === before) return;
+  const src = managedLayer(style.layer)?.layer?.localAnnotations;
+  if (!src) return;
+  gemPoints(style);
+  picks.forEach((p, i) => {
+    src.add({ id: `${mark}_c${i}`, type: POINT, point: Float32Array.from(p.global), properties: [], description: `${style.label} click` }, true).dispose();
+  });
+}
+
+/** A point in a color's layer is a Pyr gem in 3D, like the start point: as
+ *  the regular dot it sat half inside the branch and could not be seen
+ *  (Ames 2026-12-04). A layer the player gave its own marker or size keeps it. */
+function gemPoints(style: HighlightStyle) {
+  const ds = managedLayer(style.layer)?.layer?.annotationDisplayState;
+  if (!ds?.ngeMarker || ds.ngeMarker.value !== 'dot' || ds.ngeSize?.value !== 1) return;
+  ds.ngeMarker.value = 'pyr';
+  ds.ngeSize.value = 1.5;
+}
+
+/** A plain point, no glow, in the color's own layer (annkri 2026-12-01). It
+ *  shows in 2D and in 3D, and Undo takes it like any point placed by hand. */
+export async function addPlainPoint(pick: Pick, style: HighlightStyle): Promise<void> {
+  const src = await strokeSource(style);
+  gemPoints(style);
+  const id = `${PLAIN_PREFIX}${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`;
+  handPointAt.set(id, Date.now());
+  src.add({ id, type: POINT, point: Float32Array.from(pick.global), properties: [], description: style.label }, true).dispose();
+}
+
 const TINT_KEY = 'nge_highlight_tint_nm';
+const DEFAULT_REACH_NM = 2500;
 const DIM_KEY = 'nge_highlight_dim_checked';
 /** Dim checked (Ames 2026-11-02: "hide what's done could be cool!"): the
  *  stretches marked Checked are drawn as a dim grey on the cell instead of
  *  their colour, so what is left to check stands out, with the Lantern on or
  *  off. Off by default; remembered in this browser. */
-export function dimChecked(): boolean {
-  try { return localStorage.getItem(DIM_KEY) === '1'; } catch { return false; }
+// Dim lasts for this visit only (Ames 2026-11-24: Highlight kept opening on
+// Dim, a choice remembered from long before). A new visit opens on Color.
+try { localStorage.removeItem(DIM_KEY); } catch { /* */ }
+/** The colors dimmed this visit, by key. Saved as '1' before it was one color's
+ *  choice, when it was Checked only. */
+function dimKeys(): string[] {
+  if (lesson) return lesson.dim;
+  try {
+    const raw = sessionStorage.getItem(DIM_KEY);
+    if (raw === '1') return ['checked'];
+    const v = JSON.parse(raw || '[]');
+    return Array.isArray(v) ? v.filter(k => typeof k === 'string') : [];
+  } catch { return []; }
 }
-export function setDimChecked(on: boolean) {
-  try { localStorage.setItem(DIM_KEY, on ? '1' : '0'); } catch { /* */ }
+export function isDimmed(key: string): boolean { return dimKeys().includes(key); }
+export function setDimmedOf(key: string, on: boolean) {
+  const next = dimKeys().filter(k => k !== key);
+  if (on) next.push(key);
+  if (lesson) { lesson.dim = next; scheduleTint(); return; }
+  try { sessionStorage.setItem(DIM_KEY, JSON.stringify(next)); } catch { /* */ }
   scheduleTint();
 }
 /** How far from the path the tint reaches, in nanometres. */
 export function tintRadiusNm(): number {
   try { const v = Number(localStorage.getItem(TINT_KEY)); if (v >= 500 && v <= 10000) return v; } catch { /* */ }
-  return 2500;
-}
-export function setTintRadiusNm(nm: number) {
-  try { localStorage.setItem(TINT_KEY, String(Math.round(nm))); } catch { /* */ }
-  scheduleTint();
+  return DEFAULT_REACH_NM;
 }
 /** Whether your highlights are showing. A highlight lives in a layer of its
  *  own, so this is those layers being switched on: the same thing as the eye
  *  on each layer's tab, for all of them at once. Off hides the strokes in 2D
  *  and the colour on the cell in 3D, and nothing is deleted. */
 export function highlightsShown(): boolean {
-  // The lab's MEC layers are switched from their own tabs, not from here.
-  const layers = highlightLayers().filter(l => !l.style.lab);
+  const layers = switchedLayers();
   return !layers.length || layers.some(l => l.managed.visible !== false);
 }
 /** Calls back whenever a layer is added, removed, shown or hidden. */
@@ -1075,9 +1411,16 @@ export function onLayersChanged(cb: () => void): () => void {
   signal.add(cb);
   return () => { signal.remove(cb); };
 }
+/** The layers Show / Hide switches: the player's own colors. A lab layer
+ *  counts too when one of the player's colors paints into it, as Checked does
+ *  on MEC (toknow, report 709: Hide left Checked showing). The lab's other
+ *  layers are switched from their own tabs. */
+function switchedLayers() {
+  const mine = new Set(highlightStyles().filter(st => !st.lab).map(st => layerKey(st.layer)));
+  return highlightLayers().filter(l => !l.style.lab || mine.has(layerKey(l.managed.name)));
+}
 export function setHighlightsShown(on: boolean) {
-  for (const { managed, style } of highlightLayers()) {
-    if (style.lab) continue;
+  for (const { managed } of switchedLayers()) {
     if ((managed.visible !== false) !== on) managed.setVisible(on);
   }
   scheduleTint();
@@ -1110,10 +1453,18 @@ function buildTint(): NgeMeshTint | null {
   const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).slice(0, 3).map(x => x / 1e-9);
   if (scalesNm.length < 3) return null;
   // Every stroke segment, in nanometres.
-  const segs: { a: number[]; b: number[]; rgb: number[]; latest?: boolean; ball?: boolean }[] = [];
+  const segs: { a: number[]; b: number[]; rgb: number[]; latest?: boolean; ball?: boolean; reach?: number }[] = [];
+  // A To soma mark's soma, filled block by block (SOMA_BLOCK).
+  const markBoxes: ExtraTintBox[] = [];
+  // Dimmed colors are all painted in one of their colors, the one the mesh
+  // shader then turns gray.
+  const dimmedHere = dimKeys();
+  const dimHex = highlightStyles().find(s => dimmedHere.includes(s.key))?.color;
+  const dimRgb = dimHex && HEX.test(dimHex) ? hexRgb(dimHex) : null;
   for (const { managed, src, style } of highlightLayers()) {
     if (managed.visible === false) continue;
-    const rgb = hexRgb(style.color);
+    const reach = reachNmOf(reachKeyOf(style));
+    const rgb = dimRgb && dimmedHere.includes(style.key) ? dimRgb : hexRgb(style.color);
     // The newest mark, lifted toward white so it reads apart from older ones.
     const rgbLatest = rgb.map(c => Math.round(c + (255 - c) * LATEST_LIFT));
     const latestPrefix = latestMark ? `${latestMark}_` : null;
@@ -1122,43 +1473,54 @@ function buildTint(): NgeMeshTint | null {
       if (style.lab) {
         if (ann.type !== POINT || !ann.point) continue;
         const p = [0, 1, 2].map(i => ann.point[i] * scalesNm[i]);
-        segs.push({ a: p, b: p, rgb, ball: true });
+        segs.push({ a: p, b: p, rgb, ball: true, reach });
         continue;
       }
-      if (!String(ann.id).startsWith(ID_PREFIX)) continue;
+      if (!String(ann.id).startsWith(ID_PREFIX) || CLICK_POINT.test(String(ann.id))) continue;
       const isLatest = latestPrefix !== null && String(ann.id).startsWith(latestPrefix);
+      const block = ann.type === POINT && ann.point ? SOMA_BLOCK.exec(String(ann.id)) : null;
+      if (block) {
+        const c = [0, 1, 2].map(i => ann.point[i] * scalesNm[i]);
+        const half = [1, 2, 3].map(i => Number(block[i]) / 2);
+        markBoxes.push({ box: [0, 1, 2].map(i => c[i] - half[i]).concat([0, 1, 2].map(i => c[i] + half[i])), rgb: isLatest ? rgbLatest : rgb });
+        continue;
+      }
       // A highlight spot (where the server can't trace, MEC): a glow there.
       if (ann.type === POINT && ann.point) {
         const p = [0, 1, 2].map(i => ann.point[i] * scalesNm[i]);
-        segs.push({ a: p, b: p, rgb: isLatest ? rgbLatest : rgb, latest: isLatest, ball: true });
+        segs.push({ a: p, b: p, rgb: isLatest ? rgbLatest : rgb, latest: isLatest, ball: true, reach });
         continue;
       }
       if (ann.type === POLYLINE && ann.points) {
         const rgbHere = isLatest ? rgbLatest : rgb;
         const ps = (ann.points as ArrayLike<number>[]).map(q => [0, 1, 2].map(i => q[i] * scalesNm[i]));
-        for (let k = 0; k + 1 < ps.length; k++) segs.push({ a: ps[k], b: ps[k + 1], rgb: rgbHere, latest: isLatest });
+        for (let k = 0; k + 1 < ps.length; k++) segs.push({ a: ps[k], b: ps[k + 1], rgb: rgbHere, latest: isLatest, reach });
         continue;
       }
       if (ann.type !== LINE) continue;
       segs.push({
         a: [0, 1, 2].map(i => ann.pointA[i] * scalesNm[i]),
-        b: [0, 1, 2].map(i => ann.pointB[i] * scalesNm[i]), rgb: isLatest ? rgbLatest : rgb, latest: isLatest,
+        b: [0, 1, 2].map(i => ann.pointB[i] * scalesNm[i]), rgb: isLatest ? rgbLatest : rgb, latest: isLatest, reach,
       });
     }
   }
   // The cut preview's two sides, over any highlight on the same stretch.
   for (const l of extraTintLines) segs.push({ a: l.a, b: l.b, rgb: l.rgb });
-  if (!segs.length && !extraTintBoxes.length) return null;
-  const r = tintRadiusNm();
+  // The cut preview's blocks last: over a soma's.
+  const boxes = [...markBoxes, ...extraTintBoxes];
+  if (!segs.length && !boxes.length) return null;
+  const base = tintRadiusNm();
+  const reachOf = (s: { ball?: boolean; reach?: number }) => (s.reach ?? base) * (s.ball ? BALL_SCALE : 1);
+  // The finest reach sets the grid, so a narrow color keeps a clean edge.
+  const r = Math.min(...new Set(segs.map(s => s.reach ?? base)), segs.length ? Infinity : base);
   // A mark at a branch end glows a little wider than a stroke, so the end
-  // reads as marked from a distance.
-  const rBall = r * BALL_SCALE;
+  // reads as marked from a distance (reachOf).
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const s of segs) for (const p of [s.a, s.b]) for (let i = 0; i < 3; i++) {
-    const rr = s.ball ? rBall : r;
+    const rr = reachOf(s);
     lo[i] = Math.min(lo[i], p[i] - rr); hi[i] = Math.max(hi[i], p[i] + rr);
   }
-  for (const b of extraTintBoxes) for (let i = 0; i < 3; i++) {
+  for (const b of boxes) for (let i = 0; i < 3; i++) {
     lo[i] = Math.min(lo[i], b.box[i]); hi[i] = Math.max(hi[i], b.box[i + 3]);
   }
   const ext = [0, 1, 2].map(i => hi[i] - lo[i]);
@@ -1168,11 +1530,9 @@ function buildTint(): NgeMeshTint | null {
   while (Math.max(...dims) > 1024) { cell *= 1.25; dims = ext.map(e => Math.max(2, Math.ceil(e / cell))); }
   const [nx, ny, nz] = dims;
   const data = new Uint8Array(nx * ny * nz * 4);
-  const soft = Math.max(cell, r * 0.3);   // feathered edge
-  const rLine = r;
   // Blocks first, at full strength; a highlight stroke painted after still
   // shows on top where it is the stronger mark.
-  for (const b of extraTintBoxes) {
+  for (const b of boxes) {
     const i0 = [0, 1, 2].map(i => Math.max(0, Math.floor((b.box[i] - lo[i]) / cell)));
     const i1 = [0, 1, 2].map(i => Math.min(dims[i] - 1, Math.ceil((b.box[i + 3] - lo[i]) / cell) - 1));
     for (let z = i0[2]; z <= i1[2]; z++) for (let y = i0[1]; y <= i1[1]; y++) {
@@ -1187,7 +1547,8 @@ function buildTint(): NgeMeshTint | null {
   segs.sort((x, y) => Number(!!x.latest) - Number(!!y.latest));
   for (const s of segs) {
     const { a, b, rgb } = s;
-    const r = s.ball ? rBall : rLine;
+    const r = reachOf(s);
+    const soft = Math.max(cell, (s.reach ?? base) * 0.3);   // feathered edge
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1;
     const i0 = [0, 1, 2].map(i => Math.max(0, Math.floor((Math.min(a[i], b[i]) - r - lo[i]) / cell)));
@@ -1223,11 +1584,10 @@ function buildTint(): NgeMeshTint | null {
     m[12 + i] = -lo[i] / (dims[i] * cell);
   }
   // For checking from the console and in tests.
-  (window as any).__ngeHighlightTint = { segments: segs.length, boxes: extraTintBoxes.length, dims: [nx, ny, nz], cellNm: cell, radiusNm: r };
+  (window as any).__ngeHighlightTint = { segments: segs.length, boxes: boxes.length, dims: [nx, ny, nz], cellNm: cell, radiusNm: r };
   const glowSeg = segs.find(s => s.latest);
   const glow = glowSeg ? glowSeg.rgb.map(c => c / 255) as [number, number, number] : undefined;
-  const checked = dimChecked() ? highlightStyles().find(s => s.key === 'checked')?.color : undefined;
-  const dim = checked && HEX.test(checked) ? hexRgb(checked).map(c => c / 255) as [number, number, number] : undefined;
+  const dim = dimRgb ? dimRgb.map(c => c / 255) as [number, number, number] : undefined;
   return { data, dims: [nx, ny, nz], gridFromGlobal: m, glow, dim };
 }
 
@@ -1250,11 +1610,12 @@ function tintSignature(): string {
   const num = (v: number) => { h = Math.imul(h ^ (Math.round(v * 64) | 0), 16777619); n++; };
   const str = (s: string) => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); n++; };
   try { for (const s of viewer.coordinateSpace.value.scales as Float64Array) num(s / 1e-9); } catch { /* none */ }
-  str(String(latestMark)); num(tintRadiusNm()); str(String(dimChecked()));
-  str(String(highlightStyles().find(s => s.key === 'checked')?.color));
+  str(String(latestMark)); num(tintRadiusNm()); str(dimKeys().join());
+  str(highlightStyles().map(s => s.color).join());
   for (const { managed, src, style } of highlightLayers()) {
     if (managed.visible === false) continue;
     str(`${style.key}|${style.color}|${style.lab ? 1 : 0}`);
+    num(reachNmOf(reachKeyOf(style)));
     // A mark added, moved or removed counts up the layer's change counter:
     // that says as much as reading every mark (Nseraf has 14,000).
     const count = (src as any)?.changed?.count;
@@ -1332,6 +1693,10 @@ export function startHighlightTint(viewer: any) {
       // The lab's points stay in sight in 3D, as the lab placed them.
       if (style.lab || styled.has(src)) continue;
       styled.add(src);
+      // A view saved with its highlights hidden opens with them shown (Ames
+      // 2026-11-24: "I switched off of it yesterday and then today it was on
+      // as default again"). Hiding one later in the visit stays as chosen.
+      try { if (managed.visible === false) managed.setVisible(true); } catch { /* */ }
       // With the surface tinted, the stroke itself is not drawn in 3D; it
       // still marks the path in the 2D views.
       try {

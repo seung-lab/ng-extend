@@ -8,6 +8,7 @@
  *   cells   mapping: proofread a cell's shape (bipolar cells on Retina, or a
  *           Sandbox cell before edit access), Complete to finish it.
  *   quests  annotating: the Cilia Quest, Submit to finish it.
+ *   fragments  Lost Fragments (Retina, test sites for now): Submit, then the next one.
  *
  * Where it starts: the Play button at the top left of the view (PlayButton),
  * "Play here" on the Cell Library's Available and Quests tabs, and the
@@ -20,15 +21,18 @@
  * Cell Library takes once its cells are in: go to (or claim) a task now.
  */
 import { reactive } from 'vue';
-import { DATASETS, findDatasetBySegName, currentSegLayerName, canonicalDataset, segLayerName, switchToDataset, type DatasetEntry } from '../datasets';
-import { datasetAccess } from './dataset_access';
+import { DATASETS, findDatasetBySegName, findDatasetByCanonical, currentSegLayerName, canonicalDataset, segLayerName, switchToDataset, type DatasetEntry } from '../datasets';
+import { datasetAccess, loadDatasetPermissions, refreshDatasetPermissions } from './dataset_access';
 import { startDatasetTransition, transitionDone } from './dataset_transition';
 import { skipNextViewRestoreOffer } from './view_autosave';
-import { QUEST_DATASET } from '../annotation_quests';
+import { QUEST_DATASET, QUEST_V2, QUEST_TITLE, QUEST_V2_TITLE, questPicked } from '../annotation_quests';
 import { useProofreadingBackendStore } from '../store';
 import { trainingLeft, openTraining } from './play_training';
+import { ON_TEST_SITE } from '../hunt';
 
-export type PlayKind = 'cells' | 'quests';
+export type PlayKind = 'cells' | 'quests' | 'fragments';
+const KINDS: PlayKind[] = ['cells', 'quests', 'fragments'];
+const isKind = (v: unknown): v is PlayKind => KINDS.includes(v as PlayKind);
 
 const KIND_KEY = 'nge-play-kind';
 const ON_KEY = 'nge_play_on';
@@ -38,7 +42,7 @@ const FRESH_MS = 3 * 60_000;  // a dataset switch can reload the page
 function readOn(): PlayKind | null {
   try {
     const v = sessionStorage.getItem(ON_KEY);
-    return v === 'cells' || v === 'quests' ? v : null;
+    return isKind(v) ? v : null;
   } catch { return null; }
 }
 
@@ -52,7 +56,7 @@ export const play = reactive({
 export function savedKind(): PlayKind | null {
   try {
     const v = localStorage.getItem(KIND_KEY);
-    return v === 'cells' || v === 'quests' ? v : null;
+    return isKind(v) ? v : null;
   } catch { return null; }
 }
 function keepKind(k: PlayKind) { try { localStorage.setItem(KIND_KEY, k); } catch { /* private window */ } }
@@ -69,7 +73,7 @@ export function stopPlay() {
 }
 
 /** Ask the Cell Library to go to (or claim) a task of this kind. */
-function askEnter(k: PlayKind) {
+export function askEnter(k: PlayKind) {
   try { sessionStorage.setItem(ENTER_KEY, JSON.stringify({ kind: k, at: Date.now() })); } catch { /* the library just opens */ }
 }
 /** The Cell Library takes the note once: the kind to enter, or null. */
@@ -78,7 +82,7 @@ export function takePlayEnter(): PlayKind | null {
     const w = JSON.parse(sessionStorage.getItem(ENTER_KEY) || 'null');
     sessionStorage.removeItem(ENTER_KEY);
     if (!w || Date.now() - (w.at || 0) > FRESH_MS) return null;
-    return w.kind === 'cells' || w.kind === 'quests' ? w.kind : null;
+    return isKind(w.kind) ? w.kind : null;
   } catch { return null; }
 }
 
@@ -87,28 +91,73 @@ const isAdmin = () => { try { return !!useProofreadingBackendStore().isAdmin; } 
 const canClaimOn = (ds: DatasetEntry | undefined) => !!ds && (isAdmin() || datasetAccess(ds.caveDataset) === 'edit');
 const RETINA = () => DATASETS.find(d => d.id === 'stroeh_mouse_retina');
 const SANDBOX = () => DATASETS.find(d => d.id === 'pinky_sandbox');
-export function datasetHere(): DatasetEntry | undefined { return findDatasetBySegName(currentSegLayerName()); }
+/** The dataset on screen, by the same rule as the top bar's "Data:" name
+ *  (datasetAbbrev): the exact layer name, else any name for the same dataset.
+ *  A Sandbox view whose layer has another pinky name said "Data: Sandbox" up
+ *  top while Play went to Retina (Ames 2026-11-12). */
+export function datasetHere(): DatasetEntry | undefined {
+  const name = currentSegLayerName();
+  return findDatasetBySegName(name) ?? (name ? findDatasetByCanonical(canonicalDataset(name)) : undefined);
+}
 const isQuestDataset = (ds: DatasetEntry | undefined) => !!ds && canonicalDataset(segLayerName(ds)) === QUEST_DATASET;
 
 /** Can this player annotate quests? They need edit access on Retina. */
 export function canQuest(): boolean { return canClaimOn(RETINA()); }
+/** Can this player see Retina at all? Glia Quest's first stage (is it a glia,
+ *  yes or no) needs only view access (Ames 2026-11-19). */
+export function canViewRetina(): boolean {
+  const ds = RETINA();
+  if (!ds) return false;
+  if (isAdmin()) return true;
+  const a = datasetAccess(ds.caveDataset);
+  return a === 'edit' || a === 'view';
+}
+/** The Retina hub (Ames 2026-11-19: one "Start playing" card with BC
+ *  Challenge, Lost Fragments, Cilia Quest and Glia Quest): every test site,
+ *  and admins on live ("Admins only" while saves stay in the browser). */
+export function retinaHub(): boolean { return ON_TEST_SITE || isAdmin() || fragmentTester(); }
+/** Players let into the Lost Fragments preview on live, beside admins, by
+ *  Pyr user id (Ames 2026-11-19: "open up Lost Fragments to Jan Lause"). */
+const FRAGMENT_TESTERS = new Set<string>([
+  '5bb0310a-b42d-4d13-937f-eab620794949',  // Jan Lause (jan_lause)
+]);
+/** Open to every player with edit access on Retina (Ames 2026-11-20: "let's
+ *  get the Lost Fragments deployed!"). */
+const FRAGMENTS_OPEN = true;
+export function fragmentTester(): boolean {
+  if (FRAGMENTS_OPEN && canQuest()) return true;
+  try { return FRAGMENT_TESTERS.has(String(useProofreadingBackendStore().userId || '')); } catch { return false; }
+}
 
 /** Where mapping happens for this player: the dataset on screen when it has
  *  cells to claim and they may edit it (MEC, say), else Retina's bipolar
  *  cells, else the Sandbox before edit access. */
 export function mappingDataset(): DatasetEntry | undefined {
   const here = datasetHere();
-  if (here?.cellTasks && here.section !== 'viewonly' && canClaimOn(here)) return here;
+  // Before CAVE has answered, the cell dataset on screen is where to play:
+  // "unknown" never locks anything (hi529 2026-11-14, just let into MEC, was
+  // sent to Retina by Play while the answer was on its way).
+  if (here?.cellTasks && here.section !== 'viewonly' && (canClaimOn(here) || datasetAccess(here.caveDataset) === 'unknown')) return here;
   const retina = RETINA();
   if (canClaimOn(retina)) return retina;
   return SANDBOX();
+}
+
+/** Hear from CAVE (at most 4 s each) before Play picks the dataset, and ask
+ *  again when the cell dataset on screen is not editable by what this page
+ *  heard: access may have been granted since (an MEC invite). */
+export async function settleAccess() {
+  const wait = (p: Promise<void>) => Promise.race([p, new Promise<void>(r => setTimeout(r, 4000))]);
+  await wait(loadDatasetPermissions());
+  const here = datasetHere();
+  if (here?.cellTasks && here.section !== 'viewonly' && !canClaimOn(here)) await wait(refreshDatasetPermissions());
 }
 
 /** "Bipolar cells on Retina", "cells in the Sandbox", for the choice card. */
 export function mappingWhere(): string {
   const ds = mappingDataset();
   if (!ds) return '';
-  if (ds.id === 'pinky_sandbox') return 'Sandbox cells, for practice';
+  if (ds.id === 'pinky_sandbox') return 'Training Sim cells';
   if (ds.id === 'stroeh_mouse_retina') return 'Bipolar cells on Retina';
   return `Cells on ${ds.shortLabel || ds.label}`;
 }
@@ -120,9 +169,15 @@ export function mappingWhere(): string {
  */
 export async function startPlay(k: PlayKind, on?: DatasetEntry, justOpen = false): Promise<boolean> {
   play.choosing = false;
-  const target = on ?? (k === 'quests' ? RETINA() : mappingDataset());
+  if (!on && k === 'cells') await settleAccess();
+  const onRetina = k === 'quests' || k === 'fragments';
+  const target = on ?? (onRetina ? RETINA() : mappingDataset());
   if (!target) return false;
-  if (k === 'quests' && !canQuest()) return false;
+  // Just after a page load access is not known yet: wait for it, or Start
+  // playing did nothing at all (Kim Fenley, report 702).
+  if (onRetina && !canQuest()) await settleAccess();
+  if (onRetina && !canQuest()) return false;
+  if (k === 'fragments' && !retinaHub()) return false;
   // Tutorials still to do come first (Ames 2026-11-12): Play carries on the training.
   if (!justOpen) {
     const t = await trainingLeft();
@@ -130,9 +185,9 @@ export async function startPlay(k: PlayKind, on?: DatasetEntry, justOpen = false
   }
   if (!justOpen) { keepKind(k); setOn(k); }
   askEnter(k);
-  const tab = k === 'quests' ? 'quests' : 'available';
+  const tab = k === 'quests' ? 'quests' : k === 'fragments' ? 'orphans' : 'available';
   const here = datasetHere();
-  const already = here && (here.id === target.id || (k === 'quests' && isQuestDataset(here)));
+  const already = here && (here.id === target.id || (onRetina && isQuestDataset(here)));
   if (already) {
     document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab, play: k } }));
     return true;
@@ -165,10 +220,11 @@ export function openMyCell(ds: DatasetEntry): Promise<boolean> { return startPla
 
 /** What is being played, for the top bar: "BC Challenge", "Cilia Quest". */
 export function playLabel(): string {
-  if (play.on === 'quests') return 'Cilia Quest';
+  if (play.on === 'quests') return questPicked.key === QUEST_V2 ? QUEST_V2_TITLE : QUEST_TITLE;
+  if (play.on === 'fragments') return 'Lost Fragments';
   const ds = mappingDataset();
   if (ds?.id === 'stroeh_mouse_retina') return 'BC Challenge';
-  if (ds?.id === 'pinky_sandbox') return 'Sandbox practice';
+  if (ds?.id === 'pinky_sandbox') return 'Training Sim';
   return ds ? `${ds.shortLabel || ds.label} mapping` : 'Mapping';
 }
 
@@ -176,16 +232,28 @@ export function playLabel(): string {
  *  where the quests are, to a player who may do them. On any other dataset
  *  (the Sandbox, MEC) Play just starts mapping there (Ames 2026-11-12: "if I'm
  *  in the sandbox ... it should just start me playing in the sandbox"). */
-export function offersChoice(): boolean { return isQuestDataset(datasetHere()) && canQuest(); }
+export function offersChoice(): boolean {
+  return isQuestDataset(datasetHere()) && (canQuest() || (retinaHub() && canViewRetina()));
+}
 
 /** The Play button: straight in with the kind last chosen, else the card. */
-export function pressPlay() {
-  if (!offersChoice()) { void startPlay('cells'); return; }
+export function pressPlay(): Promise<boolean> | null {
+  // Just after a page load the player's access is not known yet: wait for it,
+  // or Lost Fragments and Cilia Quest fell back to BC Challenge (Ames 2026-11-21).
+  const was = savedKind();
+  if (was && was !== 'cells' && !canQuest() && !accessSettled) {
+    return settleAccess().then(() => { accessSettled = true; return pressPlay() ?? false; });
+  }
+  if (!offersChoice()) return startPlay('cells');
   const k = savedKind();
-  if (k && (k === 'cells' || canQuest())) { void startPlay(k); return; }
+  // A view only player in the hub sees the card: Glia Quest is theirs to play.
+  if (k && canQuest() && (k !== 'fragments' || retinaHub())) return startPlay(k);
+  if (k === 'cells' && !retinaHub()) return startPlay(k);
   play.choosing = true;
+  return null;
 }
 /** Open the choice card to change the kind; off Retina, just play here. */
+let accessSettled = false;
 export function choosePlay() {
   if (!offersChoice()) { void startPlay('cells'); return; }
   play.choosing = true;

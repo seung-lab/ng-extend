@@ -43,6 +43,10 @@ const BRAX = 'https://raw.githubusercontent.com/seung-lab/ng-extend/ee4677eeb1a5
 // Fly neurons by neurotransmitter on access granted (Ames 2026-10-16), pinned the same way.
 const GRANTED = 'https://raw.githubusercontent.com/seung-lab/ng-extend/18309c4c1fc327d83e7dfff540f83485f8bf52b9/static/access/fly-neurons-by-neurotransmitter.jpg';
 const GRANTED_TITLE = '🎉 Congratulations! Your edit access has been granted!';
+// Ames 2026-11-14: "tells players they can start playing in retina to see the
+// different brain mapping challenges". The two Play offers on the Retina.
+const RETINA_PLAY = '**Start playing in the Retina to see its brain mapping challenges.** Press Play to choose one: '
+  + 'proofread bipolar cells in the BC Challenge, or mark the cilium on starburst cells in Cilia Quests.';
 // The open padlock on a dataset grant (Ames 2026-10-28).
 const DATASET_GRANTED = 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/access/access-granted.png';
 // The closed padlock on a dataset request, in the admins' bell (Ames 2026-10-28).
@@ -261,7 +265,7 @@ async function submit(args, {sb, me, who, notifyReviewers, postSlack}) {
   const again = tries > 1 ? ` (try ${tries})` : '';
   if (notifyReviewers) {
     try { await notifyReviewers({image: IMAGE.request, title: `🔬 Retina access request from ${name}${again}`,
-      body: `${name} sent 7 cut and 3 merge examples for retina access${again}. Click here to review them in the Admin Hub, Access requests.`}); }
+      body: `${name} sent 7 cut and 3 merge examples for retina access${again}. Click this note to open their card on the Access page.`}); }
     catch (e) { console.warn('[access] reviewers were not told:', e && e.message); }
   }
   if (postSlack) {
@@ -384,7 +388,7 @@ async function decide(args, {sb, me, isAdmin, notifyPlayer, grantCave}) {
   if (notifyPlayer) {
     const title = outcome === 'invited' ? GRANTED_TITLE : '🔬 Notes on your retina access request';
     const body = outcome === 'invited'
-      ? `Your ten examples looked great. The EyeWire II retina is now open to you for editing, and every cell you proofread there becomes part of a real map of the retina.${note ? `\n\n${note}` : ''}\n\nIf the retina still says View only, sign out of Pyr and back in. Thank you for doing science with us!`
+      ? `Your ten examples looked great. The EyeWire II retina is now open to you for editing, and every cell you proofread there becomes part of a real map of the retina.\n\n${RETINA_PLAY}${note ? `\n\n${note}` : ''}\n\nIf the retina still says View only, sign out of Pyr and back in. Thank you for doing science with us!\n\n[Play in the Retina ›](#nge-open-dataset=stroeh_mouse_retina)`
       : `A reviewer looked at your ten examples and would like ${redos === 1 ? 'one' : redos} again.${note ? `\n\n${note}` : ''}\n\nClick here, or open the menu and Ask for Edit Access, to see the notes on each one.`;
     try { await notifyPlayer({userId: request.user_id, title, body, image: outcome === 'invited' ? IMAGE.invited : IMAGE.notes}); }
     catch (e) { console.warn('[access] the player was not told:', e && e.message); }
@@ -494,7 +498,8 @@ async function readGrantedBells(args, io) {
 const BETA_CATEGORY = 'Beta access';
 const BETA_BELL = '🔑 Beta access request';
 // Clicking the bell opens Admin Hub, Pilot testers, Beta requests (Ames 2026-10-26).
-const LET_IN = 'Click this note, then Let them in.';
+// Ames 2026-11-17: notes open their card on the Access page.
+const LET_IN = 'Click this note to open their card on the Access page, then Let them in.';
 /**
  * Has this player a Beta request still open? Their newest one counts. A
  * request an admin removed (Admin Hub, Beta requests) or dismissed on the
@@ -518,8 +523,29 @@ async function betaRequested(sb, me, io = {}) {
   } catch (e) { /* no triage row: the request stands */ }
   return true;
 }
+// Everyone let into the beta can see Retina (Ames 2026-11-19: "yes access
+// when they're in the beta"): the first time a pilot signs in without view
+// access, Pyr adds them to Eyewire_2_View. Asked once per player per server.
+const RETINA_VIEW_GROUP = 202;
+const viewTried = new Set();
+async function giveRetinaView(io) {
+  const caveId = Number(io.who && io.who.caveId);
+  if (!io.isPilot || !Number.isSafeInteger(caveId) || caveId <= 0 || viewTried.has(caveId)) return false;
+  if (!io.retinaAccess || !io.grantCave) return false;
+  viewTried.add(caveId);
+  const has = await io.retinaAccess();
+  if (has === null || has.includes('view') || has.includes('edit')) return false;
+  const r = await io.grantCave(caveId, RETINA_VIEW_GROUP);
+  if (!r || !r.ok) { viewTried.delete(caveId); return false; }
+  return !r.already;
+}
 async function betaStatus(a, io) {
-  if (io.isAdmin || io.isPilot) return {invited: true, requested: false};
+  if (io.isAdmin) return {invited: true, requested: false};
+  if (io.isPilot) {
+    let viewGranted = false;
+    try { viewGranted = await giveRetinaView(io); } catch (e) { /* they are in either way */ }
+    return {invited: true, requested: false, ...(viewGranted ? {viewGranted: true} : {})};
+  }
   return {invited: false, requested: await betaRequested(io.sb, io.me, io)};
 }
 // What a player types is checked hard (Ames 2026-10-24: "Make sure it's
@@ -596,10 +622,9 @@ async function beta(a, io) {
 // not a Google account, and Pyr signs in with Google. "I don't want them
 // replying with a gmail to me, I want them to use the site": the blocked
 // screen asks for the email the invite reached, and if it is on Pilot
-// testers the Google account they signed in with is added at once. An
-// invite email is not a secret, so each invite brings in one account, only
-// while nobody has joined under the invite itself, and every admin is told.
-// Anything else becomes a Beta request for an admin to look at.
+// testers the request goes to the admins marked as an invited tester on
+// another Google account. An invite email is not a secret, so naming one
+// never lets an account in by itself: an admin adds it.
 //   access.linkInvite  a player not on the list: {email} the invite reached.
 const LINKED_PREFIX = 'Linked to invite: ';
 // Its own category, so no triage card: the player is already in and nothing
@@ -623,31 +648,24 @@ async function linkInvite(a, io) {
     linkedBefore = (await io.sb('site_issues?category=in.' + encodeURIComponent(`("${BETA_CATEGORY}","${INVITE_CATEGORY}")`)
       + '&message=like.' + encodeURIComponent('*' + LINKED_PREFIX + email + '.*') + '&select=id&limit=1')).length > 0;
   } catch (e) { linkedBefore = true; }
-  if (joined || linkedBefore) {
-    const why = joined ? 'Someone already plays Pyr with that invite email.' : 'That invite already brought in another Google account.';
-    const message = [
-      `${name} asks to join the Pyr beta.`,
-      `Email they gave: ${email}`,
-      `Invited as: ${email}, already on Pilot testers. They sign in with another Google account. ${why}`,
-      `Sign in email: ${signIn}. To let them in, add this one under Admin Hub, Pilot testers.`,
-    ].join('\n');
-    const title = `Invited tester on another Google account: ${name}`.slice(0, 120);
-    await io.sb('site_issues', {method: 'POST', body: JSON.stringify([{category: BETA_CATEGORY, title, message, user_id: io.me.id, user_name: name}])});
-    const bell = `${mdText(name)} used the invite for ${mdText(email)} from another Google account, ${mdText(signIn)}. ${mdText(why)}\n\n${LET_IN}`;
-    try { await io.notifyAdmins({title: `${BETA_BELL} from ${name}`, body: bell}); } catch (e) { console.warn('[beta] bell failed', e && e.message); }
-    await wakeBoard(io);
-    return {invited: false, requested: true, review: true};
-  }
-  await io.sb('pilot_members?on_conflict=email', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'},
-    body: JSON.stringify({email: signIn, enabled: true})});
-  // The record: it is how a second use of this invite is caught.
-  const message = `${name} was invited as ${email} and joined as ${signIn}.\n${LINKED_PREFIX}${email}.\nSign in email: ${signIn}. If this isn't them, turn ${signIn} off under Admin Hub, Pilot testers.`;
-  await io.sb('site_issues', {method: 'POST', body: JSON.stringify([{category: INVITE_CATEGORY,
-    title: `Invite used: ${name}`.slice(0, 120), message, user_id: io.me.id, user_name: name}])});
-  // Nothing to do (Ames 2026-11-04: "asks to join" read as a request).
-  const bell = `${mdText(name)} is in. They were invited as ${mdText(email)} and signed in as ${mdText(signIn)}. Nothing to do.\n\nIf this isn't them, turn ${mdText(signIn)} off under Admin Hub, Pilot testers.`;
-  try { await io.notifyAdmins({title: `🔑 Invite used by ${name}`.slice(0, 120), body: bell}); } catch (e) { console.warn('[beta] bell failed', e && e.message); }
-  return {invited: true, linked: true};
+  // Knowing an invited address is not proof of owning it, so nobody is let in
+  // here: an admin sees the request and adds the account (security review
+  // 2026-11-13, finding 2). Before, the first account to name an unused invite
+  // joined at once.
+  const why = joined ? ' Someone already plays Pyr with that invite email.'
+    : linkedBefore ? ' That invite already brought in another Google account.' : '';
+  const message = [
+    `${name} asks to join the Pyr beta.`,
+    `Email they gave: ${email}`,
+    `Invited as: ${email}, already on Pilot testers. They sign in with another Google account.${why}`,
+    `Sign in email: ${signIn}. To let them in, add this one under Admin Hub, Pilot testers.`,
+  ].join('\n');
+  const title = `Invited tester on another Google account: ${name}`.slice(0, 120);
+  await io.sb('site_issues', {method: 'POST', body: JSON.stringify([{category: BETA_CATEGORY, title, message, user_id: io.me.id, user_name: name}])});
+  const bell = `${mdText(name)} used the invite for ${mdText(email)} from another Google account, ${mdText(signIn)}.${mdText(why)} Check it is them before letting them in.\n\n${LET_IN}`;
+  try { await io.notifyAdmins({title: `${BETA_BELL} from ${name}`, body: bell}); } catch (e) { console.warn('[beta] bell failed', e && e.message); }
+  await wakeBoard(io);
+  return {invited: false, requested: true, review: true};
 }
 
 /** Is this address on Pilot testers? A failed look up counts as no: the
@@ -754,6 +772,8 @@ const BETA_MARKS = ['listed', 'removed', 'waiting'];
 // connectome.quest"). Letting someone in sends them this, from
 // welcome@connectome.quest, replies to support@eyewire.org (Ames 2026-11-12). Once per address:
 // a second Let in sends nothing (io.welcomeSent, Firestore in index.js).
+// Over the sending limit it is queued and goes later by itself, and counts as
+// sent here (email-queue.js, Ames 2026-11-19).
 // Support gets a blind copy of every welcome (Ames 2026-11-06: "copy
 // support@eyewire.org"), and Ames's Gmail (2026-11-10: "add my Gmail"), so
 // the player never sees it.
@@ -775,8 +795,9 @@ async function welcomeEmail(a, io) {
   if (io.welcomeSent && await io.welcomeSent.get(email)) return {sent: false, reason: 'already sent'};
   const r = await io.sendEmail(welcomeMessage(name, email));
   if (!r || !r.ok) fail(502, `The email did not go${r && r.error ? `: ${r.error}` : ''}. They are still let in.`);
-  if (io.welcomeSent) await io.welcomeSent.set(email, {at: new Date().toISOString(), by: (io.who && io.who.email) || '', id: r.id || ''});
-  return {sent: true};
+  const q = r.queued ? {queued: true} : {};
+  if (io.welcomeSent) await io.welcomeSent.set(email, {at: new Date().toISOString(), by: (io.who && io.who.email) || '', id: r.id || '', ...q});
+  return {sent: true, ...q};
 }
 // ── Asking for their EyeWire name (Ames 2026-11-12: "an email that we can
 // send automatically via a button on this page (that also has an edit
@@ -803,7 +824,9 @@ function askDraft(name, ewName) {
     : `Could you reply with your EyeWire username? If you haven't played EyeWire, we'd love to hear how you found Pyr.`;
   return {
     subject: 'Your Pyr beta request',
-    text: `Hi ${first},\n\nThanks for asking to join Pyr! For this beta testing period, we're inviting existing EyeWire players first.\n\n${ask}\n\nAmy Sterling and the Pyr Team at Princeton`,
+    // Ames 2026-11-17: confirm they're on the list, and that we'll tell them when their spot is ready.
+    text: `Hi ${first},\n\nThanks for asking to join Pyr! This confirms you're on the list for the Pyr beta. For this beta testing period, we're inviting existing EyeWire players first.\n\n${ask}\n\n`
+      + "We'll let you know when your spot is ready.\n\nAmy Sterling and the Pyr Team at Princeton",
   };
 }
 async function askDraftAction(a, io) {
@@ -829,8 +852,9 @@ async function askEmail(a, io) {
   const r = await io.sendEmail({from: ASK_FROM, to: [email], reply_to: ASK_REPLY_TO, ...(copies.length ? {bcc: copies} : {}), subject, text});
   if (!r || !r.ok) fail(502, `The email did not go${r && r.error ? `: ${r.error}` : ''}.`);
   const at = new Date().toISOString();
-  if (io.askSent) await io.askSent.set(email, {at, by: (io.who && io.who.email) || '', id: r.id || ''});
-  return {sent: true, at};
+  const q = r.queued ? {queued: true} : {};
+  if (io.askSent) await io.askSent.set(email, {at, by: (io.who && io.who.email) || '', id: r.id || '', ...q});
+  return {sent: true, at, ...q};
 }
 // How many we emailed an invite (Ames 2026-11-12: "how many ppl we have
 // invited via email ... in stats up top"): rows in access_invites, one per
@@ -899,16 +923,18 @@ async function readHandledBetaBells(a, io) {
   }
   const unread = bells.filter(b => !read.has(`${b.id}:${b.target_id}`));
   if (!unread.length) return {marked: 0, ids: []};
-  const [pilots, marks, asked, links] = await Promise.all([
+  const [pilots, marks, asked, onList, links] = await Promise.all([
     io.sb('pilot_members?enabled=eq.true&select=email&limit=20000').catch(() => []),
     io.marks ? io.marks.all().catch(() => ({})) : {},
     io.askSent ? io.askSent.all().catch(() => ({})) : {},
+    io.waitlistSent ? io.waitlistSent.all().catch(() => ({})) : {},
     io.sb('access_email_links?select=email,linked_to&limit=5000').catch(() => []),
   ]);
   const done = new Set();
   for (const p of pilots || []) done.add(String(p.email || '').toLowerCase());
   for (const [e, m] of Object.entries(marks || {})) if (m && (m.mark === 'removed' || m.mark === 'listed')) done.add(e.toLowerCase());
   for (const e of Object.keys(asked || {})) done.add(e.toLowerCase());
+  for (const e of Object.keys(onList || {})) done.add(e.toLowerCase());
   // One person, two emails: dealt with under either.
   for (const l of links || []) {
     const x = String(l.email || '').toLowerCase(), y = String(l.linked_to || '').toLowerCase();
@@ -944,6 +970,59 @@ async function askSentAll(a, io) {
   needAdmin(io.isAdmin);
   return io.askSent ? io.askSent.all() : {};
 }
+
+// ── You're on the list (Ames 2026-11-17: "thank you, this confirms you're
+// on the list for the Pyr beta release. You are #N on the list"). N is their
+// place among everyone who ever asked, from the connectome.quest form or in
+// Pyr, let in or not ("count all people who have ever asked even those who
+// have been let in"), oldest first; admins and the team left out. The page
+// shows the email first; an admin presses Send. Each send is kept
+// (io.waitlistSent, Firestore in index.js).
+//   access.waitlistEmail  admins: {email, name, preview, again}
+//     -> preview: {to, subject, text, n, total, fromForm, sentAt}; else {sent, at, n}.
+//   access.waitlistSent   admins: every send, {email: {at, by, n}}.
+// The 100 who asked on the Google form before Pyr had its own (Ames
+// 2026-11-17: "add 100 people to the list"), ahead of everyone here.
+const WAITLIST_EARLIER = 100;
+async function waitlistPlace(io, email) {
+  const rows = await io.sb('access_hub_people?request_id=not.is.null&select=email,asked_at,from_site,is_admin&order=asked_at.asc,email.asc&limit=20000');
+  const list = (rows || []).filter(r => !r.is_admin && !TEAM_EMAILS.includes(String(r.email || '').toLowerCase()));
+  const i = list.findIndex(r => String(r.email || '').toLowerCase() === email);
+  return {n: i < 0 ? null : WAITLIST_EARLIER + i + 1, total: WAITLIST_EARLIER + list.length, fromForm: list.filter(r => r.from_site).length, earlier: WAITLIST_EARLIER};
+}
+function waitlistDraft(name, n) {
+  const first = String(name || '').trim().split(/\s+/)[0] || 'there';
+  return {
+    subject: "You're on the list for the Pyr beta",
+    text: `Hi ${first},\n\nThank you for signing up for the Pyr beta! This email confirms you're on the list.\n\n`
+      + `You are #${n} in line. We're letting people in a few at a time, and we'll email you as soon as your spot is ready.\n\n`
+      + 'In the meantime, if you have questions, just reply to this email.\n\n'
+      + 'Thank you for wanting to do science with us!\n\nAmy Sterling and the Pyr Team at Princeton',
+  };
+}
+async function waitlistEmail(a, io) {
+  needAdmin(io.isAdmin);
+  const email = betaEmail(a.email);
+  const name = cleanText(a.name, BETA_NAME_MAX, 'The name') || '';
+  const place = await waitlistPlace(io, email);
+  if (place.n == null) fail(404, 'They are not on the list of people who asked.');
+  const draft = waitlistDraft(name, place.n);
+  const before = io.waitlistSent && await io.waitlistSent.get(email);
+  if (a.preview === true) return {to: email, ...draft, n: place.n, total: place.total, fromForm: place.fromForm, earlier: place.earlier, sentAt: (before && before.at) || null};
+  if (before && !a.again) return {sent: false, reason: 'already sent', at: before.at};
+  if (!io.sendEmail) fail(503, 'Email is not set up on the server.');
+  const copies = WELCOME_COPY_TO.filter(c => c !== email);
+  const r = await io.sendEmail({from: ASK_FROM, to: [email], reply_to: ASK_REPLY_TO, ...(copies.length ? {bcc: copies} : {}), ...draft});
+  if (!r || !r.ok) fail(502, `The email did not go${r && r.error ? `: ${r.error}` : ''}.`);
+  const at = new Date().toISOString();
+  const q = r.queued ? {queued: true} : {};
+  if (io.waitlistSent) await io.waitlistSent.set(email, {at, by: (io.who && io.who.email) || '', id: r.id || '', n: place.n, ...q});
+  return {sent: true, at, n: place.n, ...q};
+}
+async function waitlistSentAll(a, io) {
+  needAdmin(io.isAdmin);
+  return io.waitlistSent ? io.waitlistSent.all() : {};
+}
 // ── One person, two emails, joined by hand (Ames 2026-11-10: "some
 // duplicates ... same person"). The Access page suggests pairs; an admin
 // presses Same person. The row goes in access_email_links, which the view
@@ -967,7 +1046,9 @@ async function betaMark(a, io) {
   needAdmin(io.isAdmin);
   const email = betaEmail(a.email);
   if (!BETA_MARKS.includes(a.mark)) fail(400, 'Unknown mark.');
-  await io.marks.set(email, a.mark === 'waiting' ? null : {mark: a.mark, at: new Date().toISOString(), by: (io.who && io.who.email) || ''});
+  // Back to Asked is kept as a mark of its own, so it outranks an earlier
+  // On the list email (which otherwise puts them on the Waitlist).
+  await io.marks.set(email, {mark: a.mark, at: new Date().toISOString(), by: (io.who && io.who.email) || ''});
   return io.marks.all();
 }
 
@@ -1054,6 +1135,34 @@ const DATASET_CATEGORY = 'Dataset access';
 const DATASET_CAVE_GROUPS = {pni_mec: {id: 217, name: 'MEC_Edit'}};
 /** The short name a player knows a dataset by, for the bell. */
 const DATASET_SHORT = {pni_mec: 'MEC'};
+/** A dataset's own unlock bell (Ames 2026-11-14: "custom notifs that are sent
+ *  to players when they unlock access (especially to MEC)"). The title keeps
+ *  the "🔓 You have access to " start and the body keeps the Explore link:
+ *  grantLines finds grants by both. Others get the plain bell. */
+const DATASET_UNLOCK = {
+  pni_mec: {
+    title: '🔓 You have access to MEC, the brain\'s map of space',
+    image: 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/datasets/mec-welcome.jpg',
+    body: 'Congratulations, you\'re in! **You can now edit MEC, the medial entorhinal cortex.**\n\n'
+      + 'This is one of the regions where the mouse brain keeps its map of space. Its **grid cells** fire in a hexagonal pattern as an animal explores, '
+      + 'and their discovery won the 2014 Nobel Prize. Every cell you proofread here helps show how that map is wired.\n\n'
+      + 'The first time you open MEC, a short tour introduces its seven kinds of cell, from the star shaped stellate cells to the microglia. '
+      + '**In MEC, we prioritize proofreading axons first. Feel free to cut the axon as you proofread, as long as you join it back to the cell before completion.** '
+      + 'Once the axon is mapped fully, you can mark the cell complete.\n\n'
+      + 'Please edit with care: this is a real dataset, and your edits directly change the connectome. '
+      + 'Stuck on a cell? Ask in chat or drop us an email at support@eyewire.org.',
+  },
+};
+/** The bell a player gets when a dataset is unlocked: its own, or the plain one. */
+function unlockBell(dataset, label, said) {
+  const short = DATASET_SHORT[dataset] || label;
+  const own = DATASET_UNLOCK[dataset];
+  return {title: (own ? own.title : `🔓 You have access to ${label}`).slice(0, 120), image: own ? own.image : DATASET_GRANTED,
+    body: (own ? own.body : `Congratulations, you're in!\n\n**Your access to ${mdText(short)} has been granted!**\n\n`
+      + 'Please use your new power with care: this is a real dataset, and your edits directly change the connectome.')
+      // The way there (Ames 2026-10-28: "an explore the N button that lets them jump to that dataset").
+      + `\n\n[Explore ${mdText(short)} ›](#nge-open-dataset=${dataset})` + said};
+}
 const DATASET_BELL = '🔓 Dataset access request';
 const DATASET_MARKS = ['granted', 'declined', 'waiting'];
 const DS_ID = /^[a-z0-9_]{2,40}$/;
@@ -1131,7 +1240,7 @@ async function datasetRequest(a, io) {
   await io.sb('site_issues', {method: 'POST', body: JSON.stringify([{category: DATASET_CATEGORY, title, message, dataset: ds.id, user_id: io.me.id, user_name: name}])});
   const bell = `${mdText(name)} asks for access to ${mdText(ds.label)}${ds.cave ? ` (CAVE dataset ${mdText(ds.cave)})` : ''}.\n\n`
     + `Sign in email: ${mdText(signIn)}\n\n`
-    + 'Open Admin Hub, Access requests, Dataset requests: Grant adds them to the CAVE group.'
+    + 'Click this note to open their card on the Access page: Let them in adds them to the CAVE group.'
     + noteForBell(note);
   try { await io.notifyAdmins({title: `${DATASET_BELL}: ${ds.label}, from ${name}`, body: bell, image: DATASET_REQUESTED}); } catch (e) { console.warn('[dataset access] bell failed', e && e.message); }
   try { if (io.postIssue) await io.postIssue({title, message, category: DATASET_CATEGORY, user: name}); } catch (e) { console.warn('[dataset access] slack failed', e && e.message); }
@@ -1197,12 +1306,7 @@ async function datasetDecide(a, io) {
     const said = note ? '\n\n' + note.split('\n').map(l => mdText(l)).join('\n\n') : '';
     try {
       if (a.mark === 'granted') {
-        const short = DATASET_SHORT[row.dataset] || label;
-        await io.notifyPlayer({userId: row.user_id, title: `🔓 You have access to ${label}`.slice(0, 120), image: DATASET_GRANTED,
-          body: `Congratulations, you're in!\n\n**Your access to ${mdText(short)} has been granted!**\n\n`
-            + 'Please use your new power with care: this is a real dataset, and your edits directly change the connectome.'
-            // The way there (Ames 2026-10-28: "an explore the N button that lets them jump to that dataset").
-            + `\n\n[Explore ${mdText(short)} ›](#nge-open-dataset=${row.dataset})` + said});
+        await io.notifyPlayer({userId: row.user_id, ...unlockBell(row.dataset, label, said)});
       } else {
         await io.notifyPlayer({userId: row.user_id, title: `About your ${label} access request`.slice(0, 120),
           body: `Not yet, sorry: your request for ${mdText(label)} was looked at, and access was not given this time.` + said});
@@ -1210,6 +1314,86 @@ async function datasetDecide(a, io) {
     } catch (e) { console.warn('[dataset access] player bell failed', e && e.message); }
   }
   return datasetList(a, io);
+}
+
+// ── Send me a test (Ames 2026-11-14: "send me a test as well"): the
+// unlock bell for a dataset, to the admin who asks. The title starts
+// "Test: " so grantLines never takes it for a real grant and says so in chat.
+//   access.datasetTestBell  admins: {dataset, label} -> {sent: true}.
+async function datasetTestBell(a, io) {
+  needAdmin(io.isAdmin);
+  if (!io.me) fail(401, 'Sign in first.');
+  const dataset = String(a.dataset || '');
+  if (!DS_ID.test(dataset)) fail(400, 'Unknown dataset.');
+  const label = cleanText(a.label, 60, 'The dataset name') || DATASET_SHORT[dataset] || dataset;
+  const bell = unlockBell(dataset, label, '');
+  await io.notifyPlayer({userId: io.me.id, ...bell, title: ('Test: ' + bell.title).slice(0, 120)});
+  return {sent: true};
+}
+
+// ── The grant email (Ames 2026-11-14: "yes build the email drafts"). The
+// notification's news by email too, when an admin lets someone into the
+// Retina or a dataset and leaves "Email them too" ticked. From Amy at Pyr,
+// replies to support, blind copies like the welcome email. Only to a player
+// who really was let in. preview returns the email without sending it.
+//   access.grantEmail  admins: {requestId} (Retina) or {datasetId}, {note, preview}
+//     -> {to, subject, text} with preview, else {sent: true, to}.
+const PLAY_URL = 'https://connectome.quest/play/';
+function grantEmail(dataset, label, name, note) {
+  const first = String(name || '').trim().split(/\s+/)[0] || 'there';
+  const short = DATASET_SHORT[dataset] || label;
+  const own = DATASET_UNLOCK[dataset];
+  const said = note ? `\n\n${note}` : '';
+  let subject, body;
+  if (dataset === RETINA_ID) {
+    subject = 'You can now edit the Retina in Pyr';
+    body = 'Congratulations, your edit access has been granted! Your ten examples looked great. The EyeWire II retina is now open to you for editing, '
+      + 'and every cell you proofread there becomes part of a real map of the retina.\n\n'
+      + RETINA_PLAY.replace(/\*\*/g, '') + `\n\n${PLAY_URL}` + said
+      + '\n\nIf the Retina still says View only, sign out of Pyr and back in.';
+  } else if (own) {
+    // The dataset's own notification, as plain text, ending before its "Stuck on a cell?".
+    subject = `You can now edit ${short} in Pyr`;
+    body = own.body.replace(/\*\*/g, '').replace(/\s*Stuck on a cell\?[\s\S]*$/, '') + `\n\nOpen ${short} in Pyr here:\n\n${PLAY_URL}` + said;
+  } else {
+    subject = `You can now edit ${short} in Pyr`;
+    body = `Congratulations, you're in! Your access to ${label} has been granted.\n\n`
+      + 'Please edit with care: this is a real dataset, and your edits directly change the connectome.'
+      + `\n\nOpen ${short} in Pyr here:\n\n${PLAY_URL}` + said;
+  }
+  return {subject, text: `Hi ${first},\n\n${body}\n\nStuck on a cell? Ask in chat or reply to this email.\n\n`
+    + 'Thank you for doing science with us!\n\nAmy Sterling and the Pyr Team at Princeton'};
+}
+async function grantEmailAction(a, io) {
+  needAdmin(io.isAdmin);
+  const note = cleanText(a.note, DECIDE_MAX, 'The note') || '';
+  let to, name, dataset, label, granted;
+  if (a.requestId != null) {
+    const id = Number(a.requestId);
+    if (!Number.isSafeInteger(id) || id <= 0) fail(400, 'Unknown request.');
+    const r = (await io.sb(`access_requests?id=eq.${id}&select=email,player_name,status&limit=1`))[0];
+    if (!r) fail(404, 'That request is gone.');
+    to = r.email; name = r.player_name; dataset = RETINA_ID; label = 'the Retina'; granted = r.status === 'invited';
+  } else {
+    const id = String(a.datasetId || '');
+    if (!UUID.test(id)) fail(400, 'Unknown request.');
+    const row = (await datasetRows(io.sb, '&id=eq.' + encodeURIComponent(id)))[0];
+    if (!row) fail(404, 'That request is gone.');
+    const u = row.user_id ? (await io.sb('users?id=eq.' + encodeURIComponent(row.user_id) + '&select=middleauth_email,display_name&limit=1'))[0] : null;
+    const mark = (await io.datasetMarks.all())[id];
+    to = u && u.middleauth_email; name = (u && u.display_name) || row.user_name; dataset = row.dataset; label = labelOf(row.title);
+    granted = !!mark && mark.mark === 'granted';
+  }
+  to = String(to || '').trim().toLowerCase();
+  const draft = grantEmail(dataset, label, name, note);
+  if (a.preview === true) return {to, ...draft};
+  if (!granted) fail(409, 'Let them in first, then email them.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) fail(409, 'Pyr has no email address for this player.');
+  if (!io.sendEmail) fail(503, 'Email is not set up on the server.');
+  const copies = WELCOME_COPY_TO.filter(c => c !== to);
+  const r = await io.sendEmail({from: ASK_FROM, to: [to], reply_to: ASK_REPLY_TO, ...(copies.length ? {bcc: copies} : {}), ...draft});
+  if (!r || !r.ok) fail(502, `The email did not go${r && r.error ? `: ${r.error}` : ''}. They are still let in, and their notification went.`);
+  return {sent: true, to, ...(r.queued ? {queued: true} : {})};
 }
 
 // ── The chat line for a grant (Ames 2026-10-30) ──────────────────────────
@@ -1256,7 +1440,8 @@ async function grantLines(a, io) {
 // earned datasets a player can edit, read from CAVE with the admin token, so
 // it is right for grants of any date. Only these three are told, and only
 // "can edit": nothing else about their account. Kept 10 minutes per player.
-const PROFILE_ACCESS = {'stroeh-mouse-retina': 'stroeh_mouse_retina', HiMC: 'pni_mec', BANC: 'banc'};
+// FlyWire (fafb) in place of BANC on the profile (Ames 2026-11-19).
+const PROFILE_ACCESS = {'stroeh-mouse-retina': 'stroeh_mouse_retina', HiMC: 'pni_mec', fafb: 'flywire_fafb_production', BANC: 'banc'};
 const PROFILE_ACCESS_MS = 10 * 60 * 1000;
 const profileAccessSeen = new Map();
 async function profileAccess(a, io) {
@@ -1283,6 +1468,8 @@ async function handle(action, args, io) {
   if (action === 'access.dataset') return datasetRequest(a, io);
   if (action === 'access.datasetList') return datasetList(a, io);
   if (action === 'access.datasetDecide') return datasetDecide(a, io);
+  if (action === 'access.datasetTestBell') return datasetTestBell(a, io);
+  if (action === 'access.grantEmail') return grantEmailAction(a, io);
   if (action === 'access.betaStatus') return betaStatus(a, io);
   if (action === 'access.beta') return beta(a, io);
   if (action === 'access.linkInvite') return linkInvite(a, io);
@@ -1293,6 +1480,8 @@ async function handle(action, args, io) {
   if (action === 'access.askDraft') return askDraftAction(a, io);
   if (action === 'access.askEmail') return askEmail(a, io);
   if (action === 'access.askSent') return askSentAll(a, io);
+  if (action === 'access.waitlistEmail') return waitlistEmail(a, io);
+  if (action === 'access.waitlistSent') return waitlistSentAll(a, io);
   if (action === 'access.inviteCount') return inviteCount(a, io);
   if (action === 'access.setEwName') return setEwName(a, io);
   if (action === 'access.ewBio') return ewBio(a, io);
@@ -1351,4 +1540,4 @@ async function principlesAgree(a, io) {
   return {version: PRINCIPLES_VERSION, agreed: true, at};
 }
 
-module.exports = {handle, visitorBeta, cleanExample, PRINCIPLES_VERSION, KINDS, IMAGE, GRANTED_TITLE, BETA_CATEGORY, BETA_BELL};
+module.exports = {handle, grantEmail, waitlistDraft, visitorBeta, cleanExample, PRINCIPLES_VERSION, KINDS, IMAGE, GRANTED_TITLE, BETA_CATEGORY, BETA_BELL};

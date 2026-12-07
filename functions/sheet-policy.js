@@ -41,6 +41,37 @@ const QUESTS = Object.freeze({
     // completed (Ames 2026-10-13: "Limit should be 3").
     claimLimit:3,
   },
+  // Cilia Quest 2 (Ames 2026-12-01): a model's centriole predictions, checked
+  // by the player, then v1's marks and submit. Its rows are found by Index and
+  // Soma Coords, never by a segment ID, which changes with edits. Columns are
+  // matched whole ("Centriole 1" must not find "Centriole 1 correct"). The
+  // dropdown options are the sheet's own (read 2026-12-01).
+  // Since 2026-12-04 its cells are on the sheet's Main tab (Ames: "Yes, use
+  // Main"): some 50,000 rows that Paul fills as predictions come in, so only
+  // the rows with a "SegID used" are read (`sparse`, sheet-sync questGrid).
+  // The first 27 cells stay where they were (`earlier`), read after Main, so
+  // nobody's finished or claimed cell is lost.
+  retina_cilia_v2: {
+    id:'1PIhKmacqzo2cZeqda_e5cOp0PKDaBOrJ71OLc9vu8jk', gid:1045779050, earlier:[785542565], sparse:true, dataset:'stroeh_mouse_retina',
+    title:'Cilia Quest 2: check the centriole predictions',
+    statuses:['Cilium annotated','Cilium annotated (fixation artifact)','Need help','Need help: One centriole missing','No cilium','No cilium (BB & DC clear)','No cilium (BB & DC unclear; internal centriole pair)','No cilium (one centriole)','Skipped (low quality)'],
+    splitMerged:['Split','Merged'],
+    claimLimit:3,
+    keyBy:'index',
+    predictions:{correct:['Yes','No','unsure'], role:['The basal body','The daughter centriole','unsure']},
+    columns:{
+      segment:['segidused'], latest:['latestsegid'], index:['index'], soma:['somacoords'],
+      cellClass:['cellclass'], cellType:['celltype'], startLink:['neuroglancerpredictionslink'],
+      status:['ciliumstatus'], splitMerged:['ciliumsplitormerged'], link:['annotatedlink'],
+      name:['checkedby'], date:['date','datemmddyyyy'], notes:['notes'], reviewStatus:['reviewstatus'],
+      c1:['centriole1'], c2:['centriole2'], flag:['flag'],
+      ok1:['centriole1correct'], ok2:['centriole2correct'], is1:['centriole1is'], is2:['centriole2is'],
+      basal:['basalbodycoords'], daughter:['daughtercentriolecoords'],
+      // Paul's order for handing cells out: the lowest number first (Ames
+      // 2026-12-04). The column may be anywhere, or absent.
+      priority:['priority','prio'],
+    },
+  },
 });
 /** The quest tab's columns, by header (letters and digits only, lower case). */
 const QUEST_COLUMNS = Object.freeze({
@@ -165,7 +196,10 @@ function sheetValues(input, me, task, now) {
     // replaced by this one's. On any other row a filled cell is kept.
     const mineKeys = [...new Set([me.sheet_name, me.display_name, me.username].map(nameKey).filter(Boolean))];
     const again = {whenReopened:mineKeys};
-    fields.push([['status'],status,{replaceValues:UNFINISHED_STATUSES}],[['datecomplete','completedtime','dateended'],now,{...isDate,...again}]);
+    // An MEC cell finished as Axon complete and later completed as the whole
+    // cell: Complete replaces Axon complete (Ames 2026-11-14, the upgrade).
+    const replaceable = status === 'Complete' && allowed.includes('Axon complete') ? [...UNFINISHED_STATUSES,'Axon complete'] : UNFINISHED_STATUSES;
+    fields.push([['status'],status,{replaceValues:replaceable}],[['datecomplete','completedtime','dateended'],now,{...isDate,...again}]);
     if (task.final_segment_id && /^\d{1,20}$/.test(task.final_segment_id)) fields.push([['finalseg'],task.final_segment_id,again]);
     // The proofreader's view of the finished cell (Amy 2026-09-28): the
     // retina sheet's "Final Link" column. https only, no spaces or quotes;
@@ -275,10 +309,22 @@ function questFor(input) {
   if (!Object.hasOwn(QUESTS,String(input.quest))) fail(400,'There is no such quest.');
   if (!QUEST_ACTIONS.includes(input.action)) fail(400,'Invalid quest action.');
   if (input.action !== 'quest_list' && !/^\d{1,20}$/.test(String(input.segmentId))) fail(400,'Invalid segment ID.');
+  if (input.action !== 'quest_list' && QUESTS[input.quest].keyBy === 'index' &&
+      !(typeof input.index === 'string' && input.index.trim() && input.index.length <= 40 && pointKey(input.soma))) fail(400,'The cell needs its index and soma coordinates.');
   return QUESTS[input.quest];
 }
 /** The header row and a column index for each known column, or -1. */
-function questHeader(grid) {
+function questHeader(grid, quest) {
+  if (quest?.columns) {
+    // Whole header names: one column's name is the start of another's.
+    const whole=(h,names)=>{for(const n of names){const i=h.indexOf(n); if(i>=0)return i;} return -1;};
+    for(let i=0;i<Math.min(grid.length,10);i++) {
+      const h=(grid[i]||[]).map(norm);
+      if(whole(h,quest.columns.segment)<0) continue;
+      return {headerRow:i,cols:Object.fromEntries(Object.entries(quest.columns).map(([key,names])=>[key,whole(h,names)]))};
+    }
+    fail(409,'The quest sheet needs a Segment ID column.');
+  }
   const firstColumn = (header,patterns) => {for (const p of patterns) {const n=header.findIndex(h=>h.includes(p)); if(n>=0)return n;} return -1;};
   for(let i=0;i<Math.min(grid.length,10);i++) {
     const h=(grid[i]||[]).map(norm), seg=firstColumn(h,SEGMENT_HEADERS);
@@ -291,8 +337,8 @@ function questHeader(grid) {
 }
 /** Every cell on the quest tab, for the list in the game. Only the columns
  *  the game shows; the reviewers' columns never leave the sheet. */
-function questRows(grid) {
-  const {headerRow,cols}=questHeader(grid);
+function questRows(grid, quest) {
+  const {headerRow,cols}=questHeader(grid,quest);
   const at=(row,key)=>cols[key]>=0 ? String(row[cols[key]]??'').trim() : '';
   const rows=[];
   for(let i=headerRow+1;i<grid.length;i++) {
@@ -307,9 +353,40 @@ function questRows(grid) {
       // Only whether a review is waiting on the player; the reviewers' own
       // columns (their notes, names, links) never leave the sheet.
       held:REVIEW_HOLDS.includes(at(row,'reviewStatus')),
+      ...(cols.priority>=0 && /^-?\d+(\.\d+)?$/.test(at(row,'priority')) ? {priority:Number(at(row,'priority'))} : {}),
+      ...(quest?.predictions ? {latest:/^\d{1,20}$/.test(at(row,'latest'))?at(row,'latest'):'',
+        predictions:[at(row,'c1'),at(row,'c2')].map(p=>pointKey(p)?p:''), flag:at(row,'flag').slice(0,60),
+        checks:[[at(row,'ok1'),at(row,'is1')],[at(row,'ok2'),at(row,'is2')]].map(([correct,is])=>({correct,is}))} : {}),
     });
   }
   return rows;
+}
+/** How many open cells the list sends. Claim, Claim next and Play take
+ *  from the top, and the list is read again after every claim. */
+const QUEST_LIST_OPEN = 50;
+/** What the game's list needs from the whole tab (Ames 2026-11-20: "do we
+ *  really need to be reading thousands of rows?"): the first open cells, every
+ *  row of this player's (held for review too), and counts of the rest. Other
+ *  players' rows, names and notes stay on the server. The whole tab is still
+ *  read and kept here, for the leaderboard's copy and the claim limit. */
+function questListFor(rows, me, openLimit = QUEST_LIST_OPEN) {
+  const mine=new Set([me.sheet_name,me.display_name,me.username].map(nameKey).filter(Boolean));
+  const out=[], open=[], counts={open:0,taken:0,done:0,total:rows.length};
+  for(const r of rows) {
+    if(r.annotator && mine.has(nameKey(r.annotator))) { const {priority,...own}=r; out.push(own); continue; }
+    if(!r.annotator && !r.status) { counts.open++; open.push(r); }
+    else if(r.status) counts.done++;
+    else counts.taken++;
+  }
+  // Open cells go out in the sheet's Priority order, the lowest number first;
+  // cells with no number follow, in the sheet's own order (the sort is stable).
+  const rank=r=>Number.isFinite(r.priority) ? r.priority : Infinity;
+  open.sort((a,b)=>rank(a)===rank(b) ? 0 : rank(a)-rank(b));
+  for(const r of open.slice(0,openLimit)) {
+      out.push({index:r.index,segmentId:r.segmentId,soma:r.soma,cellClass:r.cellClass,cellType:r.cellType,startLink:r.startLink,
+        ...(r.predictions ? {latest:r.latest,predictions:r.predictions,flag:r.flag} : {})});
+  }
+  return {rows:out,counts};
 }
 /** Whether this submit is one of the player's first NEW_PLAYER_QUESTS:
  *  fewer than that many other rows already carry their name and a status. */
@@ -340,10 +417,14 @@ function questClaimRoom(rows, me, quest) {
  *            are written, and written again on a resubmit.
  */
 function planQuestUpdate(grid, title, quest, input, me, today, opts = {}) {
-  const {headerRow,cols}=questHeader(grid);
+  const {headerRow,cols}=questHeader(grid,quest);
   const segmentId=String(input.segmentId);
   const matches=[];
-  for(let i=headerRow+1;i<grid.length;i++) if(String((grid[i]||[])[cols.segment]??'').trim()===segmentId) matches.push(i);
+  // Cilia Quest 2: Index and Soma Coords together say which row it is.
+  const isRow=quest.keyBy==='index'
+    ? line=>cols.index>=0 && cols.soma>=0 && String(line[cols.index]??'').trim()===String(input.index).trim() && pointKey(line[cols.soma])===pointKey(input.soma)
+    : line=>String(line[cols.segment]??'').trim()===segmentId;
+  for(let i=headerRow+1;i<grid.length;i++) if(isRow(grid[i]||[])) matches.push(i);
   if(matches.length!==1) fail(409,matches.length ? 'This cell appears more than once in the quest sheet.' : 'This cell is not in the quest sheet.');
   const row=matches[0], line=grid[row]||[];
   const existing=key=>cols[key]>=0 ? String(line[cols[key]]??'').trim() : '';
@@ -371,14 +452,21 @@ function planQuestUpdate(grid, title, quest, input, me, today, opts = {}) {
     const link=String(input.link??'').trim();
     if(!link) fail(400,'A share link of your annotations is needed.');
     if(link.length>2000 || !/^https:\/\/[^\s"'<>]+$/i.test(link)) fail(400,'The link must be a single https link.');
-    const notes=String(input.notes??'').replace(/\s+/g,' ').trim();
+    let notes=String(input.notes??'').replace(/\s+/g,' ').trim();
     if(notes.length>1000) fail(400,'Keep the note under 1000 characters.');
+    // A tab with no column for the player's own marks (Main, 2026-12-04)
+    // keeps them in the note, so they are never dropped.
+    if(quest.predictions) for(const [key,label] of [['basal','Basal body'],['daughter','Daughter centriole']]) {
+      const v=String(input[key]??'').trim();
+      if(cols[key]<0 && MARKS.test(v)) notes=(notes ? notes+' ' : '')+label+' marked at '+v+'.';
+    }
     if(!rowName) put('name',name);
     put('status',status);
     if(sm || existing('splitMerged')) put('splitMerged',sm);
     put('link',link);
     if(/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(String(today))) put('date',today,true); else put('date',String(today));
     if(notes || existing('notes')) put('notes',notes);
+    if(quest.predictions) putChecks(quest,input,existing,put,key=>cols[key]>=0);
     // One of the player's first quests (opts.newPlayer, counted by the
     // caller from the whole tab): flagged for the reviewers, only into an
     // empty Review status, so a review already under way is never touched.
@@ -386,6 +474,40 @@ function planQuestUpdate(grid, title, quest, input, me, today, opts = {}) {
   }
   return {valueInputOption:'RAW',data,userEnteredData};
 }
+/** Cilia Quest 2: what the player says of each prediction. One the model made
+ *  is answered Yes, No or unsure; only a Yes says which centriole it is, and
+ *  two Yeses cannot be the same one. One the model did not make stays empty.
+ *  The coordinates are the player's own marks, where they are not a confirmed
+ *  prediction (Ames 2026-12-01: "new coords"). */
+const MARKS=/^\d{1,7}, \d{1,7}, \d{1,7}(?:; \d{1,7}, \d{1,7}, \d{1,7}){0,3}$/;
+function putChecks(quest, input, existing, put, has=()=>true) {
+  const checks=Array.isArray(input.checks) ? input.checks : [], roles=[];
+  for(const n of [1,2]) {
+    const made=!!pointKey(existing('c'+n)), c=checks[n-1]||{};
+    const correct=made ? c.correct : '', is=made && correct==='Yes' ? c.is : '';
+    if(made && !(typeof correct==='string' && quest.predictions.correct.includes(correct))) fail(400,`Say if centriole ${n} is right: Yes, No or Unsure.`);
+    if(correct==='Yes' && !(typeof is==='string' && quest.predictions.role.includes(is))) fail(400,`Say which one centriole ${n} is.`);
+    if(is && is!=='unsure') roles.push(is);
+    if(correct || existing('ok'+n)) put('ok'+n,correct);
+    if(is || existing('is'+n)) put('is'+n,is);
+  }
+  if(roles.length===2 && roles[0]===roles[1]) fail(400,'Both centrioles cannot be the same one.');
+  for(const key of ['basal','daughter']) {
+    const v=String(input[key]??'').trim();
+    if(v && !MARKS.test(v)) fail(400,'The marked coordinates could not be read.');
+    if(has(key) && (v || existing(key))) put(key,v);
+  }
+}
+/** The rows the leaderboard's copy needs (supabase-quest-sheet-mirror.sql):
+ *  only cells with a player's name on them, which are the only ones that can
+ *  ever count. The open cells nobody has taken stay on the sheet; they were
+ *  most of the tab, over 5000 rows once it was read whole (Ames 2026-11-27:
+ *  "why read all the old rows?"). A quest held for review (REVIEW_HOLDS) goes
+ *  with no status, so it is not counted until the player sends their update. */
+function questMirrorRows(rows) {
+  return (Array.isArray(rows)?rows:[]).filter(r=>r&&String(r.annotator||'').trim())
+    .map(r=>({segment_id:r.segmentId,annotator:r.annotator,status:r.held?'':r.status,date:r.date}));
+}
 module.exports={SOURCES,SEGMENT_HEADERS,START_COORD_HEADERS,sourceFor,sheetValues,sheetSpelling,nameKey,planSheetUpdate,pointKey,
-  QUESTS,QUEST_COLUMNS,questFor,questHeader,questRows,planQuestUpdate,questClaimRoom,
+  QUESTS,QUEST_COLUMNS,questFor,questHeader,questRows,questListFor,questMirrorRows,QUEST_LIST_OPEN,planQuestUpdate,questClaimRoom,
   REVIEW_HOLDS,NEW_PLAYER_STATUS,NEW_PLAYER_QUESTS,isNewPlayerSubmit};

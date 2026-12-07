@@ -11,6 +11,7 @@
  * Sorting a Beta request, notes and dataset decisions go through the server
  * (functions/access-request.js), as in Admin Hub.
  */
+import { betaStage, betaSince } from '../util/beta_stage';
 import { ref, computed, onMounted, watch } from 'vue';
 import { supabase } from '../supabase';
 import { secureWrite } from '../secure_write';
@@ -21,6 +22,7 @@ import { boxLink, PRACTICE_TUTORIALS } from '../tutorial_box_jump';
 import { updateUsersSheet, readCanEdit, USERS_SHEET_URL } from '../quest_review';
 import { TUTORIAL_NAMES } from '../tutorial_edits';
 import { outcomeWord, type TestTry, type TestTriesList } from '../proofreading-test-review';
+import TeamTime from './TeamTime.vue';
 
 interface Person {
   email: string; user_id: string | null; name: string | null; username: string | null;
@@ -47,8 +49,12 @@ interface PlayerDataset { dataset: string; edits: number; cells: number; chats: 
 interface Activity { dataset: string; edits: number; editors: number; cells: number; finishers: number; chats: number; chatters: number }
 interface Stat { tutorial: number; step: number; last_box: string | null; n: number; players: number; median_s: number; p90_s: number; help_rate: number; closes: number }
 interface Note { id: string; text: string; by: string; at: string }
-type Stage = 'asked' | 'emailed' | 'later' | 'letin' | 'signedin' | 'tutorial' | 'dataset' | 'editing' | 'removed' | 'admin';
-interface Card { key: string; p: Person | null; ds: DatasetRequestRow | null; stage: Stage; since: string | null; listed: boolean }
+type Stage = 'asked' | 'emailed' | 'later' | 'letin' | 'signedin' | 'tutorial' | 'dataset' | 'retina' | 'editing' | 'removed' | 'admin';
+/** A Retina request: ten cut and merge examples, waiting on a reviewer
+ *  (access.list, status submitted). Reviewed in Pyr, Admin Hub > Access requests. */
+interface RetinaRow { id: number; status: string; tries: number; email?: string; player_name?: string; user_id?: string;
+  eyewire_username?: string | null; player_note?: string | null; submitted_at: string | null; items?: unknown[] }
+interface Card { key: string; p: Person | null; ds: DatasetRequestRow | null; rq?: RetinaRow | null; stage: Stage; since: string | null; listed: boolean }
 
 const PEOPLE_COLS = 'email,user_id,name,username,request_id,asked_at,from_site,gave_email,ew_name,ew_rank,found_us,their_note,pilot_enabled,let_in_at,from_list,joined_at,tutorial_active,tutorial_at,tutorials,first_edit_at,last_edit_at,edits,last_dataset,edits_30d,cells,cells_30d,chats,chats_30d,help_asked,help_answered_for,help_asked_30d,help_given,help_given_30d,is_admin,invited_at,invited_for,invited_role,invited_as,ew_name_set_at,ew_email';
 const people = ref<Person[]>([]);
@@ -58,6 +64,9 @@ const TEAM_EMAILS = new Set(['ryan.t.morey@gmail.com']);
 const teamUp = (p: Person): Person => (!p.is_admin && (TEAM_EMAILS.has(p.email) || TEAM_EMAILS.has(lc(p.gave_email || ''))) ? { ...p, is_admin: true, is_team: true } : p);
 const marks = ref<Record<string, { mark: string; at: string }>>({});
 const dsRows = ref<DatasetRequestRow[]>([]);
+// Retina requests waiting on a reviewer (Ames 2026-11-17: "where on these
+// lists would I find ppl who submitted production access requests?").
+const rqRows = ref<RetinaRow[]>([]);
 const notes = ref<Record<string, Note[]>>({});
 const activity = ref<Activity[]>([]);
 const stats = ref<Stat[]>([]);
@@ -79,6 +88,11 @@ const emailed = ref<Record<string, string>>({});
 // Asking for their EyeWire name by email (Ames 2026-11-12): who was asked,
 // and the draft open in the panel (shown first, Edit to change it).
 const asked = ref<Record<string, { at: string; by: string }>>({});
+// "You're on the list" emails (Ames 2026-11-17): who was sent one, and the
+// one open in the panel (the server numbers them, #N of everyone who asked).
+const waitSent = ref<Record<string, { at: string; by: string; n: number | null }>>({});
+interface WaitDraft { to: string; subject: string; text: string; n: number; total: number; fromForm: number; earlier?: number; sentAt: string | null }
+const waitShown = ref<WaitDraft | null>(null);
 const inviteCount = ref<number | null>(null);
 const signedInAll = ref<number | null>(null);
 const ask = ref<{ email: string; subject: string; text: string; editing: boolean } | null>(null);
@@ -130,6 +144,8 @@ async function load() {
     show(read('People', everyone, [] as Person[]), v => { people.value = v.map(teamUp); }),
     show(read('Beta lists', async () => (await secureWrite<Record<string, { mark: string; at: string }>>('access.betaMarks')) || {}, {} as Record<string, { mark: string; at: string }>), v => { marks.value = v; }),
     show(read('Dataset requests', () => listDatasetRequests(), [] as DatasetRequestRow[]), v => { dsRows.value = v; }),
+    show(read('Retina requests', async () => (await secureWrite<{ requests: RetinaRow[] }>('access.list', { status: 'submitted' }))?.requests ?? [], [] as RetinaRow[]), v => { rqRows.value = v; }),
+    show(read('On the list emails', async () => (await secureWrite<Record<string, { at: string; by: string; n: number | null }>>('access.waitlistSent')) || {}, {} as Record<string, { at: string; by: string; n: number | null }>), v => { waitSent.value = v; }),
     show(read('Asked by email', async () => (await secureWrite<Record<string, { at: string; by: string }>>('access.askSent')) || {}, {} as Record<string, { at: string; by: string }>), v => { asked.value = v; }),
     show(read('Invites', async () => (await secureWrite<{ invited: number; signedIn?: number }>('access.inviteCount')) ?? null, null as { invited: number; signedIn?: number } | null), v => { inviteCount.value = v?.invited ?? null; signedInAll.value = v?.signedIn ?? null; }),
     show(read('Notes', async () => (await secureWrite<Record<string, Note[]>>('access.notes')) || {}, {} as Record<string, Note[]>), v => { notes.value = v; }),
@@ -156,35 +172,40 @@ const cards = computed<Card[]>(() => {
   const waitingDs = dsRows.value.filter(r => !r.mark);
   const dsFor = (p: Person) => waitingDs.find(r => (r.userId && r.userId === p.user_id) || (r.email && lc(r.email) === p.email));
   const used = new Set<string>();
+  const rqFor = (p: Person) => rqRows.value.find(r => (r.user_id && r.user_id === p.user_id) || (r.email && lc(r.email) === p.email));
+  const rqUsed = new Set<number>();
   for (const p of people.value) {
     const ds = dsFor(p) || null;
     if (ds) used.add(ds.id);
+    // A Retina request moves them here, unless a dataset request already has.
+    const rq = (!ds && rqFor(p)) || null;
+    if (rq) rqUsed.add(rq.id);
     let stage: Stage; let since: string | null; let listed = false;
     if (ds) { stage = 'dataset'; since = ds.at; }
+    // Granted here moves them on, the request kept for the panel's note.
+    else if (rq && rq.status === 'submitted') { stage = 'retina'; since = rq.submitted_at; }
     // Admins are their own step (Ames 2026-11-10: "show admins as Admin").
     else if (p.is_admin) { stage = 'admin'; since = p.joined_at; }
     else if (p.request_id && !p.pilot_enabled) {
-      const mk = marks.value[p.email];
-      const fresh = mk && String(mk.at) >= String(p.asked_at);
-      if (fresh && mk.mark === 'removed') { stage = 'removed'; since = mk.at; }
-      // Later: off the Asked list, kept for when we take people new to
-      // EyeWire (Ames 2026-11-10: "add to queue for later").
-      else if (fresh && mk.mark === 'listed') { stage = 'later'; since = mk.at; listed = true; }
-      // Emailed: we asked them by email after they asked, and wait on
-      // their reply (Ames 2026-11-12: "put emailed into a separate column").
-      // Back to Asked once we have typed in the EyeWire name they replied with.
-      else if (asked.value[p.email] && String(asked.value[p.email].at) >= String(p.asked_at) && !(p.ew_name_set_at && String(p.ew_name_set_at) >= String(asked.value[p.email].at))) { stage = 'emailed'; since = asked.value[p.email].at; }
-      else { stage = 'asked'; since = p.asked_at; }
+      stage = betaStage(p, marks.value, waitSent.value, asked.value);
+      since = betaSince(stage, p, marks.value, waitSent.value, asked.value);
+      listed = stage === 'later';
     }
     else if (p.pilot_enabled === false) { stage = 'removed'; since = p.let_in_at; }
     else if (!p.joined_at) { stage = 'letin'; since = p.let_in_at; }
     else if (p.edits > 0) { stage = 'editing'; since = p.first_edit_at; }
     else if (p.tutorial_at) { stage = 'tutorial'; since = p.tutorial_at; }
     else { stage = 'signedin'; since = later(p.joined_at, p.let_in_at); }
-    out.push({ key: p.email, p, ds, stage, since, listed });
+    out.push({ key: p.email, p, ds, rq, stage, since, listed });
   }
   // Dataset requests from players not on Pilot testers (they joined before it).
   for (const r of waitingDs) if (!used.has(r.id)) out.push({ key: r.email ? lc(r.email) : `user:${r.userId}`, p: null, ds: r, stage: 'dataset', since: r.at, listed: false });
+  // Retina requests of someone not on the list, or already in Asked for a dataset.
+  for (const r of rqRows.value) {
+    if (rqUsed.has(r.id)) continue;
+    const p = people.value.find(x => (r.user_id && r.user_id === x.user_id) || (r.email && lc(r.email) === x.email)) || null;
+    out.push({ key: `retina:${r.id}`, p, ds: null, rq: r, stage: 'retina', since: r.submitted_at, listed: false });
+  }
   return out;
 });
 
@@ -257,11 +278,11 @@ const ewShort = (p: Person | null | undefined) => {
 const openEw = computed(() => ewFound(open.value?.p ?? null));
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
-const nameOf = (c: Card) => c.p?.name || c.ds?.name || c.p?.username || 'No name yet';
-const emailOf = (c: Card) => c.p?.email || c.ds?.email || '';
+const nameOf = (c: Card) => c.p?.name || c.ds?.name || c.rq?.player_name || c.p?.username || 'No name yet';
+const emailOf = (c: Card) => c.p?.email || c.ds?.email || c.rq?.email || '';
 const words = computed(() => search.value.toLowerCase().split(/\s+/).filter(Boolean));
 const matches = (c: Card) => !words.value.length || words.value.every(w =>
-  [nameOf(c), emailOf(c), c.p?.username, c.p?.ew_name, c.p?.gave_email, c.p?.ew_email, c.ds?.label].map(lc).join(' ').includes(w));
+  [nameOf(c), emailOf(c), c.p?.username, c.p?.ew_name, c.p?.gave_email, c.p?.ew_email, c.ds?.label, c.rq?.eyewire_username, c.rq ? 'retina' : ''].map(lc).join(' ').includes(w));
 // A search that finds one person opens them, with their stats (Ames
 // 2026-11-09: "shouldn't it show stats for user and recent activity?").
 const found = computed(() => (words.value.length ? cards.value.filter(matches) : []));
@@ -280,16 +301,22 @@ const typical = computed<Record<string, number>>(() => {
     signedin: median(ps.map(p => ms(later(p.joined_at, p.let_in_at), p.tutorial_at))),
     tutorial: median(ps.map(p => ms(p.tutorial_at, p.first_edit_at))),
     dataset: median(dsRows.value.filter(r => r.mark && r.markedAt).map(r => ms(r.at, r.markedAt))),
+    retina: NaN,
     editing: NaN,
   };
 });
-const COLUMNS: { stage: Stage; title: string; sub: string; ours?: boolean }[] = [
+// Ames 2026-11-17: the Retina left of Asked for a dataset, and Emailed in
+// the second row in its own color (it waits on their reply, not on us).
+const COLUMNS: { stage: Stage; title: string; sub: string; ours?: boolean; theirs?: boolean }[] = [
   { stage: 'asked', title: 'Asked', sub: 'Beta request, waiting on us', ours: true },
-  { stage: 'emailed', title: 'Emailed', sub: 'we asked them by email, waiting on their reply', ours: true },
+  { stage: 'retina', title: 'Asked for the Retina', sub: 'sent their ten examples, waiting on us', ours: true },
+  { stage: 'dataset', title: 'Asked for a dataset', sub: 'waiting on us', ours: true },
+  { stage: 'emailed', title: 'Emailed', sub: 'we asked them by email, waiting on their reply', theirs: true },
+  // Its own column (Ames 2026-12-01: "I don't see the waitlist"); it was a fold at the bottom of the page.
+  { stage: 'later', title: 'Waitlist', sub: 'told they are on the list, or moved here by us' },
   { stage: 'letin', title: 'Let in', sub: 'not signed in yet' },
   { stage: 'signedin', title: 'Signed in', sub: 'no tutorial finished yet' },
   { stage: 'tutorial', title: 'Tutorial done', sub: 'no edits yet' },
-  { stage: 'dataset', title: 'Asked for a dataset', sub: 'waiting on us', ours: true },
   { stage: 'editing', title: 'Editing', sub: 'made an edit' },
 ];
 const inStage = (s: Stage) => cards.value.filter(c => c.stage === s);
@@ -359,8 +386,6 @@ const lbMax = computed(() => Math.max(1, ...lbRows.value.map(r => r.v)));
 const lbShown = computed(() => (lbAll.value || words.value.length ? lbRows.value : lbRows.value.slice(0, LB_SHOWN)));
 const LB_BY: { key: LbBy; label: string }[] = [{ key: 'edits', label: 'Edits' }, { key: 'cells', label: 'Cells done' }, { key: 'help', label: 'Help given' }];
 const adminCards = computed(() => inStage('admin').filter(matches).sort((a, b) => nameOf(a).localeCompare(nameOf(b))));
-const laterCards = computed(() => inStage('later').filter(matches).sort((a, b) => String(a.since).localeCompare(String(b.since))));
-const showLater = ref(false);
 // Overall numbers (Ames 2026-11-10: "# users (signed in, passed tutorial 1,
 // production access)"). Admins left out. Dataset access: anyone CAVE lets
 // edit a real dataset (not a public or practice one), as the Users sheet's
@@ -423,19 +448,31 @@ const noteCount = (c: Card) => (notes.value[c.key] || []).length;
 const open = computed(() => cards.value.find(c => c.key === openKey.value) || null);
 // A tag's link opens that person (Ames 2026-11-10, tags in notes):
 // "?triage=access&person=<email or user:id>". Used once.
+// A notification adds "&who=<name>" (Ames 2026-11-17: open "with their card
+// selected"): their email first, any of their emails, then the name.
 const wantPerson = (() => { try { return (new URLSearchParams(location.search).get('person') || '').toLowerCase(); } catch { return ''; } })();
-if (wantPerson) {
+const wantWho = (() => { try { return (new URLSearchParams(location.search).get('who') || '').trim().toLowerCase(); } catch { return ''; } })();
+const emailsOf = (c: Card) => [c.key, c.p?.email, c.p?.gave_email, c.p?.ew_email, c.ds?.email, c.rq?.email].map(lc).filter(Boolean);
+const namesOf = (c: Card) => [c.p?.name, c.p?.username, c.ds?.name, c.rq?.player_name, nameOf(c)].map(x => lc(x).trim()).filter(Boolean);
+// Someone waiting on us first, when two cards match.
+const WAIT_FIRST: Stage[] = ['retina', 'dataset', 'asked', 'emailed', 'later'];
+const bestOf = (list: Card[]) => [...list].sort((a, b) => (WAIT_FIRST.indexOf(a.stage) + 1 || 99) - (WAIT_FIRST.indexOf(b.stage) + 1 || 99))[0];
+if (wantPerson || wantWho) {
   let found = false;
-  const stop = watch(cards, list => {
-    const c = found ? null : list.find(x => x.key.toLowerCase() === wantPerson);
+  const stop = watch([cards, loading], ([list, busy]) => {
+    if (found) return;
+    let c = wantPerson ? bestOf(list.filter(x => emailsOf(x).includes(wantPerson))) : undefined;
+    if (!c && wantWho && !busy) c = bestOf(list.filter(x => namesOf(x).includes(wantWho)));
     if (!c) return;
     found = true; openKey.value = c.key;
-    try { const u = new URL(location.href); u.searchParams.delete('person'); history.replaceState(history.state, '', u.toString()); } catch { /* keep going */ }
+    try { const u = new URL(location.href); u.searchParams.delete('person'); u.searchParams.delete('who'); history.replaceState(history.state, '', u.toString()); } catch { /* keep going */ }
     queueMicrotask(() => stop());
+    // The card in view, where the board scrolls.
+    setTimeout(() => { try { document.querySelector('.ah-card--open')?.scrollIntoView({ block: 'nearest' }); } catch { /* fine */ } }, 50);
   }, { immediate: true });
 }
 // Read EyeWire for the people waiting on us, and anyone opened.
-watch(() => cards.value.filter(c => c.stage === 'asked' || c.stage === 'emailed' || c.stage === 'later' || c.stage === 'dataset' || c.key === openKey.value).map(c => c.p?.ew_name).filter(Boolean).join('|'),
+watch(() => cards.value.filter(c => c.stage === 'asked' || c.stage === 'emailed' || c.stage === 'later' || c.stage === 'dataset' || c.stage === 'retina' || c.key === openKey.value).map(c => c.p?.ew_name).filter(Boolean).join('|'),
   names => { for (const n of names.split('|')) if (n) void readEw(n); }, { immediate: true });
 /** The email without a Pyr account folds into the one with (the view keeps
  *  the account's email). Two accounts: they stay apart. */
@@ -462,7 +499,19 @@ const linkSame = (a: Person | null | undefined, b: Person) => run('link', async 
   openKey.value = to.email;
   await load();
 });
-function pick(c: Card) { openKey.value = openKey.value === c.key ? '' : c.key; actionError.value = ''; noteDraft.value = ''; dsNote.value = ''; ewDraft.value = ''; ewEdit.value = ''; }
+const showWait = (c: Card) => run('waitdraft', async () => {
+  if (waitShown.value) { waitShown.value = null; return; }
+  if (!c.p) return;
+  waitShown.value = await secureWrite<WaitDraft>('access.waitlistEmail', { email: c.p.email, name: c.p.name || '', preview: true });
+});
+const sendWait = (c: Card) => run('wait', async () => {
+  const p = c.p; if (!p) return;
+  const out = await secureWrite<{ sent: boolean; at?: string; n?: number; reason?: string }>('access.waitlistEmail', { email: p.email, name: p.name || '', again: !!waitSent.value[p.email] });
+  if (!out?.sent) throw new Error(out?.reason === 'already sent' ? `Already sent ${day(out.at ?? null)}.` : 'The email did not go.');
+  waitSent.value = { ...waitSent.value, [p.email]: { at: out.at || new Date().toISOString(), by: '', n: out.n ?? null } };
+  waitShown.value = null;
+});
+function pick(c: Card) { waitShown.value = null; openKey.value = openKey.value === c.key ? '' : c.key; actionError.value = ''; noteDraft.value = ''; dsNote.value = ''; ewDraft.value = ''; ewEdit.value = ''; }
 // Their Proofreading Test tries, on a dataset request (Ames 2026-11-10:
 // "access request test edits linked"). The tries name the player by
 // username, newest first.
@@ -493,6 +542,63 @@ async function run(what: string, f: () => Promise<void>) {
   try { await f(); } catch (e: any) { actionError.value = e?.message || 'That did not save. Try again.'; }
   busy.value = '';
 }
+// ── Several at once (Ames 2026-11-17: "can you let me select multiple
+// users here?"): a box on each card waiting on us, then one action for all.
+const PICKABLE: Stage[] = ['asked', 'emailed', 'later'];
+const picked = ref<Set<string>>(new Set());
+const bulkSaid = ref('');
+const pickedCards = computed(() => cards.value.filter(c => picked.value.has(c.key) && c.p && PICKABLE.includes(c.stage)));
+function togglePick(c: Card) {
+  const s = new Set(picked.value);
+  if (s.has(c.key)) s.delete(c.key); else s.add(c.key);
+  picked.value = s; bulkSaid.value = '';
+}
+function pickColumn(stage: Stage) {
+  const keys = columnCards(stage).map(c => c.key);
+  const all = keys.every(k => picked.value.has(k));
+  const s = new Set(picked.value);
+  for (const k of keys) { if (all) s.delete(k); else s.add(k); }
+  picked.value = s; bulkSaid.value = '';
+}
+type BulkAct = 'letin' | 'listed' | 'removed' | 'onlist' | 'ask';
+const BULK: { act: BulkAct; label: string; ask: (n: number) => string }[] = [
+  { act: 'letin', label: 'Let them in', ask: n => `Let ${n} ${n === 1 ? 'person' : 'people'} in? Each gets the welcome notification and email.` },
+  { act: 'onlist', label: 'Tell them they are on the list', ask: n => `Send the On the list email to ${n} ${n === 1 ? 'person' : 'people'}? Anyone who already had it is skipped.` },
+  { act: 'ask', label: 'Ask for their EyeWire name', ask: n => `Email ${n} ${n === 1 ? 'person' : 'people'} asking for their EyeWire username? Anyone already asked is skipped.` },
+  { act: 'listed', label: 'Waitlist', ask: n => `Move ${n} ${n === 1 ? 'person' : 'people'} to the Waitlist?` },
+  { act: 'removed', label: 'Remove request', ask: n => `Remove ${n} ${n === 1 ? 'request' : 'requests'}?` },
+];
+async function bulk(act: BulkAct) {
+  const list = pickedCards.value;
+  const b = BULK.find(x => x.act === act);
+  if (!list.length || !b || !window.confirm(b.ask(list.length))) return;
+  busy.value = 'bulk'; bulkSaid.value = ''; actionError.value = '';
+  let done = 0, skipped = 0; const failed: string[] = [];
+  for (const c of list) {
+    const p = c.p!;
+    try {
+      if (act === 'letin') {
+        await addPilot(p.email); void welcomeBell(p.user_id);
+        void welcomeEmail(p.email, p.name || '').then(s => { emailed.value = { ...emailed.value, [p.email]: s }; });
+        people.value = people.value.map(x => x.email === p.email ? { ...x, pilot_enabled: true, let_in_at: x.let_in_at || new Date().toISOString() } : x);
+        done++;
+      } else if (act === 'listed' || act === 'removed') {
+        marks.value = (await secureWrite<Record<string, { mark: string; at: string }>>('access.betaMark', { email: p.email, mark: act })) || marks.value;
+        done++;
+      } else if (act === 'onlist') {
+        const out = await secureWrite<{ sent: boolean; at?: string; n?: number }>('access.waitlistEmail', { email: p.email, name: p.name || '' });
+        if (out?.sent) { waitSent.value = { ...waitSent.value, [p.email]: { at: out.at || new Date().toISOString(), by: '', n: out.n ?? null } }; done++; } else skipped++;
+      } else {
+        const out = await secureWrite<{ sent: boolean; at?: string }>('access.askEmail', { email: p.email, name: nameOf(c) });
+        if (out?.sent) { asked.value = { ...asked.value, [p.email]: { at: out.at || new Date().toISOString(), by: '' } }; done++; } else skipped++;
+      }
+    } catch (e: any) { failed.push(`${nameOf(c)}: ${e?.message || 'did not save'}`); }
+  }
+  readBells();
+  picked.value = new Set();
+  busy.value = '';
+  bulkSaid.value = `${b.label}: ${done} done` + (skipped ? `, ${skipped} skipped (already sent)` : '') + (failed.length ? `. Not done: ${failed.join('; ')}` : '.');
+}
 const letIn = (c: Card) => run('letin', async () => {
   const p = c.p!; await addPilot(p.email);
   readBells();
@@ -519,8 +625,31 @@ const sendAsk = (c: Card) => run('ask', async () => {
   ask.value = null;
 });
 const askOpen = computed(() => !!ask.value && !!open.value?.p && ask.value.email === open.value.p.email);
+// The grant email (Ames 2026-11-14): goes with the notification when
+// "Email them too" is ticked. See the email shows it first.
+const dsEmailToo = ref(true);
+const dsEmailShown = ref<{ to: string; subject: string; text: string } | null>(null);
+const dsEmailed = ref<Record<string, string>>({});
 const decide = (c: Card, mark: 'granted' | 'declined', byHand = false) => run(mark, async () => {
-  dsRows.value = await decideDatasetRequest(c.ds!.id, mark, dsNote.value, byHand); dsNote.value = '';
+  const note = dsNote.value;
+  dsRows.value = await decideDatasetRequest(c.ds!.id, mark, note, byHand); dsNote.value = ''; dsEmailShown.value = null;
+  if (mark !== 'granted' || !dsEmailToo.value) return;
+  const id = c.ds!.id;
+  try {
+    const r = await secureWrite<{ to: string }>('access.grantEmail', { datasetId: id, note });
+    dsEmailed.value = { ...dsEmailed.value, [id]: `Email sent to ${r.to}.` };
+  } catch (e: any) { dsEmailed.value = { ...dsEmailed.value, [id]: e?.message || 'The email did not go. They are still let in.' }; }
+});
+const showDsEmail = (c: Card) => run('preview', async () => {
+  if (dsEmailShown.value) { dsEmailShown.value = null; return; }
+  dsEmailShown.value = await secureWrite<{ to: string; subject: string; text: string }>('access.grantEmail', { datasetId: c.ds!.id, note: dsNote.value, preview: true });
+});
+// Send me a test (Ames 2026-11-14): the notification this dataset's grant
+// sends, to my own bell, titled "Test:" so nobody else is told.
+const testSent = ref('');
+const testBell = (c: Card) => run('test', async () => {
+  await secureWrite('access.datasetTestBell', { dataset: c.ds!.dataset, label: c.ds!.label });
+  testSent.value = c.ds!.id;
 });
 const addNote = (c: Card) => run('note', async () => {
   const text = noteDraft.value.trim(); if (!text) throw new Error('Write a note first.');
@@ -608,6 +737,58 @@ const secs = (v: number) => { const s = Math.round(Number(v) || 0); return s < 6
 const boxName = (s: Stat) => String(s.last_box || `Box ${s.step + 1}`).replace(/\s+/g, ' ').slice(0, 70);
 const triageUrl = `${window.location.origin}${window.location.pathname}?triage=board`;
 const gameUrl = `${window.location.origin}${window.location.pathname}`;
+// Pyr, opened on Admin Hub > Access requests, where the examples are reviewed in the view.
+// Ames 2026-11-19: straight to their examples in the view, not the list.
+// Grant from the Access page (Ames 2026-11-19), as Admin Hub > Access requests does.
+const grantNote = ref('');
+const grantEmailToo = ref(true);
+const grantByHand = ref<number | null>(null);
+const grantSaid = ref<Record<number, string>>({});
+
+// The examples against the Sandbox answer key (ewSandboxMatch match.gradeRequest).
+interface ExampleGrade { kind: string; slot: number; verdict: 'right' | 'close' | 'wrong' | null; why: string; crossing?: number | null; misplaced?: number | null; left?: number | null }
+interface RequestGrade { score: number | null; graded: number; total: number; right: number; close: number; wrong: number; examples: ExampleGrade[] }
+const grades = ref<Record<number, RequestGrade | string>>({});
+const gradeOf = (id: number) => (typeof grades.value[id] === 'object' ? grades.value[id] as RequestGrade : null);
+const openGrade = computed(() => (open.value?.rq ? gradeOf(open.value.rq.id) : null));
+async function gradeExamples(id: number) {
+  grades.value = { ...grades.value, [id]: 'loading' };
+  try {
+    const g = await secureWrite<RequestGrade>('match.gradeRequest', { requestId: id });
+    grades.value = { ...grades.value, [id]: g };
+  } catch (e) {
+    grades.value = { ...grades.value, [id]: `Could not grade: ${(e as Error).message}` };
+  }
+}
+// Graded on opening, once per request.
+watch(() => open.value?.rq?.id, id => { if (id && !grades.value[id]) void gradeExamples(id); });
+async function grantRetina(r: RetinaRow, byHand = false) {
+  const who = r.player_name || r.email || 'them';
+  if (!window.confirm(`Grant ${who} Retina edit access? They are told in Pyr${grantEmailToo.value ? ' and by email' : ''}.`)) return;
+  busy.value = 'grant'; actionError.value = '';
+  const note = grantNote.value;
+  try {
+    const out = await secureWrite<{ cave_granted?: boolean; pilot_added?: boolean }>('access.decide', { requestId: r.id, outcome: 'invited', note, ...(byHand ? { byHand: true } : {}) });
+    let said = out?.cave_granted ? `Granted: ${who} is in Eyewire_2_Edit, on the pilot testers, and was told.` : `Granted by hand: ${who} is on the pilot testers and was told.`;
+    if (grantEmailToo.value) {
+      try { const m = await secureWrite<{ to: string }>('access.grantEmail', { requestId: r.id, note }); said += ` Email sent to ${m.to}.`; }
+      catch (e: any) { said += ` ${e?.message || 'The email did not go.'}`; }
+    }
+    grantSaid.value = { ...grantSaid.value, [r.id]: said };
+    grantNote.value = ''; grantByHand.value = null;
+    rqRows.value = rqRows.value.map(x => x.id === r.id ? { ...x, status: 'invited' } : x);
+    readBells();
+  } catch (e: any) {
+    actionError.value = e?.message || 'That was not granted.';
+    if (/no CAVE id/.test(actionError.value)) grantByHand.value = r.id;
+  }
+  busy.value = '';
+}
+const retinaReviewUrl = (r: RetinaRow | null | undefined) => (r?.id ? `${gameUrl}?review=${r.id}` : `${gameUrl}?admin=access`);
+// Their profile in Pyr (Ames 2026-11-17: "click their username in access
+// dash to see their edits etc in pyr").
+const playerUrl = (userId: string) => `${gameUrl}?player=${encodeURIComponent(userId)}`;
+const examplesOf = (r: RetinaRow | null | undefined) => (r?.items?.length ?? 0);
 
 // Our own Pyr Users sheet (Ames: "make our own Pyr users sheet"): the game
 // rewrites it every hour; this button does it now.
@@ -673,11 +854,11 @@ const opName = (e: RecentEdit) => {
 </script>
 
 <template>
-  <div class="ah">
+  <div class="ah" :class="{ 'ah--sheet': open }">
     <header class="ah-head">
       <h1>Access</h1>
       <span class="ah-sum" v-if="people.length">
-        {{ inStage('asked').length }} Beta request{{ inStage('asked').length === 1 ? '' : 's' }} and {{ inStage('dataset').length }} dataset request{{ inStage('dataset').length === 1 ? '' : 's' }} waiting on us<template v-if="inStage('emailed').length">, {{ inStage('emailed').length }} emailed</template><template v-if="inStage('later').length">, {{ inStage('later').length }} for later</template>
+        {{ inStage('asked').length }} Beta request{{ inStage('asked').length === 1 ? '' : 's' }}{{ inStage('retina').length ? ',' : ' and' }} {{ inStage('dataset').length }} dataset request{{ inStage('dataset').length === 1 ? '' : 's' }}<template v-if="inStage('retina').length"> and {{ inStage('retina').length }} Retina request{{ inStage('retina').length === 1 ? '' : 's' }}</template> waiting on us<template v-if="inStage('emailed').length">, {{ inStage('emailed').length }} emailed</template><template v-if="inStage('later').length">, {{ inStage('later').length }} on the Waitlist</template>
       </span>
       <input v-model="search" class="ah-search" type="search" autocomplete="off" placeholder="Search a name, email or username" aria-label="Search people" />
       <button class="ah-btn" type="button" :disabled="loading" @click="load">{{ loading ? 'Reading…' : 'Refresh' }}</button>
@@ -695,34 +876,49 @@ const opName = (e: RecentEdit) => {
 
     <div class="ah-main" :class="{ 'ah-main--open': open }">
       <section class="ah-boards" aria-label="People by step">
+       <div v-if="pickedCards.length || bulkSaid" class="ah-bulk" role="region" aria-label="Selected people">
+         <template v-if="pickedCards.length">
+           <b>{{ pickedCards.length }} selected</b>
+           <button v-for="b in BULK" :key="b.act" type="button" class="ah-btn" :class="{ 'ah-btn--yes': b.act === 'letin' }" :disabled="busy === 'bulk'" @click="bulk(b.act)">{{ busy === 'bulk' ? 'Working…' : b.label }}</button>
+           <button type="button" class="ah-btn ah-btn--quiet" :disabled="busy === 'bulk'" @click="picked = new Set()">Clear</button>
+         </template>
+         <span v-if="bulkSaid" class="ah-bulk-said" role="status">{{ bulkSaid }}</span>
+       </div>
        <div v-for="g in boardGroups" :key="g.title" class="ah-group">
         <h2 class="ah-group-title"><button type="button" class="ah-fold-btn" :aria-expanded="!folded.has('g:' + g.title)" @click="toggleFold('g:' + g.title)"><span class="ah-fold-mark" aria-hidden="true">{{ folded.has('g:' + g.title) ? '▸' : '▾' }}</span>{{ g.title }}</button></h2>
         <div v-if="!folded.has('g:' + g.title)" class="ah-board">
-        <div v-for="col in g.cols" :key="col.stage" class="ah-col" :class="{ 'ah-col--ours': col.ours }">
+        <div v-for="col in g.cols" :key="col.stage" class="ah-col" :class="{ 'ah-col--ours': col.ours, 'ah-col--theirs': col.theirs }">
           <div class="ah-col-head">
             <span class="ah-col-title">{{ col.title }}</span>
+            <button v-if="PICKABLE.includes(col.stage) && columnCards(col.stage).length" type="button" class="ah-pick-all" @click="pickColumn(col.stage)">{{ columnCards(col.stage).every(c => picked.has(c.key)) ? 'Clear' : 'Select all' }}</button>
             <span class="ah-col-n">{{ inStage(col.stage).length }}</span>
           </div>
           <div class="ah-col-sub">{{ col.sub }}</div>
-          <div v-if="col.stage !== 'editing' && col.stage !== 'emailed'" class="ah-col-typ" title="How long people usually take to move on from this step">usually moves on in {{ span(typical[col.stage]) }}</div>
+          <div v-if="col.stage !== 'editing' && col.stage !== 'emailed' && col.stage !== 'later' && col.stage !== 'retina'" class="ah-col-typ" title="How long people usually take to move on from this step">usually moves on in {{ span(typical[col.stage]) }}</div>
           <div class="ah-col-list">
-            <button v-for="c in columnCards(col.stage)" :key="col.stage + c.key" type="button" class="ah-card"
-                    :class="{ 'ah-card--open': openKey === c.key }" @click="pick(c)">
+            <div v-for="c in columnCards(col.stage)" :key="col.stage + c.key" class="ah-card-row" :class="{ 'ah-card-row--pick': PICKABLE.includes(col.stage) && c.p }">
+            <input v-if="PICKABLE.includes(col.stage) && c.p" type="checkbox" class="ah-pick" :checked="picked.has(c.key)" :aria-label="`Select ${nameOf(c)}`" @change="togglePick(c)" />
+            <button type="button" class="ah-card"
+                    :class="{ 'ah-card--open': openKey === c.key, 'ah-card--picked': picked.has(c.key) }" @click="pick(c)">
               <span class="ah-card-name">{{ nameOf(c) }}<span v-if="c.p?.invited_at" class="ah-invited" role="img" :title="invitedLine(c.p)" :aria-label="invitedLine(c.p)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 4.5l6 4.5 6-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span></span>
               <span class="ah-card-email">{{ emailOf(c) || 'no email' }}</span>
               <span class="ah-card-line">
                 <template v-if="col.stage === 'editing'">{{ c.p?.edits.toLocaleString() }} edit{{ c.p?.edits === 1 ? '' : 's' }}<template v-if="c.p?.last_dataset">, {{ dsName(c.p.last_dataset) }}</template>, last {{ ago(c.p?.last_edit_at ?? null) }} ago</template>
                 <template v-else-if="col.stage === 'dataset'">{{ c.ds?.label }}, {{ ago(c.since) }}</template>
-                <template v-else>{{ ago(c.since) }}<template v-if="col.stage === 'signedin' && c.p?.tutorial_active">, in tutorial {{ c.p.tutorial_active }}</template><template v-if="col.stage === 'emailed'"> since we emailed, asked {{ day(c.p?.asked_at ?? null) }}</template><template v-if="col.stage === 'asked'">, {{ c.p?.from_site ? 'from connectome.quest' : 'in Pyr' }}</template></template>
+                <template v-else-if="col.stage === 'retina'">{{ examplesOf(c.rq) }} example{{ examplesOf(c.rq) === 1 ? '' : 's' }}, {{ ago(c.since) }}<template v-if="(c.rq?.tries ?? 1) > 1">, try {{ c.rq?.tries }}</template></template>
+                <template v-else>{{ ago(c.since) }}<template v-if="col.stage === 'signedin' && c.p?.tutorial_active">, in tutorial {{ c.p.tutorial_active }}</template><template v-if="col.stage === 'emailed'"> since we emailed, asked {{ day(c.p?.asked_at ?? null) }}</template><template v-if="col.stage === 'later'"> on the Waitlist, asked {{ day(c.p?.asked_at ?? null) }}</template><template v-if="col.stage === 'asked'">, {{ c.p?.from_site ? 'from connectome.quest' : 'in Pyr' }}</template></template>
               </span>
               <span class="ah-card-tags">
+                <span v-if="(col.stage === 'retina' || col.stage === 'dataset') && (c.p?.username || c.rq?.player_name)" class="ah-tag">Pyr {{ c.p?.username || c.rq?.player_name }}</span>
                 <span v-if="col.stage === 'dataset' && triesOf(c).length" class="ah-tag">Test: {{ outcomeWord(triesOf(c)[0]).toLowerCase() }}</span>
                 <span v-if="c.p?.ew_name" class="ah-tag">{{ ewShort(c.p) }}</span>
                 <span v-if="c.p && asked[c.p.email] && (col.stage === 'asked' || col.stage === 'later')" class="ah-tag">Asked by email {{ day(asked[c.p.email].at) }}</span>
+                <span v-if="c.p && waitSent[c.p.email] && (col.stage === 'asked' || col.stage === 'emailed' || col.stage === 'later')" class="ah-tag">On the list #{{ waitSent[c.p.email].n }}, sent {{ day(waitSent[c.p.email].at) }}</span>
                 <span v-if="dupesOf(c).length" class="ah-tag ah-tag--dupe">Maybe the same as {{ dupesOf(c)[0].name || dupesOf(c)[0].email }}</span>
                 <span v-if="noteCount(c)" class="ah-tag ah-tag--note">{{ noteCount(c) }} note{{ noteCount(c) === 1 ? '' : 's' }}</span>
               </span>
             </button>
+            </div>
             <button v-if="col.stage === 'letin' && !words.length && (letinHidden || showLists)" type="button" class="ah-fold" @click="showLists = !showLists">
               {{ showLists ? 'Show only the newest' : `Show ${letinHidden} more, longest waiting` }}
             </button>
@@ -776,7 +972,8 @@ const opName = (e: RecentEdit) => {
         <div v-if="open.p?.invited_at" class="ah-panel-meta ah-panel-invited">{{ invitedLine(open.p) }}</div>
         <div v-if="open.p?.gave_email && open.p.gave_email !== open.p.email" class="ah-panel-meta">Gave {{ open.p.gave_email }} on the form</div>
         <div v-if="open.p?.ew_email" class="ah-panel-meta">EyeWire email {{ open.p.ew_email }}</div>
-        <div v-if="open.p?.username" class="ah-panel-meta">Pyr username {{ open.p.username }}</div>
+        <div v-if="open.p?.user_id" class="ah-panel-meta">Pyr username <a class="ah-pyr-link" :href="playerUrl(open.p.user_id)" target="_blank" rel="noopener" title="Opens their profile in Pyr: edits, cells, Achievements and more">{{ open.p.username || 'none yet' }} ↗</a></div>
+        <div v-else-if="open.p?.username" class="ah-panel-meta">Pyr username {{ open.p.username }}</div>
         <div v-if="open.p?.user_id" class="ah-panel-meta">CAVE ID <template v-if="caveId != null"><b class="ah-caveid">{{ caveId }}</b>
           <button type="button" class="ah-linkbtn" title="Copy the CAVE ID" @click="copyCaveId">{{ caveCopied ? 'Copied' : 'Copy' }}</button></template>
           <template v-else>not saved yet (it is saved when they open the game)</template></div>
@@ -808,11 +1005,11 @@ const opName = (e: RecentEdit) => {
 
         <div v-if="open.stage === 'asked' || open.stage === 'emailed' || open.stage === 'later' || open.stage === 'removed' && open.p?.request_id && !open.p?.pilot_enabled" class="ah-actions">
           <button class="ah-btn ah-btn--yes" type="button" :disabled="!!busy" @click="letIn(open)">{{ busy === 'letin' ? 'Letting in…' : 'Let them in' }}</button>
-          <button v-if="open.stage === 'asked' || open.stage === 'emailed'" class="ah-btn" type="button" :disabled="!!busy" title="Off the Asked list, kept for when we take people new to EyeWire" @click="markBeta(open, 'listed')">Later</button>
+          <button v-if="open.stage === 'asked' || open.stage === 'emailed'" class="ah-btn" type="button" :disabled="!!busy" title="Off the Asked list, kept for when we take people new to EyeWire" @click="markBeta(open, 'listed')">Waitlist</button>
           <button v-if="open.stage !== 'removed'" class="ah-btn" type="button" :disabled="!!busy" @click="markBeta(open, 'removed')">Remove request</button>
           <button v-if="open.stage !== 'asked' && open.stage !== 'emailed'" class="ah-btn" type="button" :disabled="!!busy" @click="markBeta(open, 'waiting')">Back to Asked</button>
         </div>
-        <div v-if="open.stage === 'later'" class="ah-panel-meta">Later since {{ day(open.since) }}</div>
+        <div v-if="open.stage === 'later'" class="ah-panel-meta">On the Waitlist since {{ day(open.since) }}</div>
         <div v-if="(open.stage === 'asked' || open.stage === 'emailed' || open.stage === 'later') && open.p?.email" class="ah-ask">
           <div v-if="asked[open.p.email]" class="ah-panel-meta">Asked for their EyeWire name by email {{ day(asked[open.p.email].at) }}</div>
           <button v-if="!askOpen" class="ah-btn" type="button" :disabled="!!busy" @click="openAsk(open)">{{ busy === 'askdraft' ? 'Opening…' : asked[open.p.email] ? 'Ask again by email' : open.p.ew_name ? 'Email them to check their EyeWire name' : 'Ask for their EyeWire name' }}</button>
@@ -834,7 +1031,58 @@ const opName = (e: RecentEdit) => {
           </div>
         </div>
         <div v-if="open.p && emailed[open.p.email]" class="ah-panel-meta">{{ emailed[open.p.email] }}</div>
+        <div v-if="(open.stage === 'asked' || open.stage === 'emailed' || open.stage === 'later') && open.p?.email" class="ah-ask ah-wait">
+          <div v-if="waitSent[open.p.email]" class="ah-panel-meta" role="status">On the list email sent {{ day(waitSent[open.p.email].at) }}<template v-if="waitSent[open.p.email].n">, as #{{ waitSent[open.p.email].n }}</template></div>
+          <button class="ah-btn" type="button" :disabled="!!busy" @click="showWait(open)">{{ busy === 'waitdraft' ? 'Opening…' : waitShown ? 'Hide the email' : waitSent[open.p.email] ? 'See the On the list email again' : 'Tell them they are on the list' }}</button>
+          <div v-if="waitShown" class="ah-ask-draft" aria-label="On the list email">
+            <div class="ah-panel-meta">#{{ waitShown.n }} of {{ waitShown.total }} who have ever asked<template v-if="waitShown.earlier">: the first {{ waitShown.earlier }} on the earlier Google form, then {{ waitShown.fromForm }} through the connectome.quest form and the rest in Pyr</template><template v-else>, {{ waitShown.fromForm }} of them through the connectome.quest form</template>. To {{ waitShown.to }}, from Amy at Pyr, replies go to support@eyewire.org.</div>
+            <div class="ah-ask-subject ah-ask-subject--read">{{ waitShown.subject }}</div>
+            <div class="ah-ask-text ah-ask-text--read">{{ waitShown.text }}</div>
+            <div class="ah-actions">
+              <button class="ah-btn ah-btn--yes" type="button" :disabled="!!busy" @click="sendWait(open)">{{ busy === 'wait' ? 'Sending…' : waitSent[open.p.email] ? 'Send it again' : 'Send it' }}</button>
+              <button class="ah-btn" type="button" :disabled="!!busy" @click="waitShown = null">Cancel</button>
+            </div>
+          </div>
+        </div>
 
+        <div v-if="open.rq" class="ah-ds">
+          <div class="ah-panel-meta"><b>The Retina</b>, sent {{ examplesOf(open.rq) }} example{{ examplesOf(open.rq) === 1 ? '' : 's' }} {{ day(open.rq.submitted_at) }}<template v-if="(open.rq.tries ?? 1) > 1">, try {{ open.rq.tries }}</template><template v-if="open.rq.eyewire_username">, EyeWire {{ open.rq.eyewire_username }}</template></div>
+          <blockquote v-if="open.rq.player_note">{{ open.rq.player_note }}</blockquote>
+          <div class="ah-actions">
+            <a class="ah-btn" :href="retinaReviewUrl(open.rq)" target="_blank" rel="noopener" title="Opens Pyr on their first example in the view, with the review bar to step through all ten">Review their examples in Pyr ↗</a>
+          </div>
+          <!-- Ames 2026-11-30: "build the per-edit grader". Each example's
+               edit against the Sandbox answer key (functions/example-grade.js). -->
+          <div class="ah-gradeall">
+            <template v-if="openGrade">
+              <div class="ah-panel-meta"><b>Answer key grade: {{ openGrade.graded * 2 < openGrade.total ? 'too few to score' : openGrade.score ?? 'none' }}<template v-if="openGrade.score != null && openGrade.graded * 2 >= openGrade.total"> / 100</template></b>
+                · {{ openGrade.right }} right, {{ openGrade.close }} close, {{ openGrade.wrong }} wrong<template v-if="openGrade.graded < openGrade.total">, {{ openGrade.total - openGrade.graded }} not graded</template></div>
+              <ul class="ah-grades">
+                <li v-for="g in openGrade.examples" :key="g.kind + g.slot" :class="'ah-g-' + (g.verdict || 'none')">
+                  <b>{{ g.kind === 'cut' ? 'Cut' : 'Merge' }} {{ g.slot }}</b> {{ g.verdict ? cap(g.verdict) : 'Not graded' }}: {{ g.why }}<template v-if="g.verdict && g.kind === 'cut' && g.misplaced != null && g.misplaced > 5"> ({{ g.misplaced }}% of the piece cut off belongs to the cell)</template><template v-else-if="g.verdict === 'close' && g.kind === 'cut' && g.left != null && g.left > 50"> ({{ g.left }}% of the other cell was still on it after this cut)</template><template v-else-if="g.verdict && g.kind === 'cut' && g.misplaced == null && g.crossing != null && g.verdict !== 'right'"> ({{ g.crossing }}% of the cut between two cells)</template>
+                </li>
+              </ul>
+              <div class="ah-panel-meta">From the Sandbox's true cells. They can hold their own errors, so look at any Wrong before deciding.</div>
+            </template>
+            <div v-else-if="typeof grades[open.rq.id] === 'string' && grades[open.rq.id] !== 'loading'" class="ah-panel-meta">{{ grades[open.rq.id] }}</div>
+            <button type="button" class="ah-btn" :disabled="grades[open.rq.id] === 'loading'" @click="gradeExamples(open.rq.id)">{{ grades[open.rq.id] === 'loading' ? 'Grading…' : grades[open.rq.id] ? 'Grade again' : 'Grade with the answer key' }}</button>
+            <div v-if="grades[open.rq.id] === 'loading'" class="ah-panel-meta">Checking each example against the answer key, about 15 seconds the first time.</div>
+          </div>
+          <!-- Ames 2026-11-19: "I can't figure out how to grant their retina
+               access from this page". The same grant as Admin Hub's. -->
+          <div v-if="open.rq.status === 'submitted'" class="ah-grant">
+            <label class="ah-panel-meta">Note to {{ open.rq.player_name || 'them' }} (optional, goes with your answer)
+              <textarea v-model="grantNote" rows="2" maxlength="4000"></textarea>
+            </label>
+            <div class="ah-panel-meta">Grant adds {{ open.rq.email || 'them' }} to Eyewire_2_Edit in CAVE and to the pilot testers, then tells them in Pyr. If CAVE says no, nothing is sent.</div>
+            <label class="ah-panel-meta"><input type="checkbox" v-model="grantEmailToo" /> Email them too</label>
+            <div class="ah-actions">
+              <button type="button" class="ah-btn ah-btn--yes" :disabled="busy === 'grant'" @click="grantRetina(open.rq)">{{ busy === 'grant' ? 'Granting…' : 'Grant Retina access' }}</button>
+              <button v-if="grantByHand === open.rq.id" type="button" class="ah-btn" :disabled="busy === 'grant'" title="Only after you added them to Eyewire_2_Edit in CAVE yourself" @click="grantRetina(open.rq, true)">I added them by hand, grant</button>
+            </div>
+          </div>
+          <div v-if="grantSaid[open.rq.id]" class="ah-panel-meta ah-grant-said" role="status">{{ grantSaid[open.rq.id] }}</div>
+        </div>
         <div v-if="open.ds" class="ah-ds">
           <div class="ah-panel-meta"><b>{{ open.ds.label }}</b>, asked {{ day(open.ds.at) }}<template v-if="open.ds.cave">, CAVE {{ open.ds.cave }}</template></div>
           <blockquote v-if="open.ds.note">{{ open.ds.note }}</blockquote>
@@ -846,13 +1094,24 @@ const opName = (e: RecentEdit) => {
             <div v-if="triesOf(open).length" class="ah-quiet">Their cell, as they left it: Admin Hub, Test tries.</div>
           </div>
           <input v-model="dsNote" class="ah-input" maxlength="500" placeholder="A note for them (optional)" />
-          <div class="ah-actions">
-            <button v-if="open.ds.caveGroup" class="ah-btn ah-btn--yes" type="button" :disabled="!!busy" @click="decide(open, 'granted')">{{ busy === 'granted' ? 'Granting…' : `Grant (adds to ${open.ds.caveGroup})` }}</button>
-            <button class="ah-btn" :class="{ 'ah-btn--yes': !open.ds.caveGroup }" type="button" :disabled="!!busy"
-                    :title="open.ds.caveGroup ? 'You already added them in CAVE yourself: just tell them' : 'Add them to the dataset\'s group in CAVE first, then press this to tell them'"
-                    @click="decide(open, 'granted', true)">{{ open.ds.caveGroup ? 'I added them by hand' : 'Grant' }}</button>
-            <button class="ah-btn" type="button" :disabled="!!busy" @click="decide(open, 'declined')">Not now</button>
+          <div class="ah-ds-email">
+            <label><input v-model="dsEmailToo" type="checkbox" /> Email them too</label>
+            <button class="ah-btn ah-btn--quiet" type="button" :disabled="!!busy" @click="showDsEmail(open)">{{ busy === 'preview' ? 'Loading…' : dsEmailShown ? 'Hide the email' : 'See the email' }}</button>
           </div>
+          <div v-if="dsEmailShown" class="ah-ask">
+            <div class="ah-panel-meta">To {{ dsEmailShown.to || 'nobody: Pyr has no email for them' }}, from Amy at Pyr, replies to support@eyewire.org</div>
+            <div class="ah-ask-subject ah-ask-subject--read">{{ dsEmailShown.subject }}</div>
+            <div class="ah-ask-text ah-ask-text--read">{{ dsEmailShown.text }}</div>
+          </div>
+          <div class="ah-actions">
+            <button v-if="open.ds.caveGroup" class="ah-btn ah-btn--yes" type="button" :disabled="!!busy" :title="`Adds them to ${open.ds.caveGroup} in CAVE, then sends them the unlock notification`" @click="decide(open, 'granted')">{{ busy === 'granted' ? 'Letting them in…' : 'Let them in & send notification' }}</button>
+            <button class="ah-btn" :class="{ 'ah-btn--yes': !open.ds.caveGroup }" type="button" :disabled="!!busy"
+                    :title="open.ds.caveGroup ? 'You already added them in CAVE yourself: just send the notification' : 'Add them to the dataset\'s group in CAVE first, then press this to send the notification'"
+                    @click="decide(open, 'granted', true)">{{ open.ds.caveGroup ? 'I added them by hand, send notification' : 'Let them in & send notification' }}</button>
+            <button class="ah-btn" type="button" :disabled="!!busy" @click="decide(open, 'declined')">Not now</button>
+            <button v-if="open.ds.dataset" class="ah-btn ah-btn--quiet" type="button" :disabled="!!busy" title="Sends the notification they will get to your own bell, marked Test" @click="testBell(open)">{{ busy === 'test' ? 'Sending…' : testSent === open.ds.id ? 'Test sent to your bell' : 'Send me a test' }}</button>
+          </div>
+          <div v-if="dsEmailed[open.ds.id]" class="ah-panel-meta" role="status">{{ dsEmailed[open.ds.id] }}</div>
         </div>
         <p v-if="actionError" class="ah-error" role="alert">{{ actionError }}</p>
 
@@ -901,6 +1160,9 @@ const opName = (e: RecentEdit) => {
         <textarea v-model="noteDraft" class="ah-input" rows="3" maxlength="1000" placeholder="Add a note for the team. @Celia or @Marissa tags them"></textarea>
         <button class="ah-btn" type="button" :disabled="!!busy || !noteDraft.trim()" @click="addNote(open)">{{ busy === 'note' ? 'Saving…' : 'Add note' }}</button>
       </aside>
+      <!-- On a phone the person opens as a sheet over the board (Ames 2026-11-27:
+           "I can't seem to see the individual user access on the phone"). -->
+      <div v-if="open" class="ah-backdrop" aria-hidden="true" @click="openKey = ''"></div>
     </div>
 
     <button v-if="adminCards.length || showAdmins" type="button" class="ah-fold ah-fold--wide" @click="showAdmins = !showAdmins">
@@ -910,15 +1172,6 @@ const opName = (e: RecentEdit) => {
       <button v-for="c in adminCards" :key="'a' + c.key" type="button" class="ah-card" @click="pick(c)">
         <span class="ah-card-name">{{ nameOf(c) }}<span v-if="c.p?.invited_at" class="ah-invited" role="img" :title="invitedLine(c.p)" :aria-label="invitedLine(c.p)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 4.5l6 4.5 6-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span></span><span class="ah-card-email">{{ emailOf(c) }}</span>
         <span class="ah-card-line">{{ c.p?.is_team ? 'Team' : 'Admin' }}<template v-if="c.p?.edits">, {{ c.p.edits.toLocaleString() }} edit{{ c.p.edits === 1 ? '' : 's' }}</template></span>
-      </button>
-    </div>
-    <button v-if="laterCards.length || showLater" type="button" class="ah-fold ah-fold--wide ah-later-fold" @click="showLater = !showLater">
-      {{ showLater ? 'Hide' : 'Show' }} {{ inStage('later').length }} for later
-    </button>
-    <div v-if="showLater" class="ah-removed ah-later">
-      <button v-for="c in laterCards" :key="'l' + c.key" type="button" class="ah-card" @click="pick(c)">
-        <span class="ah-card-name">{{ nameOf(c) }}<span v-if="c.p?.invited_at" class="ah-invited" role="img" :title="invitedLine(c.p)" :aria-label="invitedLine(c.p)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 4.5l6 4.5 6-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span></span><span class="ah-card-email">{{ emailOf(c) }}</span>
-        <span class="ah-card-line">Asked {{ day(c.p?.asked_at ?? null) }}<template v-if="c.p?.ew_name"> · {{ ewShort(c.p) }}</template></span>
       </button>
     </div>
     <button v-if="removedCards.length || showRemoved" type="button" class="ah-fold ah-fold--wide" @click="showRemoved = !showRemoved">
@@ -992,6 +1245,8 @@ const opName = (e: RecentEdit) => {
         </template>
       </div>
     </section>
+    <!-- The team's time in Pyr (Ames 2026-11-19), at the bottom (Ames 2026-11-20) -->
+    <TeamTime />
   </div>
 </template>
 
@@ -1005,6 +1260,9 @@ const opName = (e: RecentEdit) => {
 .ah-btn:hover:not(:disabled) { background: rgba(45,70,120,.75); }
 .ah-btn:disabled { opacity: .55; cursor: default; }
 .ah-btn--yes { background: rgba(55,138,221,.85); border-color: rgba(140,190,255,.8); color: #fff; }
+.ah-btn--quiet { background: transparent; border-style: dashed; opacity: .85; }
+.ah-ds-email { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0; color: #c9d6ea; font-size: 13px; }
+.ah-ds-email label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .ah-link { color: #9fd3ff; text-decoration: none; }
 .ah-error { color: #ffb3b3; margin: 6px 0; }
 .ah-quiet { color: #7f93b0; font-size: 12.5px; margin: 6px 2px; }
@@ -1068,6 +1326,8 @@ a.ah-total--link:hover, a.ah-total--link:focus-visible { border-color: rgba(127,
 }
 .ah-col { background: rgba(16,26,46,.85); border: 1px solid rgba(90,130,200,.22); border-radius: 10px; padding: 10px 8px 8px; display: flex; flex-direction: column; min-width: 0; max-height: max(380px, calc(100vh - 150px)); }
 .ah-col--ours { border-color: rgba(120,170,255,.5); }
+.ah-col--theirs { background: rgba(46,36,14,.85); border-color: rgba(245,190,90,.55); }
+.ah-col--theirs .ah-col-title, .ah-col--theirs .ah-col-n { color: #ffd58a; }
 .ah-col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 4px; }
 .ah-col-title { font-weight: 700; color: #eef4ff; }
 .ah-col-n { font-size: 22px; font-weight: 700; color: #9fd3ff; }
@@ -1080,6 +1340,26 @@ a.ah-total--link:hover, a.ah-total--link:focus-visible { border-color: rgba(127,
 .ah-card-name { font-weight: 700; color: #f2f7ff; overflow-wrap: anywhere; }
 .ah-invited { display: inline-block; vertical-align: -2px; margin-left: 6px; color: #7fc4ff; }
 .ah-panel-invited { color: #9fd3ff; }
+.ah-pyr-link { color: #9fd3ff; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.ah-pyr-link:hover { color: #cfe8ff; }
+.ah-wait { margin-top: 8px; }
+.ah-grant { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ah-grant textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; background: rgba(10,20,40,.8); color: #e6f0ff; border: 1px solid rgba(120,170,255,.35); border-radius: 6px; padding: 6px; font: inherit; }
+.ah-grant-said { color: #9fe8b0; margin-top: 6px; }
+.ah-gradeall { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ah-grades { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.ah-g-right b { color: #9fe8b0; }
+.ah-g-close b { color: #ffd479; }
+.ah-g-wrong b { color: #ff8f8f; }
+.ah-g-none b { color: #9fb6d8; }
+.ah-card-row { position: relative; }
+.ah-card-row--pick .ah-card { padding-right: 34px; }
+.ah-pick { position: absolute; top: 10px; right: 10px; width: 17px; height: 17px; margin: 0; cursor: pointer; accent-color: #6fb6ff; z-index: 1; }
+.ah-card--picked { border-color: rgba(111,182,255,.9) !important; background: rgba(40,70,120,.55) !important; }
+.ah-pick-all { margin-left: auto; margin-right: 8px; background: none; border: 1px solid rgba(120,170,255,.35); color: #9fd3ff; border-radius: 6px; font-size: 11px; padding: 2px 7px; cursor: pointer; }
+.ah-bulk { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 10px 12px;
+  background: rgba(20,40,74,.97); border: 1px solid rgba(111,182,255,.6); border-radius: 10px; color: #e6f0ff; }
+.ah-bulk-said { color: #bfe3ff; font-size: 13px; }
 .ah-card-email { font-size: 12px; color: #a9c4e6; overflow-wrap: anywhere; }
 .ah-card-line { font-size: 12px; color: #8ea3c2; }
 .ah-card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
@@ -1163,11 +1443,38 @@ input.ah-ask-subject, textarea.ah-ask-text { background: #0d1626; color: #e8f1ff
 .ah-bar--tut > span { background: #7F77DD; }
 .ah-bar-n { color: #c3d3ea; white-space: nowrap; text-align: right; }
 .ah-bar-x { grid-column: 2 / 4; font-size: 12px; color: #7f93b0; }
+.ah-backdrop { display: none; }
 @media (max-width: 900px) {
   .ah { padding: 12px 16px 30px; }
   .ah-main--open { grid-template-columns: minmax(0, 1fr); }
   .ah-board { grid-auto-columns: minmax(170px, 1fr); }
   .ah-main--open .ah-panel { grid-column: 1; grid-row: auto; }
   .ah-insights { grid-template-columns: minmax(0, 1fr); }
+  /* The person opens as a sheet from the bottom, over the board, instead of
+     below every column where nobody finds it. The board stays put under it. */
+  .ah--sheet { overflow: hidden; }
+  .ah-backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(3,6,12,.6); }
+  .ah-main--open .ah-panel, .ah-panel { position: fixed; left: 0; right: 0; bottom: 0; top: max(48px, env(safe-area-inset-top)); z-index: 41;
+    max-height: none; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    border-radius: 16px 16px 0 0; border-bottom: 0; padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 30px rgba(0,0,0,.5); }
+  .ah-panel h2 { margin-right: 48px; }
+  .ah-close { position: sticky; float: right; top: 0; right: 0; width: 44px; height: 44px; margin: -6px -8px 0 0; z-index: 1;
+    border-radius: 22px; background: rgba(30,48,86,.9); border: 1px solid rgba(120,160,230,.45); font-size: 26px; line-height: 1; color: #e6f0ff; }
+  /* Comfortable to tap, and no zoom when a box is tapped (iOS zooms below 16px). */
+  .ah-btn { height: 40px; }
+  .ah-search, .ah-panel input, .ah-panel textarea, .ah-panel select { font-size: 16px; }
+  .ah-card { padding: 10px 12px; }
+}
+@media (max-width: 640px) {
+  .ah-head { gap: 8px 12px; }
+  .ah-search { order: 2; margin-left: 0; width: 100%; height: 42px; }
+  .ah-sum { order: 1; flex-basis: 100%; }
+  .ah-head > .ah-btn, .ah-head > .ah-link { order: 3; }
+  .ah-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* One column at a time, swiped sideways, with the next one peeking in. */
+  .ah-board { grid-auto-columns: 84%; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+  .ah-col { scroll-snap-align: start; }
+  .ah-card { width: 100%; box-sizing: border-box; }
 }
 </style>

@@ -100,8 +100,9 @@ async function main() {
       row: {
         title,
         body: lines.join('\n'),
-        thumbnail_url: 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/recap/week-in-science-icon.jpg',
-        image_url: 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/recap/week-in-science-banner.jpg',
+        // Its own picture, the blue CA3 render, so it stands apart from the weekly card (Ames 2026-12-06).
+        thumbnail_url: 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/recap/month-in-science-icon.jpg',
+        image_url: 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/recap/month-in-science-banner.jpg',
         target_type: 'user',
         target_id: uid,
         send_at: new Date().toISOString(),

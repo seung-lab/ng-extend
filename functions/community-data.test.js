@@ -91,6 +91,10 @@ test('chat presence identity and time are server-derived',()=>{
  assert.deepEqual(plan('chat_presence','POST','on_conflict=user_id',{dataset:'stroeh_mouse_retina',name:'X'}).body,{user_id:a,name:'Player',last_seen_at:user.now,dataset:'stroeh_mouse_retina'});
  assert.deepEqual(plan('chat_presence','POST','on_conflict=user_id',{dataset:'<b>not a tag</b>'}).body,{user_id:a,name:'Player',last_seen_at:user.now});
  assert.deepEqual(plan('chat_presence','POST','on_conflict=user_id',{dataset:42}).body,{user_id:a,name:'Player',last_seen_at:user.now});
+ // Time in Pyr: an area tag and whether in use; anything else is dropped
+ assert.deepEqual(plan('chat_presence','POST','on_conflict=user_id',{dataset:'stroeh_mouse_retina',area:'cell_library',active:true}).body,{user_id:a,name:'Player',last_seen_at:user.now,dataset:'stroeh_mouse_retina',area:'cell_library',active:true});
+ assert.deepEqual(plan('chat_presence','POST','on_conflict=user_id',{area:'viewer',active:'yes'}).body,{user_id:a,name:'Player',last_seen_at:user.now,area:'viewer',active:false});
+ assert.deepEqual(plan('chat_presence','POST','on_conflict=user_id',{area:'<script>',active:true}).body,{user_id:a,name:'Player',last_seen_at:user.now});
  assert.throws(()=>plan('chat_presence','POST','',{}),/conflict/);
  assert.throws(()=>plan('chat_presence','PATCH','',{}),/heartbeat/);
  assert.throws(()=>plan('chat_presence','POST','on_conflict=user_id',{},anon),/Sign in/);
@@ -187,6 +191,9 @@ test('silver favorites: a short list of badge slugs, nothing else',()=>{
  assert.equal(JSON.stringify((x=>x.body??x.rows)(plan('users','PATCH',`id=eq.${a}`,{trophy_order:['special','cells','editor','loyalty']}))).includes('"trophy_order":["special","cells","editor","loyalty"]'),true);
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{trophy_order:['cells','cells']}),/Invalid order/);
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{trophy_order:['nope']}),/Invalid order/);
+ assert.equal(JSON.stringify((x=>x.body??x.rows)(plan('users','PATCH',`id=eq.${a}`,{dataset_order:['banc','zheng_ca3']}))).includes('"dataset_order":["banc","zheng_ca3"]'),true);
+ assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{dataset_order:['banc','banc']}),/Invalid order/);
+ assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{dataset_order:['<x>']}),/Invalid order/);
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{trophy_order:'cells'}),/Invalid order/);
 });
 test('blog: public reads published only; only listed authors write',()=>{
@@ -257,7 +264,7 @@ test('tutorial step timings: players add their own, admins read', () => {
 });
 test('the Access page views are for admins only, and a player\'s latest edits are read one player at a time', () => {
   const admin = { ...user, isAdmin: true };
-  for (const t of ['access_hub_people', 'access_hub_activity', 'access_hub_recent_edits', 'access_hub_player_datasets', 'access_hub_tutorials']) {
+  for (const t of ['access_hub_people', 'access_hub_activity', 'access_hub_recent_edits', 'access_hub_player_datasets', 'access_hub_tutorials', 'team_time_days']) {
     assert.throws(() => plan(t, 'GET', 'select=*'), /Admins only/);
     assert.throws(() => plan(t, 'GET', 'select=*', undefined, anon), /Admins only|Sign in/);
   }
@@ -266,4 +273,18 @@ test('the Access page views are for admins only, and a player\'s latest edits ar
   assert.throws(() => plan('access_hub_recent_edits', 'GET', 'select=metadata', undefined, admin), /Unsupported projection/);
   assert.throws(() => plan('access_hub_people', 'GET', 'select=last_chat_at', undefined, admin), /Unsupported projection/);
   assert.throws(() => plan('access_hub_people', 'GET', 'select=email&limit=5000', undefined, admin), /Invalid limit/);
+});
+
+test('a researcher from the labs posts in chat as researcher (a gold name), without admin powers', () => {
+  const { RESEARCHERS } = require('./community-data');
+  const jan = { ...user, me: { ...user.me, id: [...RESEARCHERS][0] }, production: true, isAdmin: false };
+  assert.equal(authorizeData({ table: 'chat_messages', method: 'POST', query: '', body: { text: 'hi', rank: 'admin' } }, jan).body.rank, 'researcher');
+  assert.throws(() => authorizeData({ table: 'chat_messages', method: 'POST', query: '', body: { text: 'hi', notification_id: 5 } }, jan), /admin/);
+});
+test('site issues can carry a screen recording uploaded through Pyr, nothing else',()=>{
+ const ok='https://javthknksdcrlhiaaptj.supabase.co/storage/v1/object/public/admin-uploads/help-videos/0123456789abcdef01234567/11111111-2222-4333-8444-555555555555.webm';
+ assert.equal(plan('site_issues','POST','',{category:'Bug',message:'m',video_url:ok}).body.video_url,ok);
+ assert.throws(()=>plan('site_issues','POST','',{category:'Bug',message:'m',video_url:'https://evil.example/x.webm'}),/uploaded through Pyr/);
+ assert.throws(()=>plan('site_issues','POST','',{category:'Bug',message:'m',video_url:ok.replace('help-videos','help-screenshots')}),/uploaded through Pyr/);
+ assert.equal(plan('site_issues','POST','',{category:'Bug',message:'m',video_expired_at:'2026-01-01'}).body.video_expired_at,undefined);
 });

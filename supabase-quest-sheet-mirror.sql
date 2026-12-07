@@ -36,7 +36,7 @@ RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
 DECLARE n integer := 0; d integer := 0;
 BEGIN
   IF p_quest IS NULL OR p_quest !~ '^[a-z0-9_]{1,40}$' THEN RAISE EXCEPTION 'Bad quest'; END IF;
-  IF jsonb_typeof(p_rows) <> 'array' OR jsonb_array_length(p_rows) > 5000 THEN RAISE EXCEPTION 'Bad rows'; END IF;
+  IF jsonb_typeof(p_rows) <> 'array' OR jsonb_array_length(p_rows) > 50000 THEN RAISE EXCEPTION 'Bad rows'; END IF;
   -- An empty or broken read never wipes the copy.
   IF jsonb_array_length(p_rows) = 0 THEN RETURN 0; END IF;
 
@@ -55,9 +55,13 @@ BEGIN
   )
   SELECT count(*) INTO n FROM up;
 
+  -- The whole tab passed 5000 rows on Nov 20 once it was read past row 2000,
+  -- and every copy since was refused (report 646, 2026-11-27). The limit is
+  -- now 50000, and the removal below is one hashed pass, not a scan per row.
   DELETE FROM public.ew_quest_sheet_rows t
   WHERE t.quest = p_quest
-    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_rows) r WHERE r->>'segment_id' = t.segment_id);
+    AND t.segment_id NOT IN (SELECT r->>'segment_id' FROM jsonb_array_elements(p_rows) r
+                             WHERE r->>'segment_id' IS NOT NULL);
   GET DIAGNOSTICS d = ROW_COUNT;
   RETURN n + d;
 END;

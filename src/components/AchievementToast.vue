@@ -16,11 +16,14 @@ import { useUserStatsStore, useProofreadingQueueStore, useProofreadingBackendSto
 import { BUILDING_BADGES, EXPLORATION_BADGES, LOYALTY_BADGES, LOYALTY_TEST_ONLY, BadgeDefinition, statKeyForTrack } from '../widgets/badge_definitions';
 import { BADGE_IMAGE_MAP } from '../widgets/badge_images';
 import { streakMilestonesBetween } from '../util/streak_milestones';
+import { isFlameTierDay } from '../util/streak_tiers';
 import ConfettiCelebration from 'components/ConfettiCelebration.vue';
 import { runPanelTrace } from '../util/holo_trace';
 import { celebrationCellCounts } from '../util/dataset_contribution';
+import { sandboxAccuracy, sandboxOnScreen } from '../sandbox_match';
 import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 import { isAwardTitle } from '../util/award_title';
+import { takeTurn } from '../util/popup_queue';
 
 const statsStore = useUserStatsStore();
 const { stats } = storeToRefs(statsStore);
@@ -30,8 +33,12 @@ const confettiRef = ref<InstanceType<typeof ConfettiCelebration> | null>(null);
 /** Fire confetti with configurable palette and intensity, from a point on
  *  screen when one is given (otherwise from the usual place). */
 function fireConfetti(palette = 'default', intensity = 1, origin?: { x: number; y: number }) {
+  // Confetti asked for right after a popup goes with that popup, when it shows.
+  if (collectingFx) { const fx = collectingFx; fx.push(() => confettiRef.value?.trigger(palette, intensity, origin)); return; }
   confettiRef.value?.trigger(palette, intensity, origin);
 }
+/** While set, confetti joins the popup just queued (see addToast). */
+let collectingFx: (() => void)[] | null = null;
 
 interface Toast {
   id: number;
@@ -71,15 +78,23 @@ function addToast(toast: Omit<Toast, 'id' | 'leaving'>) {
   const t: Toast = { ...toast, id: ++toastId, leaving: false };
   // Celebration off: nothing on screen; it is still in the Trophy Case and the bell.
   if (toast.type === 'badge' && !achievementCelebration()) return;
-  // Badge unlocks get hero treatment
-  if (toast.type === 'badge') {
-    heroBadge.value = t;
-    // No auto-dismiss — stays until user clicks
-    return;
-  }
-  toasts.value.push(t);
-  // Auto-dismiss after 5s (a quest's counts get a little longer to be read)
-  setTimeout(() => dismiss(t.id), toast.type === 'quest' ? 8000 : 5000);
+  // One popup at a time: this waits its turn, and the confetti asked for in
+  // the same moment waits with it.
+  const fx: (() => void)[] = [];
+  collectingFx = fx;
+  queueMicrotask(() => { if (collectingFx === fx) collectingFx = null; });
+  const isBadge = toast.type === 'badge';
+  void takeTurn(isBadge ? 'achievement' : 'toast',
+    isBadge ? () => heroBadge.value?.id === t.id : () => toasts.value.some(x => x.id === t.id),
+    { priority: isBadge ? 5 : 1 }).then(ok => {
+    if (!ok) return;
+    fx.forEach(f => f());
+    // Badge unlocks get hero treatment. No auto-dismiss: stays until clicked.
+    if (isBadge) { heroBadge.value = t; return; }
+    toasts.value.push(t);
+    // Auto-dismiss after 5s (a quest's counts get a little longer to be read)
+    setTimeout(() => dismiss(t.id), toast.type === 'quest' ? 8000 : 5000);
+  });
 }
 
 function dismiss(id: number) {
@@ -262,7 +277,9 @@ watch(() => stats.value.currentStreak, (newStreak) => {
   // by the largest milestone passed.
   const passed = streakMilestonesBetween(prevStreak, newStreak);
   // A Days Achievement card for the same visit brings its own confetti.
-  if (passed.length && Date.now() - daysCardAt > 15000) badgeConfetti(passed[passed.length - 1] >= 30 ? 2 : 1);
+  // A new flame tier brings its own level up on the streak chip instead
+  // (StreakChip.vue), so no confetti on those days.
+  if (passed.length && !passed.some(isFlameTierDay) && Date.now() - daysCardAt > 15000) badgeConfetti(passed[passed.length - 1] >= 30 ? 2 : 1);
   prevStreak = newStreak;
 });
 
@@ -353,14 +370,22 @@ document.addEventListener('nge:quest-confetti', onQuestConfetti);
 /** The card with the counts, once the sheet has the quest: a holo card at the
  *  top, in the site's own style, traced once as it arrives, gone after a few
  *  seconds or a click. */
-const questCard = ref<{ index: string; points: number; done: number } | null>(null);
+// The quest's own name is the headline, the cell's index small under it, and
+// the two counts are the player's: this quest, and every quest (Ames
+// 2026-12-01, about the annotations count and the cell's name).
+interface QuestCard { index: string; kind: string; title: string; done: number; total: number }
+const questCard = ref<QuestCard | null>(null);
 const questCardEl = ref<HTMLElement | null>(null);
 let questCardTimer: ReturnType<typeof setTimeout> | null = null;
 function closeQuestCard() { questCard.value = null; if (questCardTimer) { clearTimeout(questCardTimer); questCardTimer = null; } }
 function onQuestComplete(e: Event) {
-  const d = ((e as CustomEvent).detail || {}) as { index?: string; points?: number; done?: number };
+  const d = ((e as CustomEvent).detail || {}) as { index?: string; kind?: string; title?: string; done?: number; total?: number };
   if (messagePref('cellCompleteMessage') === 'off') return;
-  questCard.value = { index: String(d.index || ''), points: Math.max(0, Number(d.points) || 0), done: Math.max(0, Number(d.done) || 0) };
+  const card: QuestCard = { index: String(d.index || ''), kind: String(d.kind || ''), title: String(d.title || 'Cilia Quest'), done: Math.max(0, Number(d.done) || 0), total: Math.max(0, Number(d.total) || 0) };
+  void takeTurn('quest-card', () => !!questCard.value && questCard.value.index === card.index && questCard.value.done === card.done, { priority: 8 }).then(ok => { if (ok) showQuestCard(card); });
+}
+function showQuestCard(card: QuestCard) {
+  questCard.value = card;
   if (questCardTimer) clearTimeout(questCardTimer);
   questCardTimer = setTimeout(closeQuestCard, 7000);
   nextTick(() => { try { if (questCardEl.value) runPanelTrace(questCardEl.value); } catch { /* the trace is decoration */ } });
@@ -493,10 +518,7 @@ watch(() => backend.pendingBadgeCelebration, (pending) => {
 });
 
 // ── Cell completion celebration ──
-/** The all-datasets count the last celebration showed, to notice a list that
- *  has not caught up with the cell just completed. */
-let lastCelebratedCount: number | null = null;
-const cellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string; datasetLabel?: string; datasetCells?: number; counted?: boolean } | null>(null);
+const cellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string; datasetLabel?: string; datasetCells?: number; counted?: boolean; kind?: 'axon'; datasetAxons?: number; sandboxAccuracy?: number; sandboxCells?: number } | null>(null);
 
 /** How much a completed cell shows (Settings): the full congratulations, a
  *  small note at the top, or nothing. Read when a cell is completed, so a
@@ -509,9 +531,9 @@ function cellMessagePref(): 'full' | 'small' | 'off' {
   } catch { return 'full'; }
 }
 
-watch(() => backend.pendingCellCelebration, (pending) => {
+watch(() => backend.pendingCellCelebration, async (pending) => {
   if (!pending) return;
-  const mode = cellMessageMode.value = cellMessagePref();
+  const mode = cellMessagePref();
   if (mode === 'off') {
     // Nothing on screen: the cell's menu and its row say Proofread.
     backend.pendingCellCelebration = null;
@@ -519,8 +541,13 @@ watch(() => backend.pendingCellCelebration, (pending) => {
     return;
   }
   const shown = { ...pending };
-  cellCelebration.value = shown;
   backend.pendingCellCelebration = null;
+  // One popup at a time; a completed cell goes first in line.
+  const ok = await takeTurn('cell-complete', () => !!cellCelebration.value
+    && cellCelebration.value.segId === shown.segId && cellCelebration.value.imageUrl === shown.imageUrl, { priority: 10 });
+  if (!ok) return;
+  cellMessageMode.value = mode;
+  cellCelebration.value = shown;
   // Cells on THIS dataset (Amy 2026-09-28) and on all of them, both counted
   // from the same list so they can not contradict each other. The completion
   // is logged a moment before this shows; look again once if the list has not
@@ -528,23 +555,34 @@ watch(() => backend.pendingCellCelebration, (pending) => {
   if (backend.userId && !(pending.batchCount && pending.batchCount > 1)) {
     const uid = backend.userId;
     const stillThis = () => cellCelebration.value && cellCelebration.value.imageUrl === shown.imageUrl && cellCelebration.value.segId === shown.segId;
-    const show = (r: { label: string; here: number; all: number }) => {
+    // On the Sandbox, the player's accuracy with this cell in (Ames 2026-11-16).
+    // Its score is kept as Complete is pressed, so it is in by now.
+    if (sandboxOnScreen()) void sandboxAccuracy().then(m => {
+      if (m && m.cells && m.accuracy != null && stillThis()) cellCelebration.value = { ...cellCelebration.value!, sandboxAccuracy: m.accuracy, sandboxCells: m.cells };
+    });
+    const show = (r: { label: string; here: number; all: number; axonsHere?: number }) => {
       if (!stillThis()) return;
       cellCelebration.value = { ...cellCelebration.value!, totalCells: r.all, counted: true,
-        ...(r.label && r.here > 0 ? { datasetLabel: r.label, datasetCells: r.here } : {}) };
+        ...(r.label && r.here > 0 ? { datasetLabel: r.label, datasetCells: r.here, datasetAxons: r.axonsHere ?? 0 } : {}) };
     };
     // The list could not be read: fall back to the profile's own total.
     const giveUp = () => { if (stillThis()) cellCelebration.value = { ...cellCelebration.value!, counted: true }; };
-    const before = lastCelebratedCount;
-    celebrationCellCounts(uid).then(async r => {
-      if (!r) { giveUp(); return; }
-      if (before != null && r.all <= before) {
-        await new Promise(res => setTimeout(res, 1500));
-        r = (await celebrationCellCounts(uid)) ?? r;
+    // Wait until the list holds a cell completed just now. It used to look
+    // again only when the count had not grown since the last celebration, so
+    // the first cell of a visit could show one short, and from then on every
+    // cell did: "+1 cell brings your total to 29" while the real count was
+    // 30 (Giedrius, #526). A cell completed again is not new and never shows
+    // up as fresh; after a few looks the numbers are shown as they are.
+    const since = Date.now() - 2 * 60_000;
+    (async () => {
+      let r = await celebrationCellCounts(uid, since);
+      for (let i = 0; r && !r.fresh && i < 4; i++) {
+        await new Promise(res => setTimeout(res, 1000 + i * 500));
+        r = (await celebrationCellCounts(uid, since)) ?? r;
       }
-      lastCelebratedCount = r.all;
+      if (!r) { giveUp(); return; }
       show(r);
-    }).catch(giveUp);
+    })().catch(giveUp);
   } else if (cellCelebration.value) {
     cellCelebration.value = { ...cellCelebration.value, counted: true };
   }
@@ -706,7 +744,7 @@ function playBatchChime() {
     <Transition name="nge-cell-chip">
       <button v-if="cellCelebration && cellMessageMode === 'small'" type="button" class="nge-cell-chip" title="Click to dismiss" @click="dismissCellCelebration">
         <span class="nge-cell-chip-check" aria-hidden="true">✓</span>
-        <span class="nge-cell-chip-title">{{ cellCelebration.batchCount && cellCelebration.batchCount > 1 ? cellCelebration.batchCount + ' cells complete' : 'Cell complete' }}</span>
+        <span class="nge-cell-chip-title">{{ cellCelebration.batchCount && cellCelebration.batchCount > 1 ? cellCelebration.batchCount + ' cells complete' : cellCelebration.kind === 'axon' ? 'Axon complete' : 'Cell complete' }}</span>
         <span v-if="cellCelebration.batchCount && cellCelebration.batchCount > 1" class="nge-cell-chip-count"><b>{{ cellCelebration.totalCells }}</b> in all</span>
         <template v-else-if="cellCelebration.counted">
           <span v-if="cellCelebration.datasetLabel" class="nge-cell-chip-count">{{ cellCelebration.datasetLabel }} <b>{{ cellCelebration.datasetCells }}</b></span>
@@ -721,16 +759,19 @@ function playBatchChime() {
         <div class="nge-cell-card">
           <img v-if="cellCelebration.imageUrl" :src="cellCelebration.imageUrl" class="nge-cell-nurro" />
           <div class="nge-cell-text">
-            <div class="nge-cell-congrats">Congratulations, Cell Complete!</div>
+            <div class="nge-cell-congrats">{{ cellCelebration.kind === 'axon' ? 'Congratulations, Axon Complete!' : 'Congratulations, Cell Complete!' }}</div>
             <div class="nge-cell-thanks">Thank you for helping to map the brain. For science!</div>
             <!-- No number until both are counted, so a stale one never flashes first. -->
             <template v-if="cellCelebration.counted">
             <div v-if="cellCelebration.datasetLabel" class="nge-cell-stats">+1 cell brings your {{ cellCelebration.datasetLabel }} total to <strong>{{ cellCelebration.datasetCells }}</strong></div>
             <!-- A second line only when there is more to say: with every cell on
                  one dataset it would repeat the number above. -->
+            <!-- MEC: Axon complete and the whole cell both count; the split, once there are axons (Ames 2026-11-14). -->
+            <div v-if="cellCelebration.datasetLabel && cellCelebration.datasetAxons" class="nge-cell-stats nge-cell-stats--all">{{ (cellCelebration.datasetCells ?? 0) - cellCelebration.datasetAxons }} whole {{ (cellCelebration.datasetCells ?? 0) - cellCelebration.datasetAxons === 1 ? 'cell' : 'cells' }} and {{ cellCelebration.datasetAxons }} {{ cellCelebration.datasetAxons === 1 ? 'axon' : 'axons' }} on {{ cellCelebration.datasetLabel }}</div>
             <div v-if="cellCelebration.datasetLabel && cellCelebration.totalCells > (cellCelebration.datasetCells ?? 0)" class="nge-cell-stats nge-cell-stats--all">{{ cellCelebration.totalCells }} cells across all datasets</div>
             <div v-else-if="!cellCelebration.datasetLabel" class="nge-cell-stats">+1 cell brings your total to <strong>{{ cellCelebration.totalCells }}</strong></div>
             </template>
+            <div v-if="cellCelebration.sandboxAccuracy != null" class="nge-cell-stats nge-cell-stats--all">Your Training Sim accuracy: <strong>{{ cellCelebration.sandboxAccuracy }}%</strong> over {{ cellCelebration.sandboxCells }} sim {{ cellCelebration.sandboxCells === 1 ? 'cell' : 'cells' }}</div>
           </div>
           <div class="nge-cell-hint">Click to dismiss</div>
         </div>
@@ -791,16 +832,18 @@ function playBatchChime() {
     <!-- A completed quest: the counts, in a holo card at the top. -->
     <Transition name="nge-qcard">
       <div v-if="questCard" ref="questCardEl" class="nge-qcard" @click="closeQuestCard" role="status">
-        <div class="nge-qcard-eyebrow">Quest complete</div>
-        <div class="nge-qcard-cell">{{ questCard.index || 'Cell' }}</div>
+        <!-- One line over the cell's name, which is the headline (Ames 2026-12-04: "Cilia quest complete"). -->
+        <div class="nge-qcard-eyebrow">{{ questCard.index ? questCard.title + ' complete' : 'Quest complete' }}</div>
+        <div class="nge-qcard-cell">{{ questCard.index || questCard.title }}</div>
+        <div v-if="questCard.kind" class="nge-qcard-kind">{{ questCard.kind }}</div>
         <div class="nge-qcard-stats">
           <div class="nge-qcard-stat">
-            <div class="nge-qcard-num">{{ questCard.points }}</div>
-            <div class="nge-qcard-label">{{ questCard.points === 1 ? 'annotation' : 'annotations' }} on this cell</div>
+            <div class="nge-qcard-num">{{ questCard.done }}</div>
+            <div class="nge-qcard-label">{{ questCard.title }} by you</div>
           </div>
-          <div class="nge-qcard-stat">
-            <div class="nge-qcard-num nge-qcard-num--total">{{ questCard.done }}</div>
-            <div class="nge-qcard-label">{{ questCard.done === 1 ? 'quest' : 'quests' }} completed by you</div>
+          <div v-if="questCard.total" class="nge-qcard-stat">
+            <div class="nge-qcard-num nge-qcard-num--total">{{ questCard.total }}</div>
+            <div class="nge-qcard-label">{{ questCard.total === 1 ? 'Quest' : 'Quests' }}, all time</div>
           </div>
         </div>
       </div>
@@ -1306,13 +1349,13 @@ function playBatchChime() {
 }
 .nge-qcard-eyebrow {
   font-family: 'Orbitron', 'Inter', sans-serif;
-  font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
+  font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase;
   color: rgba(126, 224, 255, 0.85);
   text-shadow: 0 0 10px rgba(126, 224, 255, 0.45);
 }
 .nge-qcard-cell {
   font-family: 'Orbitron', 'Inter', sans-serif;
-  font-size: 30px; font-weight: 700; letter-spacing: 0.08em; line-height: 1.1;
+  font-size: 32px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.1; text-align: center; overflow-wrap: anywhere;
   color: #f2f7ff;
   text-shadow: 0 0 18px rgba(126, 224, 255, 0.35);
 }
@@ -1329,6 +1372,7 @@ function playBatchChime() {
   color: #7cffb2; text-shadow: 0 0 16px rgba(124, 255, 178, 0.45);
 }
 .nge-qcard-num--total { color: #ffd24d; text-shadow: 0 0 16px rgba(255, 210, 77, 0.45); }
+.nge-qcard-kind { font-size: 13px; color: #b4c8de; }
 .nge-qcard-label {
   font-size: 12.5px; letter-spacing: 0.04em; text-transform: uppercase;
   color: #9fb0c8; text-align: center; line-height: 1.3;

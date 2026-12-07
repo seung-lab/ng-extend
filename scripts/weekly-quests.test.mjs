@@ -10,7 +10,7 @@ const rows = [
   { annotator: 'Marissa Pratt', status: 'Cilium annotated (fixation artifact)', quest_date: '11/4/2026' },
   { annotator: 'Marissa Pratt', status: 'Cilium annotated', quest_date: '11/9/2026' },      // next week
   { annotator: 'Lab Person', status: 'No cilium', quest_date: '11/1/2026' },                // last week
-  { annotator: 'Lab Person', status: 'Skipped (low quality)', quest_date: '11/5/2026' },
+  { annotator: 'Lab Person', status: 'Need help: One centriole missing', quest_date: '11/5/2026' },
   { annotator: '', status: 'Cilium annotated', quest_date: '11/5/2026' },                   // no name
   { annotator: 'Nobody', status: 'Cilium annotated', quest_date: '' },                      // no date
 ];
@@ -19,7 +19,7 @@ test('the rule matches the leaderboard and profile', () => {
   assert.equal(questCounts('Cilium annotated'), true);
   assert.equal(questCounts('No cilium (one centriole)'), true);
   assert.equal(questCounts('Need help: One centriole missing'), false);
-  assert.equal(questCounts('Skipped (low quality)'), false);
+  assert.equal(questCounts('Skipped (low quality)'), true);
   assert.equal(sheetDay('11/2/2026'), '2026-11-02');
   assert.equal(sheetDay('2026-11-02'), null);
 });

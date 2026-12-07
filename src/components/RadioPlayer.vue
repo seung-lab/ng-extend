@@ -357,7 +357,9 @@ onMounted(() => {
   const wasOn = loadPrefs();
   document.body.classList.add('nge-radio-on');
   measureDock();
-  dockTimer = window.setInterval(measureDock, 350);
+  // Nothing to place in a tab nobody sees (perf audit 2026-11-14: this
+  // measured the page's layout three times a second in background tabs too).
+  dockTimer = window.setInterval(() => { if (!document.hidden) measureDock(); }, 350);
   window.addEventListener('resize', measureDock);
   document.addEventListener('pointerdown', onDocDown, true);
   window.addEventListener('pagehide', onPageHide);
@@ -388,6 +390,10 @@ function onRadioAsk() { toggle(); }
 window.addEventListener('nge-radio-toggle', onRadioAsk);
 onUnmounted(() => window.removeEventListener('nge-radio-toggle', onRadioAsk));
 watch(on, v => window.dispatchEvent(new CustomEvent('nge-radio-state', { detail: v })), { immediate: true });
+// Off, or at zero, is the game muted: its other sounds keep quiet too (src/util/quest_flight.ts).
+function tellQuiet(q: boolean) { (window as any).__ngeGameQuiet = q; window.dispatchEvent(new CustomEvent('nge-game-quiet', { detail: q })); }
+watch([on, volume], () => tellQuiet(!on.value || volume.value === 0), { immediate: true });
+onUnmounted(() => tellQuiet(false));
 // The account's copy arrives a moment after sign in. Until the listener
 // touches the control, it decides: the saved volume, and the station back on
 // if that is how it was left.

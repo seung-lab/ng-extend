@@ -93,6 +93,7 @@ export const COUNTRIES: CountryEntry[] = [
   { code: '🇪🇪', name: 'Estonia',                    emoji: '🇪🇪' },
   { code: '🇸🇿', name: 'Eswatini',                   emoji: '🇸🇿' },
   { code: '🇪🇹', name: 'Ethiopia',                   emoji: '🇪🇹' },
+  { code: '🇪🇺', name: 'European Union',             emoji: '🇪🇺' },
   { code: '🇫🇰', name: 'Falkland Islands',           emoji: '🇫🇰' },
   { code: '🇫🇴', name: 'Faroe Islands',              emoji: '🇫🇴' },
   { code: '🇫🇯', name: 'Fiji',                       emoji: '🇫🇯' },

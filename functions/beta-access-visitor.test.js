@@ -146,8 +146,9 @@ test('admins sort requests: listed, removed, back to waiting; players cannot', a
   assert.equal(out['vic@example.org'].by, 'amy@example.org');
   out = await handle('access.betaMark', {email: 'vic@example.org', mark: 'removed'}, io);
   assert.equal(out['vic@example.org'].mark, 'removed');
+  // Back to waiting is a mark of its own, so it outranks an earlier On the list email.
   out = await handle('access.betaMark', {email: 'vic@example.org', mark: 'waiting'}, io);
-  assert.deepEqual(out, {});
+  assert.equal(out['vic@example.org'].mark, 'waiting');
   await assert.rejects(handle('access.betaMark', {email: 'vic@example.org', mark: 'banana'}, io), /Unknown mark/);
   await assert.rejects(handle('access.betaMark', {email: 'not an email', mark: 'listed'}, io), /email/);
   await assert.rejects(handle('access.betaMark', {email: 'vic@example.org', mark: 'listed'}, {...io, isAdmin: false}), /Admins only/);

@@ -4,16 +4,19 @@ import { closeInSandboxView } from './util/sandbox_zoom';
 import { botReply, describeLastSeen, NURRO_NAME, onlineTarget } from './chat_bot';
 import { taskAction } from './pilot_actions';
 import { startClaimTimer, countsTime, noteClaimSave, noteClaimFinished, type TimedClaim } from './util/claim_time';
+import { startSandboxMatch } from './sandbox_match';
 // A congratulations at 10, 25, 50 and 100 hours on a cell, and a finished Super Quest.
 import './util/claim_congrats';
 import { syncCellToSheet } from './sheet_sync';
 import { secureUpload } from './secure_upload';
 import { dayMilestonesReached, isBigDayMilestone, nextDayMilestone, wholeYears } from './util/day_milestones';
 import { secureWrite } from './secure_write';
+import { nicknameOf, setNickname as saveNickname, ensureNicknames } from './util/nicknames';
+import { isResearcher } from './util/researchers';
 import { newOpKey, queueActivity, serverMayRecover, startActivityOutbox } from './activity_outbox';
 import { trackSave } from './save_status';
 import { achievementTestTrack, LOYALTY_BADGES } from './widgets/badge_definitions';
-import {Ref, ref, reactive, computed, watch} from 'vue';
+import {Ref, ref, shallowRef, reactive, computed, watch} from 'vue';
 import {ngeDefaultHoverStyle, ngeHoverStyle, ngeParseHoverStyle, ngeParsePulseColor, ngePulseColor} from 'neuroglancer/segmentation_display_state/frontend';
 import {defineStore} from 'pinia';
 
@@ -25,12 +28,14 @@ import {responseJson} from 'neuroglancer/util/http_request';
 
 import {Config, EYEWIRE_II_CAVE_CONFIG, getDatasetCaveConfig} from './config';
 import {isMobileRef} from './util/mobile';
-import {currentDatasetTag, canonicalDataset, currentSegLayer, DATASETS} from './datasets';
+import {currentDatasetTag, canonicalDataset, currentSegLayer, currentSegLayerName, segLayerName, DATASETS, findDatasetBySegName} from './datasets';
+import {activeNow, currentArea} from './util/time_area';
 import {editsAny} from './util/dataset_access';
 import {supabase} from './supabase';
 import {quietly, setAnnotationCounterUser} from './util/annotation_counter';
 import {isStreakMilestone, nextStreakMilestone, streakLine} from './util/streak_milestones';
 import {emitScriptEvent} from './script_api';
+import {bootHash, bootHashHasLayout, isLocalViewHash} from './util/local_view';
 import {ancestorAmong, getRootsFromSupervoxels, getRootFromSupervoxel, latestDescendants} from './widgets/pcg_service';
 import {SegmentationUserLayer} from "neuroglancer/segmentation_user_layer";
 import {makeLayer} from "neuroglancer/layer";
@@ -452,7 +457,7 @@ export const useLayersStore = defineStore('layers', () => {
     viewer = v;
 
     // set default values in settings
-    viewer.chunkQueueManager.capacities.gpuMemory.sizeLimit.value = 2e9;
+    viewer.chunkQueueManager.capacities.gpuMemory.sizeLimit.value = 1e9;  // PYR_GPU_MEMORY in util/viewer_perf.ts
     viewer.chunkQueueManager.capacities.systemMemory.sizeLimit.value = 3e9;
     // 2D detail: a saved view can carry crossSectionRenderScale above 1, which draws the image
     // at a coarser level, counts as fully loaded and never sharpens (seen on practice views,
@@ -462,7 +467,12 @@ export const useLayersStore = defineStore('layers', () => {
     // 2026-10-15): then every image layer is held at THAT value instead, and
     // still no saved view can choose for them.
     const chosenDetail = (): number => {
-      try { const d = useUserPreferencesStore().prefs.imageDetail; return d === 2 || d === 4 ? d : 1; } catch { return 1; }
+      try {
+        // The dataset's own choice first (AzureJay #604), else the general one.
+        const p = useUserPreferencesStore().prefs;
+        const d = p.imageDetailByDataset?.[canonicalDataset(currentSegLayerName())] ?? p.imageDetail;
+        return d === 2 || d === 4 ? d : 1;
+      } catch { return 1; }
     };
     const hookedManaged = new WeakSet<object>();
     const clampedTargets = new WeakSet<object>();
@@ -507,7 +517,7 @@ export const useLayersStore = defineStore('layers', () => {
       // fullscreen 3D, including curated dataset states that arrive later
       // as #!url pointers (their remote fetch resolves after the hash has
       // been rewritten, so the hash cannot be consulted at restore time).
-      const bootHadExplicitLayout = window.location.hash.includes('layout');
+      const bootHadExplicitLayout = bootHashHasLayout();
       if (!bootHadExplicitLayout) {
         viewer.layout.restoreState('3d');
       }
@@ -523,7 +533,7 @@ export const useLayersStore = defineStore('layers', () => {
         }
         origRestore(obj);
       };
-    } else if (!BOOT_HASH.includes('layout')) {
+    } else if (!bootHashHasLayout()) {
       // The hash was already restored in setupViewer, so a refresh keeps the
       // layout the page was on instead of resetting to split 2D/3D.
       viewer.layout.restoreState('xy-3d');
@@ -567,7 +577,7 @@ export const useLayersStore = defineStore('layers', () => {
    *  follows is not lost to a reload (Ames 2026-10-14: "if I jump via chat
    *  it doesn't need to load the default segments, just the segment I
    *  jumped to, true of any and all jumps"). */
-  async function selectLayers(layers: any[], opts: {keepHash?: boolean; forJump?: boolean} = {}) {
+  async function selectLayers(layers: any[], opts: {keepHash?: boolean; forJump?: boolean; startingView?: boolean} = {}) {
     if (!viewer) return;
 
     // Detect the target dataset (by segmentation layer name) BEFORE restoring,
@@ -583,8 +593,31 @@ export const useLayersStore = defineStore('layers', () => {
     // Settings > Switching datasets: the player's own start view wins, then
     // "without starter cells" skips the curated view, else the curated view.
     const startPrefs = useUserPreferencesStore().prefs;
+    const switchOpens = datasetSwitchOpens(startPrefs);
+    // Settings > Switching datasets > "Where I left off" (the default; Ben
+    // Noble, report 542): the newest of this browser's last view of the
+    // dataset and the one saved to the account comes back, by the same road
+    // as a reload. Not on the way to a cell, not while a tutorial runs (it
+    // sets the Sandbox's view itself), and not when the address already
+    // holds a view.
+    if (switchOpens === 'resume' && targetSegName && !opts.forJump && !opts.keepHash && !opts.startingView
+        && !skipStateUrl && !(findDatasetBySegName(targetSegName)?.section === 'sandbox' && isUserInActiveTutorial())) {
+      const lv = await import('./util/local_view');
+      const va = await import('./util/view_autosave');
+      await lv.keepDatasetViewNow();
+      const [local, account] = await Promise.all([lv.lastLocalViewOf(targetSegName), va.accountViewOf(targetSegName)]);
+      // Only a view with a cell in it (an empty one opened the Sandbox on nothing).
+      const withCells = [local, account].filter((x): x is {json: string, t: number} => !!x?.json && lv.viewHasCells(x.json));
+      const best = withCells.sort((a, b) => b.t - a.t)[0];
+      if (best?.json && best.json.includes('"layers"')) {
+        console.info(`[layers] Picking up where you left off in ${targetSegName}`);
+        va.noteResumedView(targetSegName);
+        await lv.openViewHere(best.json);
+        return;
+      }
+    }
     const ownHash = targetSegName && !opts.forJump ? startViewHash(startPrefs.datasetStartViews?.[targetSegName]) : '';
-    const bareSwitch = !!startPrefs.datasetBareSwitch || !!opts.forJump;
+    const bareSwitch = switchOpens === 'bare' || !!opts.forJump;
     const curatedUrl = ownHash ? window.location.origin + window.location.pathname + ownHash
       : bareSwitch ? '' : (dsCfgEarly?.defaultStateUrl || '');
     if (curatedUrl && !skipStateUrl && !opts.keepHash) {
@@ -1053,6 +1086,9 @@ export interface UserPreferences {
    *  render scale target for image layers. Coarser loads far less on a slow
    *  connection (Krzysztof 2026-10-15). Saved views never set it; only this. */
   imageDetail?: 1 | 2 | 4;
+  /** The same, for one dataset (canonicalDataset key), over imageDetail
+   *  (AzureJay #604: half on MEC, full on Cilia). */
+  imageDetailByDataset?: Record<string, 1 | 2 | 4>;
   /** Where the 2D images load from (Ames 2026-10-22): 'auto' (the default)
    *  times both copies once and uses the faster, or the player picks the
    *  Americas or Asia. See src/util/image_source.ts. */
@@ -1079,6 +1115,12 @@ export interface UserPreferences {
    *  (opening merge if needed); the second M on another piece sends that
    *  merge. Defaults to false: M only opens and closes merge (Ames 2026-11-04). */
   quickMergeKey?: boolean;
+  /** The key that adds a new layer (Nseraf, report 516: plain N is next to M
+   *  and kept adding layers by mistake). 'shift' for Shift+N (the default,
+   *  Ames 2026-11-16; the Lantern moved to Ctrl+L for it), 'n' for plain N
+   *  as neuroglancer had it, 'alt' for Alt+N (Option+N on a Mac), or 'off'.
+   *  Ctrl+N opens a browser window before the page sees it. */
+  newLayerKey?: 'shift' | 'n' | 'alt' | 'off';
   /** Hide the EyeWire Radio speaker in the corner (Celia 2026-10-24).
    *  Defaults to false: it shows. */
   hideRadio?: boolean;
@@ -1097,6 +1139,19 @@ export interface UserPreferences {
   /** Hide the falling autumn leaves (src/util/leaves.ts). Defaults to false:
    *  they fall now and then in the fall. */
   hideLeaves?: boolean;
+  /** Hide the holiday lights along the top bar (src/components/HolidayLights.vue).
+   *  Defaults to false: they hang there in December. */
+  hideLights?: boolean;
+  /** Hide only the top bar's string of lights, the neuron's lights still
+   *  shown (the holiday lights card, Ames 2026-11-30). Defaults to false. */
+  hideBarLights?: boolean;
+  /** No snow at the lit neuron (src/util/snow.ts). Defaults to false: it snows
+   *  there in the last week of December. */
+  hideSnow?: boolean;
+  /** The neuron's string lights warm white instead of rainbow colors (the
+   *  holiday lights card, Ames 2026-12-01: "maybe we should try rainbow string
+   *  lights?"). Defaults to false: rainbow. */
+  whiteLights?: boolean;
   /** The tab the Cell Library opens on (Nik 2026-10-09). Unset: My Cells. */
   cellLibraryStartTab?: 'mine' | 'available' | 'claimed' | 'all' | 'help' | 'links';
   /** Jumping to a cell ADDS it to the view instead of replacing what is
@@ -1125,6 +1180,8 @@ export interface UserPreferences {
   annotationSize?: number;
   /** Cut mode's red and blue points, as a multiple of the regular dot (Celia #177). */
   cutPointSize?: number;
+  /** Highlight's Point button (each click drops a plain point). Off by default. */
+  highlightPoint?: boolean;
   /** Point annotations drawn as Pyr gems in 3D. Defaults to true. */
   annotationGems?: boolean;
   /** Show Source and Rendering tabs on annotation layers. Defaults to false. */
@@ -1133,8 +1190,12 @@ export interface UserPreferences {
   showSegSetupTabs?: boolean;
   /** Optional datasets this player turned on (DatasetEntry.id, e.g. 'h01'). */
   extraDatasets?: string[];
-  /** Switch datasets without the curated view or starter cells (faster). */
+  /** Switch datasets without the curated view or starter cells (faster).
+   *  Kept in step with datasetSwitchOpens === 'bare'. */
   datasetBareSwitch?: boolean;
+  /** What a switch to a dataset opens: where the player left off there (the
+   *  default), its starting view, or the dataset without starter cells. */
+  datasetSwitchOpens?: DatasetSwitchOpens;
   /** Segmentation layer name -> the player's own share link to open there. */
   datasetStartViews?: Record<string, string>;
   /** Mute help requests: hide the pending count on the Second Opinion toolbar
@@ -1160,6 +1221,10 @@ export interface UserPreferences {
   /** The 3D view turns slowly on its own (the new player intro's turn, Ames
    *  2026-11-08: "add a way to turn off cell rotation"). On unless false. */
   autoTurn?: boolean;
+  /** 3D in view only (report 649): with many cells shown, only the parts of
+   *  each cell inside the 3D view load. On unless false. The parts in view
+   *  always load first either way. */
+  meshViewOnly?: boolean;
   /** Large text: Pyr's windows and the layer side panel drawn a fifth bigger
    *  (body.nge-large-text, src/large_text.css; Ames 2026-10-25, for older
    *  players). Defaults to false. */
@@ -1176,6 +1241,15 @@ export interface UserPreferences {
   /** Top bar staging for new players (src/util/toolbar_staging.ts): whether
    *  this account is staged, and which icons have arrived. Absent: not decided. */
   toolbarStage?: { staged: boolean; revealed: string[]; visitDays: string[]; done: string[] };
+}
+
+export type DatasetSwitchOpens = 'resume' | 'start' | 'bare';
+/** Settings > Switching datasets. Before the choice existed there was only
+ *  the "without starter cells" box. */
+export function datasetSwitchOpens(p: {datasetSwitchOpens?: DatasetSwitchOpens, datasetBareSwitch?: boolean}): DatasetSwitchOpens {
+  const v = p.datasetSwitchOpens;
+  if (v === 'resume' || v === 'start' || v === 'bare') return v;
+  return p.datasetBareSwitch ? 'bare' : 'resume';
 }
 
 export interface ViewerPerf { prefetch?: boolean; concurrentDownloads?: number; gpuMemoryLimit?: number; systemMemoryLimit?: number }
@@ -1221,7 +1295,7 @@ export const useUserPreferencesStore = defineStore('userPrefs', () => {
   // here: they live on the public profile row. localStorage stays the fast
   // local copy, so the app works before sign in and if Supabase is down.
   const SYNCED: (keyof UserPreferences)[] = ['toolbarIcons', 'toolbarIconsInjected', 'chatMuted', 'chatFadeAway', 'chatMarkMine', 'chatSize', 'radio',
-    'helpMuted', 'showScoutTags', 'segShowId', 'viewerPerf', 'imageDetail', 'imageSource', 'calmScreen', 'pointParticles', 'datasetBareSwitch', 'datasetStartViews', 'extraDatasets', 'highlightStyles', 'notifDelivered', 'cutPointSize', 'cursorXL', 'autoTurn', 'largeText', 'hideTopBar', 'imageLayerPanel', 'hoverStyle', 'pulseColor', 'colorFamilies', 'toolbarStage', 'notifOneList', 'notifCategories', 'showDailyDigest', 'retinaAnnotationLayers', 'retinaModeAsked'];
+    'helpMuted', 'showScoutTags', 'segShowId', 'viewerPerf', 'imageDetail', 'imageDetailByDataset', 'imageSource', 'calmScreen', 'pointParticles', 'highlightPoint', 'datasetBareSwitch', 'datasetSwitchOpens', 'datasetStartViews', 'extraDatasets', 'highlightStyles', 'notifDelivered', 'cutPointSize', 'cursorXL', 'autoTurn', 'meshViewOnly', 'largeText', 'hideTopBar', 'imageLayerPanel', 'hoverStyle', 'pulseColor', 'colorFamilies', 'toolbarStage', 'notifOneList', 'notifCategories', 'showDailyDigest', 'retinaAnnotationLayers', 'retinaModeAsked'];
   const syncedPart = (src: any) => {
     const out: Record<string, unknown> = {};
     for (const k of SYNCED) if (src && src[k] !== undefined) out[k] = src[k];
@@ -1479,13 +1553,15 @@ export const useCellHistoryStore = defineStore('cellHistory', () => {
     }
   }
 
-  /** Set a nickname for a cell. */
+  /** Set a nickname for a cell: kept on the server and follows the cell
+   *  through edits (util/nicknames.ts, Nseraf report 602). */
   function setNickname(segId: string, name: string) {
     const cell = cells.value.find(c => c.segId === segId);
     if (cell) {
       cell.nickname = name.trim() || undefined;
       persist();
     }
+    void saveNickname(segId, name, { dataset: cell?.dataset });
   }
 
   /** Stamp `dataset` on every entry that has none (entries saved before cells
@@ -1501,6 +1577,9 @@ export const useCellHistoryStore = defineStore('cellHistory', () => {
 
   /** Lookup a nickname by segment ID (used globally to replace segID display). */
   function getNickname(segId: string): string | undefined {
+    ensureNicknames();
+    const own = nicknameOf(segId);
+    if (own) return own;
     const cell = cells.value.find(c => c.segId === segId);
     return cell?.nickname;
   }
@@ -3428,8 +3507,8 @@ export const useSplitMergeOverlayStore = defineStore('splitMergeOverlay', () => 
   const submitting = ref(false);
   /** Status message scraped from neuroglancer's tool UI */
   const statusMessage = ref('');
-  /** Result flash: 'success' | 'error' | '' */
-  const resultFlash = ref<'success' | 'error' | ''>('');
+  /** Result flash: 'success' | 'error' | 'info' (a hint, in blue) | '' */
+  const resultFlash = ref<'success' | 'error' | 'info' | ''>('');
   const resultText = ref('');
   /** When true, bar holds visible in success/error state before closing */
   const pendingClose = ref(false);
@@ -3501,7 +3580,9 @@ export const useSplitMergeOverlayStore = defineStore('splitMergeOverlay', () => 
   }
 
   /** Show inline result on the bar (merge tool stays active after) */
-  function showResult(type: 'success' | 'error', text: string, durationMs = 4000) {
+  function showResult(type: 'success' | 'error' | 'info', text: string, durationMs = 4000) {
+    // A hint never covers an error still up (Nseraf, reports 631 and 642).
+    if (type === 'info' && resultFlash.value === 'error') return;
     resultFlash.value = type;
     resultText.value = text;
     submitting.value = false;
@@ -3736,7 +3817,18 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     username.value = n;
     if (noName) userName.value = n;
   }
-  const tasks = ref<ProofreadingTask[]>([]);
+  // shallowRef: thousands of claim rows made deep reactive cost seconds in
+  // the Cell Library (Nseraf #538 profile). Rows are never changed in place;
+  // a change replaces the array (mergeTasks, patchTask).
+  const tasks = shallowRef<ProofreadingTask[]>([]);
+  /** Change one claim row: a new row and a new array, so the list redraws. */
+  function patchTask(id: number, patch: Partial<ProofreadingTask>) {
+    const i = tasks.value.findIndex(x => x.id === id);
+    if (i < 0) return;
+    const next = tasks.value.slice();
+    next[i] = { ...next[i], ...patch };
+    tasks.value = next;
+  }
   const activeTaskId = ref<number | null>(null);
   const activityFeed = ref<ActivityFeedItem[]>([]);
   const loading = ref(false);
@@ -3984,11 +4076,15 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     if (!ok.length) return;
     const byId = new Map(tasks.value.map((t, i) => [t.id, i] as [number, number]));
     const next = tasks.value.slice();
-    let added = false;
+    let added = false, changed = false;
     for (const r of ok) {
       const i = byId.get(r.id);
-      if (i === undefined) { byId.set(r.id, next.length); next.push(r); added = true; } else next[i] = r;
+      if (i === undefined) { byId.set(r.id, next.length); next.push(r); added = changed = true; }
+      // A sync always hands back the newest row it has seen: an unchanged row
+      // leaves the list as it is, so nothing redraws for it.
+      else if (JSON.stringify(next[i]) !== JSON.stringify(r)) { next[i] = r; changed = true; }
     }
+    if (!changed) return;
     if (added) next.sort(taskOrder);
     tasks.value = next;
   }
@@ -4236,7 +4332,11 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       }
       tellScripts('release', taskId);
 
-      await logEdit({ operation: 'release_task', task_id: taskId });
+      // The cell's id goes with it: other players' In progress for this
+      // cell ends when its editor lets it go (Ames 2026-12-06, cell_activity.ts).
+      await logEdit({ operation: 'release_task', task_id: taskId,
+        segment_before: String(mine?.final_segment_id || mine?.segment_id || '') || undefined,
+        dataset: (mine as any)?.dataset || undefined, metadata: { let_go: true } });
 
       activeTaskId.value = null;
       stopHeartbeat();
@@ -4248,8 +4348,10 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     }
   }
 
-  /** Mark a task as completed with final segment/soma data. */
-  async function completeTask(taskId: number, finalSegId?: string, somaCoords?: string) {
+  /** Mark a task as completed with final segment/soma data. `completion`
+   *  'axon': an MEC Axon complete, recorded on the log row so it is counted
+   *  as an axon (ew_cell_completions.kind, Ames 2026-11-14). */
+  async function completeTask(taskId: number, finalSegId?: string, somaCoords?: string, completion?: 'axon') {
     if (!userId.value) return;
     try {
       await taskAction('complete', { id: taskId, final_segment_id: finalSegId, soma_coords: somaCoords });
@@ -4259,7 +4361,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       await logEdit({
         operation: 'complete_task',
         task_id: taskId,
-        metadata: { final_segment_id: finalSegId, soma_coords: somaCoords },
+        metadata: { final_segment_id: finalSegId, soma_coords: somaCoords, ...(completion ? { completion } : {}) },
       });
 
       // Find segment_id for the feed
@@ -4364,7 +4466,8 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
         return;
       }
       const logRow = {
-        task_id: entry.task_id ?? activeTaskId.value,
+        // null on purpose: not about a task (a quest let go), so not the claim in hand.
+        task_id: entry.task_id === null ? null : entry.task_id ?? activeTaskId.value,
         operation: entry.operation,
         segment_before: entry.segment_before ?? null,
         segment_after: entry.segment_after ?? null,
@@ -4960,7 +5063,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   // ── Quests board: Cilia Quests on the Retina (Ames 2026-11-05) ────────
   /** One row per annotator on the quest sheet: quests submitted today (US
    *  Eastern day, the sheet's Date column), in the last 7 days and all time.
-   *  Counted the way the profile counts them (cilium annotated or no cilium),
+   *  Counted the way the profile counts them (cilium annotated, no cilium or skipped),
    *  by the annotator's name, from the table (ew_quest_board), not the sheet. */
   const questBoard: Ref<any[]> = ref([]);
   const questBoardState: Ref<'loading' | 'ok' | 'unavailable'> = ref('loading');
@@ -5000,7 +5103,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   async function loadQuestBoard() {
     try {
       const { nameKey } = await import('./annotation_quests');
-      const { data, error } = await supabase.rpc('ew_quest_board', { p_quest: 'retina_cilia' });
+      const { data, error } = await supabase.rpc('ew_quest_board', { p_quest: 'all' });
       if (error) throw error;
       const byKey = new Map<string, { name: string; today: number; week: number; all: number }>();
       for (const r of (data ?? []) as any[]) {
@@ -5185,7 +5288,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       if (upErr) { console.warn('[backend] could not put back the listed ID of claim', t.id, upErr.message); continue; }
       console.info(`[backend] claim ${t.id}: listed ID ${hit} put back (it had been rewritten to ${now})`);
       currentRoots.value = { ...currentRoots.value, [t.id]: now };
-      t.segment_id = hit;
+      patchTask(t.id, { segment_id: hit });
       fixed++;
     }
     return fixed;
@@ -5226,8 +5329,19 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     const known = liveRoots.value[t.id];
     return known && ends.includes(known) ? known : null;  // several pieces, no anchor yet
   }
-  async function refreshLiveRoots(): Promise<void> {
-    const mine = myActiveClaims();
+  /** `afterEdit`: only the claims an edit can have touched, those of this
+   *  dataset on screen in the last half minute (as refreshLaterRoots). Each
+   *  edit used to look up every open claim, in every dataset, against this
+   *  dataset's graph server: 2 x claims requests per edit (perf audit
+   *  2026-11-14). The others keep what they had. The Cell Library still asks
+   *  for all of them. */
+  async function refreshLiveRoots(afterEdit = false): Promise<void> {
+    let mine = myActiveClaims();
+    if (afterEdit) {
+      const ds = canonicalDataset(currentDatasetTag()), now = Date.now();
+      noteClaimsOnScreen();
+      mine = mine.filter(t => canonicalDataset(t.dataset || '') === ds && now - (claimSeenAt.get(t.id) ?? 0) < 30_000);
+    }
     if (!mine.length) return;
     // A claim still without an anchor gets one whenever its soma happens to
     // be loaded (one look, no waiting); one kept only in this browser is
@@ -5367,6 +5481,9 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       let ends = descendantsSeen.get(listed);
       if (!ends) { ends = latestDescendants(listed).catch(() => null); descendantsSeen.set(listed, ends); }
       const found = await ends;
+      // A failed lookup is asked again next time: kept, it left a cut claim
+      // known by its old ID alone for the whole visit (toknow, report 699).
+      if (!found && descendantsSeen.get(listed) === ends) descendantsSeen.delete(listed);
       // A failed lookup keeps what was known.
       if (found) next[t.id] = found.slice(0, 50); else if (laterRoots.value[t.id]) next[t.id] = laterRoots.value[t.id];
     }));
@@ -5376,6 +5493,14 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   setInterval(() => { if (!document.hidden) refreshLaterRoots().catch(() => {}); }, 3 * 60_000);
   watch(() => myActiveClaims().map(t => t.id).join(','), () => { refreshLaterRoots().catch(() => {}); });
   startClaimTimer({ claims: () => timedClaims.value, signedIn: () => !!userId.value });
+  // Cell match (Ames 2026-11-12): Sandbox claims, known by the same IDs.
+  const sandboxClaims = computed(() => myActiveClaims().filter(t => canonicalDataset(t.dataset) === 'pinky_nf_v2').map(t => ({
+    id: t.id, dataset: t.dataset, anchor: anchorOf(t) ?? undefined,
+    roots: [...new Set([t.segment_id, currentRoots.value[t.id], liveRoots.value[t.id], ...(laterRoots.value[t.id] ?? [])]
+      .filter((r): r is string => !!r))],
+  })));
+  startSandboxMatch({ claims: () => sandboxClaims.value, signedIn: () => !!userId.value, saveLink: (l) => useWorkingLinksStore().add(l),
+    myLinkTitles: () => useWorkingLinksStore().links.filter(l => l.userId === userId.value).map(l => l.title) });
 
   let liveRootTimer: ReturnType<typeof setTimeout> | null = null;
   let laterAgainTimer: ReturnType<typeof setTimeout> | null = null;
@@ -5385,7 +5510,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     descendantsSeen.clear();
     // A burst of edits is one lookup, shortly after the last of them.
     if (liveRootTimer) clearTimeout(liveRootTimer);
-    liveRootTimer = setTimeout(() => { refreshLiveRoots().catch(() => {}); refreshLaterRoots().catch(() => {}); }, 1500);
+    liveRootTimer = setTimeout(() => { refreshLiveRoots(true).catch(() => {}); refreshLaterRoots().catch(() => {}); }, 1500);
     // Once more a little later, in case the server's history was not ready.
     if (laterAgainTimer) clearTimeout(laterAgainTimer);
     laterAgainTimer = setTimeout(() => { descendantsSeen.clear(); refreshLaterRoots().catch(() => {}); }, 10_000);
@@ -5515,10 +5640,22 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   /** Save a view (short link) as this claim's work in progress, so coming
    *  back to the cell restores its annotation layers (Amy 2026-09-28). */
   async function saveWorkingLink(taskId: number, link: string): Promise<boolean> {
+    // Never a view of another dataset (hi529 2026-11-14: an MEC claim saved
+    // a Retina view, so opening it always landed on Retina, where the MEC
+    // claim is not listed and could not be released). Only a dataset Pyr
+    // knows counts as "another": MEC states can name their layer just "seg".
+    const task = tasks.value.find(x => x.id === taskId);
+    const here = canonicalDataset(currentSegLayerName());
+    if (task?.dataset && here && here !== canonicalDataset(task.dataset)
+        && DATASETS.some(ds => canonicalDataset(segLayerName(ds)) === here)) {
+      console.warn('[backend] saveWorkingLink: the view is of', here, 'not', task.dataset, '- not saved');
+      return false;
+    }
     try {
       await taskAction('save_link', { id: taskId, link });
-      const t = tasks.value.find(x => x.id === taskId);
-      if (t) t.working_link = link;
+      // The server stamps updated_at on a save; keep the local copy in step so
+      // "Saved 2h ago" says "just now" (Ames 2026-11-14).
+      patchTask(taskId, { working_link: link, updated_at: new Date().toISOString() });
       noteClaimSave(taskId);
       return true;
     } catch (e: any) {
@@ -5683,17 +5820,40 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
 
   /** Trigger badge celebration from notification click — AchievementToast watches this */
   const pendingBadgeCelebration = ref<{ title: string; body: string; imageUrl: string } | null>(null);
-  const pendingCellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string } | null>(null);
+  /** kind 'axon': an MEC cell completed as Axon complete (its own wording). */
+  const pendingCellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string; kind?: 'axon' } | null>(null);
 
-  /** Read, or a Pyr Update (sent to everyone) more than 5 days old: those
-   *  count as read, so the daily updates do not pile up as unread (Ames
-   *  2026-10-25). Nothing is saved for them. */
+  /** Read, or an automatic Pyr Update (sent to everyone by the game, with
+   *  no sender) more than 5 days old: those count as read, so the daily
+   *  updates do not pile up as unread (Ames 2026-10-25). Nothing is saved for
+   *  them. One the team sent (it has a sender) stays unread until it is read
+   *  or stops (Ames 2026-11-20: "They might miss real updates"). */
   const UPDATE_STALE_MS = 5 * 24 * 60 * 60 * 1000;
   function notifRead(n: Notification): boolean {
     if (notificationReads.value.has(n.id)) return true;
     if (n.target_type === 'user') return false;
+    if (awayDigestIds.value.has(n.id)) return true;
+    if ((n as any).created_by) return false;
     const at = Date.parse(String((n as any).send_at || (n as any).created_at || ''));
     return Number.isFinite(at) && Date.now() - at > UPDATE_STALE_MS;
+  }
+  /** While you were away (Ames 2026-11-20): three or more Today in Pyr
+   *  updates unread from the last two weeks fold into one entry at the top of
+   *  the bell, with a link to the week on the blog. They count as one unread
+   *  and stay in the list, looking read; opening the entry marks them read. */
+  const AWAY_DIGESTS_MIN = 3;
+  const AWAY_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+  const isDailyDigest = (n: Notification) => n.target_type !== 'user' && /^Today in Pyr\b/.test(String(n.title || ''));
+  const awayDigests = computed<Notification[]>(() => {
+    const now = Date.now();
+    const list = notifications.value.filter(n => isDailyDigest(n) && !notificationReads.value.has(n.id)
+      && now - Date.parse(String((n as any).send_at || (n as any).created_at || '')) < AWAY_WINDOW_MS);
+    return list.length >= AWAY_DIGESTS_MIN ? list : [];
+  });
+  const awayDigestIds = computed(() => new Set(awayDigests.value.map(n => n.id)));
+  async function markAwayDigestsRead() {
+    const ids = awayDigests.value.map(n => n.id);
+    if (ids.length) await markAllNotificationsRead(ids);
   }
   /** Whether Hunt reports count right now: only during a Hunt or its
    *  preparation (NotificationFeedPanel keeps this in step with the Hunts;
@@ -5701,7 +5861,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   const huntReportsShown = ref(true);
   const counted = (n: { title?: string | null }) => huntReportsShown.value || notifKind(n.title, isAdmin.value) !== 'hunt';
   const unreadNotificationCount = computed(() =>
-    notifications.value.filter(n => !notifRead(n) && counted(n)).length
+    notifications.value.filter(n => !notifRead(n) && counted(n)).length + (awayDigests.value.length ? 1 : 0)
   );
   /** Unread in the bell's Admin tab (util/notif_kinds.ts): its own red count
    *  on the bell (Ames 2026-10-21). Always 0 for players. */
@@ -5736,6 +5896,15 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   const notifLimit = ref(NOTIF_PAGE);
   /** True when the last full load filled its page: there may be older ones. */
   const notificationsHaveMore = ref(false);
+  /** Read or unread marks made here (or in another tab) lately, by note:
+   *  a reload of the reads keeps them until the server surely has them. */
+  const RECENT_MARK_MS = 120_000;
+  const recentMarks = new Map<number, { read: boolean; at: number }>();
+  function rememberMarks(ids: number[], read: boolean) {
+    const at = Date.now();
+    for (const id of ids) if (typeof id === 'number') recentMarks.set(id, { read, at });
+  }
+
   async function loadMoreNotifications() {
     notifLimit.value += NOTIF_PAGE;
     await loadNotifications();
@@ -5832,7 +6001,17 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       // tab knows and add what did come back.
       const ids = reads.map((r: any) => r.notification_id);
       const gone = reads.filter((r: any) => r.dismissed).map((r: any) => r.notification_id);
-      notificationReads.value = readsFailed ? new Set([...notificationReads.value, ...ids]) : new Set(ids);
+      // Marks made here in the last two minutes win over the server's list:
+      // a reload that asked before their save landed put them back as
+      // unread, and the counts jumped about after Mark admin read (Ames
+      // 2026-11-17).
+      const nextReads = readsFailed ? new Set([...notificationReads.value, ...ids]) : new Set(ids);
+      const cut = Date.now() - RECENT_MARK_MS;
+      for (const [id, m] of recentMarks) {
+        if (m.at < cut) recentMarks.delete(id);
+        else if (m.read) nextReads.add(id); else nextReads.delete(id);
+      }
+      notificationReads.value = nextReads;
       notificationDismissals.value = readsFailed ? new Set([...notificationDismissals.value, ...gone]) : new Set(gone);
       if (opts.share) shareResult('notifications', { user: userId.value, at: now, rows: allNotifs, groupIds: notifGroupIds, reads: ids, dismissed: gone } as SharedNotifs);
     } else if (opts.share && !s) {
@@ -5850,7 +6029,11 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     const groupIds = notifGroupIds;
     // Settings, "Show Today in Pyr" off: the daily update stays out of the bell.
     const hideDigest = prefsStore.prefs.showDailyDigest === false;
-    const mine = (n: Notification) => !notificationDismissals.value.has(n.id)
+    // A reply on the To do board stays out of the bell (Ames 2026-11-16: "I
+    // don't want an in-game bell for every reply"). It still shows in the
+    // board's My Tasks and Activity, and in Slack. Tags still ring.
+    const todoReply = (n: Notification) => /^📋 .+ replied to you on a To do$/u.test(String(n.title || ''));
+    const mine = (n: Notification) => !notificationDismissals.value.has(n.id) && !todoReply(n)
       && !(hideDigest && n.target_type !== 'user' && String(n.title || '').startsWith('Today in Pyr')) && (
       n.target_type === 'all'
       || (n.target_type === 'user' && n.target_id === userId.value)
@@ -5874,7 +6057,12 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       for (const n of (older || []) as Notification[]) if (mine(n)) current.push(n);
       current.sort((a: any, b: any) => String(b.send_at || b.created_at).localeCompare(String(a.send_at || a.created_at)));
     }
-    notifications.value = current;
+    // Community milestones: only the newest stays in the feed (Ames
+    // 2026-11-20: "keep the most recent milestone in their notifications").
+    // The list is newest first, so the first one found is kept.
+    let milestoneKept = false;
+    const isMilestone = (n: Notification) => /#nge-milestone=/.test(String(n.body || ''));
+    notifications.value = current.filter(n => !isMilestone(n) || (milestoneKept ? false : (milestoneKept = true)));
 
     // Everything in the feed now counts as delivered from here on.
     const before = prefsStore.prefs.notifDelivered || [];
@@ -5980,7 +6168,8 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   if (readsChannel) readsChannel.onmessage = (e: MessageEvent) => {
     const m = e.data || {};
     if (m.user !== userId.value || !Array.isArray(m.ids)) return;
-    if (m.unread) { for (const id of m.ids) notificationReads.value.delete(id); return; }
+    if (m.unread) { rememberMarks(m.ids, false); for (const id of m.ids) notificationReads.value.delete(id); return; }
+    if (!m.dismissed) rememberMarks(m.ids, true);
     const set = m.dismissed ? notificationDismissals : notificationReads;
     for (const id of m.ids) if (typeof id === 'number') set.value.add(id);
     if (m.dismissed) notifications.value = notifications.value.filter(n => !m.ids.includes(n.id));
@@ -5993,6 +6182,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
    *  read row, never one that hides a note the player deleted. */
   async function markNotificationsUnread(ids: number[]) {
     if (!userId.value || !ids.length) return;
+    rememberMarks(ids, false);
     for (const id of ids) notificationReads.value.delete(id);
     try { readsChannel?.postMessage({ user: userId.value, ids, unread: true }); } catch { /* closed */ }
     const { error } = await supabase.from('notification_reads').delete()
@@ -6003,6 +6193,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   async function markNotificationRead(notifId: number) {
     if (!userId.value) return;
     notificationReads.value.add(notifId);
+    rememberMarks([notifId], true);
     tellOtherTabs([notifId]);
     await supabase.from('notification_reads').insert({
       notification_id: notifId,
@@ -6067,11 +6258,13 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     for (const n of unread) {
       notificationReads.value.add(n.id);
     }
+    rememberMarks(unread.map(n => n.id), true);
     tellOtherTabs(unread.map(n => n.id));
     // Batch insert (ignore conflicts)
     const rows = unread.map(n => ({ notification_id: n.id, user_id: userId.value }));
     if (rows.length > 0) {
-      await supabase.from('notification_reads').upsert(rows, { onConflict: 'notification_id,user_id' });
+      const { error } = await supabase.from('notification_reads').upsert(rows, { onConflict: 'notification_id,user_id' });
+      if (error) console.warn('[notifications] mark all read failed:', error.message);
     }
   }
 
@@ -6355,8 +6548,13 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     let refreshing = false;
     let checks = 0;
     // A new achievement in the feed opens its celebration, in every tab.
-    const celebrateNew = (existing: Set<number>) => {
-      const row = notifications.value.find(n => !existing.has(n.id) &&
+    // Only one newer than everything this tab had already read: when the
+    // feed's first load came through this check (the page opened before the
+    // sign in finished), the newest old achievement played again (Nseraf
+    // #607: Test Pilot, the Reaper before it).
+    const celebrateNew = (existing: Set<number>, maxBefore: number) => {
+      if (!maxBefore) return;
+      const row = notifications.value.find(n => !existing.has(n.id) && Number(n.id) > maxBefore &&
         n.title?.includes('New Achievement') && n.target_type !== 'group' &&
         (!n.target_id || n.target_id === userId.value));
       if (row) pendingBadgeCelebration.value = {
@@ -6370,9 +6568,10 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       refreshing = true;
       checks++;
       const existing = new Set(notifications.value.map(n => n.id));
+      const maxBefore = notifMaxId;
       try {
         await loadNotifications({ newOnly: checks % 10 !== 0, share: true });
-        celebrateNew(existing);
+        celebrateNew(existing, maxBefore);
       } catch { /* retry on the next refresh */ }
       finally { refreshing = false; }
     };
@@ -6381,7 +6580,8 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       stopStanding,
       onSharedResult<SharedNotifs>('notifications', async shared => {
         const existing = new Set(notifications.value.map(n => n.id));
-        try { await loadNotifications({ shared }); celebrateNew(existing); } catch { /* the next one */ }
+        const maxBefore = notifMaxId;
+        try { await loadNotifications({ shared }); celebrateNew(existing, maxBefore); } catch { /* the next one */ }
       }),
       // The leader closed and this tab took over: its check is due now.
       notifLeader.onChange((leader, takeover) => { if (leader && takeover) void check(); }),
@@ -6829,6 +7029,19 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     } catch (e: any) { console.warn('[backend] saveTrophyOrder error:', e.message); }
   }
 
+  // The order a player keeps their Datasets Unlocked emblems in (Ames
+  // 2026-11-20: "Let players drag to reorder"). users.dataset_order.
+  const datasetOrder: Ref<string[]> = ref([]);
+  const loadDatasetOrder = (id: string | null) => loadUserList(id, 'dataset_order', 20);
+  async function saveDatasetOrder(list: string[]) {
+    datasetOrder.value = list.slice(0, 20);
+    if (!userId.value) return;
+    try {
+      const { error } = await supabase.from('users').update({ dataset_order: datasetOrder.value }).eq('id', userId.value);
+      if (error) console.warn('[backend] saveDatasetOrder failed:', error.message);
+    } catch (e: any) { console.warn('[backend] saveDatasetOrder error:', e.message); }
+  }
+
   async function saveFavoriteBadge(slug: string) {
     favoriteBadgeSlug.value = slug;
     if (!userId.value) return;
@@ -6854,12 +7067,12 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     // Point-in-space claims
     claimCell, releaseCell, releaseBySegment, releaseTaskById, reopenTask, saveWorkingLink, loadMyActiveClaims, isClaimedPoint, isClaimedSegment, myActiveClaimCount,
     refreshSegmentIds, currentRoots, isTaskCell, repairListedIds,
-    liveRoots, refreshLiveRoots, anchorClaimAt,
+    liveRoots, refreshLiveRoots, refreshLaterRoots, anchorClaimAt,
     MAX_CLAIMS, claimLimitFor,
     // Admin Hub
     isAdmin, checkAdmin, isBlogAuthor, playerView, setPlayerView, showAdminUi,
     // Notifications
-    notifications, notificationReads, notifRead, markNotificationsUnread, huntReportsShown, unreadNotificationCount, unreadAdminNotificationCount, unreadStaffNotificationCount, loadNotifications,
+    notifications, notificationReads, notifRead, awayDigests, markAwayDigestsRead, markNotificationsUnread, huntReportsShown, unreadNotificationCount, unreadAdminNotificationCount, unreadStaffNotificationCount, loadNotifications,
     notificationsHaveMore, loadMoreNotifications,
     adminNotifications, adminNotifHasMore, loadAdminNotifications, updateNotification,
     markNotificationRead, markAllNotificationsRead, markReportNotesRead, markReportsNotesRead,
@@ -6883,12 +7096,15 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     silverBadgeSlugs, loadSilverBadges, saveSilverBadges, MAX_SILVER_BADGES,
     bronzeBadgeSlugs, loadBronzeBadges, saveBronzeBadges, MAX_BRONZE_BADGES,
     trophyOrder, loadTrophyOrder, saveTrophyOrder,
+    datasetOrder, loadDatasetOrder, saveDatasetOrder,
   };
 });
 
 /** The address at page load, read before neuroglancer rewrites it with the
  *  restored state (store.ts is imported before the viewer is made). */
-const BOOT_HASH = window.location.hash;
+// The address as the page opened it (a code for a view kept in another
+// browser counts as none: util/local_view.ts).
+const BOOT_HASH = bootHash();
 
 export const useVolumesStore = defineStore('volumes', () => {
   const volumes: Ref<Volume[]> = ref([]);
@@ -6927,7 +7143,9 @@ export const useVolumesStore = defineStore('volumes', () => {
         // A state link in the address (#!https://...) is fetched after this
         // list arrives, so layers are still empty here on a refresh. Wait for
         // it, or the curated redirect below replaced the player's view.
-        if (layersEmpty() && /^#!([a-z][a-z\d+-.]*):\/\//.test(BOOT_HASH)) {
+        // A code for a view kept in this browser (util/local_view.ts) loads
+        // after this too.
+        if (layersEmpty() && (/^#!([a-z][a-z\d+-.]*):\/\//.test(BOOT_HASH) || isLocalViewHash(BOOT_HASH))) {
           await new Promise<void>(resolve => {
             const done = () => { clearTimeout(timer); stop(); resolve(); };
             const timer = setTimeout(done, 20000);
@@ -7165,6 +7383,20 @@ export const useChatStore = defineStore('chat', () => {
     try { await secureWrite(id ? 'chat.pin' : 'chat.unpin', id ? { id } : {}); return true; }
     catch (e: any) { console.warn('[chat] pin failed:', e?.message); return false; }
   }
+  /** Admins: "/motd <text>" in the chat box (Ames 2026-11-20, before her
+   *  vacation: a message of the day that greets everyone when chat loads).
+   *  Posts the text as an ordinary message and pins it, so it is the pinned
+   *  line at the top of chat until it is replaced or taken down. */
+  async function postMessageOfTheDay(text: string): Promise<boolean> {
+    const backend = useProofreadingBackendStore();
+    if (!backend.isAdmin || (!connected.value && !polling.value)) return false;
+    const { data, error } = await supabase.from('chat_messages')
+      .insert({ name: backend.chatHandle, rank: 'admin', text, dataset: currentDatasetName() })
+      .select('id').single();
+    if (error || !data) { console.warn('[chat] message of the day not posted:', error?.message); return false; }
+    if (polling.value) void loadMissed();
+    return pinMessage(String((data as any).id));
+  }
   let oldestLoadedAt: string | null = null;
   /** Reactions per message id: emoji to who reacted. */
   const reactions = ref<Record<string, Record<string, Array<{ userId: string; name: string }>>>>({});
@@ -7188,11 +7420,21 @@ export const useChatStore = defineStore('chat', () => {
   let rejoinDelay = 5000;
   let openChannel: (() => void) | null = null;
   const POLL_MS = 8000;
+  const HIDDEN_POLL_MS = 60_000;
   function startPolling() {
     if (polling.value) return;
     polling.value = true;
     void loadMissed();
-    pollTimer = setInterval(() => { void loadMissed(); }, POLL_MS);
+    // A tab nobody is looking at asks once a minute, not every 8 s (perf
+    // audit 2026-11-14: during a Realtime outage every open tab of every
+    // player polled, 7.5 requests a minute each). It still asks, so an
+    // @mention can still raise a browser notification.
+    let lastPoll = Date.now();
+    pollTimer = setInterval(() => {
+      if (document.hidden && Date.now() - lastPoll < HIDDEN_POLL_MS) return;
+      lastPoll = Date.now();
+      void loadMissed();
+    }, POLL_MS);
     // Being online, and who else is, never needed the live connection either.
     void heartbeat().then(() => loadOnline());
     startPresenceLoops();
@@ -7282,7 +7524,7 @@ export const useChatStore = defineStore('chat', () => {
     if (leader && takeover && channel) void heartbeat().then(() => loadOnline(true));
   });
   onSharedResult<{ user: string; online: typeof online.value }>('chat-online', m => {
-    if (channel && m && m.user === useProofreadingBackendStore().userId) online.value = m.online;
+    if (channel && m && m.user === useProofreadingBackendStore().userId) { online.value = m.online; noteSeen(m.online); }
   });
 
   function sysLine(type: 'join' | 'leave', name: string) {
@@ -7445,7 +7687,7 @@ export const useChatStore = defineStore('chat', () => {
     if (document.hidden && Date.now() - lastBeatAt > BEAT_GONE_MS) return;
     lastBeatAt = Date.now();
     if (presenceTakesDataset()) {
-      const { error } = await supabase.from('chat_presence').upsert({ dataset: currentDatasetTag() }, { onConflict: 'user_id' });
+      const { error } = await supabase.from('chat_presence').upsert({ dataset: currentDatasetTag(), area: currentArea(), active: activeNow() }, { onConflict: 'user_id' });
       if (!error) return;
       presenceWithoutDataset();
     }
@@ -7469,6 +7711,7 @@ export const useChatStore = defineStore('chat', () => {
     const cutoff = Date.now() - ONLINE_MS;
     for (const [id, p] of Object.entries(online.value)) if (!next[id] && p.lastSeen >= cutoff && p.fromChat) next[id] = p;
     online.value = next;
+    noteSeen(next);
     if (share) shareResult('chat-online', { user: useProofreadingBackendStore().userId, online: next });
   }
 
@@ -7477,7 +7720,7 @@ export const useChatStore = defineStore('chat', () => {
     if (payload.eventType === 'DELETE') {
       const old = payload.old || {};
       const name = old.name || online.value[old.user_id]?.name;
-      if (old.user_id) delete online.value[old.user_id];
+      if (old.user_id) { delete online.value[old.user_id]; lastSeenBy.set(old.user_id, Date.now()); }
       if (name && old.user_id !== me && mayAnnounce('leave', old.user_id)) sysLine('leave', name);
       return;
     }
@@ -7503,6 +7746,31 @@ export const useChatStore = defineStore('chat', () => {
   const announced = new Map<string, number>();
   const lastSeenBy = new Map<string, number>();
   const BACK_AFTER_MS = 15 * 60_000;
+  /** Heartbeats no longer arrive one by one when the live events table is in
+   *  use (supabase-live-events.sql), so "seen lately" is kept from the online
+   *  list read every minute: a reload still does not announce anyone. */
+  function noteSeen(list: Record<string, { lastSeen: number }>) {
+    for (const [id, p] of Object.entries(list)) if (p.lastSeen > (lastSeenBy.get(id) ?? 0)) lastSeenBy.set(id, p.lastSeen);
+  }
+  /** A row of pyr_live_events, told the way the old row changes were. */
+  function onLiveEvent(payload: any) {
+    const e = payload?.new || {};
+    if (!e.user_id) return;
+    if (e.kind === 'leave') onPresence({ eventType: 'DELETE', old: { user_id: e.user_id, name: e.name } });
+    else if (e.kind === 'join') onPresence({ eventType: 'INSERT', new: { user_id: e.user_id, name: e.name, dataset: e.dataset, last_seen_at: e.at, joined_at: e.at } });
+    else if (e.kind === 'complete') void onCompletion({ new: { user_id: e.user_id, operation: e.operation, success: true, dataset: e.dataset, metadata: e.cell ? { final_segment_id: e.cell } : {} } });
+  }
+  /** Whether supabase-live-events.sql has been run (asked once a page). */
+  let liveEventsAsk: Promise<boolean> | null = null;
+  function liveEventsReady(): Promise<boolean> {
+    liveEventsAsk ??= (async () => {
+      try {
+        const { error } = await supabase.from('pyr_live_events').select('id', { head: true }).limit(1);
+        return !error;
+      } catch { return false; }
+    })();
+    return liveEventsAsk;
+  }
   function mayAnnounce(kind: 'join' | 'leave', userId: string): boolean {
     const key = `${kind}:${userId}`, now = Date.now();
     if (now - (announced.get(key) ?? 0) < ANNOUNCE_EVERY_MS) return false;
@@ -7860,6 +8128,10 @@ export const useChatStore = defineStore('chat', () => {
     // Only database rows written by the verified backend reach the chat UI.
     // Public broadcast events are never treated as authenticated messages.
     let subscribedOnce = false;
+    // Joins, leaves and completions come from one small table written by the
+    // database (perf audit 2026-11-14): every heartbeat and every edit used to
+    // go to every open tab. Until that SQL is run, the old way.
+    const live = await liveEventsReady();
     openChannel = () => {
     const mine = supabase.channel('eyewire-ii-chat-verified');
     channel = mine;
@@ -7921,9 +8193,11 @@ export const useChatStore = defineStore('chat', () => {
     }).on('postgres_changes', {event:'DELETE', schema:'public', table:'chat_reactions'}, payload => {
       const r = payload.old as any;
       if (r?.message_id != null) removeReactionLocal(r.message_id, r.emoji, r.user_id);
-    }).on('postgres_changes', {event:'*', schema:'public', table:'chat_presence'}, onPresence)
-      .on('postgres_changes', {event:'INSERT', schema:'public', table:'edit_log', filter:'operation=in.(mark_complete,complete_task)'}, onCompletion)
-      .subscribe(status => {
+    });
+    if (live) mine.on('postgres_changes', {event:'INSERT', schema:'public', table:'pyr_live_events'}, onLiveEvent);
+    else mine.on('postgres_changes', {event:'*', schema:'public', table:'chat_presence'}, onPresence)
+      .on('postgres_changes', {event:'INSERT', schema:'public', table:'edit_log', filter:'operation=in.(mark_complete,complete_task)'}, onCompletion);
+    mine.subscribe(status => {
         if (channel !== mine) return;       // an earlier connection, already replaced
         connected.value = status === 'SUBSCRIBED';
         if (status !== 'SUBSCRIBED') {
@@ -7964,7 +8238,7 @@ export const useChatStore = defineStore('chat', () => {
     // 'eyewirer' with production access, 'explorer' without, 'player' while
     // it is not known. The saved message gets the server's own answer.
     const production = editsAny(DATASETS.filter(d => d.section === 'production').map(d => d.caveDataset));
-    const rank = backend.isAdmin ? 'admin' : production === true ? 'eyewirer' : production === false ? 'explorer' : 'player';
+    const rank = backend.isAdmin ? 'admin' : isResearcher(backend.userId) ? 'researcher' : production === true ? 'eyewirer' : production === false ? 'explorer' : 'player';
     // The box blocks long messages too; this holds the limit if it is bypassed.
     // Announcements carry a notification title and are not capped.
     if (notificationId == null && chatTextLength(text) > CHAT_MAX_CHARS) return;
@@ -8086,7 +8360,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   return { chatMessages, connected, polling, unreadMessages, unreadCount, connect, startPresence, sendMessage, postAnnouncement, markRead, disconnect, deleteMessage, onlineCount, onlinePeople, online,
-    pinned, loadPin, pinMessage,
+    pinned, loadPin, pinMessage, postMessageOfTheDay,
     panelVisible, setPanelVisible, mentionPing, lastMentionFrom, lastMentionId,
     hasMoreHistory, loadingHistory, loadOlder, reactions, toggleReaction, mentionNotify, setMentionNotify };
 });

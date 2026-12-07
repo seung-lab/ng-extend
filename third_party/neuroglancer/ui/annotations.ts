@@ -210,6 +210,7 @@ export class AnnotationLayerView extends Tab {
   private previousHoverId: string|undefined = undefined;
   /** EyeWire II: "12 annotations", beside Show through cells in 3D. */
   private ngeCountEl: HTMLElement|undefined = undefined;
+  private ngeEmptyHint: HTMLElement|undefined = undefined;
   private previousHoverAnnotationLayerState: AnnotationLayerState|undefined = undefined;
 
   private virtualListSource: VirtualListSource = {
@@ -735,6 +736,13 @@ export class AnnotationLayerView extends Tab {
     this.element.appendChild(listTools);
 
     this.element.appendChild(this.headerRow);
+    // nge: an empty layer says how to add one. A plain click only moves the
+    // crosshairs (Kim Fenley, report 618: she clicked spots and waited for
+    // their coordinates to show here).
+    const emptyHint = this.ngeEmptyHint = document.createElement('div');
+    emptyHint.className = 'nge-ann-empty-hint';
+    emptyHint.textContent = 'Hold Ctrl and click in the view to add a point here. A plain click only moves the crosshairs.';
+    this.element.appendChild(emptyHint);
     const {virtualList} = this;
     virtualList.element.classList.add('neuroglancer-annotation-list');
     this.element.appendChild(virtualList.element);
@@ -1049,6 +1057,8 @@ export class AnnotationLayerView extends Tab {
     this.virtualListSource.length = this.listElements.length;
     const length = this.ngeAllAnnotations.length;
     if (this.ngeCountEl) this.ngeCountEl.textContent = `${length.toLocaleString()} ${length === 1 ? 'annotation' : 'annotations'}`;
+    // Only on a layer points can be added to (a local one), not a read only list.
+    if (this.ngeEmptyHint) this.ngeEmptyHint.style.display = length || !(this.layer as any).localAnnotations ? 'none' : '';
   }
 
   private addAnnotationElement(annotation: Annotation, state: AnnotationLayerState) {
@@ -1232,8 +1242,17 @@ abstract class TwoStepAnnotationTool extends PlaceAnnotationTool {
     }
     if (mouseState.updateUnconditionally()) {
       const updatePointB = () => {
-        const state = inProgressAnnotation.value!;
+        const state = inProgressAnnotation.value;
+        if (state === undefined) return;
         const reference = state.reference;
+        // nge: the half-drawn line was deleted under the tool (the merge
+        // queue's x, synapse123 report 643). Without this every mouse stop
+        // threw mid-frame and the views went black. Drop it and start over.
+        if (reference.value == null) {
+          state.disposer();
+          inProgressAnnotation.value = undefined;
+          return;
+        }
         const newAnnotation =
             this.getUpdatedAnnotation(reference.value!, mouseState, annotationLayer);
         if (JSON.stringify(annotationToJson(newAnnotation, annotationLayer.source)) ===
@@ -1261,6 +1280,7 @@ abstract class TwoStepAnnotationTool extends PlaceAnnotationTool {
       } else {
         updatePointB();
         const state = inProgressAnnotation.value;
+        if (state === undefined) return;
         state.annotationLayer.source.commit(state.reference);
         state.disposer();
         inProgressAnnotation.value = undefined;

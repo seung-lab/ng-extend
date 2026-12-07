@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { betaStage, type BetaMarks, type BetaPerson, type SentAt } from '../util/beta_stage';
 import imgNurroBravo from '../images/bravo-nurro.png';
 import { secureWrite, caveToken } from '../secure_write';
 import { functionUrl } from '../functions_base';
@@ -10,6 +11,7 @@ import GrowingNeuron from 'components/GrowingNeuron.vue';
 import {etNaiveToUtcIso, utcIsoToEtNaive, formatEt} from '../util/et_time';
 import {renderSafeMarkdown} from '../util/safe_markdown';
 import {withVideoEmbeds} from '../util/video_embeds';
+import {fixVideoDuration} from '../util/video_duration';
 import {htmlToMarkdown, htmlHasFormatting} from '../util/html_to_markdown';
 import {supabase} from '../supabase';
 import {addPilot, welcomeBell, welcomeEmail} from '../beta_let_in';
@@ -23,6 +25,7 @@ import AccessRequestsTab from 'components/AccessRequestsTab.vue';
 import HuntsAdminTab from 'components/HuntsAdminTab.vue';
 import InterneuronQuestsAdminTab from 'components/InterneuronQuestsAdminTab.vue';
 import TestTriesTab from 'components/TestTriesTab.vue';
+import TrainingSimNotesTab from 'components/TrainingSimNotesTab.vue';
 import TutorialTimesTab from 'components/TutorialTimesTab.vue';
 import TodoBoard from 'components/TodoBoard.vue';
 import nurroDance from '../../static/nurro/nurro-dance.png';
@@ -57,6 +60,7 @@ import {loadRepoStats, type RepoStats} from '../util/repo_stats';
 import {getPcgInfo} from '../widgets/pcg_service';
 import {mintShortStateLink} from '../util/state_link';
 import TutorialEditsTab from 'components/TutorialEditsTab.vue';
+import {EXTENSION_CELLS, SANDBOX_CELLS, RETIRED_SANDBOX_IDS} from '../practice_pools';
 import {rootOfSupervoxel, resetPracticeExample, ensureSupervoxels, anySupervoxelOf, type PracticeExample, type PracticeKind} from '../practice';
 import { isAwardTitle } from '../util/award_title';
 
@@ -67,7 +71,7 @@ const backend = useProofreadingBackendStore();
 const props = defineProps<{ initialSubTab?: string; standalone?: boolean }>();
 
 // Sub-tab: 'notifications' | 'groups' | 'badges' | 'triage'
-const adminSubTab = ref<'notifications' | 'groups' | 'badges' | 'triage' | 'practice' | 'pilot' | 'celltypes' | 'access' | 'tests' | 'hunts' | 'interneurons' | 'tutorialEdits' | 'tutorialTimes'>(
+const adminSubTab = ref<'notifications' | 'groups' | 'badges' | 'triage' | 'practice' | 'pilot' | 'celltypes' | 'access' | 'tests' | 'simnotes' | 'hunts' | 'interneurons' | 'tutorialEdits' | 'tutorialTimes'>(
   props.initialSubTab === 'triage' || props.initialSubTab === 'groups' || props.initialSubTab === 'badges' || props.initialSubTab === 'practice' || props.initialSubTab === 'pilot' || props.initialSubTab === 'access' || props.initialSubTab === 'tests' || props.initialSubTab === 'tutorialEdits' || props.initialSubTab === 'hunts' || props.initialSubTab === 'interneurons'
     ? props.initialSubTab
     : 'notifications');
@@ -381,7 +385,7 @@ function parseSpec(spec: string): { label: string | null; text: string }[] {
 }
 
 // ── Who submitted each report (site_issues, admins only via the gateway) ──
-const reporters = ref<Record<string, { name: string; category: string; at: string; title?: string; message?: string; url?: string; shot?: string; dataset?: string }>>({});
+const reporters = ref<Record<string, { name: string; category: string; at: string; title?: string; message?: string; url?: string; shot?: string; moreShots?: { n: number; href: string }[]; dataset?: string; video?: string; videoExpired?: boolean }>>({});
 /** Reports asked for by id at most this many at a time. The gateway refuses a
  *  filter over 4096 characters (functions/community-data.js), and 100 ids
  *  come to about 3700. 150 came to 5554: once more than about 110 reports
@@ -405,6 +409,11 @@ async function loadReporters(rows: TriageRow[]) {
       if (error) ({ data: got, error } = await supabase.from('site_issues').select('id,user_name,category,created_at,title,message,url,screenshot_url').in('id', part));
       if (error) ({ data: got, error } = await supabase.from('site_issues').select('id,user_name,category,created_at,message,url,screenshot_url').in('id', part));
       if (error) ({ data: got } = await supabase.from('site_issues').select('id,user_name,category,created_at,message,url').in('id', part));
+      // Screen recordings (supabase-report-videos.sql, report 644): asked for
+      // on their own, so a table without the columns loses nothing else.
+      const { data: vids } = await supabase.from('site_issues').select('id,video_url,video_expired_at').in('id', part);
+      const vidOf = new Map((vids ?? []).map((v: any) => [v.id, v]));
+      for (const g of got ?? []) Object.assign(g, vidOf.get((g as any).id) || {});
       data.push(...(got ?? []));
     }
     const next = { ...reporters.value };
@@ -418,7 +427,14 @@ async function loadReporters(rows: TriageRow[]) {
       return /\s/.test(u) ? undefined : u;
     };
     for (const i of data) next[i.id] = { name: i.user_name || 'Unknown player', category: i.category || '', at: i.created_at || '', title: String(i.title || '').trim() || undefined, message: String(i.message || '').trim(),
-      url: web(i.url), shot: web(i.screenshot_url), dataset: i.dataset ? datasetDisplayName(String(i.dataset)) : undefined };
+      url: web(i.url), shot: web(i.screenshot_url),
+      // More pictures (Kfay #584) ride in the message as "Screenshot 2: <link>".
+      moreShots: [...String(i.message || '').matchAll(/^Screenshot (\d+): (https:\/\/\S+)$/gm)].map(m => ({ n: Number(m[1]), href: web(m[2]) })).filter(x => x.href) as { n: number; href: string }[],
+      dataset: i.dataset ? datasetDisplayName(String(i.dataset)) : undefined,
+      // Videos are deleted after 7 days (scripts/cleanup-screenshots.mjs marks
+      // video_expired_at); past 7 days it is gone even if not marked yet.
+      video: web(i.video_url),
+      videoExpired: !!i.video_expired_at || (!!i.created_at && Date.now() - new Date(i.created_at).getTime() > 7 * 86400000) };
     reporters.value = next;
     // Dataset access requests are answered in Access requests, not here
     // (Ames 2026-10-29: "take them out of triage").
@@ -426,6 +442,9 @@ async function loadReporters(rows: TriageRow[]) {
   } catch (e) { console.warn('[triage] could not load who submitted:', e); }
 }
 const DATASET_ACCESS_CATEGORY = 'Dataset access';
+/** Triage cards whose video is open (report 644). */
+const issueVideoOpen = ref<Record<string, boolean>>({});
+const onTriageVideoMeta = (e: Event) => fixVideoDuration(e.target as HTMLVideoElement);
 const reporterOf = (r: TriageRow) => (r.source === 'site_issue' ? reporters.value[r.source_id] : undefined);
 
 // ── Let them in from a Beta access card (Ames 2026-10-26: "so admin could
@@ -484,8 +503,8 @@ const shortDate = (iso: string) => {
 // ── Board: open work on top, finished and dismissed folded away ───────────
 // Slack and this tab write the same rows, so a dismiss, stop or "good" in a
 // Slack thread moves the card here too (after Refresh).
-type TriageGroupKey = 'decide' | 'progress' | 'todo' | 'later' | 'done' | 'dismissed';
-const triageOpen = ref<Record<TriageGroupKey, boolean>>({ decide: true, progress: true, todo: false, later: false, done: false, dismissed: false });
+type TriageGroupKey = 'decide' | 'progress' | 'todo' | 'holiday' | 'later' | 'done' | 'dismissed';
+const triageOpen = ref<Record<TriageGroupKey, boolean>>({ decide: true, progress: true, todo: false, holiday: false, later: false, done: false, dismissed: false });
 
 // The card you are working on stays marked, and stays in view when the list
 // reloads after an action (Ames 2026-10-05: sending an update reloaded the
@@ -572,6 +591,7 @@ function triageGroupOf(r: TriageRow): TriageGroupKey {
   if (r.status === 'done' || r.impl_state === 'deployed') return 'done';
   if (r.status === 'proposed') return 'decide';
   if (isTodo(r)) return 'todo';
+  if (isHoliday(r)) return 'holiday';
   if (isLater(r)) return 'later';
   return 'progress';
 }
@@ -580,6 +600,7 @@ const triageGroups = computed(() => {
     { key: 'decide', icon: '📥', title: 'Needs your decision', hint: 'Approve or dismiss', empty: 'Triage zero. Nicely done.', closed: false },
     { key: 'progress', icon: '🛠', title: 'In progress', hint: 'By hand, building, or waiting on a test', empty: 'Nothing on the bench.', closed: false },
     { key: 'todo', icon: '☑', title: 'On the To do board', hint: 'Reports planned there', empty: 'No reports on the To do board.', closed: true },
+    { key: 'holiday', icon: '🦃', title: 'After Thanksgiving', hint: 'Put by for after the break', empty: 'Nothing waiting for after Thanksgiving.', closed: true },
     { key: 'later', icon: '💡', title: 'Ideas for later', hint: 'Good ideas, not now', empty: 'No ideas put by.', closed: true },
     { key: 'done', icon: '✅', title: 'Done', hint: 'Shipped or handled', empty: 'Nothing closed yet.', closed: true },
     { key: 'dismissed', icon: '🗂', title: 'Dismissed', hint: 'Stopped or turned down', empty: 'Nothing turned down.', closed: true },
@@ -642,11 +663,25 @@ async function loadTriagePilotEmails() {
   if (!error) triagePilotEmails.value = new Set(((data as any[]) || []).map(m => String(m.email || '').toLowerCase()));
 }
 const openAccessRows = computed(() => triageRows.value.filter(r => isAccessRequest(r) && !['done', 'dismissed'].includes(triageGroupOf(r))));
-/** People still waiting: open requests from an email not yet let in. */
-const accessWaitingCount = computed(() => openAccessRows.value.filter(r => {
-  const email = betaEmailOfCard(r).toLowerCase();
-  return !email || !triagePilotEmails.value?.has(email);
-}).length);
+/** The Access button's number: Beta requests still in the Access page's
+ *  Asked column, so not yet let in, emailed, waitlisted or removed (Ames
+ *  2026-12-02: "it should only show the new ppl on the list"). Read the way
+ *  the Access page reads them (betaStage), so the two always agree. */
+const accessWaitingCount = ref(0);
+async function loadAccessWaitingCount() {
+  try {
+    const [{ data, error }, marks, waitSent, asked] = await Promise.all([
+      supabase.from('access_hub_people').select('email,asked_at,ew_name_set_at')
+        .not('request_id', 'is', null).or('pilot_enabled.is.null,pilot_enabled.eq.false').eq('is_admin', false).limit(1000),
+      secureWrite<BetaMarks>('access.betaMarks'),
+      secureWrite<SentAt>('access.waitlistSent'),
+      secureWrite<SentAt>('access.askSent'),
+    ]);
+    if (error) throw error;
+    accessWaitingCount.value = ((data ?? []) as BetaPerson[])
+      .filter(p => betaStage(p, marks || {}, waitSent || {}, asked || {}) === 'asked').length;
+  } catch (e) { console.warn('[triage] could not count access requests', e); }
+}
 const accessClosing = new Set<string>();
 watch([openAccessRows, triagePilotEmails], async () => {
   const pilots = triagePilotEmails.value;
@@ -938,7 +973,7 @@ function cheerFor(row: TriageRow) {
 // v4: the To do column became "On the To do board", folded (2026-10-19).
 const TRIAGE_FOLD_KEY = 'nge_triage_folded_v4';
 const triageFolded = ref<Record<TriageGroupKey, boolean>>((() => {
-  const start = { decide: false, progress: false, todo: true, later: true, done: true, dismissed: true } as Record<TriageGroupKey, boolean>;
+  const start = { decide: false, progress: false, todo: true, holiday: true, later: true, done: true, dismissed: true } as Record<TriageGroupKey, boolean>;
   try { return { ...start, ...(JSON.parse(localStorage.getItem(TRIAGE_FOLD_KEY) || '{}') || {}) }; } catch { return start; }
 })());
 function toggleFold(key: TriageGroupKey) {
@@ -974,6 +1009,32 @@ const ZERO_BITS = Array.from({ length: 70 }, (_, i) => ({
   color: ['#4f8cff', '#2ec4b6', '#f5c542', '#ff6fae', '#38bdf8'][i % 5], wide: i % 3 === 0,
 }));
 const boardColumns = computed(() => triageGroups.value.map(g => (isFolded(g.key) ? '46px' : 'minmax(0, 1fr)')).join(' '));
+// Two or more folded: they stack two wide at the right, rows as well as
+// columns, instead of a rail each (Ames 2026-11-17: "these take up too much
+// space - can you stack them vertically as well as horizontally?").
+const foldedKeys = computed(() => triageGroups.value.filter(g => isFolded(g.key)).map(g => g.key));
+const RAIL_WIDE = 2;
+const boardGrid = computed<Record<string, string> | undefined>(() => {
+  if (!triageBoard.value) return undefined;
+  const f = foldedKeys.value.length;
+  if (f < 2) return { gridTemplateColumns: boardColumns.value };
+  const open = triageGroups.value.length - f;
+  const wide = Math.min(RAIL_WIDE, f);
+  return { gridTemplateColumns: [...Array(open).fill('minmax(0, 1fr)'), ...Array(wide).fill('46px')].join(' '),
+    gridTemplateRows: `repeat(${Math.ceil(f / wide)}, minmax(0, 1fr))` };
+});
+function colPlace(key: TriageGroupKey): Record<string, string> | undefined {
+  const f = foldedKeys.value;
+  if (!triageBoard.value || f.length < 2) return undefined;
+  const rows = Math.ceil(f.length / Math.min(RAIL_WIDE, f.length));
+  const j = f.indexOf(key);
+  if (j < 0) {
+    const i = triageGroups.value.filter(g => !f.includes(g.key)).findIndex(g => g.key === key);
+    return { gridColumn: String(i + 1), gridRow: `1 / span ${rows}` };
+  }
+  const open = triageGroups.value.length - f.length;
+  return { gridColumn: String(open + 1 + (j % RAIL_WIDE)), gridRow: String(Math.floor(j / RAIL_WIDE) + 1) };
+}
 
 // ── In progress, by hand ──
 // Most reports are fixed in a Claude chat, not by the robot (Ames 2026-10-10).
@@ -1020,6 +1081,11 @@ const isByHand = (r: TriageRow) => r.status === 'approved' && !r.impl_state && (
  *  scripts/slack-triage-bridge.mjs looks for the same word. */
 const LATER_NOTE = 'Later';
 const isLater = (r: TriageRow) => r.status === 'approved' && !r.impl_state && (r.approver_note || '').startsWith(LATER_NOTE);
+/** Put by until after the Thanksgiving break (Ames 2026-11-21, going on
+ *  vacation). Kept as Later, so the robot and the Slack bridge leave it
+ *  alone, but in its own column so it comes back as a pile to go through. */
+const HOLIDAY_NOTE = 'Later: after Thanksgiving';
+const isHoliday = (r: TriageRow) => isLater(r) && (r.approver_note || '').startsWith(HOLIDAY_NOTE);
 /** On the To do board (Ames 2026-10-19: "I want this to live in ToDo, not in
  *  the bug report world"). A report sent there gets a card on the admins'
  *  own To do board (TodoBoard.vue, functions/todos.js) and is kept like
@@ -1041,8 +1107,8 @@ async function readReportNotes(row: TriageRow) {
   try { await backend.markReportNotesRead(row.id, row.source_excerpt); }
   catch { /* the card moved; the notes just stay unread */ }
 }
-async function markInProgress(row: TriageRow, later = false) {
-  if (triageActing.value) return;
+async function markInProgress(row: TriageRow, later = false, holiday = false, quiet = false) {
+  if (triageActing.value && !quiet) return;
   triageActing.value = row.id;
   try {
     const who = backend.userName || backend.userEmail || 'admin';
@@ -1051,7 +1117,9 @@ async function markInProgress(row: TriageRow, later = false) {
       status: 'approved',
       // A build the robot had waiting is taken off its list.
       impl_state: null,
-      approver_note: later
+      approver_note: holiday
+        ? `${HOLIDAY_NOTE}: put by until after the break.${comment ? ' ' + comment : ''}`
+        : later
         ? `${LATER_NOTE}: a good idea kept for later, not being built now.${comment ? ' ' + comment : ''}`
         : `${BY_HAND_NOTE}: being fixed with Claude, not by the robot.${comment ? ' ' + comment : ''}`,
       reviewed_by: who,
@@ -1060,15 +1128,32 @@ async function markInProgress(row: TriageRow, later = false) {
       // the card on the board after Later (Ames 2026-11-02).
       ...(hasNewReply(row) ? { feedback_log: await logWithRepliesSeen(row) } : {}),
     } });
-    if (later) { await loadTriage(); return; }
+    if (quiet) return;
+    if (later || holiday) { await loadTriage(); return; }
     void readReportNotes(row);
     triageOpen.value.progress = true;
     await loadTriage();
   } catch (e: any) {
     triageError.value = e?.message ?? String(e);
   } finally {
-    triageActing.value = null;
+    if (!quiet) triageActing.value = null;
   }
+}
+/** Open reports from the same player as this one that are not put by yet. */
+function openFromSameReporter(row: TriageRow): TriageRow[] {
+  const who = reporterOf(row)?.name;
+  if (!who) return [];
+  return triageRows.value.filter(r => reporterOf(r)?.name === who && !isHoliday(r)
+    && ['decide', 'progress', 'todo', 'later'].includes(triageGroupOf(r)) && !r.impl_state);
+}
+/** Every open report from this player, put by until after Thanksgiving. */
+async function holidayAllFrom(row: TriageRow) {
+  if (triageActing.value) return;
+  const rows = openFromSameReporter(row);
+  if (!rows.length || !window.confirm(`Put all ${rows.length} open reports from ${reporterOf(row)?.name} under After Thanksgiving?`)) return;
+  triageActing.value = row.id;
+  try { for (const r of rows) await markInProgress(r, false, true, true); }
+  finally { triageActing.value = null; await loadTriage(); }
 }
 /** A card on the To do board for this report, at the bottom of To do. The
  *  server also puts the report on To do here, so the robot never builds it,
@@ -1275,6 +1360,7 @@ async function loadTriage() {
     // Discarded reports are off the board unless you ask for older ones.
     triageRows.value = rows.filter(r => triageShowReviewed.value || !isDiscarded(r) || hasNewReply(r));
     void loadTriagePilotEmails();
+    void loadAccessWaitingCount();
     sweepMovedReportNotes();
     void loadReporters(triageRows.value);
     void loadTriageNumbers();
@@ -2160,8 +2246,14 @@ function notifCategory(n: any): string {
   // Sent one by one from the triage board, or by the robot to admins (Ames
   // 2026-11-02: Announcements is for what we composed, not these).
   if (/update on your report|replied to your feedback|Reply to your question from/i.test(t)) return 'reportReply';
-  if (/^(🗂|🎉 Fixed|🔑 |🔬 |🔓 |📋 |Proofreading Test:)/u.test(t) || /tagged you on a report$/.test(t)) return 'adminAlert';
-  if (/^Today in Pyr/.test(t)) return 'daily';
+  // To do board tags and "Still waiting on you" reminders (Ames 2026-11-17:
+  // "The proper category for these is admin todo notices").
+  if (/^(⏰ Still waiting on you|📋 )/u.test(t)) return 'todoNotice';
+  if (/^(🗂|🎉 Fixed|🔑 |🔬 |🔓 |Proofreading Test:)/u.test(t) || /tagged you on a report$/.test(t)) return 'adminAlert';
+  // Sent by Pyr itself to one player: streak milestones and the thank you
+  // after three edits (Ames 2026-11-17: Announcements is only what we sent).
+  if (/^🔥 \d+-Day Streak!$/u.test(t) || t === '💙 Thank you, for science!') return 'playerAuto';
+  if (/^Today in Pyr\b/.test(t)) return 'daily';
   if (t === '✨ New Achievement!' || t === 'New Achievement!') return 'customBadge';         // admin-awarded special badge
   if (isAwardTitle(t)) return 'personalBadge';     // tutorial / building / exploration
   return 'announcement';
@@ -2176,6 +2268,8 @@ const NOTIF_CATEGORIES: { key: string; label: string }[] = [
   { key: 'helpResponse',    label: 'Help replies' },
   { key: 'reportReply',     label: 'Replies to reports' },
   { key: 'adminAlert',      label: 'Alerts to admins' },
+  { key: 'todoNotice',      label: 'Admin to do notices' },
+  { key: 'playerAuto',      label: 'Streaks and thank yous' },
   { key: 'daily',           label: 'Today in Pyr' },
 ];
 const NOTIF_FILTER_KEY = 'nge-admin-notif-filters-v1';
@@ -2864,6 +2958,51 @@ watch(adminSubTab, t => {
 }, { immediate: true });
 onUnmounted(() => { stopPicking(); if (hoverTimer) clearInterval(hoverTimer); });
 
+/**
+ * The practice cell list in groups (Ames, 2026-11-14: "there are so many
+ * cells in here it's chaos"). Anything that needs an admin first, then each
+ * sandbox in the order players see it, named as players see it (the rows'
+ * own titles are off by one for Extension cells 3 to 8), then the tutorials'
+ * cells, then retired ones.
+ */
+type PracticeGroup = { key: string; name: string; rows: Array<{ ex: PracticeExample; name: string }> };
+const practiceGroups = computed<PracticeGroup[]>(() => {
+  const byId = new Map(practiceRows.value.map(ex => [ex.id, ex]));
+  const seen = new Set<string>();
+  const attention: PracticeGroup = { key: 'attention', name: 'Needs attention', rows: [] };
+  const groups: PracticeGroup[] = [attention];
+  const playerName = new Map<string, string>();
+  EXTENSION_CELLS.forEach(c => playerName.set(c.id, `Extension Sandbox · ${c.title}`));
+  SANDBOX_CELLS.forEach(c => playerName.set(c.id, `Merger Sandbox · ${c.title}`));
+  const needsAdmin = (ex: PracticeExample) => ex.status === 'broken' || ex.status === 'needs_reset';
+  const add = (g: PracticeGroup, ex: PracticeExample, name: string) => {
+    seen.add(ex.id);
+    (needsAdmin(ex) && ex.enabled ? attention : g).rows.push({ ex, name });
+  };
+  const fromPool = (key: string, name: string, cells: Array<{ id: string; title: string }>) => {
+    const g: PracticeGroup = { key, name, rows: [] };
+    for (const c of cells) { const ex = byId.get(c.id); if (ex) add(g, ex, `${name} · ${c.title}`); }
+    groups.push(g);
+  };
+  fromPool('extension', 'Extension Sandbox', EXTENSION_CELLS);
+  fromPool('merger', 'Merger Sandbox', SANDBOX_CELLS);
+  const tutorial: PracticeGroup = { key: 'tutorial', name: 'Tutorial cells', rows: [] };
+  const retired: PracticeGroup = { key: 'retired', name: 'Retired or disabled', rows: [] };
+  for (const ex of practiceRows.value) {
+    if (seen.has(ex.id)) continue;
+    const g = RETIRED_SANDBOX_IDS.includes(ex.id) || !ex.enabled ? retired : tutorial;
+    add(g, ex, playerName.get(ex.id) ?? ex.title);
+  }
+  groups.push(tutorial, retired);
+  return groups.filter(g => g.rows.length);
+});
+const practiceFolded = ref<Set<string>>(new Set(['retired']));
+function togglePracticeGroup(key: string) {
+  const s = new Set(practiceFolded.value);
+  if (s.has(key)) s.delete(key); else s.add(key);
+  practiceFolded.value = s;
+}
+
 async function loadPractice() {
   practiceLoading.value = true; practiceError.value = '';
   const { data, error } = await supabase.from('tutorial_practice_examples').select('*').order('created_at');
@@ -3062,8 +3201,11 @@ function practiceWhen(iso: string | null) {
       <a class="nge-admin-subtab nge-admin-subtab--triage" :href="todoBoardUrl" target="_blank" rel="noopener" title="Opens the admins' own To do board in a new tab">To do ↗</a>
       <button class="nge-admin-subtab" :class="{ 'nge-admin-subtab--active': adminSubTab === 'practice' }" @click="adminSubTab = 'practice'">Practice cells</button>
       <button class="nge-admin-subtab" :class="{ 'nge-admin-subtab--active': adminSubTab === 'pilot' }" @click="adminSubTab = 'pilot'">Pilot testers</button>
-      <button class="nge-admin-subtab" :class="{ 'nge-admin-subtab--active': adminSubTab === 'access' }" @click="adminSubTab = 'access'" title="Players' ten examples for retina access">Access requests</button>
+      <!-- Ames 2026-11-17: "Access Requests: opens Access Dash". The Retina
+           examples are still reviewed here, reached from a Retina card there. -->
+      <a class="nge-admin-subtab nge-admin-subtab--triage" :href="accessPageUrl" target="_blank" rel="noopener" title="Opens the Access page in a new tab: every request, step by step">Access requests ↗</a>
       <button class="nge-admin-subtab" :class="{ 'nge-admin-subtab--active': adminSubTab === 'tests' }" @click="adminSubTab = 'tests'" title="Every Proofreading Test try: the score, what was missed, and the player's cell">Test tries</button>
+      <button class="nge-admin-subtab" :class="{ 'nge-admin-subtab--active': adminSubTab === 'simnotes' }" @click="adminSubTab = 'simnotes'" title="Notes players left when they skipped or completed a Training Sim cell">Training Sim notes</button>
       <button class="nge-admin-subtab" :class="{ 'nge-admin-subtab--active': adminSubTab === 'celltypes' }" @click="adminSubTab = 'celltypes'" title="Are the cell types the game logged really in CAVE?">Cell types</button>
       <button class="nge-admin-subtab" :class="{ 'nge-admin-subtab--active': adminSubTab === 'hunts' }" @click="adminSubTab = 'hunts'" title="Timed merger hunts, with gold, silver and bronze Achievements">Hunts</button>
       <button class="nge-admin-subtab" :class="{ 'nge-admin-subtab--active': adminSubTab === 'interneurons' }" @click="adminSubTab = 'interneurons'" title="Super Quests (giant MEC interneurons), and the active time players spend on each claim">Super Quests</button>
@@ -3076,13 +3218,14 @@ function practiceWhen(iso: string | null) {
     <TutorialTimesTab v-if="adminSubTab === 'tutorialTimes'" />
 
     <!-- ── Access requests (Ames 2026-10-16): the Dataset Access form, in the game ── -->
-    <a v-if="adminSubTab === 'access' || adminSubTab === 'pilot'" class="nge-access-page-link" :href="accessPageUrl" target="_blank" rel="noopener">Open the Access page: everyone, step by step</a>
+    <a v-if="adminSubTab === 'access'" class="nge-access-page-link" :href="accessPageUrl" target="_blank" rel="noopener">Open the Access page: everyone, step by step</a>
     <AccessRequestsTab v-if="adminSubTab === 'access'" />
     <HuntsAdminTab v-if="adminSubTab === 'hunts'" />
     <InterneuronQuestsAdminTab v-if="adminSubTab === 'interneurons'" />
 
     <!-- ── Proofreading Test tries (Ames 2026-10-21): every try, and the player's cell ── -->
     <TestTriesTab v-if="adminSubTab === 'tests'" />
+    <TrainingSimNotesTab v-if="adminSubTab === 'simnotes'" />
 
     <!-- ── Cell types: the game's log against CAVE ── -->
     <div v-if="adminSubTab === 'celltypes'" class="nge-admin-section">
@@ -3106,39 +3249,9 @@ function practiceWhen(iso: string | null) {
 
     <!-- ── Notifications ── -->
     <section v-if="adminSubTab === 'pilot'" class="nge-pilot-admin">
-      <h2>Beta requests</h2>
-      <p>People who asked to join, in the game or on connectome.quest. Let them in adds their email to Pilot testers below; then email them so they know. Add to list keeps them on the list for later, and Remove request takes them off this page.</p>
-      <div class="nge-beta-views" role="tablist" aria-label="Beta requests">
-        <button v-for="v in BETA_VIEWS" :key="v.key" role="tab" :aria-selected="betaView === v.key"
-                :class="{ 'nge-beta-view--on': betaView === v.key }" @click="betaView = v.key">{{ v.label }} <span>{{ betaCount[v.key] }}</span></button>
-      </div>
-      <p v-if="betaError" role="alert">{{ betaError }}</p>
-      <p v-if="!betaShown.length" class="nge-beta-req-empty">{{ betaView === 'waiting' ? (betaRequests.length ? 'Nobody is waiting.' : 'No requests yet.') : 'Nobody here.' }}</p>
-      <ul v-else class="nge-beta-req">
-        <li v-for="r in betaShown" :key="r.id">
-          <span>
-            <b class="nge-pilot-name">{{ r.name || 'No name' }}</b> · {{ r.email }}
-            <i class="nge-beta-req-meta">{{ betaWhen(r.at) }}{{ r.site ? ', from connectome.quest' : ', in the game' }}</i>
-            <span v-if="r.ewName || r.ewRank" class="nge-beta-req-ew">EyeWire: {{ [r.ewName, r.ewRank].filter(Boolean).join(', ') }}</span>
-            <span v-if="r.foundUs" class="nge-beta-req-ew">Found us: {{ r.foundUs }}</span>
-            <span v-if="r.note" class="nge-beta-req-note">{{ r.note }}</span>
-          </span>
-          <span class="nge-beta-req-acts">
-            <template v-if="betaStateOf(r) === 'in'">
-              <em class="nge-beta-req-in">In</em>
-              <span v-if="welcomeEmailed[r.email]" class="nge-beta-req-mailed">{{ welcomeEmailed[r.email] }}</span>
-              <a class="nge-beta-req-mail" :href="betaMailto(r)" title="Write to them yourself, from your own email">Email them</a>
-            </template>
-            <template v-else>
-              <button :disabled="betaBusy === r.email" @click="letBetaIn(r)">{{ betaBusy === r.email ? 'Saving…' : 'Let them in' }}</button>
-              <button v-if="betaStateOf(r) !== 'listed'" :disabled="betaBusy === r.email" @click="markBeta(r, 'listed')">Add to list</button>
-              <button v-if="betaStateOf(r) !== 'removed'" :disabled="betaBusy === r.email" @click="markBeta(r, 'removed')">Remove request</button>
-              <button v-if="betaStateOf(r) !== 'waiting'" :disabled="betaBusy === r.email" @click="markBeta(r, 'waiting')">Back to waiting</button>
-            </template>
-          </span>
-        </li>
-      </ul>
-
+      <!-- Ames 2026-11-17: "Pilot Testers: field to add more emails for pilot
+           testing". Beta requests are answered on the Access page. -->
+      <p class="nge-pilot-to-access">Beta requests are on the <a :href="accessPageUrl" target="_blank" rel="noopener">Access page ↗</a>.</p>
       <h2>Pilot testers</h2>
       <p>Invited testers can claim cells, use practice cells, sync Sheets, and contribute to the site. Existing administrators already have access.</p>
       <form @submit.prevent="invitePilot">
@@ -3566,9 +3679,15 @@ function practiceWhen(iso: string | null) {
         <label class="nge-admin-label">Practice cells <button class="nge-admin-action-btn" style="margin-left:8px" @click="loadPractice">Refresh</button></label>
         <p v-if="practiceLoading" class="nge-admin-hint">Loading…</p>
         <p v-else-if="!practiceRows.length" class="nge-admin-hint">None registered yet. Tutorial 3 tells learners every cell is busy until one exists.</p>
-        <div v-for="ex in practiceRows" :key="ex.id" class="nge-practice-row" :class="'nge-practice-row--' + ex.status">
+        <template v-for="g in practiceGroups" :key="g.key">
+        <button type="button" class="nge-practice-group" :class="{ 'nge-practice-group--alert': g.key === 'attention' }" :aria-expanded="!practiceFolded.has(g.key)" @click="togglePracticeGroup(g.key)">
+          <span aria-hidden="true">{{ practiceFolded.has(g.key) ? '▸' : '▾' }}</span> {{ g.name }} <span class="nge-admin-hint">({{ g.rows.length }})</span>
+        </button>
+        <template v-if="!practiceFolded.has(g.key)">
+        <div v-for="{ ex, name } in g.rows" :key="ex.id" class="nge-practice-row" :class="'nge-practice-row--' + ex.status">
           <div class="nge-practice-main">
-            <strong>{{ ex.title }}</strong>
+            <strong>{{ name }}</strong>
+            <span v-if="name !== ex.title" class="nge-admin-hint" title="The row's own title in the database">{{ ex.title }}</span>
             <span class="nge-practice-status">{{ ex.status }}{{ ex.enabled ? '' : ', disabled' }}</span>
             <span class="nge-admin-hint">{{ ex.kind === 'cut' ? 'cut example' : 'merge example' }}</span>
             <span class="nge-admin-hint">{{ ex.dataset }} · used {{ ex.uses }}×<template v-if="ex.last_reset_at"> · reset {{ practiceWhen(ex.last_reset_at) }}</template><template v-if="ex.claimed_by"> · claimed until {{ practiceWhen(ex.expires_at) }}</template></span>
@@ -3581,6 +3700,8 @@ function practiceWhen(iso: string | null) {
             <button class="nge-admin-action-btn" :disabled="practiceActing === ex.id" @click="deletePractice(ex)">Delete</button>
           </div>
         </div>
+        </template>
+        </template>
       </div>
     </div>
 
@@ -3716,7 +3837,7 @@ function practiceWhen(iso: string | null) {
                     :class="{ 'nge-triage-kind--on': triageKind === k.key }" :aria-checked="triageKind === k.key ? 'true' : 'false'"
                     @click="triageKind = k.key">{{ k.label }} <span class="nge-triage-kind-n">{{ triageKindCount[k.key] }}</span></button>
           </span>
-          <a class="nge-admin-action-btn nge-triage-access-page" :href="accessPageUrl" title="The Access page: everyone who asked or was let in, step by step. The number is people still waiting to be let in.">🔑 Access<span v-if="accessWaitingCount" class="nge-triage-access-n">{{ accessWaitingCount }}</span></a>
+          <a class="nge-admin-action-btn nge-triage-access-page" :href="accessPageUrl" title="The Access page: everyone who asked or was let in, step by step. The number is new Beta requests nobody has answered yet.">🔑 Access<span v-if="accessWaitingCount" class="nge-triage-access-n">{{ accessWaitingCount }}</span></a>
           <button v-if="triageBoard" class="nge-admin-action-btn" :aria-pressed="triageLight ? 'true' : 'false'"
                   :title="triageLight ? 'Switch to the dark page' : 'Switch to a light page, easier for reading a lot of text'"
                   @click="toggleTriageLight">{{ triageLight ? '☾ Dark' : '☀ Light' }}</button>
@@ -3756,8 +3877,8 @@ function practiceWhen(iso: string | null) {
           No proposals waiting. The agent runs on a schedule; new feedback shows up here after its next pass.
         </div>
 
-        <div class="nge-triage-cols" :style="triageBoard ? { gridTemplateColumns: boardColumns } : undefined">
-        <div v-for="g in triageGroups" :key="g.key" class="nge-triage-col"
+        <div class="nge-triage-cols" :style="boardGrid">
+        <div v-for="g in triageGroups" :key="g.key" class="nge-triage-col" :style="colPlace(g.key)"
              :class="[`nge-triage-col--${g.key}`, { 'nge-triage-col--folded': triageBoard && isFolded(g.key) }]">
         <button
           v-if="triageRows.length"
@@ -3807,7 +3928,19 @@ function practiceWhen(iso: string | null) {
             <a v-if="reporterOf(row)?.url" class="nge-triage-console-btn nge-triage-view-btn" :href="reporterOf(row)?.url" target="_blank" rel="noopener noreferrer" @click.stop
                title="The view they were in when they sent the report">↗ Open their view</a>
             <a v-if="reporterOf(row)?.shot" class="nge-triage-console-btn nge-triage-view-btn" :href="reporterOf(row)?.shot" target="_blank" rel="noopener noreferrer" @click.stop
-               title="The screenshot they attached">🖼 Screenshot</a>
+               title="The screenshot they attached">🖼 Screenshot<template v-if="reporterOf(row)?.moreShots?.length"> 1</template></a>
+            <a v-for="s in reporterOf(row)?.moreShots || []" :key="s.n" class="nge-triage-console-btn nge-triage-view-btn" :href="s.href" target="_blank" rel="noopener noreferrer" @click.stop
+               title="Another screenshot they attached">🖼 Screenshot {{ s.n }}</a>
+            <!-- A screen recording (report 644), kept 7 days. -->
+            <template v-if="reporterOf(row)?.video">
+              <span v-if="reporterOf(row)?.videoExpired" class="nge-triage-console-btn nge-triage-video-gone" title="Videos are deleted 7 days after the report">🎞 Video expired</span>
+              <button v-else class="nge-triage-console-btn" title="Play the video they recorded (kept 7 days)"
+                      @click.stop="issueVideoOpen[row.id] = !issueVideoOpen[row.id]">{{ issueVideoOpen[row.id] ? '▾ Video' : '▶ Video' }}</button>
+            </template>
+            <div v-if="issueVideoOpen[row.id] && reporterOf(row)?.video && !reporterOf(row)?.videoExpired" class="nge-triage-video-wrap">
+              <video :src="reporterOf(row)?.video" controls autoplay muted playsinline preload="auto" @loadedmetadata="onTriageVideoMeta"></video>
+              <a class="nge-triage-link" :href="reporterOf(row)?.video" target="_blank" rel="noopener noreferrer" @click.stop>Open the video in a new tab</a>
+            </div>
             <button class="nge-triage-console-btn" @click="toggleIssueConsole(row)">
               {{ issueConsole[row.id] === undefined ? '🖥 Console messages' : issueConsoleOpen[row.id] ? '▾ Console messages' : '▸ Console messages' }}
             </button>
@@ -3919,6 +4052,12 @@ function practiceWhen(iso: string | null) {
             <button v-if="row.status === 'proposed' || isByHand(row) || isTodo(row)" class="nge-admin-action-btn nge-triage-later-btn" :disabled="triageActing === row.id"
                     title="A good idea, but not now. Moves the card to Ideas for later. The robot does not build it and nothing is sent to the reporter."
                     @click="markInProgress(row, true)">💡 Later</button>
+            <button v-if="(row.status === 'proposed' || isByHand(row) || isTodo(row) || isLater(row)) && !isHoliday(row)" class="nge-admin-action-btn nge-triage-later-btn" :disabled="triageActing === row.id"
+                    title="Not until after the Thanksgiving break. Moves the card to After Thanksgiving. The robot does not build it and nothing is sent to the reporter."
+                    @click="markInProgress(row, false, true)">🦃 After Thanksgiving</button>
+            <button v-if="!isHoliday(row) && openFromSameReporter(row).length > 1" class="nge-admin-action-btn nge-triage-later-btn" :disabled="!!triageActing"
+                    :title="`Moves every open report from ${reporterOf(row)?.name} to After Thanksgiving. Nothing is sent to them.`"
+                    @click="holidayAllFrom(row)">🦃 All {{ openFromSameReporter(row).length }} from {{ reporterOf(row)?.name }}</button>
             <button v-if="triageGroupOf(row) !== 'done'" class="nge-admin-action-btn nge-triage-done-btn" :disabled="triageActing === row.id"
                     title="It is fixed or handled. Moves this card to Done and posts the update in its Slack thread."
                     @click="setTriageStatus(row, 'done')">✓ Done</button>
@@ -5445,6 +5584,11 @@ a.nge-admin-subtab { text-decoration: none; display: inline-flex; align-items: c
 .nge-practice-row--ready .nge-practice-status { color: #60c060; }
 .nge-practice-row--needs_reset .nge-practice-status, .nge-practice-row--broken .nge-practice-status { color: #e06060; }
 .nge-practice-row--in_use .nge-practice-status { color: #f5d142; }
+.nge-practice-group {
+  display: flex; align-items: baseline; gap: 6px; width: 100%; margin: 14px 0 4px; padding: 0;
+  background: none; border: 0; color: #dff4fb; font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.nge-practice-group--alert { color: #ff8a80; }
 .nge-practice-picker {
   position: fixed; top: 64px; right: 16px; z-index: 200;
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
@@ -5550,6 +5694,9 @@ li .nge-pilot-name--link { font:inherit; font-weight:700; color:#9fd3ff; backgro
 .nge-triage-light .nge-triage-link { color: #1f5fc4; }
 .nge-triage-light .nge-triage-link:hover { color: #0d3f8f; }
 .nge-triage-view-btn { text-decoration: none; display: inline-flex; align-items: center; margin-right: 6px; }
+.nge-triage-video-gone { opacity: 0.6; cursor: default; margin-right: 6px; }
+.nge-triage-video-wrap { flex-basis: 100%; width: 100%; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; max-width: 640px; }
+.nge-triage-video-wrap video { width: 100%; max-height: 50vh; background: #000; border-radius: 6px; }
 .nge-triage-preview-toggle { margin-left: auto; }
 .nge-triage-preview-toggle[aria-pressed="true"] { border-color: rgba(79, 207, 255, 0.7); }
 .nge-todo-icon { color: #7c9cff; vertical-align: -2px; margin-right: 5px; }

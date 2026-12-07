@@ -189,7 +189,7 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok }); console.
     check('A5 comes back with its two points', await basal() === 2, await basal());
     check('from the saved work, not the Start Link', stateReads.filter(x => x === '111').length === a5Reads, stateReads);
     check('and says so', /Your saved work on A5 is back\./.test(await msg()), await msg());
-    check('the quest layers are all there, once each', JSON.stringify((await layerNames()).filter(n => /centerline|centriole|basal/i.test(n))) === JSON.stringify(['Cilium centerline', 'Daugther centriole', 'Basal body']), await layerNames());
+    check('the quest layers are all there, once each', JSON.stringify((await layerNames()).filter(n => /centerline|centriole|basal/i.test(n))) === JSON.stringify(['Cilium centerline', 'Daughter centriole', 'Basal body']), await layerNames());
 
     // 6. Save now.
     const before6 = posts(A5).length;

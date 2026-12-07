@@ -345,7 +345,7 @@ const LOYALTY_DRAFTS: BadgeDefinition[] = [
   // art is now Two Months' (deep-orbit.png).
   // Added 2026-10-06 with the second set of art. The first line is Ames's own;
   // the rest are first drafts, to be reviewed (she asked for a text review).
-  loyalty(9,   40, 'golden-orbit',        'GO', 'Forty Days',        'Forty days at Pyr! A whole month of showing up for science. You are becoming a legend.'),
+  loyalty(9,   40, 'golden-orbit',        'GO', 'Forty Days',        'Forty days at Pyr! Over a month of showing up four science. You are becoming a legend.'),
   loyalty(10,  50, 'celestial-compass',   'CC', 'Fifty Days',   'Fifty days of science! You always find your way back.'),
   loyalty(11,  60, 'deep-orbit',          'DP', 'Two Months',          'Sixty days at Pyr! Two months of discoveries.'),
   loyalty(12,  70, 'star-weaver',         'SW', 'Ten Weeks',         'Seventy days of science! Thank you for weaving your days into the map of the brain.'),

@@ -392,7 +392,7 @@ export class AnnotationUserLayer extends Base {
     this.annotationDisplayState.ngeOnTop.value = specification['onTop'] === true;
     this.annotationDisplayState.ngeHideIn3d.value = specification['hideIn3d'] === true;
     const marker = specification['pointMarker'];
-    this.annotationDisplayState.ngeMarker.value = marker === 'pyr' ? 'pyr' : 'dot';
+    this.annotationDisplayState.ngeMarker.value = marker === 'pyr' ? 'pyr' : marker === 'orb' ? 'orb' : 'dot';
     // "big" was the first version's fixed 10x dot; it is a size now.
     // No size in the view: the player's own remembered size (nge_point_size.ts).
     const pointSize = Number(specification['pointSize'] ?? (marker === 'big' ? 10 : ngePointSizeFor(this.managedLayer?.name)));

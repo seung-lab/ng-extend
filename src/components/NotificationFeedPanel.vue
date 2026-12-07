@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+// The advent door (Ames's art, 2026-12-06) and the forest it stands in.
+import adventScene from '../../static/images/advent-door/scene.jpg';
+import adventFrame from '../../static/images/advent-door/frame.png';
+import adventLeafL from '../../static/images/advent-door/leaf-left.png';
+import adventLeafR from '../../static/images/advent-door/leaf-right.png';
 import { huntState, phaseNow } from '../hunt';
 import { renderSafeMarkdown } from '../util/safe_markdown';
+import { startPlay, canQuest, settleAccess } from '../util/play';
+import { flyNurroAcross } from '../util/nurro_fly';
 import { withVideoEmbeds } from '../util/video_embeds';
 import { notifKind, accessSort, type NotifKind } from '../util/notif_kinds';
 import { useProofreadingBackendStore, useHelpRequestStore, useUserPreferencesStore, useCellHistoryStore } from '../store';
@@ -14,6 +21,7 @@ import { recapWeekStart, recapMonth, recapYear, weekFromRecapTitle, monthFromRec
 import { recentConsoleCount, recentConsoleText } from '../util/console_buffer';
 import { currentDatasetTag, canonicalDataset, DATASETS, switchToDataset } from '../datasets';
 import { refreshDatasetPermissions } from '../util/dataset_access';
+import { reviewRequestByName } from '../access_request';
 import ScreenshotDialog from 'components/ScreenshotDialog.vue';
 import GrowingNeuron from 'components/GrowingNeuron.vue';
 import ConfettiCelebration from 'components/ConfettiCelebration.vue';
@@ -292,6 +300,20 @@ const shownNotes = computed(() => !showFeedTabs.value ? (backend.showAdminUi ? b
   : isAdminSide(feedTab.value) && backend.showAdminUi ? sideNotes(feedTab.value)
   : !splitMain.value ? mainNotes.value
   : feedTab.value === 'updates' ? updateNotes.value : mineNotes.value);
+/** While you were away (Ames 2026-11-20): three or more Today in Pyr
+ *  updates missed fold into one card at the top (store: awayDigests). */
+const awayDays = computed(() => backend.awayDigests.length);
+const showAway = computed(() => awayDays.value > 0
+  && !(showFeedTabs.value && isAdminSide(feedTab.value) && backend.showAdminUi)
+  && !(showFeedTabs.value && splitMain.value && feedTab.value === 'mine'));
+const awayRange = computed(() => {
+  const ts = backend.awayDigests.map((n: any) => Date.parse(String(n.send_at || n.created_at || ''))).filter(Number.isFinite);
+  if (!ts.length) return '';
+  const fmt = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return `${fmt(Math.min(...ts))} to ${fmt(Math.max(...ts))}`;
+});
+const AWAY_BLOG_URL = 'https://connectome.quest/blog/whats-new/';
+function closeAway() { void backend.markAwayDigestsRead(); }
 /** Opening the bell: the tab with the newest unread notification, or the
  *  tab used last when nothing is unread. It never moves while open. */
 watch(() => props.visible, open => {
@@ -328,13 +350,24 @@ async function fillTab() {
 }
 watch([() => props.visible, feedTab, () => shownNotes.value.length], () => { void fillTab(); });
 const unreadIn = (list: { id: number }[]) => list.filter(n => !isRead(n.id)).length;
+/** What the mark-read button marks. Mark admin read, from Access, To do and
+ *  replies or Edits, marks all three, Access whatever its New/Upgrade view
+ *  (Ames 2026-11-17: it marked only the view on screen, so the Admin count
+ *  stayed up). Triage and Hunt reports keep their own. */
+const markReadList = computed(() => {
+  const t = feedTab.value;
+  if (t === 'access' || t === 'admin' || t === 'edits') return [...accessNotes.value, ...adminNotes.value, ...editNotes.value];
+  return isAdminSide(t) ? sideNotes(t) : mainNotes.value;
+});
 /** "Mark all read" on My Pyr or Pyr Updates marks both (Ames 2026-10-25);
  *  Admin and Triage keep their own. */
 function markAllRead() {
   if (!showFeedTabs.value) return backend.markAllNotificationsRead();
-  const list = isAdminSide(feedTab.value) ? sideNotes(feedTab.value) : mainNotes.value;
+  const list = markReadList.value;
   return backend.markAllNotificationsRead(list.map(n => n.id));
 }
+const digestOn = computed(() => useUserPreferencesStore().prefs.showDailyDigest !== false);
+function toggleDigest() { useUserPreferencesStore().save({ showDailyDigest: !digestOn.value }); }
 // "Show Today in Pyr" switched in Settings: read the feed again with it.
 watch(() => useUserPreferencesStore().prefs.showDailyDigest, () => { void backend.loadNotifications(); });
 watch([showAccessTab, showAdminTab, showTriageTab, showHuntTab], () => {
@@ -372,8 +405,51 @@ function isBadgeNotification(notif: any): boolean {
   return isAwardTitle(notif?.title);
 }
 
+/** A community milestone's notification (supabase-community-milestones.sql)
+ *  carries #nge-milestone=cells:5000: a click plays the celebration again
+ *  (Ames 2026-11-20). */
+// Any track, so a track the server adds before the game knows it still
+// plays here and never falls through to a plain link (Ames 2026-12-04,
+// reports 680 and 681: "2,500 Quests" opened a new tab with an error).
+function milestoneFrom(text: string): { track: string; value: number } | null {
+  const m = String(text || '').match(/#nge-milestone=([a-z]{2,20}):(\d{1,9})/);
+  return m ? { track: m[1], value: Number(m[2]) } : null;
+}
+/** The banner's line, from the notification's title: "🎊 Together we
+ *  completed 2,500 Quests" reads "Together we completed 2,500 Quests." */
+function milestoneTitleLine(notif: any): string {
+  const t = cleanCopy(String(notif?.title || '')).replace(/^[^A-Za-z0-9]+/, '').trim();
+  return t ? (/[.!?]$/.test(t) ? t : t + '.') : '';
+}
+/** What the milestone banner card says under CONGRATS!: the title, with its
+ *  number lit (Ames 2026-12-04: "It should be a banner type notification
+ *  that can trigger the celebration animation again"). */
+function milestoneCard(notif: any): { before: string; num: string; after: string } | null {
+  const ms = milestoneFrom(notif?.body);
+  if (!ms) return null;
+  const line = milestoneTitleLine(notif).replace(/\.$/, '');
+  const num = ms.value.toLocaleString('en-US'), at = line.indexOf(num);
+  return at < 0 ? { before: line, num: '', after: '' } : { before: line.slice(0, at), num, after: line.slice(at + num.length) };
+}
+function openMilestone(ms: { track: string; value: number }, notif?: any) {
+  const line = notif ? milestoneTitleLine(notif) : '';
+  document.dispatchEvent(new CustomEvent('nge:milestone', { detail: { ...ms, line } }));
+  closeDetail();
+  emit('hide');
+}
+
 function openDetail(notif: any) {
   backend.markNotificationRead(notif.id);
+  const ms = milestoneFrom(notif.body);
+  if (ms) { openMilestone(ms, notif); return; }
+  // A Play announcement with a picture opens full screen, as it did on
+  // arrival (PlayTakeover.vue; Ames 2026-11-20: "no notification that has
+  // the really cool pop-up").
+  if ((notif.image_url || notif.thumbnail_url) && /#nge-play=lost-fragments|#nge-race-the-lab/.test(String(notif.body || ''))) {
+    document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif } }));
+    emit('hide');
+    return;
+  }
   // A hunter's report: the reports queue, the oldest open one first, already there (HuntReportCard).
   const rep = kindOf(notif) === 'hunt' ? String(notif.body || '').match(/#nge-hunt-report=(\d+)/) : null;
   if (rep) {
@@ -426,8 +502,19 @@ function openDetail(notif: any) {
   // Admins: every access note opens the Access page (Ames 2026-11-12:
   // "clicking an access notif should open the access dash"), at the person
   // when the note names their email.
+  // A Retina request opens their examples in the view, here (Ames
+  // 2026-11-19: "it was supposed to open their access request"); Admin Hub
+  // when it is no longer waiting.
+  const retinaFrom = backend.isAdmin ? (accessTitle.match(/^🔬 Retina access request from (.+?)(?: \(try \d+\))?$/) || [])[1] : '';
+  if (retinaFrom) {
+    emit('hide');
+    // Not waiting any more: Admin Hub > Access requests, in place (a new tab
+    // opened after the lookup would be stopped as a pop up).
+    void reviewRequestByName(retinaFrom).catch(() => false).then(ok => { if (!ok) document.dispatchEvent(new CustomEvent('nge:open-profile', { detail: { tab: 'access' } })); });
+    return;
+  }
   if (backend.isAdmin && (kindOf(notif) === 'access' || accessTitle.startsWith('🔑 Invite used'))) {
-    openAccessPage(notif.body);
+    openAccessPage(notif.body, notif.title);
     emit('hide');
     return;
   }
@@ -506,8 +593,48 @@ function closeDetail() {
 // (functions/help-reminder.js). That link marks the request solved here,
 // instead of going anywhere.
 const helpSolvedNote = ref('');
+/** Play Lost Fragments was pressed without edit access on Retina. */
+const playBlocked = ref(false);
+watch(openNotif, () => { playBlocked.value = false; });
+function openAccessForm() {
+  playBlocked.value = false;
+  closeDetail();
+  emit('hide');
+  document.dispatchEvent(new CustomEvent('nge:access-open'));
+}
+/** The Champions card's Go to Quests button: Cilia Quest play on Retina, or
+ *  the access page for a player who cannot quest yet (Ames 2026-11-30). */
+async function goQuests() {
+  if (!canQuest()) await settleAccess().catch(() => undefined);
+  if (!canQuest()) { openAccessForm(); return; }
+  closeDetail();
+  emit('hide');
+  void flyNurroAcross();
+  void startPlay('quests');
+}
 async function onDetailBodyClick(e: MouseEvent) {
   const a = (e.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
+  // "[Play Lost Fragments](#nge-play=lost-fragments)" in a notification: a big
+  // button that starts Lost Fragments play, with Nurro flying ahead (Ames
+  // 2026-11-20: "make the notification awesome and take them to Nugget play mode"; the name stayed Lost Fragments).
+  const msLink = milestoneFrom(a?.getAttribute('href') || '');
+  if (msLink) { e.preventDefault(); openMilestone(msLink, openNotif.value); return; }
+  // "[Go to Quests](#nge-play=quests)" does the same for Cilia Quests (Ames 2026-11-30).
+  const playHref = a?.getAttribute('href');
+  if (playHref === '#nge-play=lost-fragments' || playHref === '#nge-play=quests') {
+    e.preventDefault();
+    // Lost Fragments needs edit access on Retina. Without it, say so here and
+    // point to the access form (Ames 2026-11-20: "if someone receives the
+    // notification and they don't have [Retina] access, it should have a
+    // follow-up pop-up").
+    if (!canQuest()) { await settleAccess().catch(() => undefined); }
+    if (!canQuest()) { playBlocked.value = true; return; }
+    closeDetail();
+    emit('hide');
+    void flyNurroAcross();
+    void startPlay(playHref === '#nge-play=quests' ? 'quests' : 'fragments');
+    return;
+  }
   // A tutorial edit to approve: its before and after show here, and this
   // link opens Admin Hub > Tutorial edits (tutorial_edits.ts).
   if (a?.getAttribute('href') === ACCESS_LIST_LINK || a?.getAttribute('href') === BETA_LIST_LINK) {
@@ -570,6 +697,14 @@ async function onDetailBodyClick(e: MouseEvent) {
     if (ds) { await refreshDatasetPermissions(); await switchToDataset(ds); }
     return;
   }
+  // Race the Lab (Ames 2026-11-30): the notification's link opens the card.
+  if (a?.getAttribute('href') === '#nge-race-the-lab') {
+    e.preventDefault();
+    closeDetail();
+    emit('hide');
+    document.dispatchEvent(new Event('nge:open-race-the-lab'));
+    return;
+  }
   if (a?.getAttribute('href') === '#nge-help-build') {
     e.preventDefault();
     document.dispatchEvent(new CustomEvent('nge:help-build'));
@@ -578,7 +713,14 @@ async function onDetailBodyClick(e: MouseEvent) {
     return;
   }
   const m = a?.getAttribute('href')?.match(/^#nge-help-solved=([0-9a-f-]{1,40})$/i);
-  if (!m) return;
+  if (!m) {
+    // An in-game # link this panel does not know never leaves the game: not
+    // a new tab, and not the address bar, where Pyr reads # as a view (Ames
+    // 2026-12-04: "This type of link should not open in a new tab").
+    const h = a?.getAttribute('href') || '';
+    if (h.startsWith('#') && !h.startsWith('#!')) e.preventDefault();
+    return;
+  }
   e.preventDefault();
   await markReminderSolved(m[1]);
 }
@@ -882,9 +1024,34 @@ const longRead = computed(() => String(openNotif.value?.body ?? '').length > LON
 /** Just a title and a picture (Ames 2026-10-24): laid out like a video note,
  *  the title on top and the picture across the card below it, with no empty
  *  text column beside the picture. */
+/** The advent forest's daily notification (Ames 2026-12-06: "It should just be
+ *  the image and when you click the door opens and it sends you to a new tab
+ *  to see the cell"): its picture is static/images/advent/advent-NN.jpg, the
+ *  day on its door. The picture alone; a press swings the door open, then the
+ *  day's cell opens in a new tab. */
+const adventDay = computed(() => {
+  const m = String(openNotif.value?.image_url || '').match(/\/advent\/advent-(\d\d)\.jpg(\?.*)?$/);   // a ?v= on the end brings a redrawn picture past the cache
+  return m ? parseInt(m[1], 10) : 0;
+});
+const adventOpening = ref(false);
+function openAdventDoor() {
+  if (adventOpening.value || !adventDay.value) return;
+  const url = `${window.location.origin}/?tree=forest&day=${adventDay.value}`;
+  const calm = document.body.classList.contains('nge-calm') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  adventOpening.value = true;
+  setTimeout(() => {
+    // Still inside the press's allowance for a new tab; if the browser refuses, the cell opens here.
+    // A new tab only (Ames 2026-12-06: it also replaced the game's own view; asked for with 'noopener', a new
+    // tab reports nothing back, and the fallback took that for a refusal).
+    const w = window.open(url, '_blank');
+    if (w) { try { w.opener = null; } catch { /* its own business */ } }
+    setTimeout(() => { adventOpening.value = false; }, 900);
+  }, calm ? 0 : 950);
+}
 const pictureOnly = computed(() => {
   const n = openNotif.value;
   if (!n || !(n.image_url || n.thumbnail_url)) return false;
+  if (adventDay.value) return true;
   if (champions.value || replyAsked.value || isHelpNotification(n)) return false;
   return !cleanCopy(String(n.body ?? '')).trim();
 });
@@ -904,11 +1071,16 @@ const TRIAGE_MARK = /\s*#nge-triage-report=([0-9a-f-]{36})\s*$/i;
 const triageReportId = computed(() => String(openNotif.value?.body ?? '').match(TRIAGE_MARK)?.[1] ?? '');
 /** The Access page (?triage=access) in its own tab, at the first email the
  *  note names, if any. Notes escape what players typed ("joe\@mail\.com"). */
-function openAccessPage(body?: string | null) {
+// Ames 2026-11-17: "clicking this link (or any related access notif) should
+// take me to the access dash with their card selected". The name after
+// "from" in the title finds them when the note has no email (the Retina's).
+function openAccessPage(body?: string | null, title?: string | null) {
   const text = String(body || '').replace(/\\([\\`*_{}[\]()#+\-.!|<>~&:@])/g, '$1');
   const email = (text.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/) || [])[0];
   const person = email && !/@(eyewire\.(org|ai)|connectome\.quest)$/i.test(email) ? `&person=${encodeURIComponent(email.toLowerCase())}` : '';
-  window.open(`${window.location.origin}${window.location.pathname}?triage=access${person}`, '_blank', 'noopener');
+  const from = (String(title || '').match(/\bfrom (.+?)(?: \(try \d+\))?$/) || [])[1];
+  const who = from ? `&who=${encodeURIComponent(from.trim())}` : '';
+  window.open(`${window.location.origin}${window.location.pathname}?triage=access${person}${who}`, '_blank', 'noopener');
 }
 function openTriageReport() {
   window.open(`${window.location.origin}${window.location.pathname}?triage=board&report=${triageReportId.value}`, '_blank', 'noopener');
@@ -962,6 +1134,11 @@ function plainText(text: string): string {
  * becomes a comma. Only spaces and tabs are consumed, never newlines, so
  * Markdown line structure survives.
  */
+/** "🗂️ New Triage from Celia D": the name in its own color (Ames 2026-11-14). */
+function triageFrom(title: string | null | undefined): { lead: string; who: string } | null {
+  const m = /^(🗂️?\s*New Triage from )(.+)$/u.exec(String(title || ''));
+  return m ? { lead: m[1], who: m[2] } : null;
+}
 function cleanCopy(text: string): string {
   if (!text) return '';
   return String(text)
@@ -999,7 +1176,7 @@ function cleanCopy(text: string): string {
    detail view falls back to the ordinary Markdown rendering. */
 interface ChampEntry { rank: number; name: string; count: string; unit: string }
 interface ChampSection { label: string; entries: ChampEntry[]; empty: boolean }
-interface ChampionsView { kind: string; range: string; intro: string; sections: ChampSection[]; outro: string }
+interface ChampionsView { kind: string; range: string; intro: string; sections: ChampSection[]; outro: string; playQuests: boolean }
 
 const CHAMP_MEDALS = ['🥇', '🥈', '🥉'];
 const CHAMP_HEAD_RE = /^(?:\*\*([^*]+?)\*\*:?|#{1,4}\s+(.+))$/;
@@ -1020,21 +1197,26 @@ function parseChampions(notif: any): ChampionsView | null {
   const title = String(notif?.title || '');
   // Weekly, or Monthly from scripts/monthly-champions.mjs (same body shape).
   // Weekly, Monthly, or the Pyr Year (scripts/monthly-champions.mjs RECAP_PERIOD=year).
-  const kind = /year champions/i.test(title) ? 'Pyr Year Champions' : /monthly champions/i.test(title) ? 'Monthly Champions' : 'Weekly Champions';
-  if (!/(weekly|monthly|year) champions/i.test(title)) return null;
+  // A one day podium like Black Friday's (Ames 2026-11-30: "a stylized mini leaderboard").
+  const kind = /year champions/i.test(title) ? 'Pyr Year Champions' : /monthly champions/i.test(title) ? 'Monthly Champions'
+    : /black friday champions/i.test(title) ? 'Black Friday Champions' : 'Weekly Champions';
+  if (!/(weekly|monthly|year|black friday) champions/i.test(title)) return null;
   try {
-    const range = cleanCopy(title.replace(/^[\s\S]*?(weekly|monthly|year) champions/i, ''))
+    const range = cleanCopy(title.replace(/^[\s\S]*?(weekly|monthly|year|black friday) champions/i, ''))
       .replace(/^[\s,:;·|-]+/, '')
       .trim();
 
     const intro: string[] = [];
     const outro: string[] = [];
+    let playQuests = false;
     const sections: ChampSection[] = [];
     let current: ChampSection | null = null;
 
     for (const raw of String(notif?.body || '').split(/\r?\n/)) {
       const line = raw.trim();
       if (!line) continue;
+      // "[Go to Quests](#nge-play=quests)": a button under the podium (Ames 2026-11-30).
+      if (/\]\(#nge-play=quests\)/.test(line)) { playQuests = true; continue; }
 
       const head = outro.length === 0 ? line.match(CHAMP_HEAD_RE) : null;
       if (head) {
@@ -1076,6 +1258,7 @@ function parseChampions(notif: any): ChampionsView | null {
       intro: stripMd(intro.join(' ')),
       sections,
       outro: stripMd(outro.join(' ')),
+      playQuests,
     };
   } catch {
     return null;
@@ -1091,10 +1274,12 @@ const CHAMP_TROPHY: Record<string, string | null> = { 'Weekly Champions': weekly
 const CHAMP_CHEER = 'Big Congratulations! Thanks for contributing to neuroscience!';
 /** The Pyr year's anniversary (Sep 28, the day the first testers came in 2026). */
 const YEAR_CHEER = 'Happy birthday, Pyr! Thank you for a whole year of neuroscience!';
-const champCheer = computed(() => champions.value?.kind === 'Pyr Year Champions' ? YEAR_CHEER : CHAMP_CHEER);
+const champCheer = computed(() => champions.value?.kind === 'Pyr Year Champions' ? YEAR_CHEER
+  : champions.value?.kind === 'Black Friday Champions' ? (champions.value.intro || CHAMP_CHEER) : CHAMP_CHEER);
 /** Longer than a week: the gold and violet card. */
 const champGrand = computed(() => champions.value?.kind === 'Monthly Champions' || champions.value?.kind === 'Pyr Year Champions');
-const champSpan = computed(() => champions.value?.kind === 'Pyr Year Champions' ? 'year' : champions.value?.kind === 'Monthly Champions' ? 'month' : 'week');
+const champSpan = computed(() => champions.value?.kind === 'Pyr Year Champions' ? 'year' : champions.value?.kind === 'Monthly Champions' ? 'month'
+  : champions.value?.kind === 'Black Friday Champions' ? 'day' : 'week');
 const YEAR_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 /** "Year One" → "Sep 28, 2026 to Sep 27, 2027". */
 const champYearDates = computed(() => {
@@ -1165,10 +1350,18 @@ function padRank(rank: number): string {
   <div v-show="visible" ref="panelRef" class="nge-notif-panel">
     <div class="nge-notif-topbar">
       <span class="nge-notif-title">🔔 Notifications</span>
+      <!-- Close: in the panel's top right corner, apart from the two feed
+           buttons, with a tooltip (Ames 2026-11-20: "What is this X ... It
+           doesn't have a tooltip"; beside Delete all it read as part of it). -->
+      <button class="nge-notif-close" title="Close notifications" aria-label="Close notifications" @click.stop="emit('hide')">×</button>
       <div class="nge-notif-topbar-actions">
+        <!-- Today in Pyr on or off right here, the same switch as Settings
+             (Ames 2026-11-30: "filter out Today in Pyr"). -->
+        <button class="nge-notif-digest" :class="{ 'nge-notif-digest--off': !digestOn }" :aria-pressed="digestOn" @click="toggleDigest"
+                :title="digestOn ? 'Hide Today in Pyr, the daily note on what changed' : 'Show Today in Pyr again'">{{ digestOn ? 'Hide Today in Pyr' : 'Show Today in Pyr' }}</button>
         <!-- With the two admin tabs showing, this marks the tab you are on. -->
         <button
-          v-if="showFeedTabs ? unreadIn(isAdminSide(feedTab) ? sideNotes(feedTab) : mainNotes) > 0 : backend.unreadNotificationCount > 0"
+          v-if="showFeedTabs ? unreadIn(markReadList) > 0 : backend.unreadNotificationCount > 0"
           class="nge-notif-mark-all"
           @click="markAllRead()"
         >{{ showFeedTabs && feedTab === 'triage' ? 'Mark triage read' : showFeedTabs && (feedTab === 'admin' || feedTab === 'access' || feedTab === 'edits') ? 'Mark admin read' : showFeedTabs && feedTab === 'hunt' ? 'Mark reports read' : 'Mark all read' }}</button>
@@ -1184,7 +1377,6 @@ function padRank(rank: number): string {
           @click="confirmDeleteAll = true"
           :title="showFeedTabs ? 'Delete every notification on this tab; triage is kept (only affects your feed)' : 'Delete all notifications (only affects your feed)'"
         >Delete all</button>
-        <button class="nge-notif-close" @click.stop="emit('hide')">×</button>
       </div>
     </div>
 
@@ -1250,15 +1442,39 @@ function padRank(rank: number): string {
         Upgrade<b v-if="unreadIn(accessUpgradeNotes) > 0">{{ unreadIn(accessUpgradeNotes) }}</b>
       </button>
     </div>
+    <div v-if="showAway" class="nge-notif-away" role="note">
+      <img :src="pyrIcon" class="nge-notif-thumb-sm" alt="" />
+      <div class="nge-notif-away-text">
+        <div class="nge-notif-away-title"><span class="nge-notif-unread-dot"></span>While you were away: {{ awayDays }} days in Pyr</div>
+        <div class="nge-notif-away-sub">Every update from {{ awayRange }} is in one place on the blog. The daily notes are below, marked read.</div>
+        <a class="nge-notif-away-link" :href="AWAY_BLOG_URL" target="_blank" rel="noopener noreferrer" @click="closeAway">Read what's new</a>
+      </div>
+      <button type="button" class="nge-notif-dismiss" title="Got it" aria-label="Got it" @click.stop="closeAway">×</button>
+    </div>
     <div class="nge-notif-list" v-if="shownNotes.length > 0">
       <div
         v-for="notif in shownNotes"
         :key="notif.id"
         class="nge-notif-card"
-        :class="{ 'nge-notif-card--unread': !isRead(notif.id), 'nge-notif-card--triage': (notif.title || '').startsWith('🗂'), 'nge-notif-card--fixed': (notif.title || '').startsWith('🎉'), 'nge-notif-card--streak': (notif.title || '').startsWith('🔥'), 'nge-notif-card--thanks': (notif.title || '').startsWith('💙'), 'nge-notif-card--recap': (notif.title || '').startsWith('✨') }"
+        :class="{ 'nge-notif-card--unread': !isRead(notif.id), 'nge-notif-card--triage': (notif.title || '').startsWith('🗂'), 'nge-notif-card--fixed': (notif.title || '').startsWith('🎉'), 'nge-notif-card--streak': (notif.title || '').startsWith('🔥'), 'nge-notif-card--thanks': (notif.title || '').startsWith('💙'), 'nge-notif-card--recap': (notif.title || '').startsWith('✨'), 'nge-notif-card--milestone': (notif.title || '').startsWith('🎊') }"
         @click="openDetail(notif)"
       >
-        <div class="nge-notif-card-row">
+        <!-- A community milestone is a banner of its own, and a click plays
+             the celebration again (Ames 2026-12-04). -->
+        <div v-if="milestoneCard(notif)" class="nge-notif-ms" role="button" tabindex="0"
+             :aria-label="'Play the celebration again: ' + milestoneTitleLine(notif)"
+             @keydown.enter.self.prevent="openDetail(notif)" @keydown.space.self.prevent="openDetail(notif)">
+          <span class="nge-notif-ms-head">
+            <span v-if="!isRead(notif.id)" class="nge-notif-unread-dot"></span>
+            <span class="nge-notif-ms-kicker"><i></i>Pyr community<i></i></span>
+            <span class="nge-notif-time">{{ relativeTime(notif.send_at) }}</span>
+            <button class="nge-notif-dismiss" @click.stop="backend.dismissNotification(notif.id)" title="Dismiss">×</button>
+          </span>
+          <span class="nge-notif-ms-congrats" aria-hidden="true">CONGRATS!</span>
+          <span class="nge-notif-ms-line">{{ milestoneCard(notif)?.before }}<b>{{ milestoneCard(notif)?.num }}</b>{{ milestoneCard(notif)?.after }}</span>
+          <span class="nge-notif-ms-play" aria-hidden="true"><svg viewBox="0 0 12 12" width="10" height="10"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play the celebration</span>
+        </div>
+        <div v-else class="nge-notif-card-row">
           <img
             :src="notif.thumbnail_url || notif.image_url || pyrIcon"
             class="nge-notif-thumb-sm"
@@ -1267,7 +1483,8 @@ function padRank(rank: number): string {
           <div class="nge-notif-card-content">
             <div class="nge-notif-card-header">
               <span v-if="!isRead(notif.id)" class="nge-notif-unread-dot"></span>
-              <div class="nge-notif-card-title">{{ cleanCopy(notif.title) }}</div>
+              <div v-if="triageFrom(notif.title)" class="nge-notif-card-title">{{ triageFrom(notif.title)?.lead }}<span class="nge-notif-triage-who">{{ triageFrom(notif.title)?.who }}</span></div>
+              <div v-else class="nge-notif-card-title">{{ cleanCopy(notif.title) }}</div>
               <span class="nge-notif-time">{{ relativeTime(notif.send_at) }}</span>
               <!-- No admin delete here (Ames 2026-10-06): one stray click in the
                    bell removed a broadcast for every player, for good. Deleting a
@@ -1335,7 +1552,21 @@ function padRank(rank: number): string {
           </div>
           <div class="nge-notif-detail-scroll">
             <div class="nge-notif-detail-layout" :class="{ 'nge-notif-detail-layout--has-image': (openNotif.image_url || openNotif.thumbnail_url) && !pictureOnly, 'nge-notif-detail-layout--picture-only': pictureOnly }">
-              <div v-if="openNotif.image_url || openNotif.thumbnail_url" class="nge-notif-detail-image">
+              <div v-if="adventDay" class="nge-notif-detail-image nge-advent">
+                <button type="button" class="nge-advent-card" :class="{ 'nge-advent-card--open': adventOpening }"
+                        :aria-label="`Open the door for December ${adventDay}`" @click="openAdventDoor">
+                  <img :src="adventScene" class="nge-notif-detail-img nge-advent-img" alt="" @load="onPictureLoad" />
+                  <span class="nge-advent-words" aria-hidden="true">The Magical Neuron Forest<b>December {{ adventDay }}</b></span>
+                  <!-- Ames's door (2026-12-06), in layers: the light behind it, its two leaves, its frame over them -->
+                  <span class="nge-advent-door" aria-hidden="true">
+                    <span class="nge-advent-light"></span>
+                    <img class="nge-advent-leaf nge-advent-leaf--l" :src="adventLeafL" alt="">
+                    <img class="nge-advent-leaf nge-advent-leaf--r" :src="adventLeafR" alt="">
+                    <img class="nge-advent-frame" :src="adventFrame" alt="">
+                  </span>
+                </button>
+              </div>
+              <div v-else-if="openNotif.image_url || openNotif.thumbnail_url" class="nge-notif-detail-image">
                 <img
                   :src="openNotif.image_url || openNotif.thumbnail_url"
                   class="nge-notif-detail-img"
@@ -1354,7 +1585,7 @@ function padRank(rank: number): string {
                   </div>
                 </div>
               </div>
-              <div class="nge-notif-detail-text">
+              <div v-show="!adventDay" class="nge-notif-detail-text">
                 <!-- Weekly Champions: parsed into a podium. parseChampions()
                      returns null on anything unexpected, which lands in the
                      ordinary rendering below. -->
@@ -1439,6 +1670,9 @@ function padRank(rank: number): string {
                   </div>
 
                   <p v-if="champions.outro" class="nge-champs-outro">{{ champions.outro }}</p>
+                  <div v-if="champions.playQuests" class="nge-champs-play-row">
+                    <button type="button" class="nge-champs-play" @click="goQuests">Go to Quests</button>
+                  </div>
                 </template>
 
                 <template v-else>
@@ -1449,6 +1683,14 @@ function padRank(rank: number): string {
                     v-html="withVideoEmbeds(renderMarkdown(cleanCopy(detailBody)))"
                     @click="onDetailBodyClick"
                   ></div>
+                  <div v-if="playBlocked" class="nge-notif-blocked" role="alert">
+                    <b>Lost Fragments is open to players with edit access on Retina.</b>
+                    <span>To get it, send your test edits through the Dataset Access form. A reviewer checks them, and Retina opens for you.</span>
+                    <div class="nge-notif-blocked-row">
+                      <button type="button" class="nge-notif-blocked-go" @click="openAccessForm">Open the access form</button>
+                      <button type="button" class="nge-notif-blocked-no" @click="playBlocked = false">Not now</button>
+                    </div>
+                  </div>
                   <p v-if="helpSolvedNote" class="nge-notif-help-solved" role="status">{{ helpSolvedNote }}</p>
                 </template>
                 <!-- A reply the team asked for: one per request, with what a report carries. -->
@@ -1599,7 +1841,16 @@ function padRank(rank: number): string {
 <style scoped>
 /* Dragged taller or shorter by the grip at the bottom (Ames 2026-10-20). */
 .nge-notif-panel.nge-notif-panel--sized { height: var(--nge-notif-h); max-height: calc(100 * var(--nge-vh, 1vh) - 50px); }
-.nge-notif-panel--sized .nge-notif-list { max-height: none; flex: 1 1 auto; min-height: 0; }
+.nge-notif-panel--sized .nge-notif-away { display: flex; gap: 10px; align-items: flex-start; margin: 8px 10px 4px; padding: 10px 12px;
+  border: 1px solid rgba(110, 190, 255, 0.45); border-radius: 10px; background: rgba(40, 90, 140, 0.22); }
+.nge-notif-away-text { flex: 1 1 auto; min-width: 0; }
+.nge-notif-away-title { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #e8f4ff; }
+.nge-notif-away-sub { margin-top: 3px; font-size: 12px; color: #a9bcd2; }
+.nge-notif-away-link { display: inline-block; margin-top: 6px; font-size: 12.5px; color: #8fd0ff; text-decoration: underline; }
+.nge-notif-away-link:hover { color: #c7e8ff; }
+.nge-notif-panel .nge-notif-list { flex: 1 1 auto; min-height: 0; }
+/* The list fills a panel dragged taller; the 420px cap below is for its usual size (Ames 2026-12-04). */
+.nge-notif-panel--sized .nge-notif-list { max-height: none; }
 .nge-notif-grip {
   flex: 0 0 auto; height: 10px; cursor: row-resize; position: relative; touch-action: none;
   border-radius: 0 0 10px 10px;
@@ -1649,30 +1900,44 @@ function padRank(rank: number): string {
   color: #e0e0e0;
 }
 
-.nge-notif-topbar-actions { display: flex; align-items: center; gap: 8px; }
+.nge-notif-topbar-actions { display: flex; align-items: center; gap: 6px; }
+.nge-notif-topbar { flex-wrap: wrap; row-gap: 6px; }
+.nge-notif-mark-all, .nge-notif-delete-all { white-space: nowrap; }
+.nge-notif-digest { white-space: nowrap; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(127, 190, 255, 0.35); background: rgba(74, 158, 255, 0.1);
+  color: #a9c3e0; font: 500 12px Inter, sans-serif; cursor: pointer; }
+.nge-notif-digest:hover { color: #fff; border-color: rgba(143, 214, 255, 0.7); }
+.nge-notif-digest--off { color: #ffd35a; border-color: rgba(255, 211, 90, 0.5); background: rgba(255, 211, 90, 0.08); }
 
 .nge-notif-mark-all {
-  background: none;
-  border: 1px solid rgba(74, 158, 255, 0.2);
-  color: rgba(74, 158, 255, 0.7);
-  font-size: 0.72em;
-  padding: 2px 8px;
+  background: rgba(74, 158, 255, 0.08);
+  border: 1px solid rgba(74, 158, 255, 0.45);
+  color: #8cc4ff;
+  /* Readable, and big enough to hit (Kfay, report 585: "too small.
+     Unreadable in some case"). */
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 7px 10px;
+  min-height: 30px;
   border-radius: 8px;
   cursor: pointer;
 }
-.nge-notif-mark-all:hover { color: #4a9eff; border-color: rgba(74, 158, 255, 0.4); }
+.nge-notif-mark-all:hover { color: #fff; background: rgba(74, 158, 255, 0.2); border-color: rgba(74, 158, 255, 0.7); }
 
 /* Destructive, so it reads warm rather than in the blue accent. */
 .nge-notif-delete-all {
-  background: none;
-  border: 1px solid rgba(224, 96, 96, 0.22);
-  color: rgba(224, 120, 120, 0.75);
-  font-size: 0.72em;
-  padding: 2px 8px;
+  background: rgba(224, 96, 96, 0.06);
+  border: 1px solid rgba(224, 96, 96, 0.4);
+  color: #f0a0a0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 7px 10px;
+  min-height: 30px;
   border-radius: 8px;
   cursor: pointer;
 }
-.nge-notif-delete-all:hover { color: #e06060; border-color: rgba(224, 96, 96, 0.5); }
+.nge-notif-delete-all:hover { color: #fff; background: rgba(224, 96, 96, 0.22); border-color: rgba(224, 96, 96, 0.7); }
 
 .nge-notif-tabs {
   display: flex; gap: 4px; flex-shrink: 0;
@@ -1785,9 +2050,11 @@ function padRank(rank: number): string {
 .nge-notif-confirm-no { color: #aab; }
 .nge-notif-confirm-no:hover { background: rgba(255, 255, 255, 0.06); }
 
+.nge-notif-topbar { position: relative; padding-right: 44px; }
 .nge-notif-close {
-  background: none; border: none; color: #666; font-size: 1.2em;
-  cursor: pointer; padding: 0 4px;
+  position: absolute; top: 6px; right: 6px;
+  background: none; border: none; color: #9aa4b4; font-size: 22px; line-height: 1;
+  cursor: pointer; padding: 2px 6px; min-width: 30px; min-height: 30px;
 }
 .nge-notif-close:hover { color: #fff; }
 
@@ -1808,6 +2075,47 @@ function padRank(rank: number): string {
 .nge-notif-card--triage .nge-notif-card-title {
   color: #ff8d8d;
 }
+.nge-notif-triage-who { color: #8cc4ff; }
+/* A community milestone (title starts with 🎊): starship blue with a gold
+   edge. A click brings its banner back. */
+.nge-notif-card--milestone {
+  border-left: 3px solid #ffd35a;
+  background: linear-gradient(90deg, rgba(74, 158, 255, 0.16), rgba(95, 212, 255, 0.05));
+}
+.nge-notif-card--milestone .nge-notif-card-title { color: #aeeaff; }
+/* The milestone banner card (Ames 2026-12-04: "a banner type notification
+   that can trigger the celebration animation again"): the celebration's own
+   look, small. Hologram blue glass with cut corners, gold CONGRATS!, and a
+   Play the celebration key. */
+.nge-notif-card:has(> .nge-notif-ms) { padding: 10px 12px; border-left: 0; background: none; }
+.nge-notif-ms { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 14px 12px; text-align: center;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  background:
+    repeating-linear-gradient(0deg, rgba(126, 224, 255, 0.07) 0 1px, transparent 1px 3px),
+    linear-gradient(135deg, rgba(30, 110, 200, 0.42), rgba(10, 50, 120, 0.55) 60%, rgba(20, 70, 160, 0.45));
+  box-shadow: inset 0 0 0 1px rgba(140, 225, 255, 0.55);
+  transition: filter 0.15s, transform 0.15s; }
+.nge-notif-card:hover .nge-notif-ms { filter: brightness(1.15); }
+.nge-notif-ms:focus-visible { outline: 2px solid #8ce1ff; outline-offset: 2px; }
+.nge-notif-card:not(.nge-notif-card--unread) .nge-notif-ms { opacity: 0.7; }
+.nge-notif-card:not(.nge-notif-card--unread):hover .nge-notif-ms { opacity: 1; }
+.nge-notif-ms-head { align-self: stretch; display: flex; align-items: center; gap: 6px; }
+.nge-notif-ms-kicker { flex: 1; display: flex; justify-content: center; align-items: center; gap: 7px;
+  font: 600 9.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.3em; text-transform: uppercase; color: #9fdcff; }
+.nge-notif-ms-kicker i { width: 6px; height: 6px; border-radius: 50%; background: #ffd35a; box-shadow: 0 0 8px #ffd35a; }
+.nge-notif-ms-head .nge-notif-time { margin-left: 0; }
+.nge-notif-ms-congrats { font: 900 26px/1.05 'Orbitron', Inter, sans-serif; letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #fff6c8, #ffd35a 60%, #f5b82a); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 8px rgba(255, 211, 90, 0.55)); }
+.nge-notif-ms-line { font: 500 13px/1.35 Inter, sans-serif; color: #dff4ff; }
+.nge-notif-ms-line b { font: 700 14px Orbitron, Inter, sans-serif; color: #ffd35a; text-shadow: 0 0 8px rgba(255, 211, 90, 0.4); }
+.nge-notif-ms-play { margin-top: 4px; display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px;
+  font: 600 10.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #06263a;
+  background: linear-gradient(180deg, #a8f0ff, #5fd4ff); border-radius: 3px;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  box-shadow: 0 0 12px rgba(95, 212, 255, 0.45); }
+.nge-notif-card:hover .nge-notif-ms-play { filter: brightness(1.1); }
 /* "Fixed!" cards (title starts with 🎉): a report shipped. Happy mint and gold. */
 .nge-notif-card--fixed {
   border-left: 3px solid #5ee8a8;
@@ -1944,11 +2252,12 @@ function padRank(rank: number): string {
 .nge-notif-dismiss {
   background: none;
   border: none;
-  font-size: 1.1em;
-  color: #556;
+  font-size: 18px;
+  color: #8a94a6;
   cursor: pointer;
-  opacity: 0.45;
-  padding: 2px 4px;
+  opacity: 0.6;
+  padding: 2px 6px;
+  min-width: 26px;
   transition: opacity 0.15s, color 0.15s;
   flex-shrink: 0;
   line-height: 1;
@@ -2356,6 +2665,22 @@ span.nge-notif-reply-part { cursor: default; }
 .nge-notif-detail-body :deep(.nge-notif-video iframe),
 .nge-notif-detail-body :deep(.nge-notif-video video) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .nge-notif-detail-body :deep(p:last-child) { margin-bottom: 0; }
+.nge-notif-blocked { margin-top: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; border-radius: 10px;
+  border: 1px solid rgba(126, 202, 255, 0.45); background: rgba(74, 158, 255, 0.1); color: #cfe4fa; font-size: 14px; line-height: 1.45; }
+.nge-notif-blocked b { color: #fff; }
+.nge-notif-blocked-row { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.nge-notif-blocked-go { padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(143, 214, 255, 0.7); background: rgba(74, 158, 255, 0.25); color: #fff; font: 600 13px Inter, sans-serif; cursor: pointer; }
+.nge-notif-blocked-go:hover { background: rgba(74, 158, 255, 0.4); }
+.nge-notif-blocked-no { padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(127, 190, 255, 0.28); background: transparent; color: #a9c3e0; font: 500 13px Inter, sans-serif; cursor: pointer; }
+/* The Play Lost Fragments link, drawn as a big gold button. */
+.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]), .nge-notif-detail-body :deep(a[href="#nge-play=quests"]),
+.nge-champs-play { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 11px 22px;
+  border-radius: 10px; border: 1px solid rgba(255, 211, 90, 0.8); background: linear-gradient(180deg, #ffd35a, #e6a91f);
+  color: #1a1203 !important; font: 700 15px/1 Inter, system-ui, sans-serif; letter-spacing: 0.02em; text-decoration: none !important;
+  box-shadow: 0 0 0 3px rgba(255, 211, 90, 0.15), 0 6px 22px rgba(255, 190, 40, 0.35); cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.nge-champs-play:hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
+.nge-champs-play-row { display: flex; justify-content: center; margin-top: 14px; }
+.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]):hover, .nge-notif-detail-body :deep(a[href="#nge-play=quests"]):hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
 .nge-notif-detail-body :deep(strong) { color: #eef4fb; font-weight: 650; }
 /* No thin italic on a dark background: emphasis reads as colour instead. */
 .nge-notif-detail-body :deep(em) { font-style: normal; font-weight: 500; color: rgb(var(--nd-cyan) / 0.9); }
@@ -2472,6 +2797,49 @@ span.nge-notif-reply-part { cursor: default; }
   flex: 1;
   min-width: 0;
 }
+/* The advent door: the forest, and Ames's door standing in it in layers (a light, two leaves, the frame over
+   them), so the leaves can swing. Places are shares of the door's own picture (1096 x 1435). */
+.nge-advent { width: 100%; text-align: center; }
+/* A width of its own (the picture is 5 wide to 3 high), so the sizes inside can follow it: left to its content, a
+   container measured by its inline size has no width at all (the card came up empty, Ames 2026-12-06). */
+.nge-advent-card { position: relative; display: block; margin: 0 auto; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 8px; overflow: hidden;
+  width: min(100%, 1500px, calc((88 * var(--nge-vh, 1vh) - 110px) * 1.6667)); aspect-ratio: 5 / 3; container-type: inline-size; }
+.nge-advent-card .nge-advent-img { width: 100%; height: 100%; max-height: none; margin: 0; border: 0; object-fit: cover; }
+.nge-advent-words { position: absolute; left: 0; right: 0; top: 5.2%; text-align: center; pointer-events: none; font: 800 1.9cqw/1.2 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.34em; text-transform: uppercase;
+  color: #ffe6b3; text-shadow: 0 0 1em rgba(255, 179, 71, 0.66), 0 2px 10px #000; }
+.nge-advent-words b { display: block; margin-top: 0.25em; font: 900 4.4cqw/1.1 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.14em; color: #fff7dc; text-shadow: 0 0 0.6em rgba(95, 233, 255, 0.8), 0 2px 12px #000; }
+.nge-advent-door { position: absolute; left: 35.49%; top: 33.67%; width: 29.03%; aspect-ratio: 1096 / 1435; perspective: 110cqw; pointer-events: none; transition: transform 0.4s cubic-bezier(.3, 1.4, .5, 1); transform-origin: 50% 100%; }
+.nge-advent-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the light in the doorway: a pool of teal that turns to white as the leaves part */
+.nge-advent-light { position: absolute; left: 22.628%; top: 27.875%; width: 54.745%; height: 66.341%; border-radius: 50% 50% 0 0 / 16.807% 16.807% 0 0;
+  opacity: 0; transition: opacity 0.3s, filter 0.9s, box-shadow 0.9s; }
+/* inside the door: a slow swirl of teal, violet and gold light with a bright heart and a few stars (Ames 2026-12-06:
+   "the inside of the door needs to look more magical") */
+.nge-advent-light { overflow: hidden; background: #04142e; }
+.nge-advent-light::before { content: ''; position: absolute; inset: -45%; filter: blur(1.6cqw); animation: nge-portal-swirl 7s linear infinite;
+  background: conic-gradient(from 0deg at 50% 52%, #0a2a78, #19e3ff, #7b5cff, #ff9de6, #19e3ff, #fff3c4, #2ad0ff, #6a4cff, #19e3ff, #0a2a78); }
+.nge-advent-light::after { content: ''; position: absolute; inset: 0; animation: nge-portal-stars 2.4s ease-in-out infinite alternate;
+  background: radial-gradient(circle at 50% 56%, #ffffff 0%, rgba(255, 255, 255, 0.9) 7%, rgba(170, 246, 255, 0.55) 20%, transparent 52%),
+    radial-gradient(2.2% 1.3% at 24% 30%, #fff 45%, transparent 55%), radial-gradient(1.8% 1.1% at 72% 22%, #fff 45%, transparent 55%), radial-gradient(2% 1.2% at 64% 74%, #fff6c9 45%, transparent 55%),
+    radial-gradient(1.6% 1% at 30% 80%, #fff 45%, transparent 55%), radial-gradient(1.8% 1.1% at 82% 52%, #c9fbff 45%, transparent 55%), radial-gradient(1.6% 1% at 16% 56%, #fff6c9 45%, transparent 55%); }
+@keyframes nge-portal-swirl { to { transform: rotate(360deg); } }
+@keyframes nge-portal-stars { from { opacity: 0.75; } to { opacity: 1; } }
+.nge-advent-card:hover .nge-advent-light, .nge-advent-card--open .nge-advent-light { opacity: 1; }
+.nge-advent-leaf { position: absolute; top: 27.875%; height: 66.341%; transition: transform 0.95s cubic-bezier(.55, 0, .2, 1), filter 0.95s; backface-visibility: hidden; }
+.nge-advent-leaf--l { left: 22.628%; width: 27.372%; transform-origin: 0 50%; }
+.nge-advent-leaf--r { left: 50.000%; width: 27.372%; transform-origin: 100% 50%; }
+.nge-advent-card:hover .nge-advent-leaf--l { transform: rotateY(-20deg); }
+.nge-advent-card:hover .nge-advent-leaf--r { transform: rotateY(20deg); }
+.nge-advent-card--open .nge-advent-leaf--l, .nge-advent-card--open:hover .nge-advent-leaf--l { transform: rotateY(-108deg); filter: brightness(0.8); }
+.nge-advent-card--open .nge-advent-leaf--r, .nge-advent-card--open:hover .nge-advent-leaf--r { transform: rotateY(108deg); filter: brightness(0.8); }
+.nge-advent-card--open .nge-advent-light { filter: brightness(1.5) saturate(0.6); box-shadow: 0 0 9cqw 4cqw rgba(190, 250, 255, 0.85); }
+.nge-advent-card::after { /* the light floods the picture as the door stands open */ content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at 50% 68%, #ffffff 0%, rgba(210, 250, 255, 0.9) 18%, rgba(120, 235, 255, 0) 60%); transition: opacity 0.5s ease-in 0.5s; }
+.nge-advent-card--open::after { opacity: 1; }
+.nge-advent-card:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .nge-advent-leaf, .nge-advent-door, .nge-advent-card::after { transition: none; } .nge-advent-light::before, .nge-advent-light::after { animation: none; } }
+body.nge-calm .nge-advent-light::before, body.nge-calm .nge-advent-light::after { animation: none; }
+
 /* Title and picture only: the title first, the picture across the card. */
 .nge-notif-detail-layout--picture-only .nge-notif-detail-text { order: -1; }
 .nge-notif-detail-layout--picture-only .nge-notif-detail-body:empty { display: none; }

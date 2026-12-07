@@ -58,6 +58,11 @@ export interface NgeProp {
    *  own way, like the Starship flying its route, passes it so its head light
    *  and rim follow the camera, not the model. */
   eye?: [number, number, number];
+  /** 0 = matte (as left out). Up to 1: a shine where the light catches a face
+   *  and a pale sheen at its edges, for glass ornaments (src/util/ornaments.ts). */
+  gloss?: number;
+  /** 0 = none (as left out). Up to 1: snow lying on what faces up (model +y). */
+  snow?: number;
 }
 
 /** Glowing points (the Starship's engine trail): soft round sprites added
@@ -77,6 +82,10 @@ export interface NgeGlow {
   /** Drawn through everything, with no depth test (Signal Controller's
    *  beacons on the cell bodies, seen behind the branches in front). */
   through?: boolean;
+  /** 1: each point an oblong Christmas bulb hanging from its top, round
+   *  at the shoulder and coming to a point below (the holiday lights);
+   *  0 or left out: a round glow. */
+  shape?: number;
 }
 const glows = new Map<string, NgeGlow>();
 export function setNgeGlow(glow: NgeGlow|null, group = 'starship') {
@@ -154,6 +163,8 @@ uniform vec3 uRim;
 uniform float uShade;
 uniform vec3 uEye;       // toward the eye, model axes
 uniform vec3 uLight;     // the head light, model axes
+uniform float uGloss;    // 0 matte, 1 glass
+uniform float uSnow;     // 0 bare, 1 snow settled on top
 layout(location = 0) out vec4 out_color;
 
 float hash(vec3 p) {
@@ -183,6 +194,20 @@ void main() {
   vec3 color = texture(uTexture, vUv).rgb * lit * uShade + uGlow;
   float rim = pow(1.0 - clamp(abs(dot(normal, uEye)), 0.0, 1.0), 2.2);
   color += uRim * rim * 0.9;
+  if (uGloss > 0.0) {
+    // two lamps' reflections, and the room's light gathered at the edges
+    vec3 r = reflect(-uEye, normal);
+    float s1 = pow(max(dot(r, uLight), 0.0), 26.0);
+    float s2 = pow(max(dot(r, normalize(vec3(-0.65, 0.55, 0.5))), 0.0), 60.0);
+    float edge = pow(1.0 - clamp(dot(normal, uEye), 0.0, 1.0), 3.0);
+    color += uGloss * (vec3(0.75, 0.74, 0.70) * s1 + vec3(0.45, 0.5, 0.6) * s2 + vec3(0.16, 0.18, 0.22) * edge);
+  }
+  if (uSnow > 0.0) {
+    float sn = noise(vPosition * 16.0 + uLook.z * 7.0) - 0.5 + 0.35 * (noise(vPosition * 43.0) - 0.5);
+    float se = mix(1.25, 0.2, sqrt(uSnow));
+    float lies = smoothstep(se - 0.06, se + 0.12, normal.y + 0.55 * sn);
+    color = mix(color, vec3(0.93, 0.96, 1.0) * (0.52 + 0.5 * lit), lies);
+  }
   // the edge of what is left burns in the rim colour
   float burn = dissolve > 0.0 ? 1.0 - smoothstep(0.0, 0.07, edge) : 0.0;
   color = mix(color, uRim * 1.15, burn);
@@ -253,7 +278,7 @@ function build(gl: GL): GpuState {
     return state;
   }
   state.program = program;
-  for (const name of ['uModelViewProjection', 'uTexture', 'uLook', 'uGlow', 'uRim', 'uShade', 'uShatter', 'uEye', 'uLight']) {
+  for (const name of ['uModelViewProjection', 'uTexture', 'uLook', 'uGlow', 'uRim', 'uShade', 'uShatter', 'uEye', 'uLight', 'uGloss', 'uSnow']) {
     state.uniforms[name] = gl.getUniformLocation(program, name);
   }
   return state;
@@ -340,8 +365,15 @@ const GLOW_FRAGMENT = `#version 300 es
 precision highp float;
 in vec4 vColor;
 layout(location = 0) out vec4 out_color;
+uniform float uShape;
 void main() {
-  float d = length(gl_PointCoord - 0.5) * 2.0;
+  vec2 p = gl_PointCoord * 2.0 - 1.0;   // y runs down the screen
+  if (uShape > 0.5) {
+    // a C9 bulb: wide near its top, narrowing to a point at the bottom
+    float w = 0.5 - 0.2 * p.y;
+    p = vec2(p.x / w, (p.y + 0.08) * 1.05);
+  }
+  float d = length(p);
   if (d >= 1.0) discard;
   // a hot core and a soft halo
   float k = exp(-d * d * 5.0) * (1.0 - d * d);
@@ -369,7 +401,7 @@ function buildGlow(gl: GL): GlowGpu {
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, T.LINK_STATUS)) { console.warn('[glow] program did not link:', gl.getProgramInfoLog(program)); return state; }
   state.program = program;
-  for (const n of ['uViewProjection', 'uNmRight', 'uViewport']) state.u[n] = gl.getUniformLocation(program, n);
+  for (const n of ['uViewProjection', 'uNmRight', 'uViewport', 'uShape']) state.u[n] = gl.getUniformLocation(program, n);
   state.vao = gl.createVertexArray();
   gl.bindVertexArray(state.vao);
   [[0, 3], [1, 4], [2, 1]].forEach(([loc, size]) => {
@@ -410,6 +442,7 @@ export function drawNgeGlow(gl: GL, viewProjectionMat: mat4) {
   for (const g of glows.values()) {
     if (g.through) gl.disable(T.DEPTH_TEST); else gl.enable(T.DEPTH_TEST);
     gl.uniform3f(st.u.uNmRight, g.nmRight[0], g.nmRight[1], g.nmRight[2]);
+    gl.uniform1f(st.u.uShape, g.shape ?? 0);
     gl.bindBuffer(T.ARRAY_BUFFER, st.buffers[0]);
     gl.bufferData(T.ARRAY_BUFFER, g.positions.subarray(0, g.count * 3), T.DYNAMIC_DRAW);
     gl.bindBuffer(T.ARRAY_BUFFER, st.buffers[1]);
@@ -465,6 +498,8 @@ export function drawNgeProps(gl: GL, viewProjectionMat: mat4) {
     gl.uniform3f(u.uGlow, prop.glow[0], prop.glow[1], prop.glow[2]);
     gl.uniform3f(u.uRim, prop.rim[0], prop.rim[1], prop.rim[2]);
     gl.uniform1f(u.uShade, prop.shade);
+    gl.uniform1f(u.uGloss, prop.gloss ?? 0);
+    gl.uniform1f(u.uSnow, prop.snow ?? 0);
     setEyeAndLight(gl, u, prop.eye);
     // 1. depth only: where the prop's nearest surface is
     gl.colorMask(false, false, false, false);

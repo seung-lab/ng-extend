@@ -15,6 +15,7 @@ import { useLoginStore, useProofreadingBackendStore } from '../store';
 import { secureWrite } from '../secure_write';
 import { runPanelTrace } from '../util/holo_trace';
 import { betaGate } from '../beta_gate';
+import { refreshDatasetPermissions } from '../util/dataset_access';
 
 const SUPPORT = 'support@eyewire.ai';
 const backend = useProofreadingBackendStore();
@@ -91,7 +92,9 @@ async function check(userId: string) {
   if (!userId || askedFor === userId) return;
   askedFor = userId;
   try {
-    const s = await secureWrite<{ invited?: boolean; requested?: boolean }>('access.betaStatus');
+    const s = await secureWrite<{ invited?: boolean; requested?: boolean; viewGranted?: boolean }>('access.betaStatus');
+    // Just added to Retina's view group: read CAVE again so Retina opens.
+    if (s?.viewGranted) void refreshDatasetPermissions();
     // Only a plain "no" from the server shows the popup.
     if (s && s.invited === false) {
       requested.value = !!s.requested;
@@ -118,7 +121,7 @@ function problem(): string {
   const n = name.value.trim(), e = ewEmail.value.trim();
   if (!n) return 'Please add your name.';
   if (!NAME_OK.test(n)) return 'Your name can have letters, spaces, periods, apostrophes and hyphens only.';
-  if (e && !EMAIL_OK.test(e)) return 'That EyeWire email does not look right.';
+  if (e && !EMAIL_OK.test(e)) return 'That email does not look right.';
   const u = chosenName.value;
   if (!u) return 'Please choose a username.';
   if (u !== backend.username) {
@@ -158,7 +161,7 @@ async function request() {
 // Use my invite (Ames 2026-11-04: "I don't want them replying with a gmail
 // to me, I want them to use the site"). Invites went to the email on the
 // EyeWire form, which often isn't the Google account they sign in with: the
-// email the invite reached brings this account in at once
+// email the invite reached sends this account to an admin to let in
 // (functions/access-request.js, access.linkInvite).
 const inviteEmail = ref('');
 const inviteBusy = ref(false);
@@ -244,9 +247,9 @@ onUnmounted(() => window.clearInterval(waitCheck));
           <p class="nge-beta-text">No invite yet? Pyr is in a closed beta while we get it ready. Ask to join and we'll add you as soon as we can.</p>
           <label class="nge-beta-label" for="nge-beta-name">Your name</label>
           <input id="nge-beta-name" v-model="name" class="nge-beta-field" type="text" maxlength="80" autocomplete="name" @input="error = ''" />
-          <label class="nge-beta-label" for="nge-beta-ewemail">Your EyeWire email <span>(if you play EyeWire)</span></label>
-          <input id="nge-beta-ewemail" v-model="ewEmail" class="nge-beta-field" type="email" maxlength="254" autocomplete="off"
-                 placeholder="The email on your EyeWire account" @input="error = ''" />
+          <label class="nge-beta-label" for="nge-beta-ewemail">Email</label>
+          <input id="nge-beta-ewemail" v-model="ewEmail" class="nge-beta-field" type="email" maxlength="254" autocomplete="email"
+                 placeholder="The best email to reach you" @input="error = ''" />
           <div class="nge-beta-pair">
             <div>
               <label class="nge-beta-label" for="nge-beta-ewname">EyeWire username <span>(optional)</span></label>

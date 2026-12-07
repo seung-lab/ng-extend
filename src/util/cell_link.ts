@@ -17,11 +17,25 @@ import { canonicalDataset, currentSegLayer, DATASETS, segLayerName, switchToData
 /** A spot as a web address: <the game>/?at=x,y,z&ds=<dataset>. Used when a
  *  short link to a whole view cannot be made (a report sent without one,
  *  Ames 2026-10-18: the old "page @ x,y,z" text made a link to a missing page). */
-export function spotLinkHref(pos: ArrayLike<number>, dataset?: string | null): string {
+export function spotLinkHref(pos: ArrayLike<number>, dataset?: string | null, segs: string[] = []): string {
   const u = new URL(window.location.pathname, window.location.origin);
   u.searchParams.set('at', [0, 1, 2].map(i => Math.round(Number(pos[i]) || 0)).join(','));
   if (dataset) u.searchParams.set('ds', dataset);
+  // The cells on screen too, so a report's "Open their view" shows what the
+  // screenshot shows (Ames 2026-11-30, report 632 opened on an empty spot).
+  const ids = segs.filter(x => /^\d{1,20}$/.test(x)).slice(0, 20);
+  if (ids.length) u.searchParams.set('segs', ids.join(','));
   return u.toString();
+}
+
+/** The segment IDs shown in the active segmentation layer, up to max. */
+export function visibleSegIds(max = 20): string[] {
+  try {
+    const vs = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
+    const out: string[] = [];
+    if (vs) for (const x of vs) { out.push(String(x)); if (out.length >= max) break; }
+    return out;
+  } catch { return []; }
 }
 
 export function cellLinkHref(segId: string, dataset?: string | null): string {
@@ -59,11 +73,12 @@ export async function startCellLinks() {
   const segId = (params.get('cell') || '').replace('#', '');
   const ds = params.get('ds');
   const at = (params.get('at') || '').split(',').map(Number);
+  const segs = (params.get('segs') || '').split(',').filter(x => /^\d{1,20}$/.test(x)).slice(0, 20);
   const spot = at.length === 3 && at.every(n => Number.isFinite(n)) ? at : null;
   if (!/^\d{1,20}$/.test(segId) && !spot) return;
   // Take the words out of the address, keeping the view after the '#'.
   try {
-    params.delete('cell'); params.delete('ds'); params.delete('at');
+    params.delete('cell'); params.delete('ds'); params.delete('at'); params.delete('segs');
     const q = params.toString();
     history.replaceState(history.state, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
   } catch { /* the address keeps them; harmless */ }
@@ -79,6 +94,10 @@ export async function startCellLinks() {
   }
   if (spot) {
     try { (window as any).viewer.navigationState.position.value = Float32Array.from(spot); } catch { /* the view stays put */ }
+    try {
+      const vs = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
+      for (const id of segs) vs?.add(Uint64.parseString(id));
+    } catch { /* cells not shown; the spot still opens */ }
     return;
   }
   for (let i = 0; i < 10 && !showCell(segId); i++) await wait(500);

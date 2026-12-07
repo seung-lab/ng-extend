@@ -21,7 +21,9 @@ import { currentDatasetTag, currentSegLayer } from '../datasets';
 import { removeHighlightsOfCells } from './highlight';
 import { ancestorAmong, getRootFromSupervoxel } from '../widgets/pcg_service';
 import { mintShortStateLink } from './state_link';
-import { syncCellToSheet } from '../sheet_sync';
+import { syncCellToSheet, completeStatusesFor, marksProofread, AXON_COMPLETE } from '../sheet_sync';
+import { RACE_CELLS, RACE_NAME, RACE_DATASET, raceOpen } from '../data/race-the-lab';
+import { announceRaceDone, announceRaceEnded } from './race_cheer';
 
 export interface MenuCompletionPlan {
   /** Set when the completion must not go ahead; shown to the player. */
@@ -34,6 +36,9 @@ export interface MenuCompletionPlan {
   /** MEC: the menu was opened on a cell's NUCLEUS (its own segment there).
    *  This is the cell around it, which is what gets marked complete. */
   cellRoot?: string;
+  /** A Cell Library cell that is in no sheet (Race the Lab): its claim is
+   *  completed and nothing is written to the sheet. */
+  noSheet?: boolean;
 }
 
 function viewerPoint(): [number, number, number] {
@@ -71,6 +76,9 @@ export async function planMenuCompletion(segId: string): Promise<MenuCompletionP
   // anything is saved, and say so. Every caller already shows `blocked`.
   const cannotTell = 'Could not check this cell against the cell list just now, so nothing was saved. Try again in a moment.';
   if (!rows.length) { plan.blocked = cannotTell; return plan; }
+  // A Race the Lab cell first: it is in no sheet, so the Delta menu marked it
+  // proofread and left its claim open (Krzysztof Kruk, report 658).
+  if (await planRaceCell(plan) || plan.blocked) return plan;
   let row = rows.find(r => r.segId === segId || r.finalSegId === segId);
   if (!row) {
     // One of your own claims, by its current ID (kept up to date from the
@@ -156,6 +164,59 @@ async function planFromTasks(plan: MenuCompletionPlan) {
   }
 }
 
+/** A Race the Lab cell: its claim is the row to complete. Your own open claim
+ *  counts any time; one nobody holds only while the race is on. */
+async function planRaceCell(plan: MenuCompletionPlan): Promise<boolean> {
+  if (plan.dataset !== RACE_DATASET) return false;
+  const backend = useProofreadingBackendStore();
+  await backend.loadTasks(plan.dataset);
+  if (raceOpen()) await backend.findTasks(plan.dataset, RACE_CELLS.map(c => c.now));
+  const tasks = backend.tasks.filter(t => t.quest_category === RACE_NAME && /^\d+$/.test(String(t.segment_id || ''))
+    && (raceOpen() || t.assigned_to === backend.userId));
+  if (!tasks.length) return false;
+  let task = tasks.find(t => t.segment_id === plan.segId || t.final_segment_id === plan.segId || backend.isTaskCell(t, plan.segId));
+  if (!task) {
+    // Your own claims by their fixed point: the cell there now, however it was
+    // edited. Does not need the edit history, which fails at times.
+    for (const t of tasks) {
+      if (t.assigned_to !== backend.userId || !t.supervoxel_id) continue;
+      const root = await getRootFromSupervoxel(String(t.supervoxel_id)).catch(() => null);
+      if (root && root === plan.segId) { task = t; break; }
+    }
+  }
+  if (!task) {
+    // Edited since it was listed. One more try: the lookup can fail for a moment.
+    let hit = await ancestorAmong(plan.segId, tasks.map(t => t.segment_id));
+    if (hit === undefined) {
+      await new Promise(r => setTimeout(r, 1200));
+      hit = await ancestorAmong(plan.segId, tasks.map(t => t.segment_id));
+    }
+    if (hit === undefined) {
+      // Cannot tell: with a race cell of your own still open, do not risk
+      // marking it proofread without its claim.
+      if (tasks.some(t => t.assigned_to === backend.userId && t.status !== 'completed'))
+        plan.blocked = 'Could not check this cell against your Race the Lab cell just now, so nothing was saved. Try again in a moment.';
+      return false;
+    }
+    if (hit) task = tasks.find(t => t.segment_id === hit);
+  }
+  if (!task) return false;
+  plan.task = task;
+  plan.noSheet = true;
+  const n = RACE_CELLS.findIndex(c => c.now === task!.segment_id || c.listed === task!.segment_id) + 1;
+  plan.row = {
+    segId: task.segment_id, index: n ? `Mystery Cell ${n}` : '', nucCoords: task.nucleus_coords || '',
+    somaCoords: task.soma_coords || '', finalSegId: task.final_segment_id || '', finalNucId: '',
+    notes: '', dataset: plan.dataset,
+  };
+  if (task.status === 'completed') {
+    plan.blocked = task.assigned_to === backend.userId ? undefined : 'Someone else already completed this Race the Lab cell.';
+  } else if ((task.status === 'assigned' || task.status === 'in_progress') && task.assigned_to && task.assigned_to !== backend.userId) {
+    plan.blocked = 'Another player is on this Race the Lab cell. Pick another one.';
+  }
+  return true;
+}
+
 /** The player's own completed Cell Library cell that this ID is, if any:
  *  by the ID it was completed as, the ID it was listed under, or its
  *  current ID. Unmarking such a cell reopens it. */
@@ -174,6 +235,8 @@ export async function reopenAfterUnmark(segId: string): Promise<string> {
   const task = myCompletedTaskFor(segId);
   if (!task) return '';
   const problem = await useProofreadingBackendStore().reopenTask(task.id);
+  // An expired Sandbox practice cell: the reason says it all.
+  if (/back into play/i.test(problem)) return problem;
   return problem
     ? `Unmarked in CAVE, but the Cell Library still shows it completed: ${problem}`
     : 'Reopened: it is back in your claims, and its sheet row says WIP.';
@@ -245,6 +308,7 @@ export async function finishMenuCompletion(plan: MenuCompletionPlan, opts: Finis
   const backend = useProofreadingBackendStore();
   const row = plan.row;
   let task = plan.task;
+  const wasOpen = task?.status !== 'completed';
   const here = () => opts.point ?? viewerPoint();
 
   if (task?.status !== 'completed') {
@@ -259,10 +323,25 @@ export async function finishMenuCompletion(plan: MenuCompletionPlan, opts: Finis
       task = backend.tasks.find(t => t.segment_id === row.segId);
       if (!task) throw new Error('Saved, but the Cell Library claim could not be found.');
     }
-    await backend.completeTask(task.id, plan.segId, here().join(', '));
+    await backend.completeTask(task.id, plan.segId, here().join(', '), opts.status === AXON_COMPLETE ? 'axon' : undefined);
+  } else if (opts.status !== AXON_COMPLETE && completeStatusesFor(plan.dataset).some(s => s.value === AXON_COMPLETE)) {
+    // The player's own MEC cell, finished before (as Axon complete), now
+    // completed as the whole cell: the upgrade (Ames 2026-11-14). Logged
+    // against its claim so it stays the same cell even under a new root id
+    // (MEC has no lineage check), and becomes a whole cell, counted once.
+    await backend.logEdit({ operation: 'complete_task', task_id: task.id, dataset: plan.dataset,
+      metadata: { final_segment_id: plan.segId, upgrade: 'cell' } });
   }
 
   const link = opts.link !== undefined ? opts.link : await mintShortStateLink();
+  if (plan.noSheet) {
+    if (!opts.keepMarkup) clearOwnAnnotations([plan.segId, row.segId, row.finalSegId, task?.final_segment_id ?? ''].filter(Boolean) as string[]);
+    await backend.loadTasks(plan.dataset);
+    const n = RACE_CELLS.findIndex(c => c.now === row.segId || c.listed === row.segId) + 1;
+    if (n && marksProofread(opts.status) && wasOpen) void announceRaceDone(backend.chatHandle, n);
+    else if (n && wasOpen) void announceRaceEnded();
+    return 'Race the Lab: your cell is complete.';
+  }
   await syncCellToSheet('complete', row.segId, undefined, plan.dataset, link || undefined, opts.notes, opts.status);
   // After the Final Link has captured it: the markup belonged to this cell.
   if (!opts.keepMarkup) clearOwnAnnotations([plan.segId, row.segId, row.finalSegId, plan.cellRoot ?? '', task?.final_segment_id ?? ''].filter(Boolean) as string[]);

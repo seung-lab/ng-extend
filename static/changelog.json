@@ -2,6 +2,1799 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T13:47:00Z",
+      "title": "The forest's cells grow in",
+      "items": [
+        "On the Magical Neuron Forest link, each day's cell now grows out from its cell body, and then its lights come on.",
+        "The Cell scan card arrives after the cell, ends with a Reference to the science behind it, and can be dragged anywhere by its heading.",
+        "The row of days has a new look and a Copy link button, so you can send any day's cell to a friend.",
+        "A Music on button sits under Happy Holidays on the forest too, to turn the song off and on."
+      ]
+    },
+    {
+      "at": "2026-12-07T13:43:41.970Z",
+      "title": "Highlight counts the color you picked",
+      "items": [
+        "The count at the bottom of the Highlight box is now for the color you picked, such as 2828 Checked.",
+        "On MEC it matches the Checked chip and the layer list."
+      ]
+    },
+    {
+      "at": "2026-12-07T13:07:00Z",
+      "title": "Lab meeting, and whole cells in the Starship Tour",
+      "items": [
+        "Watch the story of Pyr so far, as told at the Seung Lab meeting: open the menu at the top right and choose Lab meeting, Dec 7.",
+        "Two demos sit under it in the menu: warp to MICrONS, and fire an action potential.",
+        "In the Starship Tour, the cells on the other side of the two synapses are now whole neurons, and the action potential runs on into the next cell's body."
+      ]
+    },
+    {
+      "at": "2026-12-07T12:55:14.491Z",
+      "title": "Autopilot flips through the slices",
+      "items": [
+        "In Cilia Quest 2, Autopilot now flips through the slices at each centriole even when your computer is set to show less motion."
+      ]
+    },
+    {
+      "at": "2026-12-07T12:36:56.164Z",
+      "title": "Marks stay with their cell",
+      "items": [
+        "Jumping to another cell, or claiming a new one, no longer brings the last cell’s marks along. They are saved with that cell, and its ↗ brings them back.",
+        "Turning cut mode off from the toolbar gives Ctrl+click back to the layer you were drawing in, such as the Cilium centerline."
+      ]
+    },
+    {
+      "at": "2026-12-07T12:30:05.524Z",
+      "title": "Highlight: one switch, and Lab marks fold away",
+      "items": [
+        "Show and Hide are now one on/off switch at the bottom of the Highlight box.",
+        "On MEC, the switch now hides your Checked marks too, not just Needs a look and Problem.",
+        "The Lab marks heading on MEC folds away like Your colors."
+      ]
+    },
+    {
+      "at": "2026-12-07T05:49:00Z",
+      "title": "A song for the holiday neurons",
+      "items": [
+        "A holiday song, Microscopic Frost, now plays on the tree links and in the Magical Neuron Forest.",
+        "A Music on button turns it off and on: bottom left on the trees, and on the row of days in the forest."
+      ]
+    },
+    {
+      "at": "2026-12-07T05:14:00Z",
+      "title": "Pyr Advent Calendar",
+      "items": [
+        "The holiday lights card has a Pyr Advent Calendar: a door that opens on today's neuron in a new tab, and a row of the week's doors to see earlier days again.",
+        "In the Magical Neuron Forest a cell you open now stands alone, and every cell is drawn at one true scale, with a scale bar in the corner.",
+        "The forest's row of days folds down to its title, and starts folded on a small screen.",
+        "The card's Snow switch sends snow flurries across the game. Snow on the decorated neurons is always on.",
+        "The cell cards on the trees, the menorah and the forest have new, science-checked lines about what each cell does."
+      ]
+    },
+    {
+      "at": "2026-12-07T04:51:00Z",
+      "title": "In progress cells on MEC",
+      "items": [
+        "MEC now shows when someone else is working on a cell, the same way as Retina: an In progress tag in the Cell Library and the Delta menu, and a pink Delta next to the segment ID."
+      ]
+    },
+    {
+      "at": "2026-12-07T02:08:00Z",
+      "title": "The Magical Neuron Forest",
+      "items": [
+        "A new share link, /?tree=forest, opens the Magical Neuron Forest: an advent calendar where one more decorated neuron arrives every day of December, mouse and fruit fly cells each at its true size.",
+        "The row of days along the bottom glides to each cell, which stands alone with its own card. The whole forest pulls back out to all of them.",
+        "The green bulb button beside the chat box opens a new card with a tile for each place: today's door, the Magical Forest, the Neuron Menorah, the Big Tree and the Fly Tree.",
+        "The same card has a new Snow flurries switch, which sends snow drifting across the game at once and again every few minutes while it is on."
+      ]
+    },
+    {
+      "at": "2026-12-07T01:26:12.698Z",
+      "title": "Back to your fragment",
+      "items": [
+        "Opening the full Cell Library from the small Lost Fragments box now takes you straight to your fragment.",
+        "The open button stays in the same place when you open the checklist before you complete, and the checklist uses the full width of the box."
+      ]
+    },
+    {
+      "at": "2026-12-07T00:54:00Z",
+      "title": "The Neuron Menorah",
+      "items": [
+        "A new share link, /?tree=menorah, opens a menorah whose nine candles are Mi1 cells from the fruit fly's visual system, mapped in FlyWire, on a gold stand.",
+        "The helper candle is lit when you arrive. Press Light a candle to light tonight's candles one at a time, up to the night of Hanukkah it is where you are.",
+        "A new candle joins at 5 in the evening each night, and all eight stay ready to light once Hanukkah is over.",
+        "The tree links have a new menu item, See the neuron menorah."
+      ]
+    },
+    {
+      "at": "2026-12-07T00:52:21Z",
+      "title": "Cilia Quest 2: shorter Instructions",
+      "items": [
+        "The Cilia Quest 2 Instructions are now six short steps, with a picture of their own that shows the light blue predicted centrioles on a real cell.",
+        "A new link in them, See both on a real example, opens the basal body and daughter centriole example. The old guide link that no longer worked is gone.",
+        "Quest Instructions now show a scroll bar when they are longer than the box."
+      ]
+    },
+    {
+      "at": "2026-12-06T23:54:00Z",
+      "title": "In progress ends when a cell is skipped",
+      "items": [
+        "When the player working on a cell skips it or lets it go, in Play, Quests or the Cell Library, its pink In progress tag goes away for everyone within a minute.",
+        "In progress is off during team sessions, where teammates work on one cell together.",
+        "In the Delta menu, a cell that is not marked proofread now says Not proofread yet, so it is not confused with In progress.",
+        "The legend under the segment list now fits in a narrow panel."
+      ]
+    },
+    {
+      "at": "2026-12-06T23:05:00Z",
+      "title": "See when someone else is working on a cell",
+      "items": [
+        "On Retina, a cell someone else edited in the last 30 minutes now has a pink Delta, and the legend calls it In progress.",
+        "Its Delta menu says who is working on it and how long ago. Pyr players show by name, other tracers as a Princeton tracer.",
+        "It works for edits made anywhere, in Pyr or the lab tools, with no claim needed. Nothing is locked, and your edits still save.",
+        "The Cell Library shows the same In progress tag, and you get a short notice if you start merging or cutting that cell."
+      ]
+    },
+    {
+      "at": "2026-12-06T22:51:00Z",
+      "title": "Lighting the Neuron Tree",
+      "items": [
+        "The tree links (/?tree and /?tree=fly) have a new loading screen, Lighting the Neuron Tree, with a string of lights that comes on bulb by bulb.",
+        "The Cell scan card on a tree link now tells you what the cell does. The fruit fly's card also shows its neurotransmitter, its exact input and output synapse counts, and its length.",
+        "A Happy Holidays line with a link sits in the bottom left of each tree link, and the card grows with the window on a very large screen.",
+        "A tree link always opens on the tree now, even if your browser kept a view from an earlier visit.",
+        "Once snow has settled on a tree, a big wind blows by now and then and clears it off. The snow settles again afterward."
+      ]
+    },
+    {
+      "at": "2026-12-06T22:15:00Z",
+      "title": "Fold away your colors on MEC",
+      "items": [
+        "On MEC, your own highlight colors sit under a Your colors heading, below the lab marks.",
+        "Click the heading to fold your colors away or open them again. Pyr remembers which in this browser."
+      ]
+    },
+    {
+      "at": "2026-12-06T22:14:06.914Z",
+      "title": "Your Lost Fragment keeps your work",
+      "items": [
+        "Your Lost Fragment keeps your view, highlights and pieces after a refresh, and opening it from My Cells no longer starts it over.",
+        "Start playing right after Pyr loads takes you back to Lost Fragments, not BC Challenge."
+      ]
+    },
+    {
+      "at": "2026-12-06T20:23:33.532Z",
+      "title": "Your cell opens where you left it",
+      "items": [
+        "The ↗ button on your claimed cell opens your saved view, and stays there even after your cell was cut.",
+        "A claimed cell says Active, with Save view, only while it is on screen, so an empty view is never saved over your work."
+      ]
+    },
+    {
+      "at": "2026-12-06T20:20:15Z",
+      "title": "Cilia Quests: Split or Merged?",
+      "items": [
+        "On a Cilia Quest Submit form, a small i button now sits beside Split and Merged. It opens Split or Merged?, which says what each one means.",
+        "Split comes with a real example in 3D and in EM, and a button to see that cell yourself. Merged has no picture yet."
+      ]
+    },
+    {
+      "at": "2026-12-06T14:14:37Z",
+      "title": "Cilia Quests: Daughter centriole, spelled right",
+      "items": [
+        "The daughter centriole layer on Cilia Quest cells is now spelled Daughter centriole. It read Daugther before. Your marks in it stay as they are, on new cells and on saved work."
+      ]
+    },
+    {
+      "at": "2026-12-05T14:50:01Z",
+      "title": "Lost Fragments: the start point",
+      "items": [
+        "Each Lost Fragment shows its start point under its name, with Go to start to fly back there and Copy for the coordinates.",
+        "Your fragment is the piece at its start point: if other cells are merged into it, cut them off. The how to says so too.",
+        "Next and Previous always put the crosshairs on the new fragment's start point. They could stay on the last fragment's spot."
+      ]
+    },
+    {
+      "at": "2026-12-05T14:34:00Z",
+      "title": "Point moves to Settings",
+      "items": [
+        "The Point button in the Highlight box is now off unless you turn it on in Settings, in the new Highlight box. On MEC it stays."
+      ]
+    },
+    {
+      "at": "2026-12-05T14:23:56Z",
+      "title": "Cut points count right",
+      "items": [
+        "The cut bar counts your red and blue points even when another layer is selected.",
+        "Clear takes away every cut point, so none stays on screen."
+      ]
+    },
+    {
+      "at": "2026-12-05T13:50:39Z",
+      "title": "Cilia Quest 2: centriole questions and Split, Merged",
+      "items": [
+        "A new Cilia Quest 2 cell now opens with both centriole questions waiting for you. C1 and C2 had been showing as already answered Unsure, which skipped you straight to the cilium.",
+        "The Submit form on Cilia Quests now says what Split and Merged mean, right beside the two buttons. On the slim quest bar, hover over either button to see it."
+      ]
+    },
+    {
+      "at": "2026-12-05T13:46:00Z",
+      "title": "Each Click button explains itself",
+      "digest": "minor",
+      "items": [
+        "In Highlight, each Click button (Two points, Chain, One click, Point) now has its own tooltip saying what it does.",
+        "On MEC, the Highlight Click row is back with One click (a spot) and Point; the other ways need tracing along the cell, which MEC can't do yet."
+      ]
+    },
+    {
+      "at": "2026-12-05T03:45:13Z",
+      "title": "Segment list and MEC Marks fixes",
+      "items": [
+        "In the segment list, Shift+click picks every cell from the last one you clicked, even after scrolling the list.",
+        "On MEC, Marks no longer opens by itself when you place a mark, and lists Checked once the cell has some."
+      ]
+    },
+    {
+      "at": "2026-12-05T00:24:18Z",
+      "title": "Quest bar says when it is finding your cell",
+      "digest": "minor",
+      "items": [
+        "When you press Play on a Cilia Quest, the slim quest bar now says Finding your next cell while Pyr gets it, instead of saying you have no quest cell yet."
+      ]
+    },
+    {
+      "at": "2026-12-04T22:24:00Z",
+      "title": "Holiday tree links",
+      "items": [
+        "The tree links (/?tree and /?tree=fly) now open straight on the lit tree. A short Lighting the tree screen shows while it loads, and nothing else pops up there.",
+        "A small Cell scan card in the top right of a tree link tells you the cell type, the species and where in the brain the cell lives. Spin the tree is now in the bottom right."
+      ]
+    },
+    {
+      "at": "2026-12-04T22:06:00Z",
+      "title": "Community celebrations in your notifications",
+      "items": [
+        "A community milestone now shows in your notifications as a small CONGRATS! banner. Click it to play the celebration again, confetti, fireworks and all.",
+        "The 2,500 Quests celebration now plays. Its link opened a new tab with an error instead.",
+        "Links inside notifications that lead somewhere in Pyr no longer open a new tab."
+      ]
+    },
+    {
+      "at": "2026-12-04T22:04:00Z",
+      "title": "To soma colors the soma",
+      "digest": "minor",
+      "items": [
+        "Highlight To soma now colors the whole soma along with the way back to it.",
+        "New pictures in the Highlight help box for Point, To soma, Beyond and Chain."
+      ]
+    },
+    {
+      "at": "2026-12-04T22:00:35Z",
+      "title": "Copy all your picked cells",
+      "items": [
+        "With several cells picked in the segment list, the copy icon on any of them copies all their IDs.",
+        "Your claimed cell keeps saving its view after a merge or cut, even with the Cell Library closed."
+      ]
+    },
+    {
+      "at": "2026-12-04T21:56:22Z",
+      "title": "A slimmer Cilia Quest 2 bar",
+      "items": [
+        "In Cilia Quest 2, the slim quest bar now shows one step at a time. C1, C2 and Cilium sit beside Submit and get a tick as you finish each one, so you can see when the cell is ready.",
+        "Click C1, C2 or Cilium to go back to that step.",
+        "You can drag the corner of the slim quest bar to resize it.",
+        "The Cilia Quest 2 list opens faster after you claim or submit a cell.",
+        "The Quest Complete card shows the cell name big, under one line that says Cilia Quest 2 complete."
+      ]
+    },
+    {
+      "at": "2026-12-04T21:48:00Z",
+      "title": "A roomier Play box",
+      "items": [
+        "The Play box is wider, and each game's description is shorter, so every line fits on one line.",
+        "The Race the Lab banner is gone from the Play box. You can still visit the Science Fair from the Race the Lab Achievement on your profile.",
+        "A light sweeps around a game's border when you point at it."
+      ]
+    },
+    {
+      "at": "2026-12-04T21:44:56Z",
+      "title": "Cells keep loading after a memory scare",
+      "items": [
+        "When the tab runs low on memory, images and cells keep loading instead of stopping for a few minutes."
+      ]
+    },
+    {
+      "at": "2026-12-04T19:00:00Z",
+      "title": "Holiday trees",
+      "items": [
+        "A big green cell from MEC is dressed as a holiday tree. Click the Christmas bulb beside the chat box and choose See the big tree.",
+        "Ornaments hang on the tree from December 7, and you can click one to make it ring. Snow falls from December 25.",
+        "A new Rainbow lights switch on the holiday lights card changes the neuron lights between rainbow colors and warm white.",
+        "The trees have links to share that open without a sign in. Add /?tree to the game's address for the mouse tree, or /?tree=fly for a fruit fly's tree."
+      ]
+    },
+    {
+      "at": "2026-12-04T18:54:18Z",
+      "title": "Copy a quest cell with a click",
+      "items": [
+        "In the Cilia Quests list, click a cell's nickname or its ID to copy it.",
+        "Settings has a European Union flag.",
+        "Fixed a rare crash in the streak flame's burst.",
+        "The Race results banner has left the Play box."
+      ]
+    },
+    {
+      "at": "2026-12-04T17:12:00Z",
+      "title": "Highlight help with real pictures",
+      "digest": "minor",
+      "items": [
+        "The Highlight help box (the i in Highlight) shows each option on a real Retina bipolar cell.",
+        "Points dropped with Point now show on the cell in 3D as a gem in their color.",
+        "A claimed cell's buttons sit beside its name in the collapsed Cell Library instead of on a row of their own."
+      ]
+    },
+    {
+      "at": "2026-12-04T16:19:00Z",
+      "title": "Taller notifications",
+      "digest": "minor",
+      "items": [
+        "When you drag the notifications window taller, the list now fills it instead of stopping halfway."
+      ]
+    },
+    {
+      "at": "2026-12-03T13:22:00Z",
+      "title": "Cilia Quest 2 flies you through each cell",
+      "items": [
+        "In Cilia Quest 2, Pyr now flies you to each centriole and flips through its slices for you. Answer with the keys 1 to 4, one centriole at a time.",
+        "An Autopilot switch turns the flying on or off. Quest sounds follow the game's sound control, so a muted game stays quiet.",
+        "After the last centriole, Pyr takes you to the basal body with the line tool ready and shows the cilium's length as you draw it.",
+        "A cell with no cilium has its own No cilium answer. The Submit form now opens by itself once the cilium is traced or No cilium is picked, and it stays small on the slim bar.",
+        "Quest cells have new nicknames.",
+        "When a quest has no cells left to give, it now says so and that more are coming soon."
+      ]
+    },
+    {
+      "at": "2026-12-03T02:29:00Z",
+      "title": "Teams are lighter on the network",
+      "items": [
+        "While you are alone in a team, Pyr no longer sends where you are. Teammates still see you the moment they join. Thanks to Krzysztof Kruk for the idea."
+      ]
+    },
+    {
+      "at": "2026-12-02T21:20:00Z",
+      "title": "Science Fair labels stay behind boxes",
+      "items": [
+        "The Science Fair labels no longer show on top of the report form, the bell or other boxes."
+      ]
+    },
+    {
+      "at": "2026-12-02T21:19:00Z",
+      "title": "Other datasets open in a new tab",
+      "items": [
+        "Links that take you to another dataset now open in a new tab, so your work stays where it is: Visit the Science Fair, the Race the Lab buttons, cell links in chat, My Cells, and links, help requests and tags in the Cell Library.",
+        "A shared Science Fair link now opens the Science Fair.",
+        "In the bell, three or more missed Today in Pyr updates now fold into one While you were away entry, as they were meant to."
+      ]
+    },
+    {
+      "at": "2026-12-02T21:18:00Z",
+      "title": "A cleaner Science Fair bar",
+      "items": [
+        "The Science Fair bar no longer shows the complete, in progress and open counts."
+      ]
+    },
+    {
+      "at": "2026-12-02T16:02:00Z",
+      "title": "Team box: move it, resize it",
+      "items": [
+        "Drag the team box by its top line to move it, and drag its bottom right corner to resize it. It stays where you put it.",
+        "The team box no longer covers your profile and other windows.",
+        "The Checked and Help buttons fit on smaller screens.",
+        "Your own orb hides when you zoom in close, so it does not sit on the branch you are looking at."
+      ]
+    },
+    {
+      "at": "2026-12-02T16:01:00Z",
+      "title": "Science Fair labels open on hover again",
+      "items": [
+        "Pointing at a Science Fair label opens it again, without the extra tooltip on top."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:53:00Z",
+      "title": "Cilia Quest 2: one click per centriole",
+      "items": [
+        "In Cilia Quest 2, each centriole now has four choices in one step: Basal body, Daughter, Unsure, or Not a centriole.",
+        "If you name both centrioles the same, the other one switches for you.",
+        "The jump arrow next to each centriole takes you to it."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:25:00Z",
+      "title": "Each Highlight color remembers its own settings",
+      "items": [
+        "Each Highlight color keeps its own Click, Color reach, Spread and Dim.",
+        "Any color can be dimmed, not only Checked.",
+        "Click has a new choice, Point: each click drops a plain point that does not color the cell.",
+        "Marks: choose + Points for a color, and each click that marks it still highlights and also leaves a point there. Undo takes the point with its mark."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:15:00Z",
+      "title": "Race Team: highlights stay with the team",
+      "items": [
+        "When a teammate leaves or opens another cell, the highlights they made stay with the team.",
+        "A captain who reloads gets back everything the team marked while they were away."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:11:00Z",
+      "title": "Highlight: clearer Click buttons",
+      "items": [
+        "In the Highlight box, Two points, Chain and One click are now separate, easier to read buttons.",
+        "With One click, the Each way slider is now called Spread."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:09:00Z",
+      "title": "A smoother Science Fair flight",
+      "items": [
+        "In the Science Fair the Starship comes out of its portal and flies straight down to the cells, with no stop and turn first.",
+        "The words on the Visit the Science Fair buttons sit in the middle."
+      ]
+    },
+    {
+      "at": "2026-12-02T15:01:00Z",
+      "title": "Nicknames for quest cells",
+      "items": [
+        "Every cell in both Cilia Quests has a nickname, such as Fantastic Willow. Everyone sees the same one, and no two cells share a nickname.",
+        "The cell type now shows under the nickname, on the quest bar, in the Quests list, and on the Quest complete card.",
+        "The quest bar no longer turns green when you point at it."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:50:00Z",
+      "title": "Teams: no more flashing, and invites you can take back",
+      "items": [
+        "The team's cell no longer flashes black when a teammate's changes arrive.",
+        "An invitation nobody answers can be taken back with the x beside it, and it goes away by itself after 3 minutes."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:42:00Z",
+      "title": "Race Team: colors for each player",
+      "items": [
+        "On a race team you now see your own orb in blue, the captain's orb is gold, and each teammate has their own color.",
+        "Names in the team box match the color of each player's orb."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:26:00Z",
+      "title": "Team chat keeps its history",
+      "items": [
+        "When you join a team, you now see what your teammates said before you came, and reloading the page keeps the team chat."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:18:00Z",
+      "title": "Race Team: highlight in the team box",
+      "items": [
+        "The race team box has Checked and Help buttons that open Highlight on that mark, and the Follow button is gone."
+      ]
+    },
+    {
+      "at": "2026-12-02T14:11:00Z",
+      "title": "Race Team: race a cell together",
+      "items": [
+        "On the Race the Lab card, Join the team on a cell someone is working on asks them to let you in. Once they accept, you work on the cell together.",
+        "Race as a team on an open cell takes it as yours and opens a team that others can join.",
+        "A race team shares one Highlight box with Checked in green and Help in red, and everyone sees what anyone marks.",
+        "Teammates show as little glowing orbs of light, and the whole team gets credit when the cell is completed."
+      ]
+    },
+    {
+      "at": "2026-12-02T13:55:00Z",
+      "title": "Lost Fragments: Next skips the taken ones",
+      "items": [
+        "In Lost Fragments, Next jumps to the next fragment nobody has completed or claimed yet, skipping your own too. Previous still steps through every one."
+      ]
+    },
+    {
+      "at": "2026-12-02T13:48:00Z",
+      "title": "The Science Fair on phones",
+      "items": [
+        "On a phone the Science Fair bar fits in one row: Share, a camera for the screenshot, and Done.",
+        "The All cells button is gone, and labels stay put when the pointer passes over them.",
+        "Race the Lab picked as your favorite Achievement now shows Visit the Science Fair too.",
+        "A Science Fair link no longer opens it again on every reload.",
+        "In a Team or Mentor session, where teammates are updates every second or two."
+      ]
+    },
+    {
+      "at": "2026-12-02T05:33:00Z",
+      "title": "Share the Science Fair",
+      "items": [
+        "Share in the Science Fair bar copies a link that opens the Science Fair, labels and all."
+      ]
+    },
+    {
+      "at": "2026-12-02T05:30:00Z",
+      "title": "The Race the Lab Awards",
+      "items": [
+        "When Race the Lab ends at 10 am Eastern, Nurro hosts the Race the Lab Awards for everyone in the game: the final score, every racer on the podium, and the Race the Lab Achievement.",
+        "Missed it? The awards play once the next time you open Pyr, for three days.",
+        "Nurro posts two lines in chat with buttons that open the Race the Lab results and the Science Fair.",
+        "The bar along the bottom of the Science Fair now fits on one line."
+      ]
+    },
+    {
+      "at": "2026-12-02T05:16:00Z",
+      "title": "Visit the Science Fair",
+      "items": [
+        "Visit the Science Fair, the new button on the Race the Lab card, shows all 18 race cells together on Retina, each in its own color.",
+        "The Starship flies over the cells and drops a label on each one with its name, its cell type, its status and who did it. Zoomed out the labels show just the names; hover over one to see the rest, or click it to fly in to that cell.",
+        "Screenshot in the bar along the bottom saves a picture of the Science Fair, labels and all.",
+        "Players with the Race the Lab Achievement can visit the Science Fair any time from that Achievement in their profile.",
+        "Once the race ends, the Race the Lab card and the banner in Play show the results: Citizen science wins!"
+      ]
+    },
+    {
+      "at": "2026-12-02T04:17:00Z",
+      "title": "Race the Lab cards and split fragments",
+      "items": [
+        "On the Race the Lab cards, the cell type is now plain blue text and short enough to fit, like Starburst Amacrine.",
+        "A Lost Fragment that split can now list up to 50 other cells, up from 20."
+      ]
+    },
+    {
+      "at": "2026-12-01T21:49:00Z",
+      "title": "A shorter report form",
+      "digest": "minor",
+      "items": [
+        "The two checkboxes say Attach a link to my view and Attach console errors. Point at one for the details.",
+        "The tip about the screenshot key goes away after you have seen it twice or used the key. Point at Screenshot to see the keys.",
+        "A message on the collapsed Cell Library can be closed again while you play."
+      ]
+    },
+    {
+      "at": "2026-12-01T21:47:00Z",
+      "title": "Cell Library fixes",
+      "items": [
+        "A newly claimed cell no longer shows the marks from the cell you finished before it, and claiming takes you to the cell.",
+        "In the collapsed Cell Library, the cell and its buttons no longer overlap: the buttons move to their own line when there is little room."
+      ]
+    },
+    {
+      "at": "2026-12-01T20:48:00Z",
+      "title": "Race the Lab: nicknames up top",
+      "items": [
+        "A Race the Lab cell with a nickname now wears it as its title, with the Mystery number under it.",
+        "Icons on each card jump to the cell or copy its ID, and both use the newest ID of the cell.",
+        "A cell type somebody gave the cell shows as a label on its card."
+      ]
+    },
+    {
+      "at": "2026-12-01T20:44:00Z",
+      "title": "A steady Play button",
+      "items": [
+        "The big Play button in the Sandbox no longer pulses. It still glows when you point at it."
+      ]
+    },
+    {
+      "at": "2026-12-01T19:17:00Z",
+      "title": "Race the Lab: Nurro has jets",
+      "items": [
+        "Nurro now flies straight down the Race the Lab lane with two little jets."
+      ]
+    },
+    {
+      "at": "2026-12-01T19:03:00Z",
+      "title": "Race the Lab: name your cells",
+      "items": [
+        "Name your own Race the Lab cells right on the race card: click Name it and type. Everyone sees the name once the cell is complete.",
+        "The race card lights up the completed cells as it opens, and a light runs around a card when you point at it.",
+        "When someone completes a race cell, a small banner says who did it and how many of the 18 cells are done."
+      ]
+    },
+    {
+      "at": "2026-12-01T17:09:00Z",
+      "digest": "headline",
+      "title": "Cilia Quest 2",
+      "items": [
+        "Cilia Quest 2 is on Retina: a computer model marked each cell's centrioles. You check them, say which is the basal body, then trace the cilium.",
+        "Find it on the Cilia Quest card in the Play box, or in the Cell Library's Quests tab. It counts on the Quests leaderboard.",
+        "What's the difference? lets you scroll through a real cell to tell the basal body from the daughter centriole.",
+        "Moving the slim quest bar no longer opens or closes the Submit form, and your choices in it stay.",
+        "The Quest complete card shows your count for that quest and your quests of all time."
+      ]
+    },
+    {
+      "at": "2026-12-01T16:20:00Z",
+      "title": "Your points show in 3D again",
+      "items": [
+        "Points you place by hand in a Highlight layer, such as Checked, show in 3D as well as in 2D."
+      ]
+    },
+    {
+      "at": "2026-12-01T16:16:00Z",
+      "title": "Hide the collapsed Cell Library while you play",
+      "items": [
+        "The collapsed Cell Library has an X while you play. The pill in the top bar brings it back, and you keep playing.",
+        "A Lost Fragment you have held for a while no longer says Easy."
+      ]
+    },
+    {
+      "at": "2026-12-01T15:40:00Z",
+      "title": "Highlight in pictures, and a report form you can read",
+      "items": [
+        "The i button in the Highlight box shows what each option does, in small moving pictures.",
+        "In Highlight's Chain mode only the newest point keeps its gem, so the cell stays in view.",
+        "Highlight no longer leaves a path finding error on screen when the stretch was marked anyway.",
+        "The report form has bigger text in a wider box.",
+        "The report form closes again after you press F9 while it is open.",
+        "F9 says it is taking a screenshot right away, holds the page for less time, and its pictures are cleaner."
+      ]
+    },
+    {
+      "at": "2026-12-01T15:21:00Z",
+      "title": "Race the Lab: finishing your cell",
+      "items": [
+        "Mark as Proofread in the Delta menu now finishes your Race the Lab cell too. Before, the race still showed it in progress. Thanks to Krzysztof Kruk for the report.",
+        "Map it puts the cell in My Cells and opens it. Thanks to Nseraf for the report.",
+        "If you press Mark complete before picking how the cell ended, the choices light up.",
+        "Nurro flies to the end of the Pyr bar when Race the Lab opens."
+      ]
+    },
+    {
+      "at": "2026-12-01T15:17:00Z",
+      "title": "Lost Fragments without Easy, Medium or Hard",
+      "digest": "minor",
+      "items": [
+        "Fragments no longer say Easy, Medium or Hard on the bar or in My Cells. You still pick a group in the full view."
+      ]
+    },
+    {
+      "at": "2026-12-01T15:02:00Z",
+      "title": "H closes Highlight, and an easier close button",
+      "digest": "minor",
+      "items": [
+        "A quick tap of H closes Highlight, the same way it opens it. Holding H and clicking still places a point.",
+        "The close button on the report form is bigger and easier to click, also after your report is sent."
+      ]
+    },
+    {
+      "at": "2026-11-30T23:29:00Z",
+      "title": "Race the Lab: confetti for everyone",
+      "items": [
+        "When anyone completes a Race the Lab cell, everyone in the game gets gold confetti and a ribbon saying who did it. Click the ribbon to see the race.",
+        "A one-time banner celebrates the players who completed the first Race the Lab cells.",
+        "The Race the Lab card settles down after it opens instead of animating the whole time.",
+        "The Race the Lab card has a new blue scroll bar."
+      ]
+    },
+    {
+      "at": "2026-11-30T23:08:00Z",
+      "title": "Phone top bar, and holiday lights from December 1",
+      "items": [
+        "On a phone, the top bar fits when you are signed in, so the profile and leaderboard buttons are no longer cut off.",
+        "From December 1 to New Year's Day, a string of colored lights hangs along the top bar, and a neuron in the Sandbox is decked with lights.",
+        "The light bulb button by the chat box opens a card that jumps you to the decked neuron, turns the top bar lights off and on, or turns all the lights out."
+      ]
+    },
+    {
+      "at": "2026-11-30T21:18:00Z",
+      "title": "Pop-ups with the top bar hidden",
+      "items": [
+        "With the top bar set to hide until you point at it, Race the Lab, the Play card and other pop-ups open at full size again instead of tiny."
+      ]
+    },
+    {
+      "at": "2026-11-30T19:21:00Z",
+      "title": "Race the Lab card fix, and your emblem order",
+      "items": [
+        "The Race the Lab card no longer opens tiny in some browsers.",
+        "The order you drag your Datasets Unlocked emblems into is saved to your profile, so everyone sees them that way."
+      ]
+    },
+    {
+      "at": "2026-11-30T18:19:00Z",
+      "title": "Datasets Unlocked: FlyWire and BANC years",
+      "items": [
+        "FlyWire shows 2024 and BANC 2025 under their emblems."
+      ]
+    },
+    {
+      "at": "2026-11-30T18:04:00Z",
+      "title": "Race the Lab, easier to follow",
+      "items": [
+        "Map it now makes the race cell your Active cell, and in the Cell Library a Race the Lab cell has a gold badge with its Mystery Cell number.",
+        "Jump flies you to a race cell to look before you claim it, and How to race lists the steps in order."
+      ]
+    },
+    {
+      "at": "2026-11-30T17:39:00Z",
+      "title": "Race the Lab",
+      "items": [
+        "18 Mystery Cells in the retina's ganglion cell layer go to the Princeton Tracers on Wednesday at 10 am Eastern. Until then they are yours to complete first: press Play, or open the Race the Lab tab in the Cell Library on Retina. Every cell you complete can be named by you."
+      ]
+    },
+    {
+      "at": "2026-11-30T17:30:00Z",
+      "title": "Cut Points list fix",
+      "items": [
+        "The × beside a cut point in the Cut Points list now removes that point, and the list closes once the last one is gone."
+      ]
+    },
+    {
+      "at": "2026-11-30T16:40:00Z",
+      "title": "Faster 3D for big folders of cells",
+      "items": [
+        "The parts of cells inside the 3D view now load first, so the area you are looking at fills in right away.",
+        "A new setting, 3D in view only, in Settings under 3D looks: with more than 8 cells shown, parts outside the 3D view load only when you turn or zoom toward them. It is on at first.",
+        "Thanks to Nseraf for the report."
+      ]
+    },
+    {
+      "at": "2026-11-30T15:59:00Z",
+      "title": "Highlight Chain, Cut Points, video bug reports and more",
+      "items": [
+        "Highlight has a Chain mode: click A, B, C along a branch and each stretch lights up while you keep clicking.",
+        "Cut mode lists your red and blue cut points, each with an x to remove it.",
+        "Report a bug with a short video of your screen, or press F9 to take a screenshot without moving the mouse.",
+        "Select all in the segment list picks every cell in that one folder.",
+        "In Cilia Quests, the Cell Library opens right on your quest cell.",
+        "In Lost Fragments, the cells you add under It split into several cells stay after a reload.",
+        "The 3D view turns slowly when Pyr opens, until you touch it, and the new spin button turns it any time.",
+        "Viewer notes now show in the cut and merge pop-up in plain words, and the note box on a cell is bigger.",
+        "The notification panel has a button to hide Today in Pyr."
+      ]
+    },
+    {
+      "at": "2026-11-30T15:37:00Z",
+      "title": "Fixes for merges, Lost Fragments and finishing cells",
+      "items": [
+        "Removing a half-placed merge from the merge queue no longer turns the views black.",
+        "In Lost Fragments, Check that cell now accepts the other cell after you merge the piece into it.",
+        "Glia you tag in Lost Fragments now count on the Quests leaderboard and your profile.",
+        "Outside Play, Mark complete finishes your cell without claiming a new one. Play still takes you to your next cell.",
+        "Right-click the Play button to hide it until you reload.",
+        "Big announcement pop-ups now fit any screen, with the Play button always in reach."
+      ]
+    },
+    {
+      "at": "2026-11-30T15:09:00Z",
+      "title": "Cyber Monday quests and new chat emoji",
+      "items": [
+        "Black Friday is extended: every quest from Friday through Cyber Monday counts twice on the Quests leaderboard, until midnight Eastern tonight.",
+        "The Black Friday Champions notification shows the top questers on a podium, with a button that takes you straight to Quests.",
+        "Chat has two new emoji to pick from: 😭 and 💀."
+      ]
+    },
+    {
+      "at": "2026-11-27T19:51:00Z",
+      "title": "The turkey heads home",
+      "items": [
+        "The Thanksgiving turkey has gone home for the year. The falling leaves stay through Sunday."
+      ]
+    },
+    {
+      "at": "2026-11-26T15:22:00Z",
+      "title": "Cilia Quest fixes, and a way out of a stuck merge",
+      "items": [
+        "Cilia Quest: Again opens your submitted view first, so your fix, the crosshair check and the new link are all on that cell.",
+        "Cilia Quest: going back to your active cell brings its whole view back, not just the crosshairs.",
+        "Cilia Quest: a released cell opens fresh when it is claimed again, without the marks placed before.",
+        "Cancel stays on the cut and merge bar while an edit is sending, so a merge that never answers can't trap you.",
+        "Highlight between two points follows the branch and stops at your end point.",
+        "Training Sim review: each Merged pin sits on the merger itself, not in empty space nearby.",
+        "The Retina access form's first step reads more clearly."
+      ]
+    },
+    {
+      "at": "2026-11-24T16:45:00Z",
+      "title": "Delete button back in view",
+      "items": [
+        "In an annotation layer's list, each row's Delete button and the annotation count stay inside the side panel, in every browser."
+      ]
+    },
+    {
+      "at": "2026-11-24T16:30:00Z",
+      "title": "Swap button tidied",
+      "items": [
+        "The Cilia Quest swap button shows once you have placed a Basal body or Daughter centriole mark, and stays out of the way until then."
+      ]
+    },
+    {
+      "at": "2026-11-24T16:09:00Z",
+      "title": "toknow's ideas, and Merger Mysteries unstuck",
+      "items": [
+        "Thanks to toknow, your submitted Cilia Quest cells now list the newest first.",
+        "The swap button in the Cilia Quest bar, also toknow's idea, now always shows on a quest and has a fresh look. It works once you place a Basal body or Daughter centriole mark.",
+        "Merger Mysteries are now 12: one mystery could no longer be opened, and players whose last mystery it was got stuck waiting. It is gone, so they can finish."
+      ]
+    },
+    {
+      "at": "2026-11-24T15:53:00Z",
+      "title": "Brighter streak flames",
+      "items": [
+        "The streak card now shows all seven flames in a row, so you can see which ones you have passed and which are ahead.",
+        "The Kindled flame (7 days) is a bright yellow gold with rising embers, so it no longer looks like a Spark.",
+        "The Solar flame (365 days) burns white hot, and runs through every flame's color when you open the card."
+      ]
+    },
+    {
+      "at": "2026-11-24T15:50:00Z",
+      "title": "Lighter on your graphics card",
+      "items": [
+        "Pyr now keeps up to 1 GB of the cell in graphics memory instead of 2 GB, which should make loading, merging and cutting smoother on computers with smaller graphics cards. If you set your own value in Viewer settings, it stays."
+      ]
+    },
+    {
+      "at": "2026-11-24T15:45:00Z",
+      "title": "One click highlights and a centriole swap",
+      "items": [
+        "Highlight has a new One click choice: each Ctrl+click colors the branch on both sides of the click, with no start point. The Each way slider sets how far it reaches.",
+        "Highlight opens with your highlights shown and Checked in color. Dim lasts for your visit only.",
+        "Cilia Quest: a new button in the quest bar swaps your Basal body and Daughter centriole marks, for when the two went the wrong way round. Thanks, toknow, for the idea.",
+        "The quest bar uses the same lettering as the rest of Pyr.",
+        "An empty annotation layer reminds you to hold Ctrl and click to add a point, and layers added with + Annotation in a Retina cell now record where each point is.",
+        "The Lost Fragments how-to says Highlight is all you need there, no annotation layers.",
+        "With cut or merge on, a right click on a cell not drawn in 3D says so in the edit bar instead of pushing the TODO list up.",
+        "In the Render tab, the color seed box fits again, so the Fixed color swatch is no longer cut off.",
+        "Bold words in a notification popup now show bold."
+      ]
+    },
+    {
+      "at": "2026-11-23T15:40:00Z",
+      "title": "Nicknames that show, and fairer counts",
+      "items": [
+        "The Nickname box in Lost Fragments and the Complete form shows the nickname you saved, instead of opening empty.",
+        "Completing a cell from the Annotation panel counts it once, so Achievements arrive at the right number.",
+        "The community CONGRATS! banner plays once, not again each time you come back. Its notification still plays it whenever you like."
+      ]
+    },
+    {
+      "at": "2026-11-22T19:29:00Z",
+      "title": "Adding the cells a fragment split into",
+      "items": [
+        "Add the cell at the crosshairs now takes each cell a Lost Fragment split into. Before, it turned every one of them away.",
+        "Only the main cell, the one you are completing, stays off the list."
+      ]
+    },
+    {
+      "at": "2026-11-22T17:33:00Z",
+      "title": "Lost Fragments that split into several cells",
+      "items": [
+        "When a fragment comes apart into several finished cells, press It split into several cells? in the Complete box.",
+        "Put the crosshairs in each cell and press Add. Each one gets its own point for the lab and its own cell type, picked from the list or typed.",
+        "They all count as the one fragment. Thanks to Nseraf for the idea."
+      ]
+    },
+    {
+      "at": "2026-11-22T16:39:00Z",
+      "title": "Glia read the crosshairs by themselves",
+      "items": [
+        "When you tag a glia in Lost Fragments, Pyr reads where the crosshairs are as soon as you choose one glia or several, and again when you submit.",
+        "To change the spot, move the crosshairs into a trunk and press Read again."
+      ]
+    },
+    {
+      "at": "2026-11-22T16:34:00Z",
+      "title": "Lost Fragments counts that keep up",
+      "items": [
+        "In Lost Fragments, the Easy, Medium and Hard counts and the number still to do go up as soon as you finish one.",
+        "The Lost Fragments tab in the Cell Library now shows how many fragments are still to do.",
+        "The Quests leaderboard says that for now it counts only Cilia Quests on the Retina.",
+        "Claiming, releasing or submitting a Cilia Quest cell now reaches your own scripts, like any other cell."
+      ]
+    },
+    {
+      "at": "2026-11-22T16:11:00Z",
+      "title": "Your streak flame levels up",
+      "items": [
+        "Your streak flame now changes as your streak grows: Kindled at 7 days, Blue Core at 14, Plasma at 30, Starfire at 50, Nova at 100 and Solar at 365.",
+        "The first time you reach a new flame, it flares up with a shower of sparks in its new color.",
+        "Hover your streak to see which flame you have and how many days until the next one.",
+        "If your streak breaks, your flame starts again as a Spark."
+      ]
+    },
+    {
+      "at": "2026-11-21T19:35:00Z",
+      "title": "Glia get a trunk point, and the Glia Quest has a date",
+      "items": [
+        "When you tag a glia in Lost Fragments, put the crosshairs in its trunk before you submit. It shows the lab exactly where the glia is.",
+        "Tagged glia are stashed for the Glia Quest, launching in early December.",
+        "Researchers from the labs now have gold names in chat.",
+        "Nurro knows about Lost Fragments and can answer more questions about Pyr."
+      ]
+    },
+    {
+      "at": "2026-11-21T18:24:00Z",
+      "title": "Lost Fragments: the lab's full list",
+      "items": [
+        "Lost Fragments now has the lab's full list: 11,605 pieces of the retina nobody has traced yet.",
+        "They come in Easy, Medium and Hard. Easy ones probably have a cell body, and Hard ones are the smallest pieces.",
+        "Play takes you from the center of the retina outward, and passes over any piece someone else has already started.",
+        "Some pieces were cut off a cell in the lab's sheets, or may already be one. The fragment tells you which cell, so you can check."
+      ]
+    },
+    {
+      "at": "2026-11-21T17:46:00Z",
+      "title": "It's a glia, in Lost Fragments",
+      "items": [
+        "Found a glia in Lost Fragments? Press It's a glia instead of proofreading it. Say whether it is one glia or several cells fused together, then Submit glia.",
+        "Labelling a glia counts as a Quest, like Cilia Quest, and the glia is saved for splitting later.",
+        "Each glia is one column rising up, covered in little barb-like projections. The box links to examples of a glia and of glia fused together.",
+        "Skip in Lost Fragments no longer leaves the 3D view empty."
+      ]
+    },
+    {
+      "at": "2026-11-21T17:42:00Z",
+      "title": "No more replayed achievements",
+      "items": [
+        "An achievement you already earned no longer celebrates again when Pyr opens while you are still signing in."
+      ]
+    },
+    {
+      "at": "2026-11-21T17:34:00Z",
+      "title": "2D detail for every dataset",
+      "items": [
+        "In Settings, under 2D images, the new Set it for other datasets list lets you choose the image detail for each dataset without switching to it first."
+      ]
+    },
+    {
+      "at": "2026-11-21T15:58:00Z",
+      "title": "Later, for Lost Fragments",
+      "items": [
+        "Later keeps the Lost Fragment you are on in My Cells with your work saved, and gives you a new one. It is in the Before you complete box while you play, and in the full view. You can hold up to 5 at a time.",
+        "Play never hands you one of your own started fragments as the next one.",
+        "Play remembers that you were playing Lost Fragments, instead of going back to BC Challenge."
+      ]
+    },
+    {
+      "at": "2026-11-21T14:40:00Z",
+      "title": "Nicknames for your cells",
+      "items": [
+        "Give a cell your own nickname, like \"cell I merged a branch into\". It is not a cell type, and only you see it.",
+        "There is a Nickname box in the Lost Fragments checklist and in the Complete form. It saves as you type, to your account.",
+        "Your nickname shows instead of the ID in the Segments list, in My Cells and in the side panel, and it stays with the cell after merges and cuts."
+      ]
+    },
+    {
+      "at": "2026-11-21T13:39:00Z",
+      "title": "Smoother slice, steadier cut bar, 2D detail per dataset",
+      "items": [
+        "The Sections slider in 3D now fades the slice evenly, instead of staying almost invisible until the very end.",
+        "Short notes while placing cut or merge points, like a supervoxel already being selected, now show where errors do, so the cut bar and the TODO legend stay still.",
+        "Settings, 2D images: you can choose a different 2D image detail for the dataset you are on, and it switches by itself when you change datasets."
+      ]
+    },
+    {
+      "at": "2026-11-21T13:36:00Z",
+      "title": "Lost Fragments save your whole view",
+      "items": [
+        "Each Lost Fragment you hold keeps its own view, with your annotations, Highlight marks, layers and camera. It saves by itself as you work, and comes back when you open the fragment again.",
+        "Your Lost Fragments show in My Cells as rows like your claimed cells, with Save view, Release and Complete.",
+        "The next fragment starts clean, without the last one's marks.",
+        "Instructions in the Lost Fragments tab now opens the Lost Fragments how to."
+      ]
+    },
+    {
+      "at": "2026-11-21T13:19:00Z",
+      "title": "Pinned messages stay until you close them",
+      "items": [
+        "A pinned message in chat now stays at the top until you click its ×, instead of going away when you refresh."
+      ]
+    },
+    {
+      "at": "2026-11-21T13:02:00Z",
+      "title": "A Close button under the instructions",
+      "items": [
+        "The Lost Fragments and Quest instructions now have a Close button at the bottom right, where you finish reading."
+      ]
+    },
+    {
+      "at": "2026-11-21T12:50:00Z",
+      "title": "Lost Fragments work like claimed cells",
+      "items": [
+        "Your work on a Lost Fragment saves as you go: the checks, the point, the cell type and your note come back after a reload or on another computer.",
+        "Pyr follows a fragment to its new ID after merges and cuts, and shows that ID.",
+        "Start playing is back in Lost Fragments, and it takes you back to the fragment you were working on.",
+        "My Cells shows each of your fragments by its current ID, with how many steps are done."
+      ]
+    },
+    {
+      "at": "2026-11-21T12:46:00Z",
+      "title": "Reports send more easily",
+      "items": [
+        "Submit an issue now sends when you only fill in the big box: its first sentence becomes the title."
+      ]
+    },
+    {
+      "at": "2026-11-21T04:03:00Z",
+      "title": "One popup at a time, and a calmer bell",
+      "items": [
+        "Achievements, celebrations and questions now take turns, so only one popup is on screen at a time.",
+        "When you open Pyr you get at most one greeting: a new Achievement, a question you need to answer, or the leaderboard. Community milestones always get their turn.",
+        "Opening Pyr from its plain address brings back where you left off in that dataset, with no bar asking first.",
+        "Missed three or more days? The daily updates fold into one While you were away note with a link to the week on the blog.",
+        "News from the team stays unread until you read it, and the red counts stop at 9+."
+      ]
+    },
+    {
+      "at": "2026-11-21T02:54:00Z",
+      "title": "Lost Fragments you started stay yours",
+      "items": [
+        "Once you make a merge or a cut on a Lost Fragment, it stays yours when Play gives you the next one.",
+        "You can have five started at once. With five, Play takes you back to them until you complete or skip one.",
+        "Your Lost Fragments now show in My Cells, with Open and Skip."
+      ]
+    },
+    {
+      "at": "2026-11-21T02:03:00Z",
+      "title": "Fireworks for the Pyr community",
+      "items": [
+        "Community celebrations now have fireworks, and the confetti bursts out from behind the banner.",
+        "A test celebration shows everything we have done in Pyr so far, together: cells completed, edits and players. More confetti is coming as we reach new community milestones!"
+      ]
+    },
+    {
+      "at": "2026-11-21T01:43:00Z",
+      "title": "Pinned messages and announcements",
+      "items": [
+        "A pinned message in chat is now a small chip. Click it to read the whole message, with what players have sent us since Sept 28 and what we built from it.",
+        "Clicking the Lost Fragments announcement in your notifications opens it full screen again, with its Play button."
+      ]
+    },
+    {
+      "at": "2026-11-21T01:12:00Z",
+      "title": "Community milestone celebrations",
+      "items": [
+        "A community milestone celebration now plays by itself only if you are on Pyr within a week of it, and only once.",
+        "If two milestones arrive close together, you see the newest one, with no line of celebrations waiting behind it.",
+        "Click the milestone in your notifications to play the whole celebration again, confetti and Nurro included. Only the newest milestone stays there."
+      ]
+    },
+    {
+      "at": "2026-11-21T01:04:00Z",
+      "title": "Hold D to see under the colors",
+      "items": [
+        "Hold D to hide the cell colors in 2D and see the image underneath. Let go and they come back."
+      ]
+    },
+    {
+      "at": "2026-11-21T00:52:00Z",
+      "title": "Pinned messages show once",
+      "items": [
+        "A new pinned message from the team shows at the top until you close it or refresh, and it does not come back after that.",
+        "Longer pinned messages now show in full, up to six lines."
+      ]
+    },
+    {
+      "at": "2026-11-20T23:58:00Z",
+      "title": "Lost Fragments: stash a cell, cleaner checklist",
+      "items": [
+        "If part of a Lost Fragment belongs to another cell, say so: Pyr tells you whether that cell is already proofread, and if not you can proofread it too or stash it for later.",
+        "Stashed cells show up in a new Stashed group in Lost Fragments, for anyone to proofread.",
+        "Complete now reads the crosshairs straight away, and the Nucleus step is gone.",
+        "The cell type list matches the rest of Pyr, and the Lost Fragments instructions have a new look.",
+        "Some announcements now open full screen. Click the picture to jump straight in."
+      ]
+    },
+    {
+      "at": "2026-11-20T22:09:00Z",
+      "title": "Resize the 2D and 3D views",
+      "items": [
+        "Drag the line between the 2D and 3D views to give either one more room. Double click the line to split them evenly again. Pyr remembers your split."
+      ]
+    },
+    {
+      "at": "2026-11-20T22:01:00Z",
+      "title": "Community milestones",
+      "items": [
+        "When all Pyr players together reach a big milestone, everyone sees a CONGRATS! banner with confetti, and Nurro flies across once it has landed.",
+        "The milestones are 5,000 cells completed and every 5,000 after, 100,000 merges and splits and every 100,000 after, 100, 250 and 500 players, and the Lost Fragments milestones.",
+        "Each one shows once. Close it with the X, and its notification brings it back any time.",
+        "Dataset Stats shows the next milestone and how many to go."
+      ]
+    },
+    {
+      "at": "2026-11-20T22:00:00Z",
+      "title": "Faster Cilia Quest list, Asia 2D back",
+      "items": [
+        "The Cilia Quest list loads much faster. It shows the first 50 open cells and how many more there are, your own cells, and how many other players hold or have finished.",
+        "Retina 2D images load again for players who chose the copy hosted in Asia."
+      ]
+    },
+    {
+      "at": "2026-11-20T21:37:00Z",
+      "title": "Easier to read chat",
+      "items": [
+        "Chat messages that reply to you or mention you have a fainter highlight, so their words are easier to read. The bright bar on the left still marks them."
+      ]
+    },
+    {
+      "at": "2026-11-20T21:29:00Z",
+      "title": "Lost Fragments: cell types and instructions",
+      "items": [
+        "When you complete a Lost Fragment you can now say what kind of cell it is, if you can tell.",
+        "Lost Fragments has its own instructions. They open the first time you play, and the ? button opens them again.",
+        "Folding the Cell Library tabs now puts the tab's name in the title, for example Cell Library: Lost Fragments.",
+        "The Teleport complete card says Your Cell and sits over the middle of the 3D view."
+      ]
+    },
+    {
+      "at": "2026-11-20T20:38:00Z",
+      "title": "Lost Fragments are here",
+      "items": [
+        "Lost Fragments is open to everyone who can edit Retina: pieces of the retina nobody has traced yet, in the Cell Library and on the Play card.",
+        "Pick one, fix its splits and merges, check every end, and put the crosshairs inside it. Each one counts as a completed cell.",
+        "Claim a fragment to hold it for you while you work on it.",
+        "When we complete 500 Lost Fragments together, there is a party. The tab counts down how many to go."
+      ]
+    },
+    {
+      "at": "2026-11-20T20:34:00Z",
+      "title": "Other players' activity, no 3D note",
+      "items": [
+        "On another player's profile, the last 14 days chart now shows their activity, not yours.",
+        "The Updating the 3D shape note after a cut or merge is gone."
+      ]
+    },
+    {
+      "at": "2026-11-20T18:04:00Z",
+      "title": "Quicker Jump, no stuck 3D pill",
+      "items": [
+        "The Training Sim score bar flashes with one bolt of lightning when your new score is in.",
+        "Pressing Jump to next spot while your score is still being worked out no longer takes ages: it waits for the score, then finds the spot.",
+        "Updating the 3D shape no longer sits at 98% when a last piece never arrives. It goes once loading stops."
+      ]
+    },
+    {
+      "at": "2026-11-20T17:53:00Z",
+      "title": "Pinned messages and notifications",
+      "items": [
+        "The pinned message at the top of chat now shows up to three lines, so longer notes from the team can be read in full.",
+        "The × that closes Notifications now sits in the panel's top right corner and says what it does when you point at it."
+      ]
+    },
+    {
+      "at": "2026-11-20T17:42:00Z",
+      "title": "Profile glows and tabs",
+      "items": [
+        "The glow behind each Achievement on a profile now matches its art: purple for Days helping science, gold for Edits.",
+        "The profile's tabs show Pyr's own icons instead of emoji, with the neuron trophy for the Trophy Case."
+      ]
+    },
+    {
+      "at": "2026-11-20T17:38:00Z",
+      "title": "Fold the Cell Library tabs",
+      "items": [
+        "An arrow at the top of the Cell Library's tabs folds them away, so the header just names the tab you are on. Press All tabs to bring them back."
+      ]
+    },
+    {
+      "at": "2026-11-20T17:36:00Z",
+      "title": "Datasets Unlocked, dated",
+      "items": [
+        "Under each emblem in Datasets Unlocked is the date you unlocked it, or the year for FlyWire and BANC.",
+        "Everyone who helped proofread CA3, the mouse hippocampus, has a CA3 emblem.",
+        "Drag the emblems to put them in the order you like."
+      ]
+    },
+    {
+      "at": "2026-11-20T17:26:00Z",
+      "title": "A Training Sim box that fits",
+      "items": [
+        "While the Training Sim checks your edits, lightning runs along the score bar and strikes when your new score is in.",
+        "The box fits its contents as they change, so it grows when Highlight opens and shrinks back after.",
+        "Slim and expanded each remember the width you give them.",
+        "Teleport to a new cell no longer brings the Play button up over the box."
+      ]
+    },
+    {
+      "at": "2026-11-20T17:12:00Z",
+      "title": "A new Settings layout",
+      "items": [
+        "Settings is now one easy column, with a list of sections on the left, a search box, and a Changed filter that shows only what you have changed.",
+        "The text in Settings is larger.",
+        "Server status is now one line at the top of Profile, Datasets, and opens by itself if a server is slow or down."
+      ]
+    },
+    {
+      "at": "2026-11-20T16:47:00Z",
+      "title": "See the 3D shape update, and server status",
+      "items": [
+        "After a cut or merge, a small note shows while the new 3D shape loads. Your edit is already saved. You can drag the note anywhere.",
+        "Profile, Datasets now has Server status: whether the lab servers for Retina, the Sandbox and MEC are OK, slow or down.",
+        "View all on Special Awards in your profile now opens the Trophy Case, like the other rows.",
+        "Nurro keeps his answers shorter."
+      ]
+    },
+    {
+      "at": "2026-11-20T16:45:00Z",
+      "title": "The Training Sim box powers on",
+      "items": [
+        "The Training Sim box powers on like a screen when it opens, and powers off when you close it.",
+        "Keep working and Complete and Review on the finish screen have the same circuit chip edge as Jump.",
+        "With the light bulb showing, Jump and Complete are balanced so the row looks even.",
+        "The finish screen buttons stay on one line, even on a small screen."
+      ]
+    },
+    {
+      "at": "2026-11-20T16:36:00Z",
+      "title": "Favorites open in the Trophy Case",
+      "items": [
+        "Clicking a favorite Achievement in your profile, special ones included, now opens the Trophy Case right at it."
+      ]
+    },
+    {
+      "at": "2026-11-20T16:13:00Z",
+      "title": "Nurro flies by",
+      "items": [
+        "All day today, Nurro flies across the page once an hour to celebrate Datasets Unlocked.",
+        "Click a player's dataset line in chat to open their profile at their Datasets Unlocked row."
+      ]
+    },
+    {
+      "at": "2026-11-20T15:26:00Z",
+      "title": "Training Sim buttons line up",
+      "items": [
+        "With the light bulb showing, Jump to next spot sits centered over Complete and Review."
+      ]
+    },
+    {
+      "at": "2026-11-20T14:53:00Z",
+      "title": "A sharper Training Sim box",
+      "items": [
+        "Play shows a lightning search across the button the moment you click it, and it strikes when your cell is up.",
+        "Jump to next spot and Complete and Review have clean faces with a small circuit chip around their edges.",
+        "Jump's lightning runs from pad to pad and stops at the light bulb, which now sits in Jump like a key.",
+        "The open hint has its words across the top, with Show me on the right under the fold arrow.",
+        "What you still have to merge in and cut off reads in red.",
+        "Teleport to a new cell has the same shape as Play, with lightning on click."
+      ]
+    },
+    {
+      "at": "2026-11-20T14:45:00Z",
+      "title": "Steadier merging and scrolling",
+      "items": [
+        "Clear in Merge Mode now also removes a red dot left by a first point placed outside the data.",
+        "The bottom bar and the TODO legend no longer jump up while a cut or merge is being sent.",
+        "With folders, the Segments panel now keeps its place when you switch tabs and come back."
+      ]
+    },
+    {
+      "at": "2026-11-20T13:50:00Z",
+      "title": "More screenshots in a report",
+      "items": [
+        "A bug report can now carry up to four screenshots, so you can show what happened before and after."
+      ]
+    },
+    {
+      "at": "2026-11-20T13:08:00Z",
+      "title": "An easier to read streak and a tidier Segments panel",
+      "items": [
+        "The day count in your streak flame is now dark against the fire, so it is easy to read.",
+        "On a short screen, the Segments panel no longer shows two scrollbars side by side or cuts off the edge of the list."
+      ]
+    },
+    {
+      "at": "2026-11-20T03:17:00Z",
+      "title": "A faster Cell Library",
+      "items": [
+        "The Cell Library does much less work when it opens and updates, so it stays quick even with thousands of cells and many of your own claims."
+      ]
+    },
+    {
+      "at": "2026-11-20T03:01:00Z",
+      "title": "Datasets Unlocked arrives Nov 20",
+      "items": [
+        "At 10 am Eastern on Nov 20, your profile shows an emblem for each dataset you have unlocked: the Retina, MEC, FlyWire and BANC.",
+        "Join us in chat then for the Datasets Unlocked ceremony."
+      ]
+    },
+    {
+      "at": "2026-11-20T02:50:00Z",
+      "title": "A bigger streak flame, and a faster Mine list",
+      "items": [
+        "Your streak in the top bar is now a bigger flame with the number of days inside it in gold. The flame grows as the number gets longer.",
+        "The Mine list in the Cell Library no longer freezes the page for a few seconds when you have finished many cells."
+      ]
+    },
+    {
+      "at": "2026-11-20T00:46:00Z",
+      "title": "Datasets Unlocked on your profile",
+      "items": [
+        "Your profile now shows the datasets you have unlocked, each with its own emblem, under your favorite Achievement.",
+        "The buttons at the top of your notifications are bigger and easier to read."
+      ]
+    },
+    {
+      "at": "2026-11-20T00:36:00Z",
+      "title": "A lighter Training Sim box",
+      "items": [
+        "Jump to next spot shows a little search running across the button while it looks, and lights up when it finds the spot.",
+        "The hint folds into a small light bulb beside Jump. Click the bulb to read the hint and use Show me.",
+        "The Training Sim icon no longer has a box around it.",
+        "More pieces that the finished cell never checked now count as neither right nor wrong, so fewer good merges are called wrong."
+      ]
+    },
+    {
+      "at": "2026-11-20T00:36:00Z",
+      "title": "Play waits for the tour",
+      "items": [
+        "New players see the Play button once they have finished the starship tour and closed the tutorials, so it no longer appears in the middle of the tour."
+      ]
+    },
+    {
+      "at": "2026-11-20T00:20:00Z",
+      "title": "A shorter cell bar",
+      "items": [
+        "The cell bar's button now says + Annotation, so the bar stays on one line.",
+        "A cell you claimed now says My cell."
+      ]
+    },
+    {
+      "at": "2026-11-19T23:13:00Z",
+      "title": "Safer names, invites and shared notes",
+      "items": [
+        "If you use an invite that was sent to a different email, an admin now checks it is you before letting you in.",
+        "You can no longer change your name to one another player already uses.",
+        "You can remove only the help requests and tags you made yourself. Anyone can still mark a help request as solved."
+      ]
+    },
+    {
+      "at": "2026-11-19T23:07:00Z",
+      "title": "Clear removes stray merge dots, and a place in line after a reload",
+      "items": [
+        "Clear in the Merge Queue now also removes leftover red merge dots that stayed on the screen with nothing queued.",
+        "If you reload partway through a tutorial while every practice cell is in use, you now get a place in line, and your cell loads by itself when it is your turn."
+      ]
+    },
+    {
+      "at": "2026-11-19T22:36:00Z",
+      "title": "Training Sim stops calling good merges wrong",
+      "items": [
+        "The Training Sim no longer calls a merge wrong when the finished cell simply never placed that piece. Most of those merges were right.",
+        "Pieces the finished cell never placed no longer count as wrong parts, in your score, in Show me or in Jump. Some cells showed dozens of wrong parts that were really one.",
+        "A failed merge left over in your Merge Queue from an earlier visit goes away on its own once those two pieces are already one cell."
+      ]
+    },
+    {
+      "at": "2026-11-19T21:13:00Z",
+      "title": "A tidier Training Sim box",
+      "items": [
+        "The Training Sim hint folds to one line. Click it to read it all and use Show me, and Pyr remembers which way you left it.",
+        "Merge and Cut in the box look like the rest of the box, and light up blue while their mode is on.",
+        "Cut mode is blue in the box, like the cut bar.",
+        "After a page refresh, the box finds your cell again instead of saying it is not on screen.",
+        "On Standby the box shows only its note and its button.",
+        "A merge that adds part of your cell now reads Good merge.",
+        "Jump to next spot no longer sends you back to a spot you just fixed."
+      ]
+    },
+    {
+      "at": "2026-11-19T19:19:00Z",
+      "title": "Cilia Quests on your profile",
+      "items": [
+        "Your profile has a Cilia Quests card with your Quests today, this week and all time.",
+        "It shows your place on the Quests leaderboard, such as 2nd of 8 this week, and a bar to your next Quest milestone.",
+        "Quests leaderboard opens the leaderboard right on the Quests tab."
+      ]
+    },
+    {
+      "at": "2026-11-19T16:50:00Z",
+      "title": "No extra strip under the cut and merge bar",
+      "items": [
+        "In cut and merge mode, the extra strip of key names under the bar is gone again, in every browser."
+      ]
+    },
+    {
+      "at": "2026-11-19T16:29:00Z",
+      "title": "Check marks on finished tutorials, and a blue merge bar",
+      "items": [
+        "In the tutorials menu, a green check mark now follows each tutorial you have finished.",
+        "The merge bar is blue now, like the cut bar.",
+        "When your browser tab runs low on memory, Pyr frees some space and reloads the images by itself, so 2D and 3D should no longer stay blank until you refresh."
+      ]
+    },
+    {
+      "at": "2026-11-19T15:53:00Z",
+      "title": "A clearer cut bar, and the Δ menu on a right click hold",
+      "items": [
+        "In cut mode the bar stays blue the whole time, and the side you are placing is the one lit up solid, red or blue.",
+        "The button beside it now says what G does: Place blue, or Place red.",
+        "Hold the right mouse button still on a cell for half a second to open its Δ menu, without finding it in the segment list.",
+        "Your segment list keeps its place when you come back from the Annotations tab, instead of jumping around.",
+        "When two merge points are too far apart, the game now says so in plain words: click both pieces right where they touch."
+      ]
+    },
+    {
+      "at": "2026-11-19T14:56:00Z",
+      "title": "A quieter Training Sim box",
+      "items": [
+        "The note about cutting off wrong parts has moved from the box into its info button."
+      ]
+    },
+    {
+      "at": "2026-11-19T14:43:00Z",
+      "title": "Your profile on a laptop",
+      "items": [
+        "On laptop screens, Cells completed, Edits and Days helping science sit side by side as cards, each with its bar to the next Achievement.",
+        "Your name comes first, with Special Awards and Cells identified on one line under it.",
+        "Time on Quests now counts Super Quests inside All MEC Quests, since Super Quests are MEC Quests."
+      ]
+    },
+    {
+      "at": "2026-11-19T14:36:00Z",
+      "title": "A smaller Training Sim box, and an easier Jump",
+      "items": [
+        "Jump to next spot now has its own full row, and it glows once after a good merge or cut.",
+        "Highlight folds behind a button next to Save and Skip Cell, and Pyr remembers whether you keep it open.",
+        "The note under Save fits on one line.",
+        "Score changes read to the tenth, so a +15 no longer shows as +14.9999.",
+        "If you make the box smaller, it scrolls, so nothing gets cut off."
+      ]
+    },
+    {
+      "at": "2026-11-19T01:51:00Z",
+      "title": "The Training Sim keeps track of your cell",
+      "items": [
+        "After a run of merges, the Training Sim box no longer gets stuck on Standby: it finds your cell again on its own.",
+        "When your Merge is high but nothing is cut yet, the box tells you that cutting off the wrong parts is what will raise your Match score."
+      ]
+    },
+    {
+      "at": "2026-11-18T21:36:00Z",
+      "title": "Shorter nucleus step",
+      "items": [
+        "The Advanced tutorial's nucleus step is shorter."
+      ]
+    },
+    {
+      "at": "2026-11-18T21:29:00Z",
+      "title": "Smoother Advanced tutorial",
+      "items": [
+        "In the Render step, the settings light up one at a time, and each slider moves once on its own to show what it does.",
+        "Glowing buttons on the top bar now glow all the way around.",
+        "The nucleus step says what to do if the whole cell comes in instead of just its nucleus."
+      ]
+    },
+    {
+      "at": "2026-11-18T21:13:00Z",
+      "title": "Opening on your cells again",
+      "items": [
+        "Pyr no longer opens on an empty view with no cells. A view with no cells is never kept as where you left off.",
+        "The Training Sim pin is a little smaller."
+      ]
+    },
+    {
+      "at": "2026-11-18T21:00:00Z",
+      "title": "Side panel button always opens",
+      "items": [
+        "The side panel button at the top right now opens the cells panel even when no layer is selected. Before, it sometimes did nothing."
+      ]
+    },
+    {
+      "at": "2026-11-18T16:14:00Z",
+      "title": "A faster Jump in the Training Sim",
+      "items": [
+        "Jump finds the next spot much faster: the Training Sim looks it up while you work.",
+        "Jump and Review now take you to a slice with an image, so the 2D view no longer goes black.",
+        "The Jump pin stays still again, big and drawn over your cell.",
+        "New Merge and Cut buttons in the Training Sim box turn those modes on and off, just like the M and C keys.",
+        "A wrong part you cut off now counts as cut off, even when a small stub of it stays on your cell.",
+        "After a cut, the old copy of your cell no longer stays on screen over the new one."
+      ]
+    },
+    {
+      "at": "2026-11-18T15:13:00Z",
+      "title": "Easier to spot pins, clearer mark questions",
+      "items": [
+        "In the Training Sim, the pin that shows where to look is bigger, drawn over the cell, and beats like a heart.",
+        "When you remove a segment that has marks on it, the question now shows that segment in its own color with its number, and Show takes you to the marks before you decide.",
+        "That question also comes up faster."
+      ]
+    },
+    {
+      "at": "2026-11-18T14:55:00Z",
+      "title": "Every merge counts in the Training Sim",
+      "items": [
+        "Every missing piece you merge in now adds to your Merge score, even a tiny one, so each good merge moves the number.",
+        "The Match score and Merge show tenths of a percent."
+      ]
+    },
+    {
+      "at": "2026-11-17T22:15:00Z",
+      "title": "Fly the Starship Tour again",
+      "items": [
+        "Want to see the Starship tour again? Open the menu at the top right and pick Starship Tour, just under Site Tour."
+      ]
+    },
+    {
+      "at": "2026-11-17T22:08:00Z",
+      "title": "A new Play button",
+      "items": [
+        "The Play button is now a bright teal key with a glass label.",
+        "Press it and it launches with a flash, rings of light and a comet along the label.",
+        "While your cell loads, it says Teleporting until you arrive."
+      ]
+    },
+    {
+      "at": "2026-11-17T22:06:00Z",
+      "title": "Closer 2D in the tutorials",
+      "items": [
+        "In the Merge and Cut tutorials, the 2D images now zoom in close on the spot each step points at.",
+        "The 2D cut steps remind you that Ctrl and the mouse wheel zoom the 2D images."
+      ]
+    },
+    {
+      "at": "2026-11-17T21:59:00Z",
+      "title": "The tour rocket lands",
+      "items": [
+        "The rocket by the chat box is retired now that the new tour is done. Thank you to everyone who flew it and sent feedback!",
+        "New players now start the tour only after the sign in box closes, so it never plays hidden behind it."
+      ]
+    },
+    {
+      "at": "2026-11-17T21:53:00Z",
+      "title": "Clearer Cut tutorial",
+      "items": [
+        "The Cut tutorial now says to Ctrl+Click the branch right next to each gem, not the gem itself."
+      ]
+    },
+    {
+      "at": "2026-11-17T21:44:00Z",
+      "title": "Keyboards and the Merge glow",
+      "items": [
+        "Letter shortcuts now follow the letter printed on your key, so M merges and C cuts on French and other keyboards too.",
+        "In the Merge tutorial, the Merge icon on the top bar glows again while the box asks you to turn it on."
+      ]
+    },
+    {
+      "at": "2026-11-17T19:06:50Z",
+      "title": "Training Sim score on your profile",
+      "items": [
+        "Your Training Sim accuracy now sits on its own line above Cells completed, so your counts and Achievements stay in their places.",
+        "Once you can edit the Retina, the Training Sim score no longer shows on your profile."
+      ]
+    },
+    {
+      "at": "2026-11-17T18:40:17Z",
+      "title": "Sections and scale bar restyled",
+      "items": [
+        "The Sections switch in the 3D view and the scale bar now match the rest of Pyr: dark rounded chips with a cyan tick box and a thin cyan bar."
+      ]
+    },
+    {
+      "at": "2026-11-17T18:16:32Z",
+      "title": "Sections slider on hover",
+      "items": [
+        "In the 3D view, the slider for how solid the sections are now shows only when you hover on Sections, so it stays out of the way."
+      ]
+    },
+    {
+      "at": "2026-11-17T17:28:00Z",
+      "title": "Training Sim touch ups",
+      "items": [
+        "Jump in the Training Sim now always takes you to a spot on your own cell, never out into empty space.",
+        "Getting your cell ready shows Pyr's glowing neuron while your cell loads.",
+        "The info boxes in the Training Sim give each term its own heading, so they are easier to read."
+      ]
+    },
+    {
+      "at": "2026-11-17T17:00:00Z",
+      "title": "The Training Sim",
+      "items": [
+        "The Sandbox is now the Training Sim. Press Play and a box scores your cell as you work, against a proofread copy of the same cell.",
+        "Merge counts the missing pieces you add back, and Cut counts the wrong parts you cut off. Every cell starts at 0% for you.",
+        "Jump takes you to the next spot that needs fixing, and Complete and Review shows what you missed in gold.",
+        "A colored bar on the box shows what a Ctrl+click does: blue for Merge, red for Cut, green for Highlight.",
+        "Mark where you have been with Checked and Come back, and the 2D view opens beside the 3D when you play.",
+        "Your Training Sim accuracy shows on your profile and on your Cell complete card.",
+        "When you skip a sim cell you can say why, and the Pyr team reads it."
+      ]
+    },
+    {
+      "at": "2026-11-17T16:43:00Z",
+      "title": "A simpler beta request form",
+      "items": [
+        "The beta request form now just asks for your email, the best one to reach you."
+      ]
+    },
+    {
+      "at": "2026-11-17T16:38:00Z",
+      "title": "Your active cell",
+      "items": [
+        "In the Cell Library, the cell you are working on now has a green Active tag by its name, so you always know which cell Save view saves to."
+      ]
+    },
+    {
+      "at": "2026-11-17T16:31:00Z",
+      "title": "Quest instructions, Highlight box",
+      "items": [
+        "While playing Cilia Quests, a small i button on the play bar opens the quest instructions.",
+        "The Highlight box moves out of the way when it would sit under the Cell Library.",
+        "The slim Highlight strip is easy to move: drag it by the grip at its left end, or by any part that is not a button."
+      ]
+    },
+    {
+      "at": "2026-11-17T16:04:00Z",
+      "title": "Merges that worked no longer say failed",
+      "items": [
+        "When a merge went through but the server was slow to say so, the Merge Queue could still mark it failed. Pyr now checks the cell, and a merge that worked shows as done."
+      ]
+    },
+    {
+      "at": "2026-11-17T14:52:00Z",
+      "title": "Play button setting, claiming fixed",
+      "items": [
+        "The Settings switch for the Play button is now called Play button on the 2D view. Turning it off keeps the 2D view clear, and you can still start playing from the Cell Library.",
+        "Claim a new cell and Skip pass over a cell someone else already holds and claim the next one, instead of stopping with This cell is already claimed."
+      ]
+    },
+    {
+      "at": "2026-11-16T18:55:00Z",
+      "title": "Faster cut points",
+      "items": [
+        "Cut points now appear the moment you Ctrl+click, even on very big cells."
+      ]
+    },
+    {
+      "at": "2026-11-16T17:40:00Z",
+      "title": "Achievements from chat",
+      "items": [
+        "Clicking an Achievement someone earned in chat now opens their Trophy Case right at that Achievement."
+      ]
+    },
+    {
+      "at": "2026-11-16T16:59:00Z",
+      "title": "Nurro knows more",
+      "items": [
+        "Nurro now answers in the language you write in, and offers your browser's language once.",
+        "Nurro knows about folders, Hunts, getting your 2D and 3D views back, Log out, asking for edit access and more.",
+        "Nurro now learns about each change to Pyr as soon as it goes live."
+      ]
+    },
+    {
+      "at": "2026-11-16T16:36:00Z",
+      "title": "Clearer reports, steadier lists",
+      "items": [
+        "The report form now opens with room for details, so you can say what happened and what you expected.",
+        "The segment list now appears right where you left it when you come back to a layer, instead of scrolling down to it."
+      ]
+    },
+    {
+      "at": "2026-11-16T16:26:00Z",
+      "title": "A Starship welcome",
+      "items": [
+        "New players now start with a short Starship tour of a real neuron, then Get Started."
+      ]
+    },
+    {
+      "at": "2026-11-16T16:03:00Z",
+      "title": "A short page address",
+      "items": [
+        "The page address is now a short code instead of your whole view, so it no longer weighs down your browser or its history.",
+        "Your view is kept in your own browser, so a reload, a reopened tab or a browser restart still brings it back.",
+        "To send a view to someone, use the Share button: it copies a short link that works anywhere.",
+        "Switching to a dataset picks up where you left off there. To open a dataset fresh instead, pick what a switch opens in Settings > Switching datasets."
+      ]
+    },
+    {
+      "at": "2026-11-16T14:58:00Z",
+      "title": "New keys and steadier panels",
+      "items": [
+        "A new layer is now Shift+N instead of N, so it is no longer pressed by mistake next to M. Settings, Merging lets you choose N, Alt+N or no key.",
+        "The Lantern moves to Ctrl+L (Cmd+L on a Mac).",
+        "The segment list keeps its place when you switch tabs or layers and come back.",
+        "The cut bar, the chat and the TODO, PROOFREAD, TYPED, DONE bar no longer jump up for a moment while a cut is sent."
+      ]
+    },
+    {
+      "at": "2026-11-16T14:25:00Z",
+      "title": "Start at the base of the cilium",
+      "items": [
+        "Cilia Quest Training: when you trace the cilium, the view now starts right at its base, where the line begins, with a Start here marker."
+      ]
+    },
+    {
+      "at": "2026-11-15T05:26:00Z",
+      "title": "Lighter on your browser history",
+      "items": [
+        "Pyr no longer fills your browser history with copies of the view while you work, which could make the history very large in Firefox.",
+        "Extension Sandbox: a cell that could not be put back to its start is retired, and the cells are now numbered 1 to 8."
+      ]
+    },
+    {
+      "at": "2026-11-15T01:42:00Z",
+      "title": "Time on Quests: MEC Quests",
+      "items": [
+        "In Time on Quests on your profile and in Dataset Stats, the first column is now called MEC Quests, so it is easy to tell apart from Cilia Quests. Cilia Quests are not timed; how many you finished is under Scout Report, Quests."
+      ]
+    },
+    {
+      "at": "2026-11-14T21:30:00Z",
+      "title": "A lighter Pyr when many people play at once",
+      "items": [
+        "Joining, leaving and finished cells now reach chat as one small message each, instead of every open tab hearing every player's check-in each minute. Chat stays quick as more people come online.",
+        "Pyr asks the lab's servers less after each edit: only the claims on your screen are looked up, and a cell's status is no longer asked about twice on the Retina.",
+        "Tabs in the background do less: chat checks less often there, and the radio and layer names wait until you come back.",
+        "Pasting a long list of cells, placing marks on a big MEC cell, and leaving the Cell Library open all do less work, so the page stays smoother.",
+        "If the page ever freezes, the report you send now says whether drawing the view was the slow part, so freezes are easier to track down."
+      ]
+    },
+    {
+      "at": "2026-11-14T21:01:00Z",
+      "title": "Your cell is never an empty screen",
+      "items": [
+        "When the view saved with your cell does not show it, Play now opens your cell at its cell body instead of leaving you on an empty screen."
+      ]
+    },
+    {
+      "at": "2026-11-14T20:18:00Z",
+      "title": "Practice cells repair",
+      "items": [
+        "Practice cells that got stuck can be put back to their start again, so a missing Extension Sandbox cell returns to the rotation."
+      ]
+    },
+    {
+      "at": "2026-11-14T20:10:00Z",
+      "title": "Stop playing on MEC",
+      "items": [
+        "While playing on MEC or the Sandbox, a small square button beside the Play pill in the top bar stops playing. Your cell stays yours and the full Cell Library comes back."
+      ]
+    },
+    {
+      "at": "2026-11-14T19:58:00Z",
+      "title": "Your cell opens where you claimed it",
+      "items": [
+        "A cell you claim now always remembers its own dataset, so opening it can no longer take you to a different one, such as Retina instead of MEC."
+      ]
+    },
+    {
+      "at": "2026-11-14T19:36:00Z",
+      "title": "MEC: Axon complete and Cell complete, counted apart",
+      "items": [
+        "On MEC, finishing a cell as Axon complete is now recorded as an axon, and Complete as the whole cell. Both still count as one completed cell.",
+        "Your MEC card in Profile > Datasets and the Now entering card show how many were whole cells and how many were axons.",
+        "Finishing a cell as Axon complete now gets its own celebration, and the Cell Library labels the cell axon complete.",
+        "An axon-complete cell can be finished as the whole cell later with Mark as Proofread. It stays one cell and becomes a whole cell, in your counts and in the sheet."
+      ]
+    },
+    {
+      "at": "2026-11-14T18:11:12Z",
+      "title": "Extension Sandbox fixes",
+      "items": [
+        "In the Extension Sandbox, the \"Place the merge points for me\" button shows up again.",
+        "When the cell you go back to is not free, the box now says so and tells you which cell you have instead."
+      ]
+    },
+    {
+      "at": "2026-11-14T18:10:00Z",
+      "title": "Play stays on MEC",
+      "items": [
+        "Play on MEC now waits to hear that you have access before picking your cell, so a player just let into MEC is no longer sent to a Retina cell instead."
+      ]
+    },
+    {
+      "at": "2026-11-14T14:55:00Z",
+      "title": "Less lag after removing a segment",
+      "items": [
+        "With thousands of annotation points open, removing a segment no longer freezes the page for seconds while Pyr checks which marks were on it."
+      ]
+    },
+    {
+      "at": "2026-11-14T14:37:00Z",
+      "title": "Your cell count, and a steadier MICrONS tour",
+      "items": [
+        "The message after you complete a cell now counts the cell you just finished, so its total matches your real count.",
+        "In the MICrONS part of the Starship tour, scrolling and dragging now zoom and turn around the cell, not a point behind the text box.",
+        "The tour starts closer in on a cell and its partner, the scan box no longer covers the text box, and a double-click no longer hides the tour's cells."
+      ]
+    },
+    {
       "at": "2026-11-13T22:08:00Z",
       "title": "The Starship stays in view",
       "items": [
