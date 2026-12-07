@@ -150,8 +150,9 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
   .nge-forest-bar .nge-forest-sub, .nge-forest-bar .nge-forest-gap { display: none; }
   .nge-forest-head { margin-bottom: 0.5em; }
   .nge-forest-bar--folded .nge-forest-head { margin-bottom: 0; }
-  .nge-forest-bar .nge-forest-days { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 2px; scrollbar-width: thin; }
-  .nge-forest-bar .nge-forest-days button { flex: 0 0 auto; min-width: 2em; height: 2em; font-size: 0.88em; }
+  /* the days stay whole and in rows, only smaller: one sliding line squashed them behind a scrollbar (report 716's picture; Ames 2026-12-07: "that bottom bar is NO GOOD") */
+  .nge-forest-bar .nge-forest-days { gap: 0.3em; }
+  .nge-forest-bar .nge-forest-days button { min-width: 2.2em; height: 2.2em; font-size: 0.86em; }
   .nge-forest-bar { max-width: min(64em, calc(100vw - 24px)); }
 }
 .nge-forest-title { font: 700 1.15em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #fff; text-shadow: 0 0 1em rgba(126, 210, 255, 0.65); }
