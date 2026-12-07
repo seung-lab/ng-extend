@@ -592,3 +592,7 @@ body.nge-calm .nge-tut-glow-ring { animation: none !important; box-shadow: inset
 /* Cilia Quest 2 Training (tutorial-cilia2.ts): the four answers with their keys. */
 .nge-c2-key { display: inline-block; min-width: 1.5em; margin-right: 6px; padding: 0 4px; border: 1px solid rgba(126, 224, 255, 0.45); border-radius: 4px; font: inherit; font-size: 0.85em; text-align: center; color: #9fe9ff; background: rgba(126, 224, 255, 0.08); }
 .nge-c2-row { margin-top: 8px; }
+
+/* Cilia Quest 2 Training: the quest's own box inside a training step. */
+.nge-c2-box { margin: 10px -6px 6px; }
+.nge-c2-box .nge-cc { margin: 0; }

@@ -110,6 +110,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
   context.on('page', p => { if (p !== page) p.close().catch(() => {}); });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e).slice(0, 200) + ' @ ' + String(e.stack || '').split('\n').slice(1, 6).join(' ').replace(/http:\S*\//g, '').slice(0, 400)));
+  if (process.env.DEBUG) page.on('console', m => { if (/c2|error/i.test(m.text())) console.log('  console: ' + m.text().slice(0, 300)); });
   const identity = () => page.evaluate(() => {
     const pinia = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia, login = pinia._s.get('login'), pb = pinia._s.get('proofreadingBackend');
     if (login && Array.isArray(login.sessions) && !login.sessions.length) login.sessions.push({ name: 'Test Player', email: 't@example.org', hostname: 'test' });
@@ -144,56 +145,66 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     // Its Instructions name its own training.
     await page.click('.nge-aq-info:has-text("Instructions")'); await page.waitForSelector('.nge-qi');
     check('the Instructions point to Cilia Quest 2 Training', /Try Cilia Quest 2 Training/.test(await page.textContent('.nge-qi')));
+    // A player who was in 3D only (Ames 2026-12-07: "this needs to open split screen").
+    await page.evaluate(() => window.viewer.layout.restoreState('3d'));
     await page.click('.nge-qi a[data-nge-action="tutorial"]');
     await page.waitForSelector('.introductionStep button.next', { timeout: 15000 }); await page.waitForTimeout(1200);
     check('the link starts Cilia Quest 2 Training, not the first one', /computer model has already looked/.test(await box()), (await box()).slice(0, 120));
     await shot('t0-intro');
     await next();
-    check('a cell opens with two light blue predictions and three empty layers', await layerPoints('Predicted centrioles') === 2 && await layerPoints('Basal body') === 0 && await layerPoints('Daughter centriole') === 0 && await layerPoints('Cilium centerline') === 0, [await layerPoints('Predicted centrioles'), await layerPoints('Basal body')]);
-    await page.waitForTimeout(1500); await shot('t1-predictions');
-    await page.click('.introductionStep [data-nge-c2-go="demo:0"]'); await page.waitForTimeout(1500);
-    { const p = await z(); check('a click on Prediction 1 goes to it', Math.abs(p[0] - 18833.5) < 1 && Math.abs(p[1] - 24171.5) < 1, p); }
-    await next();
-    check('the first check shows the quest\u2019s four answers', JSON.stringify(await page.locator('.introductionStep [data-nge-c2-pick]').evaluateAll(b => b.map(x => x.dataset.ngeC2Pick))) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
+    { const t = await box(); check('it says what a centriole is before any question', [/tiny barrel/, /gray ring/, /two short gray bars/, /closer to the cell.s surface/, /Nothing is attached/].map(r => r.test(t)).every(Boolean), [/tiny barrel/, /gray ring/, /two short gray bars/, /closer to the cell.s surface/, /Nothing is attached/].map(r => r.test(t)).join() + t.slice(-300)); }
+    await page.click('.introductionStep [data-nge-c2-diff]'); await page.waitForTimeout(700);
+    check('See them on real EM opens the quest’s own What’s the difference? card', await page.locator('.nge-cd').count() === 1);
+    await shot('t1-what');
+    await page.click('.nge-cd-x'); await page.waitForTimeout(300);
+    check('the card closes', await page.locator('.nge-cd').count() === 0);
+    await next(); await page.waitForTimeout(3200);
+    check('then the lab’s Cilium annotated cell, with all three marked', await layerPoints('Basal body') === 1 && await layerPoints('Daughter centriole') === 1 && await layerPoints('Cilium centerline') === 1 && await layerPoints('Predicted centrioles') === -1);
+    check('it opens split screen from 3D only', await page.evaluate(() => JSON.stringify(window.viewer.layout.toJSON())) === '"xy-3d"', await page.evaluate(() => JSON.stringify(window.viewer.layout.toJSON())));
+    await page.click('.introductionStep [data-nge-c2-go="shown:daughter"]'); await page.waitForTimeout(1500);
+    { const p = await z(); check('a click on Daughter centriole goes to it', Math.abs(p[0] - 17340.5) < 1.1 && Math.abs(p[1] - 26123.5) < 1.1, p); }
+    await shot('t2-example');
+    await next(); await page.waitForTimeout(1500);
+    if (process.env.DEBUG) console.log('  debug: ' + JSON.stringify(await page.evaluate(() => ({ ph: document.querySelectorAll('[data-nge-c2-box]').length, inStep: document.querySelectorAll('.introductionStep [data-nge-c2-box]').length, cc: document.querySelectorAll('.nge-cc').length, html: (document.querySelector('[data-nge-c2-box]') || {}).outerHTML, pos: Array.from(window.viewer.navigationState.position.value) }))));
+    const pills = () => page.locator('.introductionStep .nge-cc .nge-cc-pill').evaluateAll(b => b.map(x => x.textContent.trim()));
+    const stepNow = () => page.evaluate(() => (document.querySelector('.introductionStep .nge-cc .nge-cc-step.now') || {}).dataset?.step || '');
+    check('the practice cell shows the real quest box, with its four answers', JSON.stringify((await pills()).slice(0, 4)) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']) && await layerPoints('Predicted centrioles') === 2 && await layerPoints('Basal body') === 0, await pills());
+    check('the box is on C1, with C1, C2 and Cilium in its bar', await stepNow() === '1' && await page.locator('.introductionStep .nge-cc .nge-cc-step').count() === 3, await stepNow());
     { // Pyr flies there and flips through the slices.
-      const zs = new Set(); for (let i = 0; i < 30; i++) { zs.add(Math.round((await z())[2] * 2) / 2); await page.waitForTimeout(130); }
-      check('Pyr flips through the slices of the prediction', zs.size >= 4, [...zs].join(','));
+      const zs = new Set(); for (let i = 0; i < 40; i++) { zs.add(Math.round((await z())[2] * 2) / 2); await page.waitForTimeout(130); }
+      check('Pyr flies to C1 and flips through its slices', zs.size >= 4, [...zs].join(','));
     }
     await page.click('.introductionStep button.next'); await page.waitForTimeout(500);
-    check('Next waits for an answer', /does it grow from this one/.test(await box()), (await box()).slice(0, 80));
-    await page.click('.introductionStep [data-nge-c2-pick="Basal body"]'); await page.waitForTimeout(300);
-    check('a wrong answer gets a hint, not a pass', /Not this one/.test(await box()) && await page.locator('.introductionStep .nge-cq-choice--wrong').count() === 1);
-    await shot('t2-wrong');
-    await page.keyboard.press('2'); await page.waitForTimeout(400);
-    check('key 2 answers Daughter, and it is right', /Right!/.test(await box()) && await page.locator('.introductionStep .nge-cq-choice--right').count() === 1, (await box()).slice(-200));
-    check('Pyr puts the point in the Daughter centriole layer', await layerPoints('Daughter centriole') === 1, await layerPoints('Daughter centriole'));
-    await page.waitForTimeout(600); await shot('t2-right');
-    await next();
-    check('the second check keeps the first answer in its layer', await layerPoints('Daughter centriole') === 1 && /prediction 2/i.test(await box()));
-    await page.keyboard.press('1'); await page.waitForTimeout(400);
-    check('key 1 answers Basal body, and it is right', /Right!/.test(await box()) && await layerPoints('Basal body') === 1);
-    await shot('t3-basal');
-    await next();
-    check('the lab cell opens: no cilium, tell by the surface', /closer to the cell's surface/.test(await box()) && await layerPoints('Predicted centrioles') === 2);
-    await page.click('.introductionStep [data-nge-c2-pick="Unsure"]'); await page.waitForTimeout(300);
-    check('Unsure is not accepted where the surface tells them apart', /can be told apart/.test(await box()));
-    await page.click('.introductionStep [data-nge-c2-pick="Basal body"]'); await page.waitForTimeout(400);
-    check('Basal body is the lab\u2019s answer', /lab's own answer/.test(await box()));
-    await shot('t4-lab');
-    await next();
-    await page.click('.introductionStep [data-nge-c2-pick="Daughter"]'); await page.waitForTimeout(300);
-    check('a guess on the deep pair is not accepted', /When you cannot tell, say so/.test(await box()));
+    check('Next waits for the answers', /real quest box/.test(await box()), (await box()).slice(0, 80));
+    await page.locator('.introductionStep .nge-cc .nge-cc-pill', { hasText: 'Basal body' }).click(); await page.waitForTimeout(400);
+    check('a wrong answer gets a hint, and the box stays on C1', /Not this one/.test(await box()) && await stepNow() === '1' && await layerPoints('Basal body') === 0, [await stepNow(), await layerPoints('Basal body')]);
+    await shot('t3-wrong');
+    await page.keyboard.press('2'); await page.waitForTimeout(500);
+    check('key 2 answers Daughter: right, its point goes in, and the box moves to C2', /Right!/.test(await box()) && await layerPoints('Daughter centriole') === 1 && await stepNow() === '2', [(await box()).slice(-160), await stepNow()]);
+    await page.keyboard.press('1'); await page.waitForTimeout(600);
+    check('key 1 answers Basal body: right, and the box moves on to Cilium', await layerPoints('Basal body') === 1 && /Both checked/.test(await box()) && await stepNow() === 'cilium', [await stepNow(), (await box()).slice(-200)]);
+    await page.waitForTimeout(900); await shot('t4-both');
+    await next(); await page.waitForTimeout(1500);
+    check('the lab cell opens: no cilium, tell by the surface', /closer to the cell's surface/.test(await box()) && await layerPoints('Predicted centrioles') === 2 && await layerPoints('Basal body') === 0);
     await page.keyboard.press('3'); await page.waitForTimeout(400);
-    check('Unsure is right on the deep pair, and puts no point in', /honest answer/.test(await box()) && await layerPoints('Basal body') === 0 && await layerPoints('Daughter centriole') === 0);
-    await shot('t5-unsure');
+    check('Unsure is not accepted where the surface tells them apart', /can be told apart/.test(await box()) && await stepNow() === '1');
+    await page.keyboard.press('1'); await page.waitForTimeout(400);
+    check('Basal body is the lab’s answer for C1', /lab's own answer/.test(await box()));
+    await page.keyboard.press('2'); await page.waitForTimeout(500);
+    check('Daughter for C2, and No cilium is offered', /Both checked/.test(await box()) && await page.locator('.introductionStep .nge-cc .nge-cc-none').count() === 1);
+    await shot('t5-lab');
+    await next(); await page.waitForTimeout(1500);
+    await page.keyboard.press('2'); await page.waitForTimeout(400);
+    check('a guess on the deep pair is not accepted', /When you cannot tell, say so/.test(await box()));
+    await page.keyboard.press('3'); await page.waitForTimeout(500);
+    await page.keyboard.press('3'); await page.waitForTimeout(500);
+    check('Unsure twice is right on the deep pair, and puts no point in', /Both checked/.test(await box()) && await layerPoints('Basal body') === 0 && await layerPoints('Daughter centriole') === 0, (await box()).slice(-160));
+    await shot('t6-unsure');
     await next();
-    check('the one prediction cell shows one point', await layerPoints('Predicted centrioles') === 1 && /Need help: One centriole missing/.test(await box()) && /Not a centriole/.test(await box()));
-    await page.waitForTimeout(1200); await shot('t6-one');
+    check('the one prediction cell shows one point', await layerPoints('Predicted centrioles') === 1 && /Need help: One centriole missing/.test(await box()) && /Not a centriole/.test(await box()) && await page.locator('.introductionStep .nge-cc').count() === 0);
+    await page.waitForTimeout(1200); await shot('t7-one');
     await next();
-    check('the cilium step shows both confirmed and the finished line', await layerPoints('Basal body') === 1 && await layerPoints('Daughter centriole') === 1 && await layerPoints('Cilium centerline') === 1);
-    await page.waitForTimeout(1200); await shot('t7-cilium');
-    await next();
-    check('the last box offers Open Cilia Quest 2 and Not now', (await page.textContent('.introductionStep button.next')).trim() === 'Open Cilia Quest 2' && await page.locator('.introductionStep .nge-not-now').count() === 1);
+    check('the last box offers Open Cilia Quest 2 and Not now', (await page.textContent('.introductionStep button.next')).trim() === 'Open Cilia Quest 2' && /Not now/.test(await box()));
     await shot('t8-last');
     { const t = await page.evaluate(() => [...document.querySelectorAll('.introductionStep')].map(e => e.innerText).join(' ')); check('no dashes in the words', !/[\u2013\u2014]/.test(t)); }
     await page.click('.introductionStep button.next'); await page.waitForTimeout(2500);
