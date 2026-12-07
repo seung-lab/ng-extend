@@ -1023,6 +1023,82 @@ async function waitlistSentAll(a, io) {
   needAdmin(io.isAdmin);
   return io.waitlistSent ? io.waitlistSent.all() : {};
 }
+
+// ── A reminder to sign in (Ames 2026-12-07: "send a reminder email to the ppl
+// who have been invited in but never signed in (after 4 days)? And make the
+// unsubscribe clear"). Once per person, only to someone let in at least
+// REMIND_AFTER_DAYS ago who has not signed in, and never after they
+// unsubscribe. The Access page shows the email first; an admin presses Send.
+// The unsubscribe link carries a key made at the first send (io.remindSent,
+// Firestore in index.js); a click, or a mail app's one click unsubscribe,
+// lands in io.remindOff.
+//   access.remindEmail  admins: {email, name, preview, again}
+//     -> preview: {to, subject, text, sentAt, off}; else {sent, at}.
+//   access.remindSent   admins: every send, {email: {at, by}}, and who
+//                       unsubscribed, {off: {email: at}}.
+//   remindOff({e, k}, io)  the unsubscribe link (public, index.js).
+const REMIND_AFTER_DAYS = 4;
+const REMIND_OFF_URL = 'https://us-central1-eyewire-ii-e4d52.cloudfunctions.net/ewAccessRequest';
+const remindOffUrl = (email, key) => `${REMIND_OFF_URL}?action=remind-off&e=${encodeURIComponent(email)}&k=${encodeURIComponent(key)}`;
+function remindDraft(name, email, off) {
+  const first = String(name || '').trim().split(/\s+/)[0] || 'there';
+  return {
+    subject: 'Your spot in Pyr is waiting',
+    text: `Hi ${first},\n\nYou're in the Pyr beta, and your spot is still saved for you. `
+      + `It looks like you haven't signed in yet, so here's the link again.\n\n`
+      + `Sign in with this email address (${email}) here:\n\nhttps://connectome.quest/play/\n\n`
+      + 'If anything gets in the way of signing in, just reply to this email and we will help.\n\n'
+      + 'Amy Sterling and the Pyr Team at Princeton\n\n'
+      + `This is the only reminder we'll send. Don't want emails like this? Unsubscribe in one click: ${off}`,
+  };
+}
+/** Let in at least REMIND_AFTER_DAYS ago and never signed in, or why not. */
+async function remindable(io, email) {
+  const rows = await io.sb(`access_hub_people?email=eq.${encodeURIComponent(email)}&select=email,name,pilot_enabled,let_in_at,joined_at,is_admin&limit=1`);
+  const p = (rows || [])[0];
+  if (!p || !p.pilot_enabled || !p.let_in_at) return {why: 'They have not been let in.'};
+  if (p.joined_at) return {why: 'They have already signed in.'};
+  if (p.is_admin) return {why: 'They are an admin.'};
+  if (Date.now() - Date.parse(p.let_in_at) < REMIND_AFTER_DAYS * 86400000) return {why: `They were let in less than ${REMIND_AFTER_DAYS} days ago.`};
+  return {p};
+}
+async function remindEmail(a, io) {
+  needAdmin(io.isAdmin);
+  const email = betaEmail(a.email);
+  const name = cleanText(a.name, BETA_NAME_MAX, 'The name') || '';
+  if (!io.remindSent || !io.remindOff) fail(503, 'Reminders are not set up on the server.');
+  const [before, off] = await Promise.all([io.remindSent.get(email), io.remindOff.get(email)]);
+  const key = (before && before.key) || io.newKey();
+  const draft = remindDraft(name, email, remindOffUrl(email, key));
+  if (a.preview === true) return {to: email, ...draft, sentAt: (before && before.at) || null, off: (off && off.at) || null};
+  if (off) return {sent: false, reason: 'unsubscribed', at: off.at};
+  if (before && before.at && !a.again) return {sent: false, reason: 'already sent', at: before.at};
+  const ok = await remindable(io, email);
+  if (!ok.p) return {sent: false, reason: ok.why};
+  if (!io.sendEmail) fail(503, 'Email is not set up on the server.');
+  const offUrl = remindOffUrl(email, key);
+  const r = await io.sendEmail({from: ASK_FROM, to: [email], reply_to: ASK_REPLY_TO, ...draft,
+    headers: {'List-Unsubscribe': `<${offUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}});
+  if (!r || !r.ok) fail(502, `The email did not go${r && r.error ? `: ${r.error}` : ''}.`);
+  const at = new Date().toISOString();
+  const q = r.queued ? {queued: true} : {};
+  await io.remindSent.set(email, {at, by: (io.who && io.who.email) || '', id: r.id || '', key, ...q});
+  return {sent: true, at, ...q};
+}
+async function remindSentAll(a, io) {
+  needAdmin(io.isAdmin);
+  if (!io.remindSent || !io.remindOff) return {sent: {}, off: {}};
+  const [sent, off] = await Promise.all([io.remindSent.all(), io.remindOff.all()]);
+  return {sent, off};
+}
+/** The unsubscribe link in a reminder: {e, k}. Public, no sign in. */
+async function remindOff(a, io) {
+  const email = String(a.e || '').trim().toLowerCase();
+  const mine = email && email.length <= BETA_EMAIL_MAX ? await io.remindSent.get(email) : null;
+  if (!mine || !mine.key || typeof a.k !== 'string' || a.k !== mine.key) fail(400, 'That unsubscribe link does not work. Reply to the email and we will take you off by hand.');
+  if (!(await io.remindOff.get(email))) await io.remindOff.set(email, {at: new Date().toISOString(), via: 'email link'});
+  return {off: true};
+}
 // ── One person, two emails, joined by hand (Ames 2026-11-10: "some
 // duplicates ... same person"). The Access page suggests pairs; an admin
 // presses Same person. The row goes in access_email_links, which the view
@@ -1482,6 +1558,8 @@ async function handle(action, args, io) {
   if (action === 'access.askSent') return askSentAll(a, io);
   if (action === 'access.waitlistEmail') return waitlistEmail(a, io);
   if (action === 'access.waitlistSent') return waitlistSentAll(a, io);
+  if (action === 'access.remindEmail') return remindEmail(a, io);
+  if (action === 'access.remindSent') return remindSentAll(a, io);
   if (action === 'access.inviteCount') return inviteCount(a, io);
   if (action === 'access.setEwName') return setEwName(a, io);
   if (action === 'access.ewBio') return ewBio(a, io);
@@ -1540,4 +1618,4 @@ async function principlesAgree(a, io) {
   return {version: PRINCIPLES_VERSION, agreed: true, at};
 }
 
-module.exports = {handle, grantEmail, waitlistDraft, visitorBeta, cleanExample, PRINCIPLES_VERSION, KINDS, IMAGE, GRANTED_TITLE, BETA_CATEGORY, BETA_BELL};
+module.exports = {handle, grantEmail, waitlistDraft, remindDraft, remindOff, REMIND_AFTER_DAYS, visitorBeta, cleanExample, PRINCIPLES_VERSION, KINDS, IMAGE, GRANTED_TITLE, BETA_CATEGORY, BETA_BELL};

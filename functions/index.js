@@ -2372,7 +2372,7 @@ exports.ewReportReply = onRequest(
 // access-request.js; client in src/access_request.ts. No pilot gate: asking
 // is how a player joins. Kept out of ewSecureWrite for the reason above.
 //   firebase deploy --only functions:ewAccessRequest --project eyewire-ii-e4d52
-const EW_ACCESS_CODE_VERSION = "2026-11-19-retina-view-1";
+const EW_ACCESS_CODE_VERSION = "2026-12-07-remind-1";
 // Who is told of a new request: a bell to these Pyr usernames, and a post in
 // #access_test (or #citsci_feedback until that channel exists) tagging them.
 const ACCESS_REVIEWER_USERNAMES = ["amy", "celiad", "m_sorek"]; // Ames added herself 2026-10-16
@@ -2499,6 +2499,25 @@ const askSentStore = {
     return out;
   },
 };
+// The reminder to sign in (access-request.js remindEmail, Ames 2026-12-07),
+// with each person's unsubscribe key, and who unsubscribed. One document per address.
+const emailStore = (col) => ({
+  get: async (email) => {
+    const d = await db.collection(col).doc(crypto.createHash("sha256").update(email).digest("hex")).get();
+    return d.exists ? d.data() : null;
+  },
+  set: async (email, v) => {
+    await db.collection(col).doc(crypto.createHash("sha256").update(email).digest("hex")).set({ email, ...v });
+  },
+  all: async () => {
+    const snap = await db.collection(col).get();
+    const out = {};
+    snap.forEach((d) => { const v = d.data(); if (v && v.email) out[v.email] = { at: v.at, by: v.by || "" }; });
+    return out;
+  },
+});
+const remindSentStore = emailStore("beta_remind_emails");
+const remindOffStore = emailStore("beta_remind_off");
 const betaMarkStore = {
   all: async () => {
     const snap = await db.collection("beta_request_marks").get();
@@ -2566,6 +2585,18 @@ exports.ewAccessRequest = onRequest(
   // player to Eyewire_2_Edit, group 203 (Ames 2026-10-16).
   { region: "us-central1", secrets: [ewServiceKey, slackBotToken, ewCaveToken, githubDispatchToken, resendKey], cors: ACCESS_ORIGINS, invoker: "public", maxInstances: 10 },
   async (req, res) => {
+    // The unsubscribe link in a reminder to sign in (access-request.js
+    // remindOff): a click (GET) shows a small page; a mail app's one click
+    // unsubscribe (POST) just needs a 200.
+    if (req.query && req.query.action === "remind-off") {
+      res.set("Cache-Control", "no-store");
+      let text;
+      try { await require("./access-request").remindOff({ e: req.query.e, k: req.query.k }, { remindSent: remindSentStore, remindOff: remindOffStore }); text = "You're unsubscribed. We won't send you any more reminders about Pyr."; }
+      catch (e) { if (!e.status) console.error("[ewAccessRequest] remind-off", e.message); text = e.status ? e.message : "That did not go through. Please try again in a moment."; }
+      if (req.method === "POST") return res.status(200).send("ok");
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      return res.status(200).type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pyr</title></head><body style="margin:0;background:#f4f6fa;font:17px/1.6 system-ui,sans-serif;color:#151b27"><main style="max-width:520px;margin:12vh auto;padding:28px;background:#fff;border-radius:16px"><h1 style="margin:0 0 12px;font-size:22px">Pyr</h1><p style="margin:0 0 18px">${esc(text)}</p><p style="margin:0"><a href="https://connectome.quest/" style="color:#0a7286">connectome.quest</a></p></main></body></html>`);
+    }
     if (req.method !== "POST") { res.status(405).json({ error: "POST only" }); return; }
     if (Buffer.byteLength(JSON.stringify(req.body || {})) > 64000) return res.status(413).json({ error: "Input too large" });
     const { action, token, ...args } = req.body || {};
@@ -2598,6 +2629,8 @@ exports.ewAccessRequest = onRequest(
         welcomeSent: welcomeSentStore,
         askSent: askSentStore,
         waitlistSent: waitlistSentStore,
+        remindSent: remindSentStore, remindOff: remindOffStore,
+        newKey: () => crypto.randomBytes(18).toString("base64url"),
         // Over Resend's limit, it waits in email_queue and goes out by itself (email-queue.js).
         sendEmail: (msg) => require("./email-queue").sendOrQueue(msg, emailQueueIo()),
         // Can this player edit the retina? From CAVE, with their own sign in
