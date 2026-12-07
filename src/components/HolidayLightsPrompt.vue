@@ -76,7 +76,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 <template>
   <teleport to="body">
     <div class="nge-glow-backdrop" @click.self="emit('close')">
-      <div class="nge-glow" :class="{ 'nge-glow--dark': props.lightsOff }" role="dialog" aria-modal="true" aria-label="Holiday lights">
+      <div class="nge-glow" :class="{ 'nge-glow--dark': props.lightsOff }" role="dialog" aria-modal="true" aria-label="Pyr Advent Calendar">
         <!-- the string across the card's top edge -->
         <div class="nge-glow-string" aria-hidden="true">
           <svg class="nge-glow-wire" viewBox="0 0 100 24" preserveAspectRatio="none">
@@ -87,10 +87,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
         </div>
 
         <div class="nge-glow-row nge-glow-tag" style="--i: 0">Holiday lights</div>
-        <div class="nge-glow-row nge-glow-title" style="--i: 1">The neurons are all lit up!</div>
-        <p class="nge-glow-row nge-glow-text" style="--i: 2">
-          {{ FOREST_OPEN ? 'Four places to visit this December. A new cell arrives in the forest every day.' : 'Three places to visit this December.' }}
-        </p>
+        <!-- Ames 2026-12-06: "make this like the Pyr Advent Calendar", and no line of text under it. -->
+        <div class="nge-glow-row nge-glow-title nge-glow-title--cal" style="--i: 1">Pyr Advent Calendar</div>
 
         <!-- The places (Ames 2026-12-06: "build ... the lightbulb popup"): today's door on top, then a tile each. -->
         <div class="nge-glow-row nge-glow-tiles" style="--i: 3">
@@ -220,6 +218,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 
 .nge-glow-tag { font-size: 11.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: #ffd27a; }
 .nge-glow-title { margin-top: 2px; font-size: 21px; font-weight: 700; color: #fff; }
+.nge-glow-title--cal { margin-bottom: 16px; }
 .nge-glow-text { margin: 8px 0 18px; color: #b9c6dc; font-size: 15px; }
 .nge-glow-text b { color: #c99bff; font-weight: 600; white-space: nowrap; }
 
