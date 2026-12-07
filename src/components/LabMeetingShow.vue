@@ -250,7 +250,7 @@ function sceneEntered(id: SceneId) {
     (q: number): [number, number] => [x0 + (x1 - x0) * q, y0 + (y1 - y0) * q - Math.sin(q * Math.PI) * lift];
   if (id === 'title') {
     // No Starship on the title slide (Ames 2026-12-06).
-  } else if (idx.value % 3 === 0) {
+  } else if (idx.value % 3 === 0 && id !== 'play') {   // not over the cells count (Ames 2026-12-06)
     // A quick pass across the screen, on every third slide only (Ames 2026-11-23), alternating sides.
     const path = idx.value % 2 === 1 ? arc(-0.1, 0.85, 1.1, 0.12, 0.1) : arc(1.1, 0.8, -0.1, 0.18, 0.1);
     flights.push({ from: 150, ms: 2300, scale: 0.75, at: q => { const [x, y] = path(q); return [x * W, y * H]; } });
