@@ -292,29 +292,22 @@ export const TALK = {
     note: 'Reports sent Aug 11 to Dec 6, 2026, access requests left out (820 with them). Handled: done (514), or reviewed and closed without a change (89). Open: waiting or in progress. The four figures on the right were read Dec 1: times are the 445 reports sent since Oct 10 and done by then, 70% within 24 hours. Source: Pyr triage database.',
   },
 
-  /** The lighthearted one (Ames 2026-12-06), after her Thanksgiving graphic. Per week:
-   *  646 reports over Aug 11 to Dec 6, 2026 (117 days) is 38.7 a week. The Thanksgiving
-   *  figures are from her graphic: 54 reports Nov 20 to Nov 30, 9.9 a day the week before. */
+  /** The lighthearted one (Ames 2026-12-06). Per week: 646 reports over Aug 11 to
+   *  Dec 6, 2026 (117 days) is 38.7 a week. The Thanksgiving break part was tried and dropped. */
   triageFun: {
-    pinWho: 'amy:',
-    pin: '"traveling for Thanksgiving break Nov 21-28 ...',
-    pinEnd: 'please go easy on them :)"',
-    title: 'The players did not go easy 😅',
+    pinWho: '', pin: '', pinEnd: '',
+    title: 'The players keep us busy 😅',
     perWeek: 39,
     perWeekLabel: 'reports a week, on average',
-    perWeekSub: '646 bug reports and ideas in 17 weeks. That is 5.5 a day, weekends included.',
+    perWeekSub: 'That is 5.5 a day, weekends included.',
     kinds: [
-      { n: 54, label: 'reports over the break', color: '#ffcf4a' },
-      { n: 25, label: 'bugs', color: '#ff6f91' },
-      { n: 25, label: 'ideas', color: '#ffcf4a' },
+      { n: 646, label: 'reports so far', color: '#ffcf4a' },
+      { n: 411, label: 'bugs', color: '#ff6f91' },
+      { n: 204, label: 'ideas', color: '#ffcf4a' },
     ],
-    rates: [
-      { label: 'Week before', rate: '9.9 / day', pct: 100, color: '#ff6f91' },
-      { label: 'On vacation', rate: '5.5 / day', pct: 56, color: '#5ee6b0' },
-    ],
-    drop: '↓ 44%',
-    dropLabel: 'they did try!',
-    note: 'Average: 646 reports sent Aug 11 to Dec 6, 2026, access requests left out. Break: 54 reports (25 bugs, 25 ideas, 4 other) since the pinned message, Nov 20 to Nov 30; 47 of the 54 came from six players. Source: Pyr database.',
+    rates: [] as { label: string; rate: string; pct: number; color: string }[],
+    drop: '', dropLabel: '',
+    note: 'Average: 646 reports sent from the first one, Aug 11, to Dec 6, 2026 (17 weeks), access requests left out. Source: Pyr database.',
   },
 
   /** How far players get through the tutorials (Ames 2026-12-06). Read by Ames from

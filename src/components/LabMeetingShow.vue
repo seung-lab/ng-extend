@@ -719,8 +719,8 @@ onUnmounted(() => {
 
       <!-- Backup -->
       <section v-else-if="scene.id === 'triageFun'" key="triageFun" class="lm-scene lm-stack">
-        <div class="lm-fun-pin" :class="{ on: after(300) }"><b>{{ TALK.triageFun.pinWho }}</b> {{ TALK.triageFun.pin }} <strong>{{ TALK.triageFun.pinEnd }}</strong></div>
-        <h2 class="lm-h lm-fun-h" :class="{ on: after(1500) }">{{ TALK.triageFun.title }}</h2>
+        <div v-if="TALK.triageFun.pin" class="lm-fun-pin" :class="{ on: after(300) }"><b>{{ TALK.triageFun.pinWho }}</b> {{ TALK.triageFun.pin }} <strong>{{ TALK.triageFun.pinEnd }}</strong></div>
+        <h2 class="lm-h lm-fun-h" :class="{ on: after(500) }">{{ TALK.triageFun.title }}</h2>
         <div class="lm-fun">
           <div class="lm-fun-big" :class="{ on: after(2300) }">
             <span class="lm-hero-n">{{ count(TALK.triageFun.perWeek, 2400, 2400) }}</span>
@@ -731,7 +731,7 @@ onUnmounted(() => {
             <div class="lm-fun-kinds">
               <div v-for="(k, i) in TALK.triageFun.kinds" :key="k.label" :class="{ on: after(3300 + i * 250) }"><b :style="{ color: k.color }">{{ count(k.n, 3300 + i * 250, 1400) }}</b><span>{{ k.label }}</span></div>
             </div>
-            <div class="lm-fun-bars" :class="{ on: after(4300) }">
+            <div v-if="TALK.triageFun.rates.length" class="lm-fun-bars" :class="{ on: after(4300) }">
               <div class="lm-fun-rows">
                 <div v-for="r in TALK.triageFun.rates" :key="r.label">
                   <span>{{ r.label }}</span>
@@ -1160,7 +1160,8 @@ onUnmounted(() => {
 .lm-fun-big small { font: 500 max(10.5px, calc(var(--u) * 1.2))/1.4 Inter, sans-serif; color: #cfe3ff; }
 .lm-fun-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); min-width: 0; }
 .lm-fun-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 1.2); }
-.lm-fun-kinds > div { padding: calc(var(--u) * 1.1) calc(var(--u) * 1.5); text-align: left; }
+.lm-fun-kinds { flex: 1; }
+.lm-fun-kinds > div { display: flex; flex-direction: column; justify-content: center; padding: calc(var(--u) * 1.1) calc(var(--u) * 1.5); text-align: left; }
 .lm-fun-kinds b { display: block; font: 800 calc(var(--u) * 3.4)/1.1 Orbitron, Inter, sans-serif; font-variant-numeric: tabular-nums; }
 .lm-fun-kinds span { font: 600 max(11px, calc(var(--u) * 1.3)) Inter, sans-serif; color: #eef9ff; }
 .lm-fun-bars { display: flex; align-items: center; gap: calc(var(--u) * 2); padding: calc(var(--u) * 1.3) calc(var(--u) * 1.6); }
