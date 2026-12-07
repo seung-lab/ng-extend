@@ -31,6 +31,10 @@ import { hanukkahNight, hanukkahNow } from '../util/season';
 // The two trees wear their datasets' pictures, as the profile's Datasets tab shows them (Ames 2026-12-06).
 import thumbMec from '../../static/images/datasets/mec.jpg';
 import thumbFlywire from '../../static/images/datasets/flywire.jpg';
+// The forest and the menorah wear pictures of themselves (Ames 2026-12-06).
+import forestArt from '../../static/images/holidays/forest-tile.jpg';
+import menorahArt from '../../static/images/holidays/menorah-tile.jpg';
+import { flurriesOn, setFlurries } from '../util/flurry';
 
 const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null; white: boolean }>();
 const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, rainbow: null, snow: null, close: null });
@@ -83,13 +87,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
             <span class="nge-glow-num">{{ doorDay }}</span>
             <span><b>Open today's door</b><span>A new neuron joined the Magical Forest</span></span>
           </a>
-          <a v-if="FOREST_OPEN" class="nge-glow-tile" href="/?tree=forest" target="_blank" rel="noopener" @click="emit('close')">
-            <i class="nge-glow-new">New</i><span class="nge-glow-em" aria-hidden="true">🌲</span>
+          <a v-if="FOREST_OPEN" class="nge-glow-tile nge-glow-scene" href="/?tree=forest" target="_blank" rel="noopener" @click="emit('close')"
+             :style="{ backgroundImage: `linear-gradient(180deg, rgba(8, 14, 34, 0) 30%, rgba(8, 14, 34, 0.9) 100%), url(${forestArt})` }">
+            <i class="nge-glow-new">New</i>
             <b>The Magical Forest</b><span>Every cell so far, at its true size</span>
           </a>
-          <a class="nge-glow-tile" href="/?tree=menorah" target="_blank" rel="noopener" @click="emit('close')">
-            <i class="nge-glow-new">New</i><span class="nge-glow-em" aria-hidden="true">🕎</span>
-            <b>The Neuron Menorah</b><span>{{ menorahLine }}</span>
+          <a class="nge-glow-tile nge-glow-wide" href="/?tree=menorah" target="_blank" rel="noopener" @click="emit('close')">
+            <i class="nge-glow-new">New</i>
+            <img class="nge-glow-pic" :src="menorahArt" alt="">
+            <span><b>The Neuron Menorah</b><span>{{ menorahLine }}</span></span>
           </a>
           <button ref="goEl" class="nge-glow-tile" @click="emit('tree')">
             <img class="nge-glow-thumb" :src="thumbMec" alt="">
@@ -120,6 +126,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
                   :disabled="props.lightsOff" @click="emit('snow')"
                   :title="props.lightsOff ? 'Turn the lights on first' : (props.snowOff ? 'Let it snow at the decked neuron' : 'Clear the snow')">
             <span class="nge-glow-switch-label">Snow</span>
+            <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
+          </button>
+          <!-- Snow flurries across the game, now and then (Ames 2026-12-06). -->
+          <button class="nge-glow-switch" role="switch" :aria-checked="flurriesOn" @click="setFlurries(!flurriesOn)"
+                  :title="flurriesOn ? 'Stop the snow flurries' : 'A snow flurry now, and another every few minutes'">
+            <span class="nge-glow-switch-label"><span aria-hidden="true">❄</span> Snow flurries</span>
             <span class="nge-glow-switch-track"><span class="nge-glow-switch-knob"></span></span>
           </button>
           <button class="nge-glow-out" @click="emit('toggle')">
@@ -243,6 +255,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 .nge-glow-thumb { display: block; width: 57px; height: 32px; object-fit: cover; border-radius: 7px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); }
 .nge-glow-tile b { display: block; margin-top: 8px; font-size: 15px; font-weight: 700; color: #fff; }
 .nge-glow-tile b + span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: #9fb0cf; }
+/* the forest: a picture of it behind its name; the menorah: its picture beside its name */
+.nge-glow .nge-glow-scene { grid-column: 1 / -1; min-height: 132px; display: flex; flex-direction: column; justify-content: flex-end; background-size: cover; background-position: 50% 40%; box-shadow: inset 0 0 0 1px rgba(160, 200, 255, 0.28); }
+.nge-glow .nge-glow-scene:hover { box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.7), 0 0 22px rgba(120, 180, 255, 0.25); }
+.nge-glow-scene b, .nge-glow-scene b + span { text-shadow: 0 1px 6px #000; }
+.nge-glow-scene b + span { color: #d5e2f7; }
+.nge-glow .nge-glow-wide { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 8px 12px 8px 8px; }
+.nge-glow-wide b { margin: 0; }
+.nge-glow-pic { flex: 0 0 auto; width: 92px; height: 80px; object-fit: cover; border-radius: 10px; background: #000; box-shadow: 0 0 0 1px rgba(255, 210, 130, 0.3); }
 .nge-glow-new { position: absolute; right: 10px; top: 10px; padding: 2px 8px; border-radius: 999px; background: #3ee89a; color: #04210f; font: 800 10.5px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
 /* today's door: a warm rim and a soft glow, not a block of yellow (Ames 2026-12-06: "that yellow bar is not gonna fly") */
 .nge-glow .nge-glow-today { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px;
