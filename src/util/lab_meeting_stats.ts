@@ -300,11 +300,13 @@ export const TALK = {
     perWeek: 63,
     perWeekLabel: 'reports a week, on average',
     perWeekSub: 'That is 9 a day, weekends included. Busiest week: 87, the week of Oct 19.',
+    /** 820 entries less 646 reports, Aug 11 to Dec 6, 2026 (her triage query, Dec 6). */
+    extra: 'Plus 174 beta access requests',
     /** The three count boxes were dropped: just the joke (Ames 2026-12-06). */
     kinds: [] as { n: number; label: string; color: string }[],
     rates: [] as { label: string; rate: string; pct: number; color: string }[],
     drop: '', dropLabel: '',
-    note: 'Average: 632 bug, idea and other reports sent in the 10 weeks from Sep 28 to Dec 6, 2026, access requests left out. Source: Pyr database, Dec 6, 2026.',
+    note: 'Average: 632 bug, idea and other reports sent in the 10 weeks from Sep 28 to Dec 6, 2026, access requests left out. Beta access requests: 174 since Aug 11, 2026. Source: Pyr database, Dec 6, 2026.',
   },
 
   /** How far players get through the tutorials (Ames 2026-12-06). Read by Ames from

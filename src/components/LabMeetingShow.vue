@@ -726,6 +726,7 @@ onUnmounted(() => {
             <span class="lm-hero-n">{{ count(TALK.triageFun.perWeek, 2400, 2400) }}</span>
             <b>{{ TALK.triageFun.perWeekLabel }}</b>
             <small>{{ TALK.triageFun.perWeekSub }}</small>
+            <em v-if="TALK.triageFun.extra">{{ TALK.triageFun.extra }}</em>
           </div>
           <div v-if="TALK.triageFun.kinds.length" class="lm-fun-side">
             <div class="lm-fun-kinds">
@@ -1162,6 +1163,7 @@ onUnmounted(() => {
 .lm-fun-big .lm-hero-n { font-size: calc(var(--u) * 9); }
 .lm-fun-big b { font: 700 max(13px, calc(var(--u) * 1.9)) Inter, sans-serif; color: #ffffff; }
 .lm-fun-big small { font: 500 max(10.5px, calc(var(--u) * 1.2))/1.4 Inter, sans-serif; color: #cfe3ff; }
+.lm-fun-big em { margin-top: calc(var(--u) * .6); font: 700 max(11.5px, calc(var(--u) * 1.5)) Inter, sans-serif; font-style: normal; color: #7fe0ff; }
 .lm-fun-side { display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); min-width: 0; }
 .lm-fun-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 1.2); }
 .lm-fun-kinds { flex: 1; }
