@@ -13,6 +13,17 @@ import { FOREST_FIRST, FOREST_LAST, forestAll, forestCells, forestFocus, forestN
 import { forestFly } from '../util/neuron_lights';
 
 const arrived = ref(false);
+/** Folded to its title alone (Ames 2026-12-06: "how much screen space it will take up ... a way to collapse to just
+ *  title"): the player's own choice once made, kept on this computer; until then, folded on a short screen (a laptop). */
+const KEY = 'nge_forest_bar_folded';
+const folded = ref((() => {
+  try { const v = localStorage.getItem(KEY); if (v !== null) return v === '1'; } catch { /* as the screen says */ }
+  return window.innerHeight < 800;
+})());
+function fold() {
+  folded.value = !folded.value;
+  try { localStorage.setItem(KEY, folded.value ? '1' : '0'); } catch { /* for this visit */ }
+}
 const days = computed(() => {
   const out: { day: number; cell: (typeof forestCells.value)[number] | null }[] = [];
   for (let d = FOREST_FIRST; d <= FOREST_LAST; d++) out.push({ day: d, cell: forestCells.value.find(c => c.day === d) ?? null });
@@ -35,19 +46,26 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); document.removeEventList
 
 <template>
   <teleport to="body">
-    <nav v-if="arrived && forestAll.length" class="ng-extend nge-forest-bar" aria-label="The forest, day by day">
-      <div class="nge-forest-title">{{ title }}</div>
-      <div class="nge-forest-sub">{{ sub }}</div>
-      <div class="nge-forest-days">
-        <button class="nge-forest-all" type="button" :class="{ 'nge-forest-on': !forestFocus }" @click="forestFly(null)">
-          {{ forestFocus ? 'Open the magical forest' : 'The whole forest' }}
+    <nav v-if="arrived && forestAll.length" class="ng-extend nge-forest-bar" :class="{ 'nge-forest-bar--folded': folded }" aria-label="The forest, day by day">
+      <div class="nge-forest-head">
+        <div class="nge-forest-title">{{ title }}</div>
+        <button type="button" class="nge-forest-fold" :aria-expanded="!folded" :title="folded ? 'Show the days' : 'Fold this away'" :aria-label="folded ? 'Show the days' : 'Fold this away'" @click="fold">
+          <svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
-        <button v-for="d in days" :key="d.day" type="button" class="nge-forest-day"
-                :class="{ 'nge-forest-on': forestFocus?.day === d.day, 'nge-forest-later': !d.cell }"
-                :disabled="!d.cell" :title="d.cell ? `December ${d.day}: ${d.cell.name}` : `December ${d.day}: not yet`"
-                :aria-label="d.cell ? `December ${d.day}: ${d.cell.name}` : `December ${d.day}: not yet`"
-                @click="d.cell && forestFly(d.cell)">{{ d.day }}</button>
       </div>
+      <template v-if="!folded">
+        <div class="nge-forest-sub">{{ sub }}</div>
+        <div class="nge-forest-days">
+          <button class="nge-forest-all" type="button" :class="{ 'nge-forest-on': !forestFocus }" @click="forestFly(null)">
+            {{ forestFocus ? 'Open the magical forest' : 'The whole forest' }}
+          </button>
+          <button v-for="d in days" :key="d.day" type="button" class="nge-forest-day"
+                  :class="{ 'nge-forest-on': forestFocus?.day === d.day, 'nge-forest-later': !d.cell }"
+                  :disabled="!d.cell" :title="d.cell ? `December ${d.day}: ${d.cell.name}` : `December ${d.day}: not yet`"
+                  :aria-label="d.cell ? `December ${d.day}: ${d.cell.name}` : `December ${d.day}: not yet`"
+                  @click="d.cell && forestFly(d.cell)">{{ d.day }}</button>
+        </div>
+      </template>
     </nav>
   </teleport>
 </template>
@@ -62,6 +80,22 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); document.removeEventList
   box-shadow: inset 0 0 0 1px rgba(126, 202, 255, 0.35), 0 0 2.2em rgba(60, 140, 255, 0.18); backdrop-filter: blur(6px);
   animation: nge-forest-in 800ms ease-out both; }
 @keyframes nge-forest-in { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* the title and its fold button on one line; folded, the bar is that line alone */
+.nge-forest-head { display: flex; align-items: center; justify-content: center; gap: 0.8em; }
+.nge-forest-bar .nge-forest-fold { min-width: 0; width: 2em; height: 2em; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #9fd0ff; background: rgba(126, 202, 255, 0.1); }
+.nge-forest-fold svg { transition: transform 0.25s; }
+.nge-forest-bar--folded .nge-forest-fold svg { transform: rotate(180deg); }
+.nge-forest-bar--folded { padding: 0.5em 0.7em 0.5em 1.2em; border-radius: 999px; }
+/* a slim bar where the screen is short (a laptop): smaller days, on one line that scrolls sideways */
+@media (max-height: 860px) {
+  .nge-forest-bar { padding: 0.6em 1em 0.7em; }
+  .nge-forest-bar--folded { padding: 0.4em 0.6em 0.4em 1.1em; }
+  .nge-forest-sub { display: none; }
+  .nge-forest-head { margin-bottom: 0.5em; }
+  .nge-forest-bar--folded .nge-forest-head { margin-bottom: 0; }
+  .nge-forest-days { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding-bottom: 2px; scrollbar-width: thin; }
+  .nge-forest-bar button { flex: 0 0 auto; min-width: 2em; height: 2em; font-size: 0.88em; }
+}
 .nge-forest-title { font: 700 1.15em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #ffe6b3; text-shadow: 0 0 1em rgba(255, 190, 80, 0.5); }
 .nge-forest-sub { margin: 0.25em 0 0.75em; color: #cfe0ff; }
 .nge-forest-days { display: flex; flex-wrap: wrap; gap: 0.4em; justify-content: center; align-items: center; }
