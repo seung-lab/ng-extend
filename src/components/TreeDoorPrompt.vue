@@ -12,13 +12,15 @@
  * outside closes it.
  */
 import { onMounted, onBeforeUnmount } from 'vue';
+import { MENORAH_VIEW } from '../util/neuron_lights';
+import { FOREST_VIEW } from '../util/forest';
 const props = defineProps<{ fly: boolean }>();
 const emit = defineEmits({ close: null });
 const BULBS = ['#ff4d6d', '#ffbe3d', '#3df28c', '#4d9eff', '#ff7f2e', '#bd73ff', '#ff4d6d', '#ffbe3d', '#3df28c'];
 const at = (n: number) => (n + 0.5) / BULBS.length;
 /** The wire's dip under each bulb: two swags (as the lights card). */
 const dip = (t: number) => { const u = (t * 2) % 1; return 4 + 14 * 4 * u * (1 - u) * 0.5; };
-const other = () => { location.href = props.fly ? '/?tree' : '/?tree=fly'; };
+const other = () => { location.href = props.fly || MENORAH_VIEW ? '/?tree' : '/?tree=fly'; };
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); emit('close'); } };
 onMounted(() => window.addEventListener('keydown', onKey, true));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
@@ -37,14 +39,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
         </div>
 
         <div class="nge-glow-row nge-glow-tag" style="--i: 0">Holiday trees</div>
-        <div class="nge-glow-row nge-glow-title" style="--i: 1">{{ props.fly ? "This is a fly's neuron" : "This is a mouse's neuron" }}</div>
+        <div class="nge-glow-row nge-glow-title" style="--i: 1">{{ FOREST_VIEW ? 'A forest of neurons' : MENORAH_VIEW ? "These are a fly's neurons" : props.fly ? "This is a fly's neuron" : "This is a mouse's neuron" }}</div>
         <p class="nge-glow-row nge-glow-text" style="--i: 2">
-          <template v-if="props.fly">A <b>CT1 cell</b> from a fruit fly's visual system, mapped in FlyWire and dressed as a tree. There is a mouse tree too.</template>
+          <template v-if="FOREST_VIEW">Cells from a <b>mouse</b> and a <b>fruit fly</b>, each at its true size and dressed for the holidays. A new one arrives every day in December.</template>
+          <template v-else-if="MENORAH_VIEW">Nine <b>Mi1 cells</b> from a fruit fly's visual system, mapped in FlyWire and stood as the candles of a menorah. There is a mouse tree too.</template>
+          <template v-else-if="props.fly">A <b>CT1 cell</b> from a fruit fly's visual system, mapped in FlyWire and dressed as a tree. There is a mouse tree too.</template>
           <template v-else>A <b>pyramidal cell</b> from a mouse's brain, mapped by Pyr players and dressed as a tree. There is a fly tree too.</template>
         </p>
         <div class="nge-glow-row nge-glow-btns" style="--i: 3">
           <button class="nge-glow-go" @click="other">
-            <span class="nge-glow-go-label">{{ props.fly ? 'Jump to the mouse tree' : 'Jump to the fly tree' }}</span>
+            <span class="nge-glow-go-label">{{ props.fly || MENORAH_VIEW ? 'Jump to the mouse tree' : 'Jump to the fly tree' }}</span>
           </button>
         </div>
         <p class="nge-glow-row nge-glow-text nge-tree-door-pyr" style="--i: 4">

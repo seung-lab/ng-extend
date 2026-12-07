@@ -17,7 +17,7 @@ import { runPanelTrace, runParticleBurst, runPanelLap } from '../util/holo_trace
 import { pointParticlesOn } from '../util/point_particles';
 import HighlightHelp from './HighlightHelp.vue';
 import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, clickPointsOf, setClickPointsOf, addClickPoints, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, teamHighlightOn, highlightPointOn, type Pick, type HighlightStyle } from '../util/highlight';
-import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer } from '../util/mec_marks';
+import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer, layerKey } from '../util/mec_marks';
 
 const emit = defineEmits({ hide: null });
 /** The (i): what each option does, as pictures. */
@@ -83,6 +83,22 @@ function removeStyle(s: HighlightStyle) {
 // on a branch end drops it. Axon first, as the lab proofreaders work: mark
 // the AIS, color the axon, then mark its ends (Hits Edge can be found).
 const mec = ref(isMec());
+/** On MEC, the player's own colors sit under a Your colors heading that
+ *  folds away, so they don't read as a second set of lab marks (Ames
+ *  2026-12-05). Remembered in this browser. */
+const COLORS_SHUT_KEY = 'nge_hl_mec_colors_shut';
+const colorsShut = ref(localStorage.getItem(COLORS_SHUT_KEY) === '1');
+function toggleColors() {
+  colorsShut.value = !colorsShut.value;
+  try { localStorage.setItem(COLORS_SHUT_KEY, colorsShut.value ? '1' : '0'); } catch { /* private mode */ }
+}
+/** The Lab marks fold away too (toknow, report 707), remembered the same way. */
+const LAB_SHUT_KEY = 'nge_hl_mec_lab_shut';
+const labShut = ref(localStorage.getItem(LAB_SHUT_KEY) === '1');
+function toggleLab() {
+  labShut.value = !labShut.value;
+  try { localStorage.setItem(LAB_SHUT_KEY, labShut.value ? '1' : '0'); } catch { /* private mode */ }
+}
 const labStyles = computed(() => (mec.value ? mecStyles() : []));
 /** Set where the server must not trace (MEC): the lab marks only, as points. */
 const noTrace = ref(traceOffReason());
@@ -115,6 +131,8 @@ const messageBad = ref(false);
 /** A small count shown after the message, e.g. "74 points". */
 const stat = ref('');
 const markCount = ref(0);
+/** Highlight marks by color, for the count at the foot of the box. */
+const marksByKey = ref<Record<string, number>>({});
 /** Points placed by hand this session: Undo takes them too (report 310). */
 const handCount = ref(0);
 const hHeld = ref(false);
@@ -355,7 +373,11 @@ watch([ctrlHeld, hHeld], () => document.body.classList.toggle('nge-highlight-arm
 
 function say(text: string, bad = false, count = '') { message.value = text; messageBad.value = bad; stat.value = count; }
 function refresh() {
-  markCount.value = listHighlights().length;
+  const hs = listHighlights();
+  markCount.value = hs.length;
+  const by: Record<string, number> = {};
+  for (const h of hs) by[h.style.key] = (by[h.style.key] ?? 0) + 1;
+  marksByKey.value = by;
   handCount.value = handPointsToUndo();
   shown.value = highlightsShown();
   mec.value = isMec();
@@ -374,6 +396,16 @@ function setLabAs(v: 'point' | 'stretch') {
   try { localStorage.setItem(LAB_AS_KEY, v); } catch { /* private mode */ }
 }
 const picked = () => allStyles.value.find(s => s.key === styleKey.value) ?? styles.value[0];
+/** The count at the foot of the box: the picked color's own. A color that
+ *  draws into a lab layer on MEC counts that layer's points, as its chip and
+ *  the layer list do; the total of Highlight marks read 2816 beside a Checked
+ *  of 2828 (toknow, report 708; Ames 2026-12-07: "go for 708"). */
+const footCount = computed(() => {
+  const s = picked();
+  const lab = mec.value ? (s.lab ? MEC_KINDS.find(k => k.key === s.key) : MEC_KINDS.find(k => layerKey(k.layer) === layerKey(s.layer))) : undefined;
+  if (lab) return { n: labCounts.value[lab.key] ?? 0, label: s.label };
+  return { n: marksByKey.value[s.key] ?? 0, label: s.label };
+});
 /** The lab mark picked, when its marks are stretches. */
 const stretchKind = () => { const s = picked(); return s.lab && labAs.value === 'stretch' && !noTrace.value ? s : null; };
 const styleOf = (): HighlightStyle => {
@@ -951,7 +983,7 @@ onBeforeUnmount(() => {
         </template>
         <span class="nge-hl-slim-step" :class="{ 'nge-hl-bad': messageBad }" :title="slimStep">{{ busy ? 'Tracing' : slimStep }}</span>
         <button class="nge-hl-btn nge-hl-btn--sm" type="button" :disabled="busy || (!markCount && !handCount && !first)" :title="chainPts.length ? 'Remove the last point of the chain, and its stretch.' : 'Remove the last mark.'" @click="undo">Undo</button>
-        <span class="nge-hl-count" :title="`${markCount} ${markCount === 1 ? 'mark' : 'marks'}`">{{ markCount }}</span>
+        <span class="nge-hl-count" :title="`${footCount.n} ${footCount.label}`">{{ footCount.n }}</span>
         <button class="nge-hl-close" type="button" aria-label="Close" @click="emit('hide')">×</button>
       </div>
       <template v-else>
@@ -973,14 +1005,17 @@ onBeforeUnmount(() => {
       </p>
       <div v-if="mec" class="nge-hl-mec">
         <div class="nge-hl-mec-head">
-          <span>Lab marks</span><span class="nge-hl-mec-sub">axon first</span>
+          <button type="button" class="nge-hl-colors-head nge-hl-lab-head" :aria-expanded="labShut ? 'false' : 'true'" aria-controls="nge-hl-lab"
+                  :title="labShut ? 'Show the lab marks' : 'Fold away the lab marks'" @click="toggleLab">
+            <span class="nge-hl-colors-chev" :class="{ 'nge-hl-colors-chev--shut': labShut }" aria-hidden="true">▾</span>Lab marks
+          </button><span class="nge-hl-mec-sub">axon first</span>
           <div v-if="!noTrace" class="nge-hl-switch nge-hl-mec-as" role="radiogroup" aria-label="Lab marks as" :data-on="labAs === 'point' ? 'show' : 'hide'"
                title="Point: one click drops the lab's mark. Stretch: highlight a stretch in the mark's color, and its end gets the mark.">
             <button type="button" role="radio" :aria-checked="labAs === 'point' ? 'true' : 'false'" class="nge-hl-switch-opt" @click="setLabAs('point')">Point</button>
             <button type="button" role="radio" :aria-checked="labAs === 'stretch' ? 'true' : 'false'" class="nge-hl-switch-opt" @click="setLabAs('stretch')">Stretch</button>
           </div>
         </div>
-        <div class="nge-hl-styles" role="radiogroup" aria-label="Lab mark">
+        <div v-show="!labShut" id="nge-hl-lab" class="nge-hl-styles" role="radiogroup" aria-label="Lab mark">
           <span
             v-for="s in labStyles" :key="s.key" role="radio" tabindex="0" :aria-checked="styleKey === s.key ? 'true' : 'false'"
             class="nge-hl-style" :class="{ 'nge-hl-style--on': styleKey === s.key }" :style="{ '--hl': s.color }" :title="hintOf(s.key)"
@@ -992,17 +1027,21 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <p class="nge-hl-mec-hint">{{ noTrace && !picked().lab ? (pointOn ? 'A highlight color is picked: one click drops a plain point.' : 'A highlight color is picked: one click marks a spot.') : labOn && styleKey === 'mec:soma' && somaAt ? `Soma at ${somaAt.join(', ')}. Click again to move it.` : labOn ? hintOf(styleKey) : stretchKind() ? `${hintOf(styleKey)} Click where the stretch starts, then its end: the end gets the mark.` : 'A highlight color is picked: clicks mark a stretch.' }}</p>
-        <div v-if="styleKey === 'mec:soma' && startAt" class="nge-hl-mec-actions">
+        <div v-if="!labShut && styleKey === 'mec:soma' && startAt" class="nge-hl-mec-actions">
           <button class="nge-hl-btn" type="button" title="Move the view to the cell's starting point, to see it is in the soma." @click="lookAtStart">Go to the starting point</button>
           <button class="nge-hl-btn nge-hl-btn--ok" type="button" :disabled="busy" title="Put the Soma mark where the crosshairs are. Go to the starting point first to use the nucleus." @click="confirmSoma">{{ somaAt ? 'Move soma here' : 'Confirm soma here' }}</button>
         </div>
-        <div v-else class="nge-hl-mec-actions">
+        <div v-else-if="!labShut" class="nge-hl-mec-actions">
           <button v-if="!noTrace" class="nge-hl-btn" type="button" :disabled="busy || !labCounts['mec:ais']" @click="colourAxon"
                   :title="labCounts['mec:ais'] ? 'Color everything beyond the AIS, away from the soma: the axon.' : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
         </div>
       </div>
       <div v-if="onTeam" class="nge-hl-team" title="Your race team shares these two. Everyone on the team sees what anyone marks, live.">Team highlight, shared with your team</div>
-      <div class="nge-hl-styles nge-hl-styles--mine" role="radiogroup" aria-label="Mark as">
+      <button v-if="mec" type="button" class="nge-hl-colors-head" :aria-expanded="colorsShut ? 'false' : 'true'" aria-controls="nge-hl-mine"
+              :title="colorsShut ? 'Show your own highlight colors' : 'Fold away your own highlight colors'" @click="toggleColors">
+        <span class="nge-hl-colors-chev" :class="{ 'nge-hl-colors-chev--shut': colorsShut }" aria-hidden="true">▾</span>Your colors
+      </button>
+      <div v-show="!mec || !colorsShut" id="nge-hl-mine" class="nge-hl-styles nge-hl-styles--mine" role="radiogroup" aria-label="Mark as">
         <span
           v-for="s in styles" :key="s.key" role="radio" tabindex="0" :aria-checked="styleKey === s.key ? 'true' : 'false'"
           class="nge-hl-style" :class="{ 'nge-hl-style--on': styleKey === s.key }" :style="{ '--hl': s.color }"
@@ -1020,7 +1059,7 @@ onBeforeUnmount(() => {
         <button v-if="!onTeam && !adding && styles.length < MAX_HIGHLIGHT_STYLES" class="nge-hl-style nge-hl-style--add" type="button"
                 title="Add a color of your own" @click="startAdding">+ Add</button>
       </div>
-      <div v-if="adding" class="nge-hl-add">
+      <div v-if="adding && !(mec && colorsShut)" class="nge-hl-add">
         <label class="nge-hl-swatch nge-hl-swatch--big" :style="{ '--hl': newColor }" title="Pick the color">
           <input type="color" v-model="newColor" aria-label="New color" />
         </label>
@@ -1099,14 +1138,12 @@ onBeforeUnmount(() => {
            The side that is lit is how things are now. -->
       <div class="nge-hl-show3d" title="Hide takes your highlights out of view, in 2D and in 3D. Nothing is deleted. You can also hide one highlight from its own layer tab.">
         <span id="nge-hl-show3d-label">Highlight</span>
-        <div class="nge-hl-switch" role="radiogroup" aria-labelledby="nge-hl-show3d-label" :data-on="shown ? 'show' : 'hide'">
-          <button type="button" role="radio" :aria-checked="shown ? 'true' : 'false'" :tabindex="shown ? 0 : -1"
-                  class="nge-hl-switch-opt" @click="setShown(true)"
-                  @keydown.right.prevent.stop="setShown(false)" @keydown.left.prevent.stop="setShown(true)">Show</button>
-          <button type="button" role="radio" :aria-checked="shown ? 'false' : 'true'" :tabindex="shown ? -1 : 0"
-                  class="nge-hl-switch-opt nge-hl-switch-opt--hide" @click="setShown(false)"
-                  @keydown.right.prevent.stop="setShown(false)" @keydown.left.prevent.stop="setShown(true)">Hide</button>
-        </div>
+        <!-- One switch, not a Show and a Hide button (toknow, report 710). -->
+        <button type="button" role="switch" class="nge-hl-onoff" :aria-checked="shown ? 'true' : 'false'"
+                aria-labelledby="nge-hl-show3d-label" @click="setShown(!shown)">
+          <span class="nge-hl-onoff-track" aria-hidden="true"><span class="nge-hl-onoff-knob"></span></span>
+          <span class="nge-hl-onoff-word">{{ shown ? 'Shown' : 'Hidden' }}</span>
+        </button>
       </div>
       <!-- The foot of the box reads like a stats line: what just happened, a
            count or two, quietly (Ames 2026-10-02). -->
@@ -1115,7 +1152,7 @@ onBeforeUnmount(() => {
         <span v-else-if="!busy && !bandOn" class="nge-hl-dim">{{ branchWay ? '' : first ? (chainOn ? 'Chain started.' : 'Start placed. Ctrl + click another spot to highlight between.') : pointOn ? 'One click drops a plain point.' : labOn ? 'One click drops the mark.' : 'No point placed yet.' }}</span>
         <span v-if="stat && !busy" class="nge-hl-stat">{{ stat }}</span>
         <span v-if="chainPending" class="nge-hl-chain-q" :title="`${chainPending} ${chainPending === 1 ? 'stretch' : 'stretches'} of the chain still being traced`"><span class="nge-hl-spin" aria-hidden="true"></span>{{ chainPending }} tracing</span>
-        <span class="nge-hl-count">{{ markCount }} {{ markCount === 1 ? 'mark' : 'marks' }}</span>
+        <span class="nge-hl-count" :title="`${footCount.n} ${footCount.label}, the color picked`">{{ footCount.n }} {{ footCount.label }}</span>
       </div>
       </template>
       <!-- The path search, as the bottom edge of the box, its label beside it. -->
@@ -1238,6 +1275,14 @@ onBeforeUnmount(() => {
 .nge-hl-how kbd { padding: 0 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); font: 600 11px 'JetBrains Mono', 'Consolas', monospace; color: #fff; }
 .nge-hl-styles { display: flex; gap: 6px; flex-wrap: wrap; }
 .nge-hl-styles--mine { margin-top: 10px; }
+.nge-hl-colors-head {
+  display: flex; align-items: center; gap: 6px; margin-top: 12px; padding: 2px 0; border: 0; background: transparent; cursor: pointer;
+  font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #a8eefa;
+}
+.nge-hl-colors-head:hover, .nge-hl-colors-head:focus-visible { color: #d6f7ff; }
+.nge-hl-colors-head + .nge-hl-styles--mine { margin-top: 6px; }
+.nge-hl-colors-chev { display: inline-block; font-size: 12px; transition: transform 0.15s ease; }
+.nge-hl-colors-chev--shut { transform: rotate(-90deg); }
 .nge-hl-style {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
   font-size: 11.5px; color: #c9d6ea; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1262,6 +1307,7 @@ onBeforeUnmount(() => {
 .nge-hl-mec { margin: 0 0 10px; padding: 8px 9px 9px; border-radius: 8px; background: rgba(77, 216, 240, 0.05); border: 1px solid rgba(77, 216, 240, 0.22); }
 .nge-hl-mec-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font: 600 10.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #a8eefa; }
 .nge-hl-mec-as { margin-left: auto; }
+.nge-hl-lab-head { margin-top: 0; white-space: nowrap; flex: 0 0 auto; }
 .nge-hl-btn--ok { color: #2a2205; background: #ffd24d; border-color: #ffd24d; }
 .nge-hl-btn--ok:hover:not(:disabled) { background: #ffe07f; }
 .nge-hl-mec-sub { font: 500 11px 'Inter', sans-serif; letter-spacing: 0; text-transform: none; color: rgba(200, 212, 228, 0.55); }
@@ -1360,6 +1406,19 @@ onBeforeUnmount(() => {
 .nge-hl-switch--3 .nge-hl-switch-opt:hover, .nge-hl-switch--3 .nge-hl-switch-opt:focus-visible { color: rgba(226, 240, 252, 0.95); border-color: rgba(180, 212, 240, 0.6); }
 .nge-hl-switch--3 .nge-hl-switch-opt[aria-checked="true"] { border-color: rgb(124 255 178 / 0.85); background: rgb(124 255 178 / 0.16); color: #eafff3; box-shadow: none; }
 .nge-hl-show3d--wrap { flex-wrap: wrap; }
+/* Show / Hide as one on/off switch (toknow, report 710): green and lit while
+   your highlights show, a quiet gray when hidden. */
+.nge-hl-onoff { display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px; background: none; border: 0; cursor: pointer;
+  font-family: Orbitron, sans-serif; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(200, 222, 245, 0.72); }
+.nge-hl-onoff-track { position: relative; width: 28px; height: 14px; border-radius: 999px; flex: 0 0 auto;
+  background: rgba(150, 178, 214, 0.18); border: 1px solid rgba(150, 178, 214, 0.45); transition: background 0.2s ease, border-color 0.2s ease; }
+.nge-hl-onoff-knob { position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%;
+  background: rgba(200, 220, 240, 0.85); transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s ease, box-shadow 0.2s ease; }
+.nge-hl-onoff[aria-checked="true"] { color: #eafff3; }
+.nge-hl-onoff[aria-checked="true"] .nge-hl-onoff-track { background: rgb(124 255 178 / 0.22); border-color: rgb(124 255 178 / 0.85); }
+.nge-hl-onoff[aria-checked="true"] .nge-hl-onoff-knob { transform: translateX(14px); background: #7cffb2; box-shadow: 0 0 6px rgb(124 255 178 / 0.7); }
+.nge-hl-onoff:hover .nge-hl-onoff-track, .nge-hl-onoff:focus-visible .nge-hl-onoff-track { border-color: rgba(180, 212, 240, 0.8); }
+.nge-hl-onoff-word { min-width: 4.6em; text-align: left; }
 /* Four ways to click: a row of their own, big enough to read. */
 .nge-hl-switch--4 { grid-template-columns: repeat(4, auto); flex: 1 1 100%; }
 .nge-hl-notrace { flex: 1 1 100%; margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: rgba(190, 210, 232, 0.7); }
@@ -1380,7 +1439,7 @@ onBeforeUnmount(() => {
 .nge-hl-team { margin: 2px 0 4px; font: 600 10px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #8fc7ff; }
 .nge-hl-stat { color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }
 .nge-hl-bad { color: #ff9aa8; }
-.nge-hl-count { margin-left: auto; flex-shrink: 0; color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }
+.nge-hl-count { margin-left: auto; flex-shrink: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }
 .nge-hl-spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(124, 255, 178, 0.3); border-top-color: #7cffb2; animation: nge-hl-spin 0.7s linear infinite; }
 @keyframes nge-hl-spin { to { transform: rotate(360deg); } }
 </style>

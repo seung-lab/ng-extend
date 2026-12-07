@@ -18,7 +18,7 @@ import {Uint64} from 'neuroglancer/util/uint64';
 type V3 = [number, number, number];
 
 export interface HolidayTree {
-  key: 'sandbox' | 'mec' | 'ct1';
+  key: 'sandbox' | 'mec' | 'ct1' | 'menorah' | 'forest';
   /** Part of its segmentation layer's address. */
   layerUrl: string;
   /** Its layer's name (datasets.ts). */
@@ -42,6 +42,13 @@ export interface HolidayTree {
   /** The whole of it in view. */
   center: V3;
   viewNm: number;
+  /** The menorah: where each flame burns, the shamash first, then the
+   *  candles right to left (night k lights the first k + 1). */
+  flames?: V3[];
+  /** A color for each id, where the ids are not all one color. */
+  colors?: Record<string, number>;
+  /** Bulbs at these places as they are, with no strings to hang them on. */
+  bulbs?: V3[];
 }
 
 const SANDBOX: HolidayTree = {
@@ -205,7 +212,23 @@ const CT1: HolidayTree = {
   center: [120062, 171108, 118963], viewNm: 452303,
 };
 
-export const TREES: HolidayTree[] = [SANDBOX, MEC, CT1];
+/** The menorah (Ames 2026-12-06: "a link like this that lights the menorah"):
+ *  nine Mi1 cells of the fly's medulla (FlyWire), the nine straightest of 220
+ *  looked at ("pick some straighter cells for the menorah candles"), each stood upright on a gold
+ *  stand, the middle one raised as the shamash. A still copy made for it
+ *  (static/holidays/menorah, from export_menorah_web.py beside the cards):
+ *  id 1 is the nine cells, id 2 the stand. */
+const MENORAH: HolidayTree = {
+  key: 'menorah', layerUrl: '/holidays/menorah', layerName: 'holiday_menorah',
+  ids: ['1', '2'], edited: false, color: 0x9fd0ff, colors: {'1': 0x9fd0ff, '2': 0xf2c14e},
+  strands: [], sag: 0, spacingNm: 5600, bulbNm: 4000, hooks: [], ornamentNm: 0, snow: [],
+  flames: [[87255,19663,31466], [146534,42539,32238], [132021,40460,31848], [116940,39635,31720], [101639,26702,31842], [72009,40074,31675], [57084,36769,31922], [42007,32193,31502], [26908,36559,31729]],
+  top: 20000, bottom: 188279,
+  center: [87050, 119000, 32432], viewNm: 250000,   // the foot stands clear of the Light a candle bar
+};
+
+export const TREES: HolidayTree[] = [SANDBOX, MEC, CT1, MENORAH];
+export const MENORAH_TREE = MENORAH;
 export const SANDBOX_TREE = SANDBOX;
 export const BIG_TREE = MEC;
 export const FLY_TREE = CT1;

@@ -77,6 +77,42 @@ export function snowSeason(now = seasonToday()): boolean {
   return holidaySeason(now) && (now.getMonth() === 0 || now.getDate() >= 25);
 }
 
+/** The first evening of Hanukkah, by year: [month (0 = January), day]. */
+const HANUKKAH: Record<number, [number, number]> = {
+  2025: [11, 14], 2026: [11, 4], 2027: [11, 24], 2028: [11, 12], 2029: [11, 1], 2030: [11, 20],
+  2031: [11, 9], 2032: [10, 27], 2033: [11, 16], 2034: [11, 6], 2035: [11, 25], 2036: [11, 13],
+};
+/** Which night of Hanukkah it is, where the page is being looked at: 1 to 8,
+ *  from 5 in the evening of each night until 5 the next evening (the candles
+ *  of the night before stay lit by day). Once the eight nights are over the
+ *  whole menorah stays lit until the next Hanukkah begins (Ames 2026-12-06:
+ *  "make sure it updates with hanukkah day"). ?night=3 in the address shows
+ *  any night, and ?night=0 the shamash alone. */
+export function hanukkahNight(now = new Date()): number {
+  try {
+    const q = parseInt(new URLSearchParams(location.search).get('night') || '', 10);
+    if (q >= 0 && q <= 8) return q;
+  } catch { /* by the date */ }
+  // The festival that began most recently: December's may run into January.
+  for (const y of [now.getFullYear(), now.getFullYear() - 1]) {
+    const d = HANUKKAH[y];
+    if (!d) continue;
+    const n = Math.floor((now.getTime() - new Date(y, d[0], d[1], 17, 0, 0).getTime()) / 86_400_000) + 1;
+    if (n >= 1) return Math.min(8, n);
+  }
+  return 8;
+}
+/** Is it one of the eight nights now (and not the lit menorah of afterward)? */
+export function hanukkahNow(now = new Date()): boolean {
+  for (const y of [now.getFullYear(), now.getFullYear() - 1]) {
+    const d = HANUKKAH[y];
+    if (!d) continue;
+    const days = (now.getTime() - new Date(y, d[0], d[1], 17, 0, 0).getTime()) / 86_400_000;
+    if (days >= 0 && days < 8) return true;
+  }
+  return false;
+}
+
 /** Easter Sunday (Western), worked out for any year (the Gregorian computus). */
 export function easter(year: number): Date {
   const a = year % 19, b = Math.floor(year / 100), c = year % 100;

@@ -218,7 +218,8 @@ onUnmounted(() => { ro?.disconnect(); ro = null; });
 }
 .nge-qi-scroll {
   overflow-y: auto; padding: 22px 26px 26px;
-  scrollbar-width: thin; scrollbar-color: rgb(var(--nd-accent) / 0.2) transparent;
+  /* A bar a player can see when the words run past the box (Ames 2026-12-06). */
+  scrollbar-width: thin; scrollbar-color: rgb(var(--nd-accent) / 0.6) rgb(var(--nd-accent) / 0.08); scrollbar-gutter: stable;
 }
 .nge-qi-layout { display: flex; gap: 24px; align-items: flex-start; }
 .nge-qi-foot { display: flex; justify-content: flex-end; flex-shrink: 0; padding: 10px 24px 16px; border-top: 1px solid rgb(var(--nd-accent) / 0.14); }

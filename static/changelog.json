@@ -16,6 +16,197 @@
       ]
     },
     {
+      "at": "2026-12-07T14:29:00Z",
+      "title": "The Starship comes out of its portal",
+      "items": [
+        "On the warp to MICrONS, the Starship now flies out through the middle of its portal instead of appearing beside it."
+      ]
+    },
+    {
+      "at": "2026-12-07T13:47:00Z",
+      "title": "The forest's cells grow in",
+      "items": [
+        "On the Magical Neuron Forest link, each day's cell now grows out from its cell body, and then its lights come on.",
+        "The Cell scan card arrives after the cell, ends with a Reference to the science behind it, and can be dragged anywhere by its heading.",
+        "The row of days has a new look and a Copy link button, so you can send any day's cell to a friend.",
+        "A Music on button sits under Happy Holidays on the forest too, to turn the song off and on."
+      ]
+    },
+    {
+      "at": "2026-12-07T13:43:41.970Z",
+      "title": "Highlight counts the color you picked",
+      "items": [
+        "The count at the bottom of the Highlight box is now for the color you picked, such as 2828 Checked.",
+        "On MEC it matches the Checked chip and the layer list."
+      ]
+    },
+    {
+      "at": "2026-12-07T13:07:00Z",
+      "title": "Lab meeting, and whole cells in the Starship Tour",
+      "items": [
+        "Watch the story of Pyr so far, as told at the Seung Lab meeting: open the menu at the top right and choose Lab meeting, Dec 7.",
+        "Two demos sit under it in the menu: warp to MICrONS, and fire an action potential.",
+        "In the Starship Tour, the cells on the other side of the two synapses are now whole neurons, and the action potential runs on into the next cell's body."
+      ]
+    },
+    {
+      "at": "2026-12-07T12:55:14.491Z",
+      "title": "Autopilot flips through the slices",
+      "items": [
+        "In Cilia Quest 2, Autopilot now flips through the slices at each centriole even when your computer is set to show less motion."
+      ]
+    },
+    {
+      "at": "2026-12-07T12:36:56.164Z",
+      "title": "Marks stay with their cell",
+      "items": [
+        "Jumping to another cell, or claiming a new one, no longer brings the last cell’s marks along. They are saved with that cell, and its ↗ brings them back.",
+        "Turning cut mode off from the toolbar gives Ctrl+click back to the layer you were drawing in, such as the Cilium centerline."
+      ]
+    },
+    {
+      "at": "2026-12-07T12:30:05.524Z",
+      "title": "Highlight: one switch, and Lab marks fold away",
+      "items": [
+        "Show and Hide are now one on/off switch at the bottom of the Highlight box.",
+        "On MEC, the switch now hides your Checked marks too, not just Needs a look and Problem.",
+        "The Lab marks heading on MEC folds away like Your colors."
+      ]
+    },
+    {
+      "at": "2026-12-07T05:49:00Z",
+      "title": "A song for the holiday neurons",
+      "items": [
+        "A holiday song, Microscopic Frost, now plays on the tree links and in the Magical Neuron Forest.",
+        "A Music on button turns it off and on: bottom left on the trees, and on the row of days in the forest."
+      ]
+    },
+    {
+      "at": "2026-12-07T05:14:00Z",
+      "title": "Pyr Advent Calendar",
+      "items": [
+        "The holiday lights card has a Pyr Advent Calendar: a door that opens on today's neuron in a new tab, and a row of the week's doors to see earlier days again.",
+        "In the Magical Neuron Forest a cell you open now stands alone, and every cell is drawn at one true scale, with a scale bar in the corner.",
+        "The forest's row of days folds down to its title, and starts folded on a small screen.",
+        "The card's Snow switch sends snow flurries across the game. Snow on the decorated neurons is always on.",
+        "The cell cards on the trees, the menorah and the forest have new, science-checked lines about what each cell does."
+      ]
+    },
+    {
+      "at": "2026-12-07T04:51:00Z",
+      "title": "In progress cells on MEC",
+      "items": [
+        "MEC now shows when someone else is working on a cell, the same way as Retina: an In progress tag in the Cell Library and the Delta menu, and a pink Delta next to the segment ID."
+      ]
+    },
+    {
+      "at": "2026-12-07T02:08:00Z",
+      "title": "The Magical Neuron Forest",
+      "items": [
+        "A new share link, /?tree=forest, opens the Magical Neuron Forest: an advent calendar where one more decorated neuron arrives every day of December, mouse and fruit fly cells each at its true size.",
+        "The row of days along the bottom glides to each cell, which stands alone with its own card. The whole forest pulls back out to all of them.",
+        "The green bulb button beside the chat box opens a new card with a tile for each place: today's door, the Magical Forest, the Neuron Menorah, the Big Tree and the Fly Tree.",
+        "The same card has a new Snow flurries switch, which sends snow drifting across the game at once and again every few minutes while it is on."
+      ]
+    },
+    {
+      "at": "2026-12-07T01:26:12.698Z",
+      "title": "Back to your fragment",
+      "items": [
+        "Opening the full Cell Library from the small Lost Fragments box now takes you straight to your fragment.",
+        "The open button stays in the same place when you open the checklist before you complete, and the checklist uses the full width of the box."
+      ]
+    },
+    {
+      "at": "2026-12-07T00:54:00Z",
+      "title": "The Neuron Menorah",
+      "items": [
+        "A new share link, /?tree=menorah, opens a menorah whose nine candles are Mi1 cells from the fruit fly's visual system, mapped in FlyWire, on a gold stand.",
+        "The helper candle is lit when you arrive. Press Light a candle to light tonight's candles one at a time, up to the night of Hanukkah it is where you are.",
+        "A new candle joins at 5 in the evening each night, and all eight stay ready to light once Hanukkah is over.",
+        "The tree links have a new menu item, See the neuron menorah."
+      ]
+    },
+    {
+      "at": "2026-12-07T00:52:21Z",
+      "title": "Cilia Quest 2: shorter Instructions",
+      "items": [
+        "The Cilia Quest 2 Instructions are now six short steps, with a picture of their own that shows the light blue predicted centrioles on a real cell.",
+        "A new link in them, See both on a real example, opens the basal body and daughter centriole example. The old guide link that no longer worked is gone.",
+        "Quest Instructions now show a scroll bar when they are longer than the box."
+      ]
+    },
+    {
+      "at": "2026-12-06T23:54:00Z",
+      "title": "In progress ends when a cell is skipped",
+      "items": [
+        "When the player working on a cell skips it or lets it go, in Play, Quests or the Cell Library, its pink In progress tag goes away for everyone within a minute.",
+        "In progress is off during team sessions, where teammates work on one cell together.",
+        "In the Delta menu, a cell that is not marked proofread now says Not proofread yet, so it is not confused with In progress.",
+        "The legend under the segment list now fits in a narrow panel."
+      ]
+    },
+    {
+      "at": "2026-12-06T23:05:00Z",
+      "title": "See when someone else is working on a cell",
+      "items": [
+        "On Retina, a cell someone else edited in the last 30 minutes now has a pink Delta, and the legend calls it In progress.",
+        "Its Delta menu says who is working on it and how long ago. Pyr players show by name, other tracers as a Princeton tracer.",
+        "It works for edits made anywhere, in Pyr or the lab tools, with no claim needed. Nothing is locked, and your edits still save.",
+        "The Cell Library shows the same In progress tag, and you get a short notice if you start merging or cutting that cell."
+      ]
+    },
+    {
+      "at": "2026-12-06T22:51:00Z",
+      "title": "Lighting the Neuron Tree",
+      "items": [
+        "The tree links (/?tree and /?tree=fly) have a new loading screen, Lighting the Neuron Tree, with a string of lights that comes on bulb by bulb.",
+        "The Cell scan card on a tree link now tells you what the cell does. The fruit fly's card also shows its neurotransmitter, its exact input and output synapse counts, and its length.",
+        "A Happy Holidays line with a link sits in the bottom left of each tree link, and the card grows with the window on a very large screen.",
+        "A tree link always opens on the tree now, even if your browser kept a view from an earlier visit.",
+        "Once snow has settled on a tree, a big wind blows by now and then and clears it off. The snow settles again afterward."
+      ]
+    },
+    {
+      "at": "2026-12-06T22:15:00Z",
+      "title": "Fold away your colors on MEC",
+      "items": [
+        "On MEC, your own highlight colors sit under a Your colors heading, below the lab marks.",
+        "Click the heading to fold your colors away or open them again. Pyr remembers which in this browser."
+      ]
+    },
+    {
+      "at": "2026-12-06T22:14:06.914Z",
+      "title": "Your Lost Fragment keeps your work",
+      "items": [
+        "Your Lost Fragment keeps your view, highlights and pieces after a refresh, and opening it from My Cells no longer starts it over.",
+        "Start playing right after Pyr loads takes you back to Lost Fragments, not BC Challenge."
+      ]
+    },
+    {
+      "at": "2026-12-06T20:23:33.532Z",
+      "title": "Your cell opens where you left it",
+      "items": [
+        "The ↗ button on your claimed cell opens your saved view, and stays there even after your cell was cut.",
+        "A claimed cell says Active, with Save view, only while it is on screen, so an empty view is never saved over your work."
+      ]
+    },
+    {
+      "at": "2026-12-06T20:20:15Z",
+      "title": "Cilia Quests: Split or Merged?",
+      "items": [
+        "On a Cilia Quest Submit form, a small i button now sits beside Split and Merged. It opens Split or Merged?, which says what each one means.",
+        "Split comes with a real example in 3D and in EM, and a button to see that cell yourself. Merged has no picture yet."
+      ]
+    },
+    {
+      "at": "2026-12-06T14:14:37Z",
+      "title": "Cilia Quests: Daughter centriole, spelled right",
+      "items": [
+        "The daughter centriole layer on Cilia Quest cells is now spelled Daughter centriole. It read Daugther before. Your marks in it stay as they are, on new cells and on saved work."
+      ]
+    },
+    {
       "at": "2026-12-05T14:50:01Z",
       "title": "Lost Fragments: the start point",
       "items": [

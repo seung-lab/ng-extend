@@ -209,8 +209,15 @@ export async function submitQuest(r: QuestRow, done: QuestAnswer, quest: QuestKe
  * get the game's colours, and a line layer for the cilium's centerline is
  * added when the view has none (Ames 2026-10-13: "we need the cilium
  * centerline annotation layer added as well, and nicer colours"). Nothing of
- * the lab's is removed or renamed; a share link carries the colours along.
+ * the lab's is removed; a share link carries the colours along. One layer is
+ * renamed: the lab's "Daugther centriole" becomes "Daughter centriole"
+ * (tiikerikani, report 689; Ames 2026-12-06: "deploy it"), in a cell just
+ * opened and in saved work alike, so a share link submitted from now on
+ * carries the corrected name. The game itself finds these layers by
+ * /centriole/ and /basal/, never by the exact spelling.
  */
+export const DAUGHTER_LAYER = 'Daughter centriole';
+const DAUGHTER_TYPO = /daugther/i;
 /** The colour key the top bar uses (src/data/toolbar-icons.ts): Highlight's
  *  green, the cut tool's red, the trophy gold (Ames 2026-10-13). In the order
  *  the layers are put in: centerline, daughter centriole, basal body. */
@@ -257,6 +264,9 @@ export async function dressQuestLayers(before?: Set<any>): Promise<{ colored: st
   if (!lab().length) return out;
   for (const ml of layers()) {
     if (!isAnnotation(ml)) continue;
+    if (DAUGHTER_TYPO.test(ml.name) && !layers().some(o => o !== ml && o.name === DAUGHTER_LAYER)) {
+      try { ml.name = DAUGHTER_LAYER; } catch (e) { console.warn('[quests] could not rename layer', ml.name, e); }
+    }
     const rule = PREDICTED_LAYER.test(ml.name) ? { color: PREDICTED_COLOR } : QUEST_LAYER_COLORS.find(q => q.match.test(ml.name));
     if (!rule) continue;
     try { ml.layer.annotationDisplayState.color.value = parseRGBColorSpecification(rule.color); out.colored.push(ml.name); }

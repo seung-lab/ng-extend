@@ -37,7 +37,7 @@ import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
-import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved } from '../util/my_fragments';
+import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView } from '../util/my_fragments';
 import { openStartLink } from '../util/start_link';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { fragmentsDone, fragmentsToDo, nextMilestone, setFragmentsDone, addFragmentDone } from '../util/fragment_milestones';
@@ -440,14 +440,23 @@ async function open(row: OrphanSeg) {
   void flushProgress();
   // Recenter, or the one already open: only fly back to it. Its saved view
   // would throw away what was done since (as a claimed cell, report 325).
-  if ((active.value?.id ?? activeFragment.id) === row.id) {
+  // On screen already, as after a reload or Start playing: it is the one you
+  // are working on, and the screen is newer than its saved view (Kim Fenley,
+  // report 705: My Cells opened it fresh, her highlights and pieces gone).
+  const here = !saves[row.id] && fragmentInView(row.id);
+  if ((active.value?.id ?? activeFragment.id) === row.id || here) {
     if (active.value?.id !== row.id) {   // the tab opened again on the one you are working on
       active.value = row;
+      if (here) shownRoot.value = heldOf(row.id)?.root || localDrafts()[row.id]?.root || row.id;
       resetForm(saves[row.id]);
       if (!saves[row.id]) applyDraft(row.id);
     }
-    history.jumpToCell(shownRoot.value || row.id, row.pt);
+    const wasActive = activeFragment.id === row.id;
+    activeFragment.id = row.id;
+    // Fly back with the cells on screen kept (pieces being cut off, highlights).
+    if (!here) history.jumpToCell(shownRoot.value || row.id, row.pt, { keep: true });
     closeSelectionPanel();
+    if (!wasActive && isMine(row.id)) void autosaveFragmentView(row.id);
     await followRoot(row);
     return;
   }
@@ -920,6 +929,8 @@ async function playResume() {
   const a = active.value;
   if (a && !saves[a.id]) {
     void claimHere(a);
+    // Back on it after a reload: it autosaves again and My Cells says Active (report 705).
+    if (activeFragment.id !== a.id && fragmentInView(a.id)) { activeFragment.id = a.id; firstViewSave(a.id, false); }
     document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title: 'Your Cell', cell: 'Cell ID: ' + idNow(a.id) } }));
     return;
   }
@@ -1385,6 +1396,15 @@ async function openPending() {
 }
 watch(() => [pendingFragment.id, STASHED.length], () => void openPending(), { immediate: true });
 // The cell type CAVE already has, when the checklist is on screen for a fragment.
+// Opening the full view from the slim box goes to your fragment, not the top
+// of the tab (Ames 2026-12-06: "scroll to my view vs the whole lost fragments thing").
+const rootEl = ref<HTMLElement | null>(null);
+watch(() => props.slim, (now, was) => {
+  if (!was || now || !active.value) return;
+  void nextTick(() => requestAnimationFrame(() => {
+    rootEl.value?.querySelector('.nge-orph-task')?.scrollIntoView({ block: 'start' });
+  }));
+});
 watch(() => [active.value?.id, shownRoot.value, finishing.value || !props.slim] as const, ([id, , shown]) => {
   if (id && shown) void prefillType();
 }, { immediate: true });
@@ -1394,7 +1414,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 </script>
 
 <template>
-  <div class="nge-orph" :class="{ 'nge-orph--slim': slim }">
+  <div ref="rootEl" class="nge-orph" :class="{ 'nge-orph--slim': slim }">
     <QuestInstructions v-if="helpOpen" kicker="Lost Fragments" title="How to rescue a Lost Fragment"
       :lead="name.lead" lead-key="howto.lost_fragments.lead" :steps="HOWTO_LINES" steps-key="howto.lost_fragments"
       image-key="howto.lost_fragments.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"
@@ -1407,7 +1427,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       </div>
       <!-- How many are open, in the lead for everyone (Ames 2026-11-20: keep
            saying about 150 of 13,000, "add that to the text up at the top"). -->
-      <div class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
+      <div v-if="!active" class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
       <div v-if="fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
       <div v-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
     </div>
@@ -1680,6 +1700,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 .nge-orph--slim .nge-orph-task { margin-top: 8px; }
 .nge-orph-slim-empty { padding: 10px 12px; }
 .nge-orph--slim .nge-orph-task { margin: 4px 6px 6px; padding: 7px 9px; gap: 5px; }
+/* The checklist runs under the open caret too, no empty strip beside it (Ames 2026-12-06: "this is wasted space"). */
+.nge-orph--slim .nge-orph-task { margin-left: -40px; }
 .nge-orph--slim .nge-orph-task-name { font-size: 14px; }
 .nge-orph--slim .nge-orph-task-id { font-size: 13px; }
 .nge-orph--slim .nge-orph-task-meta { font-size: 12px; }

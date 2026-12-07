@@ -225,9 +225,12 @@ const NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5, 156
 
 let tree: HolidayTree | null = null;
 let icicle: Promise<NgePropMesh> | null = null;
+let builtHooks: unknown = null;
 function build(t: HolidayTree) {
-  if (tree === t) return;
-  tree = t;
+  // The forest hangs one cell's ornaments or every cell's: the same tree, other hooks
+  // (Ames 2026-12-06: "rogue floating ornaments" round a cell looked at alone).
+  if (tree === t && builtHooks === t.hooks) return;
+  tree = t; builtHooks = t.hooks;
   const meshes: Record<string, NgePropMesh> = {};
   for (const k of Object.keys(PALETTES)) meshes[k] = k === 'snow' ? dropMesh(PALETTES[k]) : baubleMesh(PALETTES[k]);
   // The lowest first: the order they pop on.

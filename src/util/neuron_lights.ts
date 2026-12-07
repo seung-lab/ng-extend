@@ -17,16 +17,20 @@
  * on a timer: the bulbs hold still, so they are drawn with the rest of the view.
  */
 import {setNgeGlow, type NgeGlow} from 'neuroglancer/perspective_view/nge_props';
+import {setNgeLantern, type NgeLantern} from 'neuroglancer/mesh/nge_lantern';
 import {latestDescendants} from '../widgets/pcg_service';
 import {useUserPreferencesStore} from '../store';
 import {setStatedColor} from '../widgets/widget_utils';
-import {baublesUp, holidaySeason} from './season';
+import {baublesUp, hanukkahNight, holidaySeason} from './season';
 import {aimOrnaments, hideOrnaments, onOrnamentShaken, showOrnaments, sway} from './ornaments';
 import {puffAt, snowOn, snowTurned} from './snow';
-import {BIG_TREE, FLY_TREE, SANDBOX_TREE, segKey, TREES, type HolidayTree} from './holiday_trees';
+import {BIG_TREE, FLY_TREE, MENORAH_TREE, SANDBOX_TREE, segKey, TREES, type HolidayTree} from './holiday_trees';
 import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
+import {ref} from 'vue';
+import {startForestMusic} from './forest_music';
+import {FOREST_VIEW, forestCells, forestDress, forestFocus, forestFrame, loadForest, type ForestCell} from './forest';
 
 /** How bright each bulb, its halo and its bloom are (added light).
  *  Ames 2026-11-30: "too bright", "too white": nothing reaches full white,
@@ -81,14 +85,21 @@ export const TREE_VIEW = (() => { try { return new URLSearchParams(location.sear
  *  cell (Ames 2026-12-04: "a view of the flywire neuron as well and a link
  *  directly to it"). */
 export const FLY_TREE_VIEW = TREE_VIEW && (() => { try { return ['fly', 'ct1'].includes((new URLSearchParams(location.search).get('tree') || '').toLowerCase()); } catch { return false; } })();
+/** ?tree=menorah: the menorah of nine fly cells, lit to tonight's night of
+ *  Hanukkah (Ames 2026-12-06). */
+export const MENORAH_VIEW = TREE_VIEW && (() => { try { return (new URLSearchParams(location.search).get('tree') || '').toLowerCase() === 'menorah'; } catch { return false; } })();
+/** The tree this share link opens on. */
+const LINK_TREE = () => MENORAH_VIEW ? MENORAH_TREE : FLY_TREE_VIEW ? FLY_TREE : BIG_TREE;
 if (TREE_VIEW) {
   try {
     document.body?.classList.add('nge-tree-view');
+    if (MENORAH_VIEW) document.body?.classList.add('nge-menorah-view');
+    if (FOREST_VIEW) document.body?.classList.add('nge-forest-view');
     const st = document.createElement('style');
     // Also no AI button, no position box, no layout button (Ames 2026-12-02:
     // "remove these buttons"); the spin button a warm pill, "stylize this".
     st.textContent = `
-body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab,
+body.nge-tree-view .nge-radio, body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab,
 body.nge-tree-view .nge-ask-btn, body.nge-tree-view .nge-play-dock, body.nge-tree-view .neuroglancer-position-widget,
 body.nge-tree-view .neuroglancer-layer-panel, body.nge-tree-view #insertNGTopBar .neuroglancer-icon[title*="Share"],
 body.nge-tree-view [title="Show layer side panel"],
@@ -102,6 +113,10 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-bt
 }
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn::after { content: 'Spin the tree'; }
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on::after { content: 'Stop spinning'; }
+body.nge-menorah-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn::after { content: 'Spin the menorah'; }
+body.nge-forest-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn::after { content: 'Spin the forest'; }
+body.nge-forest-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on::after { content: 'Stop spinning'; }
+body.nge-menorah-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on::after { content: 'Stop spinning'; }
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn:hover {
   color: #fff8e8; transform: translateY(-1px);
   box-shadow: inset 0 0 0 1px rgba(255, 225, 160, 0.8), 0 0 28px rgba(255, 190, 80, 0.4);
@@ -109,22 +124,71 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-bt
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { width: 14px; height: 14px; }
 /* The spin button sits bottom right, clear of the Cell scan card (Ames 2026-12-04: "maybe put spin bottom right?"). */
 body.nge-tree-view .neuroglancer-data-panel-layout-controls { top: auto !important; bottom: 18px !important; right: 16px !important; left: auto !important; }
+/* The forest shows a scale bar in that corner: the button stands above it (Ames 2026-12-07: "this overlaps with scale bar"). */
+body.nge-forest-view .neuroglancer-data-panel-layout-controls { bottom: 64px !important; }
 /* The curtain: nothing of Pyr's own start (the login box, the first dataset) shows before the tree
    (Ames 2026-12-04: "stop it from loading all the crazy stuff before it loads the cell"). */
-#nge-tree-curtain { position: fixed; inset: 0; z-index: 2147483000; background: #000; display: flex; align-items: center; justify-content: center; gap: 10px;
-  color: #ffe6b3; font: 600 12px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.24em; text-transform: uppercase; opacity: 1; transition: opacity 700ms ease; }
-#nge-tree-curtain::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #ffd27a; box-shadow: 0 0 14px #ffbe50; animation: nge-tree-curtain-dot 1.4s ease-in-out infinite; }
+#nge-tree-curtain { position: fixed; inset: 0; z-index: 2147483000; background: radial-gradient(120% 90% at 50% 0%, #0b1330 0%, #03050d 55%, #000 100%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4em; opacity: 1; transition: opacity 700ms ease;
+  font-size: clamp(13px, 1.15vw, 64px); color: #ffe6b3; }
 #nge-tree-curtain.nge-tree-curtain--up { opacity: 0; pointer-events: none; }
-@keyframes nge-tree-curtain-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
-@media (prefers-reduced-motion: reduce) { #nge-tree-curtain::before { animation: none; } }
+/* A string of lights across the top, lit one bulb at a time (Ames 2026-12-04: "string lights across the top of the page as it loads"). */
+#nge-tree-curtain .nge-tc-string { position: absolute; left: 0; right: 0; top: 0; height: clamp(28px, 3.2vw, 150px); }
+#nge-tree-curtain .nge-tc-string svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#nge-tree-curtain .nge-tc-bulb { position: absolute; font-size: 0.6em; width: 0.85em; height: 1.15em; margin: 0 0 0 -0.42em; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: var(--c); opacity: 0.16; animation: nge-tc-on 420ms ease-out forwards, nge-tc-twinkle 2.6s ease-in-out infinite; animation-delay: var(--d), calc(var(--d) + 600ms); }
+#nge-tree-curtain .nge-tc-bulb::before { content: ''; position: absolute; left: 30%; right: 30%; top: -0.22em; height: 0.3em; border-radius: 0.1em; background: #3a4666; }
+@keyframes nge-tc-on { from { opacity: 0.16; box-shadow: none; transform: scale(0.85); } 60% { transform: scale(1.18); } to { opacity: 1; box-shadow: 0 0 0.9em 0.15em var(--c), 0 0 2.4em 0.5em color-mix(in srgb, var(--c) 45%, transparent); transform: scale(1); } }
+@keyframes nge-tc-twinkle { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
+#nge-tree-curtain .nge-tc-title { font: 700 1.25em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.22em; text-transform: uppercase; text-align: center; padding: 0 1em;
+  text-shadow: 0 0 1.2em rgba(255, 190, 80, 0.55); animation: nge-tc-title 2.4s ease-in-out infinite; }
+@keyframes nge-tc-title { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
+#nge-tree-curtain .nge-tc-dots { display: flex; gap: 0.7em; }
+#nge-tree-curtain .nge-tc-dots i { width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--c); box-shadow: 0 0 0.8em var(--c); animation: nge-tc-dot 1.2s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes nge-tc-dot { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 40% { opacity: 1; transform: scale(1.15); } }
+/* The spin button grows with the window too, for a giant screen. */
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn { font-size: clamp(13px, 0.72vw, 56px); padding: 0.55em 1.15em 0.55em 0.95em; gap: 0.55em; }
+body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { width: 1.1em; height: 1.1em; }
+@media (prefers-reduced-motion: reduce) { #nge-tree-curtain .nge-tc-bulb { animation: none; opacity: 1; box-shadow: 0 0 0.9em 0.15em var(--c); } #nge-tree-curtain .nge-tc-title, #nge-tree-curtain .nge-tc-dots i { animation: none; opacity: 1; } }
 `;
     document.head.appendChild(st);
     const cur = document.createElement('div');
-    cur.id = 'nge-tree-curtain'; cur.textContent = 'Lighting the tree';
+    cur.id = 'nge-tree-curtain';
+    // The wire hangs in five swags; the bulbs sit on it and light left to right.
+    const COLORS = MENORAH_VIEW ? ['#6ec1ff', '#ffd27a', '#e8f2ff', '#4d8dff', '#ffd27a'] : ['#ff5a5a', '#ffd27a', '#5fe08a', '#6ec1ff', '#ff8ad8'], SWAGS = 5, BULBS = 25;
+    let wire = 'M0 8';
+    for (let k = 0; k < SWAGS; k++) wire += ` Q${(k + 0.5) * 1000 / SWAGS} 92 ${(k + 1) * 1000 / SWAGS} 8`;
+    let bulbs = '';
+    for (let k = 0; k < BULBS; k++) {
+      const t = (k + 0.5) / BULBS, f = (t * SWAGS) % 1, y = 8 + 4 * 42 * f * (1 - f);
+      bulbs += `<span class="nge-tc-bulb" style="left:${(t * 100).toFixed(2)}%;top:${y.toFixed(1)}%;--c:${COLORS[k % COLORS.length]};--d:${300 + k * 90}ms"></span>`;
+    }
+    cur.innerHTML = `<div class="nge-tc-string"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="${wire}" fill="none" stroke="#3a4666" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${bulbs}</div>`
+      + `<div class="nge-tc-title">${MENORAH_VIEW ? 'Lighting the Neuron Menorah' : FOREST_VIEW ? 'Lighting the Neuron Forest' : 'Lighting the Neuron Tree'}</div>`
+      + `<div class="nge-tc-dots">${COLORS.map((c, k) => `<i style="--c:${c};--d:${k * 160}ms"></i>`).join('')}</div>`;
     (document.body ?? document.documentElement).appendChild(cur);
     // Never stuck: up after 20 seconds whatever happened.
     setTimeout(() => liftTreeCurtain(), 20_000);
   } catch { /* shown as usual */ }
+}
+/** Through the door (Claude's own touch, offered by Ames 2026-12-06: "anything YOU would like to do or add? I
+ *  gift you this prompt"): the advent door opens on a flood of teal light, and a cell opened by its day
+ *  (&day=N) arrives out of that same light, so the door leads somewhere. One second, once; not on calm screen. */
+function portalArrive() {
+  try {
+    if (!FOREST_VIEW || !new URLSearchParams(location.search).has('day')) return;
+    if (document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const st = document.createElement('style');
+    st.textContent = `.nge-portal-arrive { position: fixed; inset: 0; z-index: 2147482000; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, #ffffff 0%, rgba(210, 250, 255, 0.95) 22%, rgba(110, 232, 250, 0.7) 48%, rgba(20, 110, 150, 0) 78%);
+  animation: nge-portal-arrive 1.3s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes nge-portal-arrive { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(2.6); } }`;
+    document.head.appendChild(st);
+    const el = document.createElement('div');
+    el.className = 'nge-portal-arrive';
+    document.body.appendChild(el);
+    setTimeout(() => { el.remove(); st.remove(); }, 1500);
+  } catch { /* the cell is there all the same */ }
 }
 let curtainUp = false;
 /** The share link's curtain goes up: the tree is on screen (or will not be). */
@@ -137,6 +201,8 @@ function liftTreeCurtain() {
     setTimeout(() => cur?.remove(), 900);
     document.body.classList.add('nge-tree-ready');
     document.dispatchEvent(new CustomEvent('nge:tree-ready'));
+    portalArrive();
+    startForestMusic();   // every holiday link: this runs only on a ?tree page (Ames 2026-12-07)
   } catch { /* fine */ }
 }
 // The cell is followed by its lineage alone (Ames 2026-11-30: "lost the
@@ -204,15 +270,18 @@ function cellOnScreen(): {ml: any, seg: any, tree: HolidayTree} | null {
     if (!layers.length) continue;
     if (tree.edited && Date.now() - askedAt > ROOT_EVERY_MS) void resolveCurrent();
     const wanted = new Set(tree.edited ? [...tree.ids, ...current] : tree.ids);
+    let found: {ml: any, seg: any, tree: HolidayTree} | null = null;
     for (const ml of layers) for (const s of ml.layer.displayState.segmentationGroupState.value.visibleSegments) {
       const id = s.toString();
       if (!wanted.has(id)) continue;
       if (!painted.has(id)) {
         painted.add(id);
-        try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(tree.color)); } catch { /* color stays */ }
+        try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(tree.colors?.[id] ?? tree.color)); } catch { /* color stays */ }
       }
+      if (tree.colors) { found ??= {ml, seg: s, tree}; continue; }   // every id of it takes its color
       return {ml, seg: s, tree};
     }
+    if (found) return found;
   }
   return null;
 }
@@ -230,11 +299,13 @@ function nmPerUnit(): [number, number, number] | null {
  *  like Christmas lights"), and a round soft glow round each. Both run from
  *  the lowest bulb to the highest, for the string to light up in that order. */
 function buildGlows(per: [number, number, number], tree: HolidayTree) {
+  if (tree.flames) { buildFlames(per, tree); return; }
   const pts: number[][] = [];
   const BULB_NM = tree.bulbNm;
   // a little uneven, as real bulbs are; and its turn in the colors, along the string
   const add = (p: number[]) => pts.push([...p, 0.8 + 0.2 * ((pts.length * 0.618) % 1), pts.length]);
   const white = whiteLights();
+  for (const p of tree.bulbs ?? []) add(p);
   for (const {taut, p: line} of tree.strands) {
     if (taut) {
       // Round the apical dendrite: a bulb every so far along the line.
@@ -292,6 +363,79 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
   haloGlow = {positions: hp, colors: new Float32Array(hc), sizesNm: hs, count: n * 2, nmRight: right};
 }
 
+/** The menorah's flames: the shamash and tonight's candles, each a tall
+ *  warm flame with a pale heart and a soft glow round it. They are made in
+ *  the order they are lit: the shamash, then the newest candle first.
+ *
+ *  The shamash lights itself. Tonight's candles are lit by the viewer, one a
+ *  press of "Light a candle" (components/MenorahBar.vue; Ames 2026-12-06). */
+let flameCount = 0;
+/** How many of tonight's candles the viewer has lit. */
+export const candlesLit = ref(0);
+/** When each flame was lit (by its place in the lighting order); none: unlit. */
+let litAt: (number | undefined)[] = [], litNight = -1;
+export function lightCandle() {
+  if (candlesLit.value >= flameCount - 1) return;
+  litAt[++candlesLit.value] = performance.now();
+  if (showing && !flameRaf) flameRaf = requestAnimationFrame(flameFrame);
+}
+/** Every candle but the shamash goes out, to be lit again. */
+export function snuffCandles() { litAt = []; candlesLit.value = 0; }
+function buildFlames(per: [number, number, number], tree: HolidayTree) {
+  const night = hanukkahNight();
+  if (night !== litNight) { litNight = night; snuffCandles(); }
+  const all = tree.flames!;
+  const order = [0];
+  for (let k = Math.min(night, all.length - 1); k >= 1; k--) order.push(k);
+  const n = order.length, S = tree.bulbNm;
+  flameCount = n;
+  // each flame: its body and its heart (bulbs), and two glows
+  const bp = new Float32Array(n * 6), bc = new Float32Array(n * 8), bs = new Float32Array(n * 2);
+  const hp = new Float32Array(n * 6), hc = new Float32Array(n * 8), hs = new Float32Array(n * 2);
+  order.forEach((k, i) => {
+    const [x, y, z] = all[k];
+    const body = [x / per[0], (y - S * 1.15) / per[1], z / per[2]], heart = [x / per[0], (y - S * 0.75) / per[1], z / per[2]];
+    bp.set(body, i * 6); bp.set(heart, i * 6 + 3);
+    bs[i * 2] = S * 2.6; bs[i * 2 + 1] = S * 1.25;
+    bc.set([1 * CORE, 0.62 * CORE, 0.16 * CORE, 1], i * 8);
+    bc.set([1 * CORE, 0.95 * CORE, 0.72 * CORE, 1], i * 8 + 4);
+    hp.set(body, i * 6); hp.set(body, i * 6 + 3);
+    hs[i * 2] = S * 5; hs[i * 2 + 1] = S * 12;
+    hc.set([1 * HALO * 1.3, 0.66 * HALO * 1.3, 0.22 * HALO * 1.3, 1], i * 8);
+    hc.set([1 * BLOOM * 1.6, 0.7 * BLOOM * 1.6, 0.3 * BLOOM * 1.6, 1], i * 8 + 4);
+  });
+  bulbColors = bc; haloColors = hc;
+  const right: [number, number, number] = [1 / per[0], 0, 0];
+  bulbsGlow = {positions: bp, colors: new Float32Array(bc), sizesNm: bs, count: n * 2, nmRight: right, shape: 1};
+  haloGlow = {positions: hp, colors: new Float32Array(hc), sizesNm: hs, count: n * 2, nmRight: right};
+}
+/** The candles are lit one at a time, then every flame flickers on its own. */
+let flameRaf = 0, flameLast = 0;
+function flameFrame(now: number) {
+  flameRaf = 0;
+  if (!showing || !shownTree?.flames || !bulbsGlow || !haloGlow || !bulbColors || !haloColors) return;
+  flameRaf = requestAnimationFrame(flameFrame);
+  if (now - flameLast < 50) return;
+  flameLast = now;
+  const t = now - stringAt, s = now / 1000;
+  const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  for (let i = 0; i < flameCount; i++) {
+    // catching: a quick flare as the candle takes, then its steady flame
+    const at = litAt[i];
+    const u = i === 0 ? (t - 500) / 450 : at === undefined ? 0 : calm ? 1 : (now - at) / 450;
+    const lit = u <= 0 ? 0 : u < 1 ? u * (1.5 - 0.5 * u) : 1;
+    const fl = calm ? 1 : 0.86 + 0.09 * Math.sin(s * 7.3 + i * 2.1) + 0.06 * Math.sin(s * 13.7 + i * 5.3) + 0.04 * Math.sin(s * 23.1 + i);
+    const f = lit * fl, g = lit * (0.92 + 0.5 * (fl - 0.86));
+    for (let k = 0; k < 3; k++) {
+      bulbsGlow.colors[i * 8 + k] = bulbColors[i * 8 + k] * f;
+      bulbsGlow.colors[i * 8 + 4 + k] = bulbColors[i * 8 + 4 + k] * f;
+      haloGlow.colors[i * 8 + k] = haloColors[i * 8 + k] * g;
+      haloGlow.colors[i * 8 + 4 + k] = haloColors[i * 8 + 4 + k] * g;
+    }
+  }
+  try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
+}
+
 /** Keep the bulbs' size on screen right as the view turns. */
 function aim() {
   aimOrnaments();
@@ -306,6 +450,7 @@ function aim() {
 function stringFrame() {
   raf = 0;
   if (!showing || !bulbsGlow || !haloGlow || !bulbColors || !haloColors) return;
+  if (shownTree?.flames) { if (!flameRaf) flameRaf = requestAnimationFrame(flameFrame); return; }
   const n = bulbsGlow.count;
   const lit = (performance.now() - stringAt) / STRING_IN_MS * (n + 6);
   for (let i = 0; i < n; i++) {
@@ -320,6 +465,54 @@ function stringFrame() {
   if (lit < n + 6) raf = requestAnimationFrame(stringFrame);
 }
 
+/** A forest cell arrives growing out from its cell body (Ames 2026-12-07: "can you have it grow from the soma
+ *  outward?"). The mesh shader's lantern light (mesh/nge_lantern.ts) does it: with no light left in the shadow, the
+ *  cell is black on the black sky beyond the light's reach, and the reach widens from the cell body to the tips.
+ *  growId is the cell waiting to grow or growing; its lights wait for it (check). */
+let growId = '';
+let growRaf = 0;
+let growEnd: ReturnType<typeof setTimeout> | null = null;
+let growLight: NgeLantern | null = null;
+const GROW_MS = 2800;
+function growStop() {
+  if (growRaf) cancelAnimationFrame(growRaf);
+  if (growEnd) clearTimeout(growEnd);
+  growRaf = 0; growEnd = null; growId = '';
+  try { document.body.classList.remove('nge-tree-growing'); } catch { /* fine */ }
+  if (growLight) { growLight = null; setNgeLantern(null); }
+}
+/** Before the cell is shown: it starts unseen, so it never flashes whole. */
+function growHide(cell: ForestCell | null) {
+  growStop();
+  const per = nmPerUnit();
+  const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!cell?.soma || !per || calm) return;
+  growId = cell.id;
+  // The Cell scan card waits for it (TreeInfoBox.vue).
+  try { document.body.classList.add('nge-tree-growing'); } catch { /* fine */ }
+  growLight = {center: Float32Array.from(cell.soma.map((x, k) => x / per[k])), scaleNm: Float32Array.from(per), radiusNm: 1, heightNm: 0, intensity: 1, shadow: 0, mask: null};
+  setNgeLantern(growLight);
+}
+/** The cell has drawn: the light spreads out, then the cell is as it always is and its lights go on. */
+function growStart(cell: ForestCell) {
+  if (growRaf || growEnd || !growLight || !cell.soma) return;
+  const far = Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(cell.lo[k] - cell.soma![k]), Math.abs(cell.hi[k] - cell.soma![k]))));
+  // On arrival the curtain is still fading away: the growth waits for it, so its start is seen.
+  const wait = TREE_VIEW && !curtainUp ? 800 : 0;
+  const t0 = performance.now() + wait, id = cell.id;
+  const done = () => { if (growId !== id) return; growStop(); check(); };
+  const step = () => {
+    if (growId !== id || !growLight) return;
+    const u = Math.max(0, Math.min(1, (performance.now() - t0) / GROW_MS));
+    // the light fades out between 0.8 and 1.2 of its reach: all of the cell is inside 0.8 at the end
+    growLight.radiusNm = 1 + (far / 0.8) * u * u * (3 - 2 * u);
+    try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
+    if (u < 1) growRaf = requestAnimationFrame(step); else done();
+  };
+  growRaf = requestAnimationFrame(step);
+  // a page that draws no frames (a tab in the background) still ends with the whole cell
+  growEnd = setTimeout(done, GROW_MS + wait + 1200);
+}
 let shownTree: HolidayTree | null = null;
 function takeDown() {
   showing = false;
@@ -338,15 +531,21 @@ function check() {
   if (cell) {
     if (!seenAt) seenAt = Date.now();
     want = showing || meshDrawn(cell.ml, cell.seg) || Date.now() - seenAt > (cell.tree.edited ? MESH_WAIT_MS : 2500);
+    // A forest cell grows out from its cell body first; the curtain is up for it, and its lights follow.
+    if (want && growId) {
+      if (forestFocus.value?.id === growId) { growStart(forestFocus.value); liftTreeCurtain(); want = false; }
+      else growStop();
+    }
     if (!want) { if (!soon) soon = setTimeout(() => { soon = null; check(); }, 400); return; }
   } else {
     seenAt = 0;
   }
-  snowOn(viewer, want && cell ? {key: segKey(cell.seg), tree: cell.tree, per: nmPerUnit()} : null);
+  snowOn(viewer, want && cell && !cell.tree.flames ? {key: cell.tree.key === 'forest' ? '*' : segKey(cell.seg), tree: cell.tree, per: nmPerUnit()} : null);
   // The color switch: the string changes at once, already lit.
-  if (want && showing && cell && builtPer !== `${nmPerUnit()?.join()}|${whiteLights()}`) {
+  if (want && showing && cell && builtPer !== `${nmPerUnit()?.join()}|${whiteLights()}|${hanukkahNight()}`) {
     const per = nmPerUnit()!;
-    buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = `${per.join()}|${whiteLights()}`;
+    buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = `${per.join()}|${whiteLights()}|${hanukkahNight()}`;
+    if (cell.tree.flames) stringAt = performance.now();   // a new night: the candles are lit again
     aim();
     setNgeGlow(haloGlow, GLOW_GROUP);
     setNgeGlow(bulbsGlow, GROUP);
@@ -358,7 +557,7 @@ function check() {
     const per = nmPerUnit();
     if (!per) { showing = false; return; }
     shownTree = cell.tree;
-    const key = `${per.join()}|${whiteLights()}`;
+    const key = `${per.join()}|${whiteLights()}|${hanukkahNight()}`;
     if (builtFor !== cell.tree || builtPer !== key) { buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = key; }
     aim();
     setNgeGlow(haloGlow, GLOW_GROUP);
@@ -368,12 +567,13 @@ function check() {
     const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (calm) stringAt -= STRING_IN_MS * 2;
     if (!raf) raf = requestAnimationFrame(stringFrame);
-    if (baublesUp()) showOrnaments(viewer, per, STRING_IN_MS + 200, cell.tree);
+    if (baublesUp() && cell.tree.hooks.length) showOrnaments(viewer, per, STRING_IN_MS + 200, cell.tree);
   } else {
     takeDown();
   }
   if (showing) liftTreeCurtain();
   (window as any).__ngeNeuronLights = showing ? bulbsGlow?.count ?? 0 : 0;
+  (window as any).__ngeFlames = showing && shownTree?.flames ? flameCount : 0;
   try { viewer.display?.scheduleRedraw(); } catch { /* nothing to redraw */ }
 }
 
@@ -407,8 +607,13 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
         // The string lights up again once the cell has drawn.
         seenAt = 0;
         takeDown();
-        for (const id of tree.edited && current.length ? current : tree.ids) g.visibleSegments.add(Uint64.parseString(id));
-        viewer.layout.restoreState('3d');
+        // The forest opened on one day: that cell alone.
+        const shown = tree.key === 'forest' && forestFocus.value ? [forestFocus.value.id] : tree.edited && current.length ? current : tree.ids;
+        if (tree.key === 'forest') growHide(forestFocus.value);
+        for (const id of shown) g.visibleSegments.add(Uint64.parseString(id));
+        // The forest is seen without perspective, so nearer cells do not loom: every cell at one scale,
+        // and the view's own scale bar shows (Ames 2026-12-06: "are these really drawn to scale?").
+        viewer.layout.restoreState(tree.key === 'forest' ? {type: '3d', orthographicProjection: true} : '3d');
         // No axis lines across the decked cell (Ames 2026-12-01: "turn the axis lines off").
         try { viewer.showAxisLines.value = false; } catch { /* drawn as they were */ }
         viewer.projectionOrientation.restoreState([0, 0, 0, 1]);
@@ -426,6 +631,54 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
   }
   return false;
 }
+/** The forest's link: glide to one of its cells, or (null) out to all of it. */
+let glide = 0;
+export function forestFly(cell: ForestCell | null) {
+  forestFocus.value = cell;
+  // The address follows, so it can be shared or refreshed as it is (Ames 2026-12-07: "how do I share link?").
+  try {
+    const q = new URLSearchParams(location.search);
+    if (cell) q.set('day', String(cell.day)); else q.delete('day');
+    history.replaceState(history.state, '', `${location.pathname}?${q.toString()}${location.hash}`);
+  } catch { /* the bar's Copy link has it */ }
+  const per = nmPerUnit();
+  if (!viewer || !per) return;
+  // One cell looked at stands alone, in its own lights; the whole forest brings every cell back.
+  const forest = TREES.find(t => t.key === 'forest');
+  if (forest) {
+    forestDress(cell);
+    growHide(cell);
+    try {
+      for (const ml of treeLayers(forest)) {
+        const vs = ml.layer.displayState.segmentationGroupState.value.visibleSegments;
+        vs.clear();
+        for (const id of cell ? [cell.id] : forest.ids) vs.add(Uint64.parseString(id));
+      }
+    } catch { /* every cell stays */ }
+    takeDown(); builtFor = null; seenAt = 0;
+    setTimeout(check, 60);
+  }
+  const to = forestFrame(cell);
+  const p0 = Array.from(viewer.navigationState.position.value as Float32Array).slice(0, 3);
+  const p1 = [0, 1, 2].map(k => to.center[k] / per[k]);
+  const s0 = viewer.projectionScale.value as number, s1 = to.viewNm / Math.min(per[0], per[1], per[2]);
+  const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const t0 = performance.now(), MS = calm ? 1 : 1500, mine = ++glide;
+  // Face on again, as the forest was planted.
+  try { viewer.projectionOrientation.restoreState([0, 0, 0, 1]); } catch { /* as it is */ }
+  const step = () => {
+    if (mine !== glide) return;
+    const u = Math.min(1, (performance.now() - t0) / MS), e = u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+    try {
+      viewer.navigationState.position.value = Float32Array.from([0, 1, 2].map(k => p0[k] + (p1[k] - p0[k]) * e));
+      viewer.projectionScale.value = s0 * Math.pow(s1 / s0, e);
+    } catch { return; }
+    if (u < 1) requestAnimationFrame(step);
+  };
+  step();
+}
+(window as any).__ngeForest = () => ({cells: forestCells.value.length, focus: forestFocus.value?.key ?? null});
+
 /** The big tree: the MEC cell. */
 export const visitBigTree = () => visitLitNeuron(BIG_TREE);
 
@@ -447,7 +700,15 @@ export function startNeuronLights(v: any) {
   try {
     if (holidaySeason() && TREE_VIEW) {
       document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
-      setTimeout(() => { document.dispatchEvent(new CustomEvent('nge:dismiss-login')); void visitLitNeuron(FLY_TREE_VIEW ? FLY_TREE : BIG_TREE).then(ok => { if (!ok) liftTreeCurtain(); }); }, 1500);
+      setTimeout(async () => {
+        document.dispatchEvent(new CustomEvent('nge:dismiss-login'));
+        let tree = LINK_TREE();
+        if (FOREST_VIEW) {
+          const forest = await loadForest();
+          if (forest) { TREES.push(forest); tree = forest; }
+        }
+        void visitLitNeuron(tree).then(ok => { if (!ok) liftTreeCurtain(); });
+      }, 1500);
       // ?tree stays in the address: a refresh opens the tree again, and
       // the datasets are not reached from here (ExtensionBar.vue sends the
       // Dataset button to the sign up).

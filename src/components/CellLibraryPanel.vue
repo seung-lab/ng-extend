@@ -2,6 +2,7 @@
 import QuestInstructions from './QuestInstructions.vue';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
+import { inProgress, activityVersion } from '../util/cell_activity';
 import imgRetinaBipolar from '../images/retina-bipolar-cell.jpg';
 import { datasetAccess } from '../util/dataset_access';
 import { reportWriteFailure } from '../util/error_reporting';
@@ -753,6 +754,12 @@ async function resolveUserName(userId: string): Promise<string> {
     pendingResolves.delete(userId);
   }
 }
+/** Someone else edited this cell in the last half hour, in Pyr or any other
+ *  tool (util/cell_activity). Read by any id the row is known by. */
+function busyOf(cell: CellRow) {
+  void activityVersion.value;
+  return inProgress([cell.segId, cell.liveSegId, cell.finalSegId, cell.taskId ? backend.currentRoots[cell.taskId] : null]);
+}
 function getCachedUserName(userId: string): string {
   if (!userId) return '?';
   if (userId === backend.userId) return 'You';
@@ -914,8 +921,12 @@ const savingView = ref<number | null>(null);
 const savedViewAt = ref<Record<number, number>>({});
 /** The MEC claim in view: its lab marks show under its row (MecMarkStatus). */
 const showsMecMarks = (cell: CellRow) => canonicalDataset(cell.dataset) === 'pni_mec' && isWorkingClaim(cell) && cell.status !== 'completed';
+// Only while its cell is on screen: after a reload with nothing loaded, the
+// row said Active and offered Save view, which would have saved the empty
+// view over the claim's own (toknow, report 699). ↗ opens it.
 const isWorkingClaim = (cell: CellRow) =>
-  !!cell.taskId && isMyClaim(cell) && (cell.taskId === workingTaskId || cell.segId === jumpedSegId.value);
+  !!cell.taskId && isMyClaim(cell) && (cell.taskId === workingTaskId || cell.segId === jumpedSegId.value)
+  && (onScreenTick.value, claimInView(cell));
 /** When a claim's view was last saved, for the My Cells row (toknow, report
  *  282). A save (by Save view, or the save made when you leave a claim) is
  *  what stamps the claim's updated time once it has a saved view. */
@@ -998,9 +1009,20 @@ function claimInView(cell: CellRow): boolean {
     const shown = new Set<string>();
     for (const id of currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments ?? []) shown.add(String(id));
     const now = cell.taskId ? backend.currentRoots[cell.taskId] : null;
-    return [cell.segId, cell.liveSegId, cell.finalSegId, now].some(id => !!id && shown.has(String(id)));
+    if ([cell.segId, cell.liveSegId, cell.finalSegId, now].some(id => !!id && shown.has(String(id)))) return true;
+    // The cell after edits, as active time knows it: a claim whose cell was
+    // cut since was taken for missing, and opening its saved view flew to the
+    // soma (toknow, report 699).
+    const t = cell.taskId ? taskById.value.get(cell.taskId) : undefined;
+    if (t) for (const id of shown) if (backend.isTaskCell(t, id)) return true;
+    return false;
   } catch { return true; }
 }
+/** Ticks every 1.5 s, so "Active" and Save view follow whether the claim is
+ *  on screen (claimInView reads the viewer, which Vue does not watch). */
+const onScreenTick = ref(0);
+const onScreenTimer = setInterval(() => { if (!document.hidden) onScreenTick.value++; }, 1500);
+onBeforeUnmount(() => clearInterval(onScreenTimer));
 
 /** Go to one of your claims with its own layers. */
 async function switchToClaim(cell: CellRow) {
@@ -1057,6 +1079,10 @@ async function checkSavedViewShowsClaim(cell: CellRow) {
     if (currentSegLayer()?.layer && claimInView(cell)) return;
   }
   if (!stillHere()) return;
+  // The cell's later IDs may not be known yet in this visit: ask the server
+  // before deciding the view does not show it (report 699).
+  try { await backend.refreshLaterRoots(); } catch { /* lookup failed */ }
+  if (!stillHere() || (currentSegLayer()?.layer && claimInView(cell))) return;
   const here = canonicalDataset(currentSegLayerName());
   const wrongDataset = !!cell.dataset && !!here && here !== canonicalDataset(cell.dataset)
     && DATASETS.some(ds => canonicalDataset(segLayerName(ds)) === here);
@@ -1115,8 +1141,14 @@ async function prepareJump(segId: string): Promise<{ ok: boolean; keep: boolean 
   if (t && String(t.segment_id) === segId) return { ok: true, keep: true };
   // As in switchToClaim: the quest goes before the working claim is saved.
   document.dispatchEvent(new CustomEvent('nge:leaving-for-cell', { detail: { segId } }));
+  const onScreen = myOpenClaims.value.filter(c => c.taskId != null && !endedClaims.has(c.taskId) && claimInView(c));
+  const leaving = workingTaskId ?? (onScreen.length === 1 ? onScreen[0].taskId as number : null);
   if (!(await leaveCurrentWork(null))) return { ok: false, keep: false };
   setWorkingTask(null);
+  // The claim's marks were saved with its view, and go with it: they stayed
+  // on screen over the next cell, and into the next claim (toknow, reports
+  // 713 and 714). Its ↗ brings them back.
+  if (leaving) { rememberLeftMarks(leaving); clearRememberedMarks(null); }
   return { ok: true, keep: false };
 }
 /** keep: add the cell to the view instead of replacing it (your own working claim). */
@@ -1217,7 +1249,7 @@ async function claimCellNow(cell: typeof cells.value[0]) {
     const leftOther = !!leftId && leftId !== claimed?.id;
     const opened = openStartLink(cell.startLink);
     if (opened) { openLight(claimed?.id, cell); jumpedSegId.value = cell.segId; if (claimed) void freshenClaimView(claimed.id, backend); }
-    if (!opened && !leftId) clearRememberedMarks(claimed?.id);
+    if (!opened) clearRememberedMarks(claimed?.id);
     if (!opened && (cell.quest || ((isHuntCandidate(cell) || leftOther || !claimInView(cell)) && (cell.nucCoords || cell.somaCoords)))) {
       if (leftOther) freshLayersForClaim();
       jumpToCell(cell.segId, cell.nucCoords || cell.somaCoords, cell.nucleusId, false, cell.liveSegId);
@@ -5064,6 +5096,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                   <!-- Your own claim says "My cell", not "Claimed" and "You" (Ames 2026-11-19). -->
                   <span v-if="cell.assignedTo && !mineInHand(cell)" class="nge-cl-claimer">{{ getCachedUserName(cell.assignedTo) }}</span>
                   <span v-else-if="cell.sheetHold" class="nge-cl-claimer" title="Marked this way in the cell sheet, so it is not offered to claim. A gamemaster clears it there.">{{ cell.sheetAssignee ? cell.sheetAssignee + ' · ' : '' }}{{ cell.sheetHold }}</span>
+                  <span v-if="busyOf(cell)" class="nge-cl-busy" title="Someone else is editing this cell right now, in Pyr or another tool."><i class="nge-cl-busy-dot"></i>{{ busyOf(cell)?.text }}</span>
                   <span v-if="cell.aiType" class="nge-cl-badge nge-cl-ai-type" :title="aiTypeTitle(cell.aiType)">AI: {{ cell.aiType }}</span>
                   <span v-if="cell.quest" class="nge-cl-badge nge-cl-giant-cell" title="A Super Quest: one at a time, for up to 2 months, and Pyr counts your active time on it.">Super Quest</span>
                   <span v-if="cell.quest && cell.questCategory" class="nge-cl-notes nge-cl-giant-cat" :title="cell.questCategory">{{ cell.questCategory }}</span>
@@ -5102,7 +5135,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                 class="nge-cl-btn nge-cl-btn--jump"
                 :class="{ 'nge-cl-btn--jump-active': cell.segId === jumpedSegId }"
                 @click="onRowJump(cell)"
-                :title="cell.segId === jumpedSegId ? 'Currently viewing — jump again' : 'Jump to segment'"
+                :title="isMyClaim(cell) && cell.status !== 'completed' ? 'Open this cell with your saved view' : cell.segId === jumpedSegId ? 'Currently viewing, jump again' : 'Jump to segment'"
               >↗</button>
 
               <button
@@ -6127,6 +6160,31 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
   color: #fd0;
   font-weight: 600;
 }
+
+/* In progress: someone else edited the cell in the last half hour. */
+.nge-cl-busy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 0.68em;
+  font-weight: 600;
+  color: #ffb3df;
+  background: rgba(255, 122, 200, 0.12);
+  border: 1px solid rgba(255, 122, 200, 0.4);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+.nge-cl-busy-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff7ac8;
+  animation: nge-cl-busy-pulse 1.6s ease-in-out infinite;
+}
+@keyframes nge-cl-busy-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .nge-cl-busy-dot { animation: none; } }
 
 /* Claim error banner */
 /* Play (util/play.ts): the bar on the slim view, and Play here on Available. */
@@ -7526,7 +7584,8 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel--slim.nge-cl-panel--slimquest .nge-cl-list > :not(.nge-cl-slim-expand) { margin-left: 0 !important; }
 .nge-cl-panel--slimquest .nge-cl-list:not(:has(.nge-aq-form)):not(:has(.nge-cc)) > .nge-cl-slim-expand { top: 50%; transform: translateY(-50%); }
 /* Lost Fragments slim: the caret stays at the top, beside the row, when Complete opens the checklist. */
-.nge-cl-panel--slimquest .nge-cl-list:has(.nge-orph--slim) > .nge-cl-slim-expand { top: 16px; transform: none; }
+/* Lost Fragments: the caret stays by the header row when Complete opens the checklist (Ames 2026-12-06). */
+.nge-cl-panel--slimquest.nge-cl-panel--slimorph .nge-cl-list:has(.nge-orph--slim) > .nge-cl-slim-expand.nge-cl-slim-expand { top: 16px; transform: none; }
 /* Bigger, and no status dot beside it: the slim bar is always your cell (Ames 2026-10-20) */
 .nge-cl-panel--slim .nge-cl-slim-icon { position: absolute; left: 44px; top: 17px; width: 26px; height: 26px; pointer-events: none; }
 .nge-cl-panel--slim .nge-cl-row .nge-cl-pip { display: none; }

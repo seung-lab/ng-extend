@@ -293,7 +293,8 @@ on `claude/annotation-quests`, not deployed.
   `src/components/AnnotationQuestsTab.vue`, a Quests tab in the Cell Library's
   Cells row (`questsHere`: retina only). Claim writes the name and opens the
   Start Link in place (the lab's own annotation layers come with it, one per
-  part of a cilium, typo "Daugther" included); ↗ shows only that cell at its
+  part of a cilium; its "Daugther centriole" is renamed "Daughter centriole"
+  on open, `dressQuestLayers`, since 2026-12-06); ↗ shows only that cell at its
   soma; Submit needs the crosshairs inside the cell (`cellAtCrosshair`, with
   `ancestorAmong` for a cell edited since the sheet was made), takes the
   status from a dropdown, mints a share link of the view

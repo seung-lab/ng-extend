@@ -2,7 +2,7 @@
 import { activateGrapheneTool as activateTool } from '../widgets/graphene_tool_utils';
 import { takeTurn, quietArrival } from '../util/popup_queue';
 import { QUIET_TEST_HOST } from '../util/test_host';
-import { playIntro } from '../util/intro_tour';
+import { playIntro, replayMicronsJump, jumpToIntroStep } from '../util/intro_tour';
 import { play, playLabel, choosePlay, startPlay, pressPlay, offersChoice, stopPlay } from '../util/play';
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import VolumesOverlay from "components/VolumesOverlay.vue";
@@ -50,6 +50,8 @@ import FlightMode from "components/FlightMode.vue";
 import PhotoMode from "components/PhotoMode.vue";
 import PyrArcade from "components/PyrArcade.vue";
 import LabMeetingShow from "components/LabMeetingShow.vue";
+import { LAB_MEETING_FOR_PLAYERS } from "../util/lab_meeting_stats";
+import { IS_LIVE_SITE } from "../util/toolbar_staging";
 import {celebrateSpecialDay} from "../util/special_days";
 import { ARCADE_ENABLED } from "../util/arcade";
 import { isShowcaseHash, showcaseOpened } from "../showcase";
@@ -86,7 +88,10 @@ import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 import {loginSession, useLoginStore, useVolumesStore, useUserStatsStore, useSegmentAnnotationStore, useHelpRequestStore, useProofreadingQueueStore, useProofreadingBackendStore, useUserPreferencesStore, useDropdownListStore, useChatStore, useLayersStore} from '../store';
 import {currentSegLayerName, datasetDisplayName, datasetAbbrev, datasetSpeciesIcon, findDatasetBySegName, findDatasetByCanonical, canonicalDataset} from '../datasets';
 import { transitionDone } from '../util/dataset_transition';
-import {FLY_TREE_VIEW, TREE_VIEW} from '../util/neuron_lights';
+import {FLY_TREE_VIEW, MENORAH_VIEW, TREE_VIEW} from '../util/neuron_lights';
+import {FOREST_OPEN, FOREST_VIEW} from '../util/forest';
+import ForestBar from './ForestBar.vue';
+import MenorahBar from './MenorahBar.vue';
 import TreeDoorPrompt from './TreeDoorPrompt.vue';
 import TreeInfoBox from './TreeInfoBox.vue';
 import {useTutorialStore} from '../store-pyr';
@@ -277,7 +282,7 @@ onMounted(() => {
 
   // Tag mode: global hotkey (Shift+T) and the palette command's event.
   document.addEventListener('nge:photo-mode', () => { showPhotoMode.value = true; });
-  document.addEventListener('nge:lab-meeting', () => { if (backendStore.isAdmin) showLabMeeting.value = true; });
+  document.addEventListener('nge:lab-meeting', () => { if (labMeetingInMenu.value) showLabMeeting.value = true; });
   // From the profile's Quests card: the leaderboard, on its Quests tab (it reads the tab from localStorage).
   document.addEventListener('nge:open-leaderboard', () => { showLeaderboard.value = true; });
   document.addEventListener('nge:open-arcade', () => { if (ARCADE_ENABLED) showArcade.value = true; });
@@ -731,8 +736,16 @@ function sprayHighlightIcon() {
 const showFlightMode = ref(false);
 // Photo mode (Ames 2026-10-20): from the Share toast and the palette.
 const showPhotoMode = ref(false);
-// The lab meeting preview (Ames 2026-11-22): admins only, from the menu.
+// Lab meeting (Ames 2026-12-05): her December 7 talk as a show. Held: on the
+// live site only admins have the menu entry, until LAB_MEETING_FOR_PLAYERS is
+// set. Preview sites and a developer's machine show it to anyone, for testing.
+// Only an admin (or a developer's machine) gets the full talk; everyone else
+// gets the player version.
 const showLabMeeting = ref(false);
+const LAB_DEV_HOST = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+// Open to everyone, the full talk (Ames 2026-12-07: "open them to everyone and I want the players to see the full talk").
+const labMeetingFull = computed(() => backendStore.isAdmin || LAB_DEV_HOST || LAB_MEETING_FOR_PLAYERS);
+const labMeetingInMenu = computed(() => backendStore.isAdmin || LAB_MEETING_FOR_PLAYERS || !IS_LIVE_SITE);
 // The Pyr Arcade (Ames 2026-10-20): from the menu and the palette. Held back
 // for now (Ames: "remind me to add it at a later time for like new years"):
 // set ARCADE_ENABLED to true, with a changelog entry, to open it to players.
@@ -1488,11 +1501,13 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <flight-mode v-if="showFlightMode" @hide="showFlightMode = false" />
   <photo-mode v-if="showPhotoMode" @hide="showPhotoMode = false" />
   <pyr-arcade v-if="showArcade" @hide="showArcade = false" />
-  <lab-meeting-show v-if="showLabMeeting" @hide="showLabMeeting = false" />
+  <lab-meeting-show v-if="showLabMeeting" :full="labMeetingFull" @hide="showLabMeeting = false" />
   <volumes-overlay v-visible="showModal" @hide="showModal = false" />
   <dataset-selector-panel v-if="showDatasetSelector" @hide="showDatasetSelector = false" />
   <TreeDoorPrompt v-if="showTreeDoor" :fly="FLY_TREE_VIEW" @close="showTreeDoor = false" />
   <TreeInfoBox v-if="TREE_VIEW" :fly="FLY_TREE_VIEW" />
+  <ForestBar v-if="FOREST_VIEW" />
+  <MenorahBar v-if="MENORAH_VIEW" />
   <!-- Invite only for now (Ames 2026-10-24): players not on Pilot testers. -->
   <beta-gate />
   <principles-gate />
@@ -1774,10 +1789,21 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
             <span class="nge-menu-num nge-menu-num--icon">🚀</span><span>Starship Tour</span>
           </div>
         </li>
-        <!-- The lab meeting preview (Ames 2026-11-22), for admins. -->
-        <li v-if="backendStore.isAdmin">
+        <!-- Lab meeting (Ames 2026-12-05): admins only on the live site until it is launched. -->
+        <li v-if="labMeetingInMenu">
           <div class="logoutButton button nge-menu-item" @click="closeHamburger(); showLabMeeting = true">
-            <span class="nge-menu-num nge-menu-num--icon">🎬</span><span>Lab meeting preview</span>
+            <span class="nge-menu-num nge-menu-num--icon">🎬</span><span>Lab meeting, Dec 7</span>
+          </div>
+        </li>
+        <!-- For the talk's demos (Ames 2026-12-07): two parts of the Starship tour, one click each. -->
+        <li v-if="labMeetingInMenu">
+          <div class="logoutButton button nge-menu-item" @click="closeHamburger(); replayMicronsJump()">
+            <span class="nge-menu-num nge-menu-num--icon">🚀</span><span>Demo: warp to MICrONS</span>
+          </div>
+        </li>
+        <li v-if="labMeetingInMenu">
+          <div class="logoutButton button nge-menu-item" @click="closeHamburger(); jumpToIntroStep('spike')">
+            <span class="nge-menu-num nge-menu-num--icon">⚡</span><span>Demo: fire an action potential</span>
           </div>
         </li>
         <li class="nge-menu-heading" @click.stop>Tutorials</li>
@@ -1876,12 +1902,17 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
              our pictures of brains to look at next. -->
         <!-- The two trees, each a link away from the other; the fly's cell
              itself in FlyWire (Ames 2026-12-04). -->
-        <li v-if="TREE_VIEW && !FLY_TREE_VIEW">
+        <li v-if="FOREST_OPEN && TREE_VIEW && !FOREST_VIEW">
+          <a class="logoutButton button nge-menu-item" href="/?tree=forest" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🌲</span><span>See the neuron forest</span>
+          </a>
+        </li>
+        <li v-if="TREE_VIEW && (!FLY_TREE_VIEW || FOREST_VIEW)">
           <a class="logoutButton button nge-menu-item" href="/?tree=fly" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🪰</span><span>See the fly's tree</span>
           </a>
         </li>
-        <li v-if="FLY_TREE_VIEW">
+        <li v-if="FLY_TREE_VIEW || MENORAH_VIEW || FOREST_VIEW">
           <a class="logoutButton button nge-menu-item" href="/?tree" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🎄</span><span>See the mouse's tree</span>
           </a>
@@ -1891,7 +1922,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
             <span class="nge-menu-num nge-menu-num--icon">🔗</span><span>This CT1 cell in FlyWire ↗</span>
           </a>
         </li>
-        <li v-if="FLY_TREE_VIEW">
+        <li v-if="FLY_TREE_VIEW || MENORAH_VIEW">
           <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" href="https://flywire.ai" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>FlyWire ↗</span>
           </a>

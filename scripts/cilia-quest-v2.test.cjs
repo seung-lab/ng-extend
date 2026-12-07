@@ -68,7 +68,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const BASE = `http://localhost:${server.address().port}/`;
-  const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const browser = await chromium.launch({ headless: true, executablePath: CHROME, ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   await context.addInitScript(() => {
     const apps = [];
@@ -154,11 +154,34 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await shot('1-list');
     await page.click('.nge-aq-info:has-text("Instructions")'); await page.waitForSelector('.nge-qi');
     check('the Instructions are this quest\'s own', /How to do a Cilia Quest 2/i.test(await page.textContent('.nge-qi')) && /Predicted centrioles/.test(await page.textContent('.nge-qi')));
-    await shot('1b-help'); await page.click('.nge-qi-close');
+    {
+      // Ames 2026-12-06: Start Playing, not Claim; no dead guide link; a link to the demo of the two centrioles; the quest's own picture.
+      const qi = await page.textContent('.nge-qi');
+      check('the Instructions say Start Playing, with no guide link', /Press Start Playing/.test(qi) && !/this guide/.test(qi) && !await page.locator('.nge-qi a[href*="sharepoint"]').count(), qi.slice(0, 200));
+      check('the picture is the one made for Cilia Quest 2', /cilia-quest2-annotated/.test(await page.getAttribute('.nge-qi img', 'src') || ''), await page.getAttribute('.nge-qi img', 'src'));
+      await page.waitForTimeout(900); await shot('1b-help');
+      {
+        // Ames 2026-12-06: shorter, and a scroll bar when the words run past the box.
+        check('the Instructions are six steps', await page.locator('.nge-qi-steps li').count() === 6, await page.locator('.nge-qi-steps li').count());
+        const vp = page.viewportSize();
+        await page.setViewportSize({ width: 1366, height: 600 }); await page.waitForTimeout(300);
+        const sc = await page.evaluate(() => { const e = document.querySelector('.nge-qi-scroll'); const c = getComputedStyle(e); e.scrollTop = 99999; const li = [...e.querySelectorAll('.nge-qi-steps li')].pop().getBoundingClientRect(); const b = e.getBoundingClientRect(); return { oy: c.overflowY, color: c.scrollbarColor, over: e.scrollHeight > e.clientHeight, lastSeen: li.bottom <= b.bottom + 1 }; });
+        check('on a short screen they scroll to the last step, with a bar to see', sc.oy === 'auto' && sc.over && sc.lastSeen && !/transparent/.test(sc.color), sc);
+        await shot('1b-help-short');
+        await page.setViewportSize(vp); await page.waitForTimeout(300);
+      }
+      await page.click('.nge-qi a[data-nge-action="difference"]'); await page.waitForSelector('.nge-cd');
+      check('See both on a real example opens the demo, one box at a time', !await page.locator('.nge-qi').count());
+      await page.waitForTimeout(700); await shot('1c-demo');
+      await page.keyboard.press('Escape'); await page.waitForSelector('.nge-qi');
+      check('and closing it brings the Instructions back', !await page.locator('.nge-cd').count());
+    }
+    await page.click('.nge-qi-close');
     await take('H1745', 2);
     check('a claim writes only Checked by', cell('H1745', 'Checked by') === 'Test R. Player' && !cell('H1745', 'Cilium status'));
     check('the claim named the row by index and soma', calls.some(c => c.action === 'quest_claim' && c.index === 'H1745' && c.soma === '23889, 20875, 834'));
-    check('the predictions are light blue, the daughter layer red', JSON.stringify([await color('Predicted centrioles'), await color('Daugther centriole')]) === '[[126,202,255],[224,96,96]]', [await color('Predicted centrioles'), await color('Daugther centriole')]);
+    check('the lab layer "Daugther centriole" is renamed Daughter centriole (report 689)', await page.evaluate(() => { const n = window.viewer.layerManager.managedLayers.map(l => l.name); return n.includes('Daughter centriole') && !n.some(x => /daugther/i.test(x)); }));
+    check('the predictions are light blue, the daughter layer red', JSON.stringify([await color('Predicted centrioles'), await color('Daughter centriole')]) === '[[126,202,255],[224,96,96]]', [await color('Predicted centrioles'), await color('Daughter centriole')]);
     check('one centriole at a time: the first, alone', await page.locator('.nge-cc-one').count() === 1 && !await page.locator('.nge-cc-cil').count());
     await shot('2-check');
     await page.click('.nge-cc-diff'); await page.waitForSelector('.nge-cd');
@@ -181,6 +204,18 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([100.5, 100.5, 100.5]); });
     await one(1).locator('.nge-cc-jump').click();
     check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23867.5,20922.5,856.5]');
+    {
+      // Report 703 (tiikerikani): the hop flips through the slices, with autopilot on.
+      const zs = new Set();
+      for (let k = 0; k < 14; k++) { await page.waitForTimeout(120); zs.add(await page.evaluate(() => window.viewer.navigationState.position.value[2])); }
+      check('Jump flips through the slices around it (report 703)', zs.size >= 4, [...zs].join(','));
+      const step = page.locator('.nge-cc-step[data-step="1"]');
+      await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([100.5, 100.5, 100.5]); });
+      await step.click();
+      const zs2 = new Set();
+      for (let k = 0; k < 14; k++) { await page.waitForTimeout(120); zs2.add(await page.evaluate(() => window.viewer.navigationState.position.value[2])); }
+      check('a click on the C1 mark hops and flips too', zs2.size >= 4, [...zs2].join(','));
+    }
     check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
     check('the run: autopilot and sound switches, and the keys shown on the centriole in hand', await page.locator('.nge-cc-switch').count() === 2 && await one(1).evaluate(e => e.classList.contains('nge-cc-one--now')));
     await page.keyboard.press('1'); await page.waitForTimeout(250);
@@ -192,10 +227,10 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     let m = await marks();
     check('Basal body: the point is in that layer', JSON.stringify(m['Basal body']) === JSON.stringify([{ id: 'pyr-centriole-1', p: at(C1) }]), m);
     await say(2, 'Basal body'); m = await marks();
-    check('two basal bodies: the other one switches', m['Basal body'][0].id === 'pyr-centriole-2' && m['Daugther centriole'][0].id === 'pyr-centriole-1' && !/Only one/.test(await page.textContent('.nge-cc')), m);
+    check('two basal bodies: the other one switches', m['Basal body'][0].id === 'pyr-centriole-2' && m['Daughter centriole'][0].id === 'pyr-centriole-1' && !/Only one/.test(await page.textContent('.nge-cc')), m);
     await shot('3b-switch');
     await say(2, 'Daughter'); m = await marks();
-    check('the choice moves the point', m['Basal body'].length === 1 && m['Basal body'][0].id === 'pyr-centriole-1' && m['Daugther centriole'].length === 1 && m['Daugther centriole'][0].id === 'pyr-centriole-2', m);
+    check('the choice moves the point', m['Basal body'].length === 1 && m['Basal body'][0].id === 'pyr-centriole-1' && m['Daughter centriole'].length === 1 && m['Daughter centriole'][0].id === 'pyr-centriole-2', m);
     check('the model\'s own layer is untouched', m['Predicted centrioles'].length === 2);
     // The cilium, measured as it is there: 100 voxels along x at 16 nm is 1.6 µm.
     check('both answered: both marked done in the top bar, and only the cilium shows', await page.locator('.nge-cc-step.done').count() === 2 && !await page.locator('.nge-cc-one').count() && await page.locator('.nge-cc-step--cil.now').count() === 1);
@@ -220,9 +255,9 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.waitForTimeout(1500);
     check('no Swap here: the answers say which is which', !await page.locator('.nge-aq-btn--swap').count());
     await say(2, 'Not a centriole'); m = await marks();
-    check('Not a centriole takes the point out again', m['Daugther centriole'].length === 0 && m['Basal body'].length === 1, m);
+    check('Not a centriole takes the point out again', m['Daughter centriole'].length === 0 && m['Basal body'].length === 1, m);
     check('and says to mark the right one', /Centriole 2: mark the right one in its layer/.test(await page.textContent('.nge-cc')));
-    await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => x.name === 'Daugther centriole').layer.localAnnotations; s.add({ type: 0, id: 'mine', point: Float32Array.from([23950.2, 20970.7, 860.5]), relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
+    await page.evaluate(() => { const s = window.viewer.layerManager.managedLayers.find(x => x.name === 'Daughter centriole').layer.localAnnotations; s.add({ type: 0, id: 'mine', point: Float32Array.from([23950.2, 20970.7, 860.5]), relatedSegments: [], properties: (s.properties.value || s.properties || []).map(p => p.default) }, true).dispose(); });
     // The slim bar: the arrow stays by the row, clear of the box.
     await page.evaluate(() => { const b = [...document.querySelectorAll('.nge-cl-panel .nge-cl-caret, .nge-cl-panel button')].find(x => /slim|collapse|fold|just (this|your) cell/i.test((x.title || '') + (x.getAttribute('aria-label') || '')) && !x.closest('.nge-cc')); if (b) b.click(); });
     await page.waitForTimeout(700);
@@ -259,7 +294,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     check('the first quest does not take the same cell for its own, nor drop the one in hand', !/Active/.test(await page.textContent('.nge-aq')) && /v2/.test(await page.evaluate(() => localStorage.getItem('nge-quest-active'))));
     await pick('Cilia Quest 2').click(); await page.waitForTimeout(1200);
     await row('H1745').locator('button', { hasText: /^Open$/ }).click(); await page.waitForTimeout(4500); m = await marks();
-    check('reopened, the work is as it was, nothing doubled', m['Basal body'].length === 1 && m['Daugther centriole'].length === 1, m);
+    check('reopened, the work is as it was, nothing doubled', m['Basal body'].length === 1 && m['Daughter centriole'].length === 1, m);
     // Under the crosshairs: a supervoxel of this cell (the root is answered above).
     await page.evaluate(() => { window.viewer.layerManager.managedLayers.find(l => l.name === 'stroeh_mouse_retina').layer.getValueAt = () => '123456789'; });
     await row('H1745').locator('button', { hasText: /^Submit$/ }).click();
@@ -267,7 +302,17 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await form.locator('select').selectOption('Cilium annotated');
     await page.waitForTimeout(1500);
     check('the marks counted leave out the model\'s', /Annotation points: 2/.test(await form.textContent()), (await form.textContent()).slice(0, 600));
-    await shot('4-submit'); await form.scrollIntoViewIfNeeded().catch(() => {}); await form.screenshot({ path: path.join(OUT, '4c-form.png') }).catch(() => {}); check('the Submit form says what Split and Merged mean', /cut off into another segment/.test(await form.innerText()));
+    await shot('4-submit'); await form.scrollIntoViewIfNeeded().catch(() => {}); await form.screenshot({ path: path.join(OUT, '4c-form.png') }).catch(() => {}); check('the Submit form has an (i) beside Split and Merged, not a written line', await form.locator('.nge-aq-pill-info').count() === 1 && !/cut off into another segment/.test(await form.innerText()));
+    await form.locator('.nge-aq-pill-info').click(); await page.waitForSelector('.nge-sm'); await shot('4d-split-merged');
+    check('the (i) opens Split or Merged?, with both meanings and the real pictures', /cut off into another segment/.test(await page.innerText('.nge-sm')) && /not this cell/.test(await page.innerText('.nge-sm')) && await page.locator('.nge-sm-pic').count() === 2);
+    for (const [w, h] of [[1920, 969], [1366, 600], [390, 780]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(400); await shot('4d-split-merged-' + w);
+      const b = await page.locator('.nge-sm').boundingBox(), x = await page.locator('.nge-sm-x').boundingBox();
+      check(`Split or Merged? fits a ${w} by ${h} screen, with its close button in reach`, !!b && !!x && b.x >= 0 && b.y >= 0 && b.x + b.width <= w + 0.5 && b.y + b.height <= h + 0.5 && x.y >= 0 && x.y + x.height <= h, b);
+    }
+    await page.setViewportSize({ width: 1400, height: 900 }); await page.waitForTimeout(300);
+    await page.keyboard.press('Escape'); await page.waitForSelector('.nge-sm', { state: 'detached' });
+    check('Esc closes it and the form is still there', await form.isVisible());
     const send = form.locator('.nge-aq-btn--send');
     await send.click({ timeout: 5000 }).catch(e => console.log('  submit: ' + String(e).slice(0, 120)));
     await page.waitForTimeout(1800);

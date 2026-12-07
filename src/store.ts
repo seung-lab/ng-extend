@@ -4332,7 +4332,11 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       }
       tellScripts('release', taskId);
 
-      await logEdit({ operation: 'release_task', task_id: taskId });
+      // The cell's id goes with it: other players' In progress for this
+      // cell ends when its editor lets it go (Ames 2026-12-06, cell_activity.ts).
+      await logEdit({ operation: 'release_task', task_id: taskId,
+        segment_before: String(mine?.final_segment_id || mine?.segment_id || '') || undefined,
+        dataset: (mine as any)?.dataset || undefined, metadata: { let_go: true } });
 
       activeTaskId.value = null;
       stopHeartbeat();
@@ -4462,7 +4466,8 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
         return;
       }
       const logRow = {
-        task_id: entry.task_id ?? activeTaskId.value,
+        // null on purpose: not about a task (a quest let go), so not the claim in hand.
+        task_id: entry.task_id === null ? null : entry.task_id ?? activeTaskId.value,
         operation: entry.operation,
         segment_before: entry.segment_before ?? null,
         segment_after: entry.segment_after ?? null,
@@ -5476,6 +5481,9 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       let ends = descendantsSeen.get(listed);
       if (!ends) { ends = latestDescendants(listed).catch(() => null); descendantsSeen.set(listed, ends); }
       const found = await ends;
+      // A failed lookup is asked again next time: kept, it left a cut claim
+      // known by its old ID alone for the whole visit (toknow, report 699).
+      if (!found && descendantsSeen.get(listed) === ends) descendantsSeen.delete(listed);
       // A failed lookup keeps what was known.
       if (found) next[t.id] = found.slice(0, 50); else if (laterRoots.value[t.id]) next[t.id] = laterRoots.value[t.id];
     }));
@@ -7067,7 +7075,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     // Point-in-space claims
     claimCell, releaseCell, releaseBySegment, releaseTaskById, reopenTask, saveWorkingLink, loadMyActiveClaims, isClaimedPoint, isClaimedSegment, myActiveClaimCount,
     refreshSegmentIds, currentRoots, isTaskCell, repairListedIds,
-    liveRoots, refreshLiveRoots, anchorClaimAt,
+    liveRoots, refreshLiveRoots, refreshLaterRoots, anchorClaimAt,
     MAX_CLAIMS, claimLimitFor,
     // Admin Hub
     isAdmin, checkAdmin, isBlogAuthor, playerView, setPlayerView, showAdminUi,
