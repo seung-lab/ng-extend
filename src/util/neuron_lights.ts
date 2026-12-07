@@ -28,7 +28,7 @@ import {cameraAxes} from './starship';
 import {Uint64} from 'neuroglancer/util/uint64';
 import {findDatasetBySegName, switchToDataset} from '../datasets';
 import {ref} from 'vue';
-import {FOREST_VIEW, forestCells, forestFocus, forestFrame, loadForest, type ForestCell} from './forest';
+import {FOREST_VIEW, forestCells, forestDress, forestFocus, forestFrame, loadForest, type ForestCell} from './forest';
 
 /** How bright each bulb, its halo and its bloom are (added light).
  *  Ames 2026-11-30: "too bright", "too white": nothing reaches full white,
@@ -529,7 +529,9 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
         // The string lights up again once the cell has drawn.
         seenAt = 0;
         takeDown();
-        for (const id of tree.edited && current.length ? current : tree.ids) g.visibleSegments.add(Uint64.parseString(id));
+        // The forest opened on one day: that cell alone.
+        const shown = tree.key === 'forest' && forestFocus.value ? [forestFocus.value.id] : tree.edited && current.length ? current : tree.ids;
+        for (const id of shown) g.visibleSegments.add(Uint64.parseString(id));
         viewer.layout.restoreState('3d');
         // No axis lines across the decked cell (Ames 2026-12-01: "turn the axis lines off").
         try { viewer.showAxisLines.value = false; } catch { /* drawn as they were */ }
@@ -554,6 +556,20 @@ export function forestFly(cell: ForestCell | null) {
   forestFocus.value = cell;
   const per = nmPerUnit();
   if (!viewer || !per) return;
+  // One cell looked at stands alone, in its own lights; the whole forest brings every cell back.
+  const forest = TREES.find(t => t.key === 'forest');
+  if (forest) {
+    forestDress(cell);
+    try {
+      for (const ml of treeLayers(forest)) {
+        const vs = ml.layer.displayState.segmentationGroupState.value.visibleSegments;
+        vs.clear();
+        for (const id of cell ? [cell.id] : forest.ids) vs.add(Uint64.parseString(id));
+      }
+    } catch { /* every cell stays */ }
+    takeDown(); builtFor = null; seenAt = 0;
+    setTimeout(check, 60);
+  }
   const to = forestFrame(cell);
   const p0 = Array.from(viewer.navigationState.position.value as Float32Array).slice(0, 3);
   const p1 = [0, 1, 2].map(k => to.center[k] / per[k]);

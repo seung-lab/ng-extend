@@ -61,6 +61,19 @@ export function forestFrame(cell: ForestCell | null): {center: V3; viewNm: numbe
 }
 
 let tree: HolidayTree | null = null;
+/** The decorations in view: one cell's alone when it is looked at, so its
+ *  neighbors do not cross it (Ames 2026-12-06: "fix the clutter"), or every
+ *  arrived cell's for the whole forest. */
+export function forestDress(cell: ForestCell | null) {
+  if (!tree) return;
+  const cells = cell ? [cell] : forestCells.value;
+  const ct1 = cells.find(c => c.key === 'ct1');
+  const move = (p: number[]) => p.map((x, k) => x + ct1!.lo[k] - 20000);
+  tree.strands = (ct1 ? FLY_TREE.strands.map(s => ({taut: s.taut, p: s.p.map(move)})) : []) as HolidayTree['strands'];
+  tree.bulbs = cells.flatMap(c => c.key === 'ct1' ? [] : c.bulbs);
+  tree.hooks = cells.flatMap(c => c.hooks);
+  tree.snow = cells.flatMap(c => c.snow);
+}
 /** Read the forest and make it one decorated thing: every arrived cell's
  *  bulbs, ornaments and snow together. Null if it cannot be read. */
 export async function loadForest(): Promise<HolidayTree | null> {
@@ -78,18 +91,16 @@ export async function loadForest(): Promise<HolidayTree | null> {
     const f = forestFrame(forestFocus.value);
     // The fly tree wears the strings of its own link (Ames 2026-12-06: "use the one we did as a standalone"):
     // the same cell, which there stands 20 um clear of zero on every side.
-    const ct1 = here.find(c => c.key === 'ct1');
-    const move = (p: number[]) => p.map((x, k) => x + ct1!.lo[k] - 20000);
-    const strands = ct1 ? FLY_TREE.strands.map(s => ({taut: s.taut, p: s.p.map(move)})) : [];
     tree = {
       key: 'forest', layerUrl: '/holidays/forest', layerName: 'holiday_forest',
       ids: here.map(c => c.id), edited: false, color: 0x2f9e5a,
       colors: Object.fromEntries(here.map(c => [c.id, c.color])),
-      strands: strands as HolidayTree['strands'], bulbs: here.flatMap(c => c === ct1 ? [] : c.bulbs), sag: 0.18, spacingNm: 5600, bulbNm: 3000,
-      hooks: here.flatMap(c => c.hooks), ornamentNm: 6500, snow: here.flatMap(c => c.snow),
+      strands: [], bulbs: [], sag: 0.18, spacingNm: 5600, bulbNm: 3000,
+      hooks: [], ornamentNm: 6500, snow: [],
       top: Math.min(...here.map(c => c.lo[1])), bottom: Math.max(...here.map(c => c.hi[1])),
       center: f.center, viewNm: f.viewNm,
     };
+    forestDress(forestFocus.value);
     return tree;
   } catch (e) { console.warn('[forest] could not be read:', e); return null; }
 }
