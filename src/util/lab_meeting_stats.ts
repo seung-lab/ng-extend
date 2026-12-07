@@ -192,7 +192,7 @@ export const TALK = {
     kicker: 'Pyr · Ways to play',
     /** Ames 2026-12-06: no One Play button line; the top is the cells count, a click brings in the ways to play. */
     title: 'Cells completed in Pyr',
-    waysTitle: 'Many ways to play',
+    waysTitle: 'Ways to play',
     /** The big number above the cards. */
     hero: { tag: 'all modes, so far', n: 4626, label: '' },
     /** Two ways to play show first; a click splits each into its modes (Ames 2026-12-06). */
