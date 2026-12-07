@@ -112,7 +112,7 @@ export const TALK = {
       { name: 'Photo mode, screenshots', lines: 3000, named: false },
       { name: 'Cell and segment history', lines: 1500, named: false },
     ],
-    legend: ['Named in the talk', 'Everything else'],
+    legend: ['Mentioned in this deck', 'Everything else'],
     note: "Lines of code by feature area, rounded and grouped by file name; live branch on Dec 4, 2026 against the lab's Neuroglancer fork at commit 737a902. The core app (16,000 lines) is not shown. Proofreading with the graph server was already in the fork. Some lightbulb and core code dates from ng-extend in 2023.",
   },
 
@@ -156,9 +156,9 @@ export const TALK = {
 
   chat: {
     kicker: 'Pyr · Community',
-    title: 'Players chat with each other and with admins',
+    title: 'Chat builds community',
     cards: [
-      { tag: 'Messages', n: 9158, label: 'chat messages since Sep 28', sub: '6,236 from players and 2,922 from admins. Busiest week: 1,715, Oct 26' },
+      { tag: 'Messages', n: 9158, label: 'chat messages since alpha testing opened Sep 28', sub: '6,236 from players and 2,922 from admins. Busiest week: 1,715, Oct 26' },
       { tag: 'People', n: 44, label: 'people have chatted since Sep 28', sub: '5 of them are admins' },
     ],
     /** What players talk about: a keyword tally, so the shares are rough. */

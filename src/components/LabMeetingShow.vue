@@ -23,6 +23,8 @@ import nurroLaser from '../../static/nurro/nurro-laser-teach.png';
 import nurroCool from '../../static/nurro/nurro-success.png';
 import nurroScope from '../../static/nurro/nurro-microscope.png';
 import nurroInspect from '../../static/nurro/nurro-inspector.png';
+import nurroSly from '../../static/nurro/nurro-wheres.png';
+import nurroBuild from '../../static/nurro/nurro-construction.png';
 import reportArt from '../images/report-form.jpg';
 import replyArt from '../images/report-reply.jpg';
 import teamArt from '../images/team-play.jpg';
@@ -60,17 +62,21 @@ interface Scene {
   glow: number;
   /** Mirror Nurro so his pointer aims up at the slide, not off the edge (Ames 2026-12-06). */
   flip?: boolean;
+  /** A wide picture of Nurro gets more room. */
+  wide?: boolean;
   /** Nurro's picture and words; no words, no Nurro. */
   pose?: string; say?: string;
   /** Sparks: [ms into the slide, element]. */
   bursts?: [number, string][];
 }
+/** The only slides the Starship crosses. */
+const SHIP_SCENES: SceneId[] = ['onlyInPyr', 'radio', 'backup'];
 const ALL_SCENES: Scene[] = [
   { id: 'title', players: true, glow: 0.75, bursts: [[2600, '.lm-title']] },
   { id: 'whatIs', players: true, glow: 0.5, pose: nurroSuper, say: 'Real cells, real science!', bursts: [[2300, '.lm-duo-n']] },
   { id: 'infra', players: false, glow: 0.16 },
-  { id: 'security', players: false, glow: 0.16 },
-  { id: 'features', players: false, glow: 0.16 },
+  { id: 'security', players: false, glow: 0.16, pose: nurroSly, say: 'Go on, try to break in!' },
+  { id: 'features', players: false, glow: 0.16, pose: nurroBuild, wide: true, say: 'Under construction, always!' },
   { id: 'allTime', players: true, glow: 0.3, pose: nurroCool, say: 'Look at those numbers go!', bursts: [[2400, '.lm-card:nth-child(1)'], [2800, '.lm-card:nth-child(2)']] },
   { id: 'weekly', players: true, glow: 0.3, pose: nurroLaser, flip: true, say: 'Busy week after busy week!', bursts: [[2600, '.lm-card:nth-child(3)']] },
   { id: 'chat', players: true, glow: 0.3, pose: nurroPopcorn, say: 'Best crew in the galaxy!', bursts: [[2400, '.lm-card:nth-child(2)']] },
@@ -259,8 +265,8 @@ function sceneEntered(id: SceneId) {
     (q: number): [number, number] => [x0 + (x1 - x0) * q, y0 + (y1 - y0) * q - Math.sin(q * Math.PI) * lift];
   if (id === 'title') {
     // No Starship on the title slide (Ames 2026-12-06).
-  } else if (idx.value % 3 === 0 && id !== 'play') {   // not over the cells count (Ames 2026-12-06)
-    // A quick pass across the screen, on every third slide only (Ames 2026-11-23), alternating sides.
+  } else if (SHIP_SCENES.includes(id)) {   // only on a few calm slides: she asked for less Starship, and none over numbers (Ames 2026-12-06)
+    // A quick pass across the screen, alternating sides.
     const path = idx.value % 2 === 1 ? arc(-0.1, 0.85, 1.1, 0.12, 0.1) : arc(1.1, 0.8, -0.1, 0.18, 0.1);
     flights.push({ from: 150, ms: 2300, scale: 0.75, at: q => { const [x, y] = path(q); return [x * W, y * H]; } });
   }
@@ -530,6 +536,8 @@ onUnmounted(() => {
             <div v-for="(s, i) in TALK.infra.services" :key="s.name" class="lm-box" :class="{ on: after(1750 + (i % 2) * 420 + (i >> 1) * 140) }">
               <div class="lm-box-k">{{ s.name }}</div><p>{{ s.text }}</p>
             </div>
+            <span class="lm-link lm-link--a" :class="{ on: after(2300) }" aria-hidden="true"><i></i></span>
+            <span class="lm-link lm-link--b" :class="{ on: after(2300) }" aria-hidden="true"><i></i></span>
           </div>
         </div>
         <div class="lm-faster">
@@ -929,7 +937,7 @@ onUnmounted(() => {
 
     <!-- Nurro, the guide -->
     <transition name="lm-nurro" mode="out-in">
-      <div v-if="scene.say" :key="scene.id" class="lm-guide" :class="{ 'lm-guide--flip': scene.flip }">
+      <div v-if="scene.say" :key="scene.id" class="lm-guide" :class="{ 'lm-guide--flip': scene.flip, 'lm-guide--wide': scene.wide }">
         <img class="lm-guide-pic" :src="scene.pose" alt="" draggable="false" />
         <div v-if="spoken" class="lm-bubble"><div class="lm-bubble-text">{{ spoken }}</div></div>
       </div>
@@ -1043,7 +1051,7 @@ onUnmounted(() => {
 /* Fixed widths: the words must not rewrap while the numbers beside them count up. */
 .lm-copy { flex: 0 0 48%; min-width: 0; }
 .lm-bullets { list-style: none; margin: calc(var(--u) * 2.2) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1); }
-.lm-copy .lm-bullets { margin-top: calc(var(--u) * 4.2); }
+.lm-copy .lm-h { padding-bottom: calc(var(--u) * 2.4); }
 .lm-bullets li { position: relative; padding-left: 1.3em; font: 500 max(12px, calc(var(--u) * 1.6))/1.35 Inter, sans-serif; color: #cfe3ff;
   opacity: 0; transform: translateX(-18px); transition: all .7s cubic-bezier(.2, .9, .2, 1); }
 .lm-bullets li::before { content: ''; position: absolute; left: 0; top: .5em; width: .42em; height: .42em; border-radius: 50%; background: #3fd8ff; box-shadow: 0 0 8px #3fd8ff; }
@@ -1147,7 +1155,7 @@ onUnmounted(() => {
 .lm-songs { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .7); width: 100%; max-width: calc(var(--u) * 84); }
 .lm-songs span { padding: .35em .9em; border-radius: 99px; border: 1px solid rgba(63, 216, 255, .5); background: rgba(16, 29, 68, .82); font: 500 max(10.5px, calc(var(--u) * 1.15)) Inter, sans-serif; color: #eef9ff; opacity: 0; transform: translateY(8px) scale(.9); transition: all .4s cubic-bezier(.2, 1.4, .4, 1); }
 .lm-songs span.on { opacity: 1; transform: none; }
-.lm-fun--solo { grid-template-columns: 1fr; max-width: calc(var(--u) * 44); }
+.lm-fun.lm-fun--solo { grid-template-columns: 1fr; max-width: calc(var(--u) * 44); }
 .lm-fun--solo .lm-fun-big { align-items: center; text-align: center; padding: calc(var(--u) * 2.4) calc(var(--u) * 3); }
 .lm-fun--solo .lm-fun-big .lm-hero-n { font-size: calc(var(--u) * 13); }
 .lm-fun-pin { padding: .5em 1.1em; border-radius: calc(var(--u) * .9); border: 1px solid rgba(63, 216, 255, .5); background: rgba(16, 29, 68, .82); font: 500 max(11px, calc(var(--u) * 1.35)) Inter, sans-serif; color: #cfe3ff; opacity: 0; transform: translateY(-8px); transition: all .6s; }
@@ -1260,7 +1268,19 @@ onUnmounted(() => {
 
 /* How Pyr is built */
 .lm-infra { display: grid; grid-template-columns: 30% calc(var(--u) * 5) 1fr; align-items: stretch; width: 100%; max-width: calc(var(--u) * 84); }
-.lm-services { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.2); }
+.lm-services { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.2) calc(var(--u) * 3); }
+.lm-link { position: absolute; left: calc(50% - var(--u) * 1.5); width: calc(var(--u) * 3); height: 1.5px; background: #3fd8ff; transform: scaleX(0); transform-origin: left; transition: transform .6s ease; }
+.lm-link.on { transform: none; }
+.lm-link--a { top: 27.5%; }
+.lm-link--b { top: 72.5%; }
+.lm-link::before, .lm-link::after { content: ''; position: absolute; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #3fd8ff; }
+.lm-link::before { left: 0; }
+.lm-link::after { left: 100%; }
+.lm-link i { position: absolute; top: -1px; left: 0; width: 34%; height: 3.5px; border-radius: 3px; background: #eaffff; box-shadow: 0 0 6px #3fd8ff; opacity: 0; }
+.lm-link.on i { animation: lm-link-run 1.9s linear 1.65s infinite; }
+.lm-link--b.on i { animation-delay: 2.45s; }
+@keyframes lm-link-run { 0% { left: 0; opacity: 0; } 8% { opacity: 1; } 45% { left: 66%; opacity: 1; } 55%, 100% { left: 66%; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lm-link i { display: none; } }
 /* Each box powers on: wipes open from the wire side, flashes, then its words arrive. */
 .lm-box { box-sizing: border-box; padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.4); border: 1px solid rgba(63, 216, 255, .55); background: rgba(16, 29, 68, .82);
   opacity: 0; clip-path: inset(0 100% 0 0 round calc(var(--u) * 1.4)); transform: translateX(calc(var(--u) * -1.2)); transition: opacity .25s, clip-path .55s cubic-bezier(.2, .8, .2, 1), transform .55s cubic-bezier(.2, .8, .2, 1); }
@@ -1386,6 +1406,7 @@ onUnmounted(() => {
 /* Nurro */
 .lm-guide { position: absolute; left: 1.6cqw; bottom: 1cqw; display: flex; align-items: flex-end; gap: 6px; pointer-events: none; z-index: 2; }
 .lm-guide-pic { width: 6.6cqw; height: auto; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .5)); }
+.lm-guide--wide .lm-guide-pic { width: 11cqw; }
 .lm-guide--flip .lm-guide-pic { transform: scaleX(-1) rotate(16deg); width: 8.4cqw; margin-bottom: 1.4cqw; }
 .lm-guide--flip .lm-bubble { margin-bottom: .4cqw; margin-left: -3.4cqw; border-radius: 14px; }
 .lm-bubble {
@@ -1447,7 +1468,7 @@ onUnmounted(() => {
   .lm-tri-art { height: calc(var(--u) * 20); justify-self: center; }
   .lm-ways { grid-template-columns: 1fr; }
   .lm-faster-row, .lm-hl { grid-template-columns: 1fr 1fr; }
-  .lm-wires { display: none; }
+  .lm-wires, .lm-link { display: none; }
   .lm-feat-name { white-space: normal; }
   .lm-infra, .lm-feat { gap: calc(var(--u) * 1.2); }
   .lm-side { padding: calc(var(--u) * 2) 0 0; border-left: 0; border-top: 1px solid rgba(63, 216, 255, .4); }
