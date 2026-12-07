@@ -39,6 +39,7 @@ import { startViewerPerf } from './util/viewer_perf';
 import { startThreeDControls } from './util/three_d_controls';
 import { startViewSpin } from './util/view_spin';
 import { startRightHoldDelta } from './util/right_hold_delta';
+import { startCellActivity } from './util/cell_activity';
 import { startKeepToolAcrossViews } from './util/keep_tool_across_views';
 import { startCutPreview } from './util/cut_preview';
 import { hideCellsOfKind, showHiddenCells, type HideResult, type CellKind } from './util/hide_completed';
@@ -510,6 +511,8 @@ function setupViewer() {
   // button in its corner turns it on demand (reports 651, 653).
   startViewSpin();
   startRightHoldDelta();
+  // Cells someone else is editing right now, from the lab's edit log.
+  startCellActivity();
   // Merge or cut mode keeps working in a view loaded in place (Nseraf #203).
   startKeepToolAcrossViews();
   startCloseGuard();
@@ -739,6 +742,22 @@ function injectSegmentLegend() {
       // "Proofread" to say what the user actually did to the cell.
       const note = makeLegendNote(legend);
       for (const spec of LEGEND_KINDS) legend.appendChild(makeLegendItem(legend, note, spec));
+      // In progress is a color, not a kind to hide: someone else is editing
+      // the cell now (util/cell_activity). Shown only where that is read.
+      {
+        const item = document.createElement('span');
+        item.className = 'nge-seg-legend-item nge-seg-legend-item--busy';
+        const pip = document.createElement('span');
+        pip.className = 'nge-legend-pip nge-legend-pip--busy';
+        const text = document.createElement('span');
+        text.className = 'nge-seg-legend-text';
+        text.textContent = 'In progress';
+        item.append(pip, text);
+        const words = 'In progress: someone else edited this cell in the last 30 minutes.';
+        item.addEventListener('mouseenter', () => note.tip(words));
+        item.addEventListener('mouseleave', () => note.tip(null));
+        legend.appendChild(item);
+      }
       tab.appendChild(legend);
     } else if (legend.parentElement !== tab) {
       // Move to the end of the tab if it ended up somewhere else

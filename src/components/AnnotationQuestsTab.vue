@@ -28,6 +28,8 @@ import { runPanelLap } from '../util/holo_trace';
 import { QUEST_STATUS_GUIDE, openQuestExamples } from '../annotation_quest_examples';
 import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
+import CentrioleDifference from './CentrioleDifference.vue';
+import imgQuest2 from '../images/cilia-quest2-annotated.jpg';
 import { sendWaitingReviews, isQuestReview, reviewSegment, reviewLinkIn, replyToReview } from '../quest_review';
 import { startCiliaTutorial } from '../tutorial-cilia';
 import { supabase } from '../supabase';
@@ -237,6 +239,7 @@ async function maybePlayTraining() {
 let playWanted = false;
 /** What the two buttons mean, on hover; the (i) beside them opens SplitMergedHelp, with real pictures (tiikerikani, report 688: had to rerun the tutorial to check; Ames 2026-12-06: an (i) rather than a written line). */
 const showSplitMerged = ref(false);
+const showDiff = ref(false);
 const SPLIT_MERGED_HINT: Record<string, string> = { Split: 'Split: part of the cilium is cut off into another segment', Merged: 'Merged: the cilium is joined to something that is not this cell' };
 const skippedHere = new Set<string>();
 watch(() => props.playEnter, n => { if (n) { playWanted = true; void playNow(); } }, { immediate: true });
@@ -301,15 +304,19 @@ function sheetName(r: QuestRow) {
  *  change them in the game (EditableText, key quest.retina_cilia.steps). The
  *  sentence on the centerline's keys is ours: the polyline tool is new here. */
 const V2_STEPS: string[] = [
-  '<b>Claim</b> a cell. Its view opens with <b>Predicted centrioles</b>, where a computer model thinks the cell\'s two centrioles are, and three empty layers: <b>Basal body, Daughter centriole, and Cilium centerline.</b>',
-  `New to Cilia Quests? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first, and use <a href="${QUEST_GUIDE_URL}" target="_blank" rel="noopener">this guide</a> to learn how to find and annotate cilia.`,
-  'Pyr flies you to each prediction and flips through its slices. Choose <b>Basal body</b>, <b>Daughter</b>, <b>Unsure</b> or <b>Not a centriole</b>, or press <b>1</b> to <b>4</b>. The arrow <b>↗</b> takes you back to it.',
-  'The <b>basal body</b> is attached to the cilium, so it is usually closer to the surface. The <b>daughter centriole</b> is the other one, deeper in the cell. Pyr puts the point in that layer for you.',
-  'If No, or if the model found fewer than two, mark the right ones yourself in the Basal body and Daughter centriole layers.',
-  'Trace the cilium in the <b>Cilium centerline</b> layer: hold <b>Ctrl</b> and click along it, then press <b>Enter</b>.',
-  `Some cells have no visible cilium. <a href="#" data-nge-action="examples">Here's a reference</a> for the cilium states you may meet.`,
-  'Press <b>Submit</b> and choose a cilium status. You can hold three cells at a time. <b>Release</b> sends a cell back to the queue.',
+  // Shortened (Ames 2026-12-06: "shorten the instructions if possible").
+  `Press <b>Start Playing</b> and Pyr gives you a cell, with the model's <b>Predicted centrioles</b> in light blue. New here? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first.`,
+  'Pyr flies you to each prediction. Choose <b>Basal body</b>, <b>Daughter</b>, <b>Unsure</b> or <b>Not a centriole</b>, or press <b>1</b> to <b>4</b>.',
+  'The <b>basal body</b> is attached to the cilium. The <b>daughter centriole</b> is the other one, deeper in the cell. <a href="#" data-nge-action="difference">See both on a real example</a>.',
+  'If the model missed one, mark it yourself in the Basal body or Daughter centriole layer.',
+  `Trace the cilium in <b>Cilium centerline</b>: hold <b>Ctrl</b> and click along it, then press <b>Enter</b>. No cilium to see? <a href="#" data-nge-action="examples">Here's a reference</a>.`,
+  'Press <b>Submit</b> and choose a cilium status. You can hold three cells at a time. <b>Release</b> sends one back.',
 ];
+/** Cilia Quest 2's own picture (Ames 2026-12-06: the first quest's had no
+ *  blue predictions in it). Real: cell F12041 of the first batch, the model's
+ *  two predictions, the basal body and daughter centriole a player confirmed
+ *  on them, and the cilium that player traced. */
+const V2_IMAGE_ALT = 'A Cilia Quest 2 cell: two light blue predicted centrioles, one confirmed as the basal body and one as the daughter centriole, and the traced cilium';
 const V2_LEGEND = [
   { name: 'Predicted centrioles', color: '#7ecaff' },
   { name: 'Basal body', color: '#f5d142' },
@@ -328,11 +335,15 @@ const QUEST_STEPS: string[] = [
 ];
 /** The Instructions box's words: the first quest's are its own defaults. */
 const helpProps = computed(() => isV2.value
-  ? { lead: QUEST_V2_LEAD, steps: V2_STEPS, kicker: QUEST_V2_TITLE, title: 'How to do a Cilia Quest 2', leadKey: textKey('lead'), stepsKey: textKey('steps'), imageKey: textKey('image'), legend: V2_LEGEND }
+  ? { lead: QUEST_V2_LEAD, steps: V2_STEPS, kicker: QUEST_V2_TITLE, title: 'How to do a Cilia Quest 2', leadKey: textKey('lead'), stepsKey: textKey('steps'), imageKey: textKey('image'), image: imgQuest2, imageAlt: V2_IMAGE_ALT, legend: V2_LEGEND }
   : { lead: QUEST_LEAD, steps: QUEST_STEPS });
 function onQuestTextAction(name: string) {
   if (name === 'examples') void openQuestExamples();
   if (name === 'tutorial') { showHelp.value = false; startTutorial(); }
+  // The basal body and the daughter centriole, on real EM (Ames 2026-12-06:
+  // "a link to the interactive demo of the two kinds here"). One box at a
+  // time: the Instructions come back when it closes.
+  if (name === 'difference') { showHelp.value = false; showDiff.value = true; }
 }
 /** The Cilia Quest tutorial (src/tutorial-cilia.ts, Ames 2026-11-10). */
 function startTutorial() {
@@ -971,6 +982,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       <div v-if="message && !slim" class="nge-aq-msg">{{ message }}</div>
     </template>
     <SplitMergedHelp v-if="showSplitMerged" @close="showSplitMerged = false" />
+    <CentrioleDifference v-if="showDiff" @close="showDiff = false; showHelp = true" />
   </div>
 </template>
 

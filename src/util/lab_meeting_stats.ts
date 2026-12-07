@@ -70,6 +70,19 @@ export const TALK = {
       { from: '18.5', to: '1.5 s', label: '700 px pan, Sandbox' },
       { from: '100', to: '60 MB', label: 'fetched per cold view, Sandbox' },
     ],
+    /** Ames 2026-12-06: say the Sandbox images are not compressed, and compare sizes for the same view.
+     *  docs/2D-LOADING.md: Sandbox chunks are raw (gzip at rest saves 11%); Retina is JPEG XL and JPEG.
+     *  All three are one cold 1600 x 835 view; the Sandbox figure is after the fix (100 MB before). */
+    sizes: {
+      lead: 'Sandbox images are not compressed. One 1600 x 835 view downloads:',
+      max: 60,
+      rows: [
+        { name: 'Sandbox, not compressed', mb: 60, raw: true },
+        { name: 'Retina at 16 nm, lossless', mb: 24.5, raw: false },
+        { name: 'Retina at 64 nm', mb: 6.5, raw: false },
+      ],
+    },
+    /** Kept for the record; no longer shown on the slide (Ames 2026-12-06: remove this). */
     note: 'Before is stock Neuroglancer loading, which Pyr matched on the same views until these changes to the fork. 1 to 3 runs on a fast desktop and link. Details on the backup slides. Sources: HANDOFF.md, docs/2D-LOADING.md.',
   },
 
@@ -104,7 +117,7 @@ export const TALK = {
   },
 
   allTime: {
-    kicker: 'Pyr · All time',
+    kicker: 'Pyr · So far',
     /** No headline: the cards say the same numbers (Ames 2026-12-06). */
     title: '',
     cards: [
@@ -113,7 +126,7 @@ export const TALK = {
       { tag: 'Testers', n: 126, label: 'beta testers' },
       { tag: 'Editors', n: 59, label: 'accounts with at least one edit' },
     ],
-    note: 'All time totals. Edits: merges plus cuts, all accounts. Source: Pyr database, Dec 2, 2026.',
+    note: 'Totals so far. Edits: merges plus cuts, all accounts. Source: Pyr database, Dec 2, 2026.',
   },
 
   weekly: {
@@ -143,10 +156,10 @@ export const TALK = {
 
   chat: {
     kicker: 'Pyr · Community',
-    title: 'Players sent 6,165 chat messages',
+    title: 'Players chat with each other and with admins',
     cards: [
-      { tag: 'Chat', n: 37, label: 'players have chatted since Sep 28' },
-      { tag: 'Chat', n: 1289, label: 'messages in the busiest week, Oct 26' },
+      { tag: 'Messages', n: 6165, label: 'chat messages from players since Sep 28', sub: '1,289 in the busiest week, Oct 26' },
+      { tag: 'Players', n: 37, label: 'players have chatted since Sep 28', sub: '' },
     ],
     /** What players talk about: a keyword tally, so the shares are rough. */
     topicsTag: 'What players talk about',
@@ -156,7 +169,7 @@ export const TALK = {
       { text: 'Bugs and ideas, talked through in chat before they are reported.', share: 'About 1 in 16' },
       { text: 'Quests, hunts and events, plus plenty of jokes and hellos.', share: 'About 1 in 3' },
     ],
-    note: 'Chat messages sent by player accounts since Sep 28, admins left out; weeks start Monday, Eastern time. Topics: a keyword tally of the 6,165 messages, so the shares are rough, and a message can count under more than one. Source: Pyr database, Dec 4, 2026.',
+    note: 'Counts are player messages since Sep 28. 5 admins chat with players too; their messages are not counted here. Weeks start Monday, Eastern time. Topics: a keyword tally of the 6,165 messages, so the shares are rough, and a message can count under more than one. Source: Pyr database, Dec 4, 2026.',
   },
 
   datasets: {
@@ -177,26 +190,102 @@ export const TALK = {
 
   play: {
     kicker: 'Pyr · Ways to play',
-    title: 'One Play button, many ways to help',
+    /** Ames 2026-12-06: no One Play button line; the top is the cells count, a click brings in the ways to play. */
+    title: 'Cells completed in Pyr',
+    waysTitle: 'Many ways to play',
     /** The big number above the cards. */
-    hero: { tag: 'Cells completed · all modes, all time', n: 4626, label: 'cells marked complete' },
-    cards: [
-      { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators', coming: false },
-      { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players', coming: false },
-      { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players', coming: false },
-      { name: 'Cilia Quest 2', when: 'Live Dec 1', n: 28, text: 'cells answered by 7 annotators so far', coming: false },
-      { name: 'Glia Quest', when: 'Coming early December', n: 0, text: 'Is it a Muller glia? Then cut fused pairs apart', coming: true },
+    hero: { tag: 'Cells completed · all modes, so far', n: 4626, label: 'cells marked complete' },
+    /** Two ways to play show first; a click splits each into its modes (Ames 2026-12-06). */
+    ways: [
+      { name: 'Cell mapping', text: 'Complete cells and fix what the computer got wrong',
+        modes: [
+          { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players' },
+          { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players' },
+        ],
+        /** From Ames's bipolar cell sheet, Dec 6, 2026: 13,227 of 14,100 tasks, 93.81%, 873 left. */
+        next: { name: '13,227 of 14,100 bipolar cell tasks', when: 'Before Pyr', text: '' } as null | { name: string; when: string; text: string } },
+      { name: 'Quests', text: 'Answer a question about one cell after another',
+        modes: [
+          { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators' },
+          { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'cells answered by 7 annotators so far' },
+        ],
+        next: { name: 'Glia Quest', when: 'Coming early December', text: 'Is it a Muller glia?' } as null | { name: string; when: string; text: string } },
     ],
-    note: "Play claims a task, flies you to it, and hands you the next one when you finish. Counts through Dec 4, 2026. Cells completed: all datasets, as of Dec 2. BC Challenge: Retina cells completed from a claim since Nov 9. Cilia Quests: answers in the lab's sheet. Lost Fragments pool: 11,605. Source: Pyr database and changelog.",
+    /** Kept short so it does not compete with the cards. Lost Fragments pool: 11,605. */
+    note: "Before Pyr: a small group of citizen scientists finished 94% of the bipolar cell tasks (sheet, Dec 6). Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
+  },
+
+  /** Security (Ames 2026-12-06): her review protocol in her words, and safeguards from
+   *  docs/SECURITY-REMEDIATION.md and docs/PILOT-SECURITY.md (Sep 28, 2026). */
+  security: {
+    kicker: 'Pyr · Security',
+    title: "Two AIs attack each other's work",
+    protocol: [
+      'Pyr is built by Claude.',
+      'I ask Claude to write a prompt for ChatGPT: act as an adversary, hunt for vulnerabilities, write a security report.',
+      'ChatGPT runs it, writes the report and implements the fixes.',
+      'Then ChatGPT writes the adversary prompt, and Claude attacks and fixes.',
+      'Back and forth until both find no major security issues.',
+    ],
+    safeKicker: 'Some of the safeguards',
+    safeguards: [
+      { head: 'Identity is checked on the server.', text: 'Private reads and protected writes go through a gateway that verifies the CAVE sign-in.' },
+      { head: 'Nobody can promote themselves.', text: 'The server decides who is an admin, who sent a chat message and who owns a report.' },
+      { head: 'Uploads are checked.', text: 'Real image files only, with size and rate limits.' },
+      { head: 'Player text cannot run code.', text: 'Guide and notification text is cleaned of scripts and tracking images.' },
+      { head: 'The fix robot holds no keys.', text: 'It cannot reach the database, Slack, cloud or the code repository, and an admin approves each exact build.' },
+      { head: 'AI use is capped.', text: 'Paid model requests have size limits and quotas.' },
+    ],
+    note: 'Sources: docs/SECURITY-REMEDIATION.md and docs/PILOT-SECURITY.md, Sep 28, 2026; review prompt in docs/SECURITY-REVIEW-PROMPT.md.',
+  },
+
+  /** In progress cells (Ames 2026-12-06, content from the session that built it). */
+  inProgress: {
+    kicker: 'Pyr · In progress',
+    title: 'See who is working on a cell, live',
+    pill: 'In progress',
+    pillWho: 'a Princeton tracer, 2 minutes ago',
+    /** Box 03 (limits) removed, more on how it is built (Ames 2026-12-06). */
+    flow: ['Anyone saves an edit', 'CAVE edit log', 'Pyr reads it each minute', 'Cell turns pink for 30 min'],
+    cards: [
+      { tag: 'How it is built', head: 'Read from the lab’s own edit log', text: 'Pyr asks CAVE for the newest Retina edits by their operation IDs, about once a minute. It needs no admin rights, no claim, no plug-in and no new server.' },
+      { tag: 'What you see', head: 'The cell turns pink', text: 'An edit saved anywhere, in Pyr, plain Neuroglancer or any lab tool, marks the cell In progress with the editor’s name and how long ago.' },
+    ],
+    note: 'Tracers who do not use Pyr show as "a Princeton tracer". Nothing is locked: edits still save. Retina first; MEC and Sandbox are one line each. Tested with Nik on Dec 6; it worked.',
+  },
+
+  /** Pyr Radio (Ames 2026-12-06). Songs and minutes from the station's playlist, read Dec 6, 2026. */
+  radio: {
+    kicker: 'Pyr · Radio',
+    title: 'Pyr Radio: music while you play',
+    cards: [
+      { tag: 'Songs', n: 17, label: 'songs on the station' },
+      { tag: 'Minutes', n: 42, label: 'minutes before a song repeats' },
+      { tag: 'Tabs', n: 1, label: 'tab plays at a time, however many are open' },
+    ],
+    songs: ['Sunlit Garden Puzzle', 'Ambient Afternoon', 'Axon Whimsy', 'Bouton Bubbles', 'Curious Discovery', 'Curious Motifs', 'Curious Pulse', 'Fresh Curiosity', 'Gentle Puzzle', 'Happy Mapping', 'Hidden Treasures', 'MEC Mountaintop', 'Magical Discovery', 'Quiet Discovery', 'Quiet Discovery II', 'Treetop Tufts', 'Treetop Twilight'],
+    note: 'Live since October. The speaker sits in the bottom right corner. Music is on unless you turn it off; your choice and volume are saved to your account, and Settings can hide the speaker.',
+  },
+
+  /** What triage is, shown before its numbers (Ames 2026-12-06). The flow row is gates.flow. */
+  triageIntro: {
+    kicker: 'Pyr · Triage',
+    title: 'Triage: how a player report becomes a fix',
+    cards: [
+      { tag: 'What it is', head: 'Every report gets a plan', text: 'Players send bugs and ideas from inside Pyr. Claude reads each one and suggests a reply, a fix, a new feature, or nothing.' },
+      { tag: 'Where', head: 'Its own admin page', text: 'A separate page that only admins can open. Each report waits there with its plan, to approve, edit or dismiss.' },
+      { tag: 'Behind it', head: 'A whole pipeline', text: 'Reports land in the database. Approved fixes are built and tested by a robot loop, and the sender gets a message when it is done.' },
+    ],
+    note: 'Gold marks the steps only a person can take. The safety checks are on a backup slide.',
   },
 
   triage: {
     kicker: 'Pyr · Triage',
-    title: '572 of 606 reports are handled, most in a day',
+    title: '603 of 646 reports are handled, most in a day',
     rows: [
-      { name: 'bugs', total: 389, done: 314, dismissed: 66, open: 9 },
-      { name: 'ideas', total: 190, done: 152, dismissed: 15, open: 23 },
-      { name: 'other', total: 27, done: 17, dismissed: 8, open: 2 },
+      { name: 'bugs', total: 411, done: 335, dismissed: 66, open: 10 },
+      { name: 'ideas', total: 204, done: 158, dismissed: 15, open: 31 },
+      { name: 'other', total: 31, done: 21, dismissed: 8, open: 2 },
     ],
     stats: [
       { big: '8 hours', label: 'median, report to done' },
@@ -204,20 +293,41 @@ export const TALK = {
       { big: '20 players', label: 'sent 496; admins sent 109' },
       { big: '14 fixes', label: 'built start to finish by the robot' },
     ],
-    note: 'Reports sent Aug 11 to Dec 1, 2026, access requests excluded. Handled: done (483), or reviewed and closed without a change (89). Open: waiting or in progress. Times: the 445 reports sent since Oct 10 and now done, 70% of them within 24 hours. Source: Pyr triage database, Dec 1, 2026.',
+    note: 'Reports sent Aug 11 to Dec 6, 2026, access requests left out (820 with them). Handled: done (514), or reviewed and closed without a change (89). Open: waiting or in progress. The four figures on the right were read Dec 1: times are the 445 reports sent since Oct 10 and done by then, 70% within 24 hours. Source: Pyr triage database.',
+  },
+
+  /** The turn from triage to features (Ames 2026-12-06: speaking of new features that exist only in Pyr). */
+  onlyInPyr: {
+    kicker: 'Speaking of new features',
+    title: 'Only in Pyr',
+    items: ['Tutorials', 'Highlight mode', 'Lantern mode', 'In progress cells', 'Pyr Radio', 'and more'],
   },
 
   tutorials: {
     kicker: 'Pyr · Tutorials',
     title: '13 tutorials, taught on real cells',
-    /** n: players who finished; a row with no n is a plain line of words. */
+    /** What each tutorial teaches, not how many finished it (Ames 2026-12-06). */
     groups: [
-      { tag: 'Learn the viewer', rows: [{ name: 'Get Started', n: 58, after: 'players finished' }, { name: 'Advanced Interface', n: 19 }, { name: 'Site Tour', n: 6 }] },
-      { tag: 'Learn to edit', rows: [{ name: 'Merge', n: 28 }, { name: 'Cut', n: 24 }, { name: 'Cilia Quest Training', n: 12 }, { name: 'Annotations', n: 9 }] },
-      { tag: 'Practice on real cells', rows: [{ name: 'Merger Sandbox', n: 21 }, { name: 'Extension Sandbox', n: 14 }, { name: 'Since Nov 17 the Sandbox is the scored Training Sim' }] },
-      { tag: 'Meet the cells', rows: [{ name: 'Retina', n: 12 }, { name: 'Fly brain', n: 6 }, { name: 'MEC', n: 5 }, { name: 'CA3', n: 4 }] },
-    ] as { tag: string; rows: { name: string; n?: number; after?: string }[] }[],
-    note: 'Numbers are players who finished each tutorial, through Dec 4, 2026. Every tutorial runs in the live viewer. Merge and Cut hand each player a practice cell that is put back afterward. Admins can reword any step from inside Pyr, and step times are logged: Get Started takes about 3 minutes (sum of the median time per step). The 13th, a Proofreading Test, has no finishers yet. Source: Pyr database.',
+      { tag: 'Learn the viewer', rows: [
+        { name: 'Get Started', text: 'Move, zoom and turn a cell in 3D. About 3 minutes.' },
+        { name: 'Advanced Interface', text: 'Find Path, Tags, Highlight and the Lantern.' },
+        { name: 'Site Tour', text: 'Where the menus, panels and chat are.' } ] },
+      { tag: 'Learn to edit', rows: [
+        { name: 'Merge', text: 'Two real merges on a practice cell.' },
+        { name: 'Cut', text: 'Two real cuts, with red and blue points.' },
+        { name: 'Annotations', text: 'Place and label points on a cell.' },
+        { name: 'Cilia Quest Training', text: 'An example cell, with your marks checked.' } ] },
+      { tag: 'Practice on real cells', rows: [
+        { name: 'Merger Sandbox', text: 'Find where two cells are fused and cut them apart.' },
+        { name: 'Extension Sandbox', text: 'Find the missing pieces of a cell and merge them on.' },
+        { name: 'Training Sim', text: 'Since Nov 17 the Sandbox is scored.' } ] },
+      { tag: 'Meet the cells', rows: [
+        { name: 'Retina', text: 'A tour of the cell types in each dataset.' },
+        { name: 'Fly brain', text: '' },
+        { name: 'MEC', text: '' },
+        { name: 'CA3', text: '' } ] },
+    ] as { tag: string; rows: { name: string; text: string }[] }[],
+    note: 'Every tutorial runs in the live viewer. Merge and Cut hand each player a practice cell that is put back afterward. Admins can reword any step from inside Pyr. The 13th, a Proofreading Test, is not open yet.',
   },
 
   highlight: {
@@ -242,7 +352,8 @@ export const TALK = {
 
   gates: {
     kicker: 'Pyr · Bug reports, triage, admin',
-    title: 'Claude builds the fix. A person opens every gate.',
+    /** No headline on this slide (Ames 2026-12-06: remove this). */
+    title: '',
     /** person: a step only a person can take, drawn in gold. */
     flow: [
       { step: 'Report', person: false },
@@ -265,11 +376,12 @@ export const TALK = {
 
   whoEdits: {
     kicker: 'Pyr · Who edits',
-    /** No single player is called out (Ames 2026-12-06): the top 10 are one row. */
-    title: 'The top 10 players made 98% of the edits',
+    /** No single player is called out; the top 10%, not the top 10 (Ames 2026-12-06). Read by Ames Dec 6:
+     *  48 players, 72,441 edits, top 5 made 65,945 (91.0%), top 10 made 70,834. */
+    title: 'The top 10% of players made 91% of the edits',
     rows: [
-      { name: 'Top 10 players', edits: 70834, pct: 98 },
-      { name: 'Other 38 players', edits: 1607, pct: 2 },
+      { name: 'Top 10% (5 players)', edits: 65945, pct: 91 },
+      { name: 'Other 43 players', edits: 6496, pct: 9 },
     ],
     stats: [
       { big: '48 players', label: 'made an edit since Sep 28' },

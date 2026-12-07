@@ -68,7 +68,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const BASE = `http://localhost:${server.address().port}/`;
-  const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const browser = await chromium.launch({ headless: true, executablePath: CHROME, ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   await context.addInitScript(() => {
     const apps = [];
@@ -154,7 +154,29 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await shot('1-list');
     await page.click('.nge-aq-info:has-text("Instructions")'); await page.waitForSelector('.nge-qi');
     check('the Instructions are this quest\'s own', /How to do a Cilia Quest 2/i.test(await page.textContent('.nge-qi')) && /Predicted centrioles/.test(await page.textContent('.nge-qi')));
-    await shot('1b-help'); await page.click('.nge-qi-close');
+    {
+      // Ames 2026-12-06: Start Playing, not Claim; no dead guide link; a link to the demo of the two centrioles; the quest's own picture.
+      const qi = await page.textContent('.nge-qi');
+      check('the Instructions say Start Playing, with no guide link', /Press Start Playing/.test(qi) && !/this guide/.test(qi) && !await page.locator('.nge-qi a[href*="sharepoint"]').count(), qi.slice(0, 200));
+      check('the picture is the one made for Cilia Quest 2', /cilia-quest2-annotated/.test(await page.getAttribute('.nge-qi img', 'src') || ''), await page.getAttribute('.nge-qi img', 'src'));
+      await page.waitForTimeout(900); await shot('1b-help');
+      {
+        // Ames 2026-12-06: shorter, and a scroll bar when the words run past the box.
+        check('the Instructions are six steps', await page.locator('.nge-qi-steps li').count() === 6, await page.locator('.nge-qi-steps li').count());
+        const vp = page.viewportSize();
+        await page.setViewportSize({ width: 1366, height: 600 }); await page.waitForTimeout(300);
+        const sc = await page.evaluate(() => { const e = document.querySelector('.nge-qi-scroll'); const c = getComputedStyle(e); e.scrollTop = 99999; const li = [...e.querySelectorAll('.nge-qi-steps li')].pop().getBoundingClientRect(); const b = e.getBoundingClientRect(); return { oy: c.overflowY, color: c.scrollbarColor, over: e.scrollHeight > e.clientHeight, lastSeen: li.bottom <= b.bottom + 1 }; });
+        check('on a short screen they scroll to the last step, with a bar to see', sc.oy === 'auto' && sc.over && sc.lastSeen && !/transparent/.test(sc.color), sc);
+        await shot('1b-help-short');
+        await page.setViewportSize(vp); await page.waitForTimeout(300);
+      }
+      await page.click('.nge-qi a[data-nge-action="difference"]'); await page.waitForSelector('.nge-cd');
+      check('See both on a real example opens the demo, one box at a time', !await page.locator('.nge-qi').count());
+      await page.waitForTimeout(700); await shot('1c-demo');
+      await page.keyboard.press('Escape'); await page.waitForSelector('.nge-qi');
+      check('and closing it brings the Instructions back', !await page.locator('.nge-cd').count());
+    }
+    await page.click('.nge-qi-close');
     await take('H1745', 2);
     check('a claim writes only Checked by', cell('H1745', 'Checked by') === 'Test R. Player' && !cell('H1745', 'Cilium status'));
     check('the claim named the row by index and soma', calls.some(c => c.action === 'quest_claim' && c.index === 'H1745' && c.soma === '23889, 20875, 834'));
@@ -182,6 +204,18 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([100.5, 100.5, 100.5]); });
     await one(1).locator('.nge-cc-jump').click();
     check('Jump goes to the prediction', JSON.stringify(await page.evaluate(() => Array.from(window.viewer.navigationState.position.value))) === '[23867.5,20922.5,856.5]');
+    {
+      // Report 703 (tiikerikani): the hop flips through the slices, with autopilot on.
+      const zs = new Set();
+      for (let k = 0; k < 14; k++) { await page.waitForTimeout(120); zs.add(await page.evaluate(() => window.viewer.navigationState.position.value[2])); }
+      check('Jump flips through the slices around it (report 703)', zs.size >= 4, [...zs].join(','));
+      const step = page.locator('.nge-cc-step[data-step="1"]');
+      await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([100.5, 100.5, 100.5]); });
+      await step.click();
+      const zs2 = new Set();
+      for (let k = 0; k < 14; k++) { await page.waitForTimeout(120); zs2.add(await page.evaluate(() => window.viewer.navigationState.position.value[2])); }
+      check('a click on the C1 mark hops and flips too', zs2.size >= 4, [...zs2].join(','));
+    }
     check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
     check('the run: autopilot and sound switches, and the keys shown on the centriole in hand', await page.locator('.nge-cc-switch').count() === 2 && await one(1).evaluate(e => e.classList.contains('nge-cc-one--now')));
     await page.keyboard.press('1'); await page.waitForTimeout(250);
