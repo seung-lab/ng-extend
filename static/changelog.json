@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T05:49:00Z",
+      "title": "A song for the holiday neurons",
+      "items": [
+        "A holiday song, Microscopic Frost, now plays on the tree links and in the Magical Neuron Forest.",
+        "A Music on button turns it off and on: bottom left on the trees, and on the row of days in the forest."
+      ]
+    },
+    {
       "at": "2026-12-07T05:14:00Z",
       "title": "Pyr Advent Calendar",
       "items": [

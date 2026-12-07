@@ -1906,11 +1906,6 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
             <span class="nge-menu-num nge-menu-num--icon">🌲</span><span>See the neuron forest</span>
           </a>
         </li>
-        <li v-if="TREE_VIEW && !MENORAH_VIEW">
-          <a class="logoutButton button nge-menu-item" href="/?tree=menorah" @click="closeHamburger()">
-            <span class="nge-menu-num nge-menu-num--icon">🕎</span><span>See the neuron menorah</span>
-          </a>
-        </li>
         <li v-if="TREE_VIEW && (!FLY_TREE_VIEW || FOREST_VIEW)">
           <a class="logoutButton button nge-menu-item" href="/?tree=fly" @click="closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🪰</span><span>See the fly's tree</span>

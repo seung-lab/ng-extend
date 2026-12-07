@@ -28,16 +28,15 @@
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { FOREST_FIRST, FOREST_LAST, FOREST_OPEN, forestToday } from '../util/forest';
-import { hanukkahNight, hanukkahNow } from '../util/season';
 // The two trees wear their datasets' emblems, the ones under Datasets Unlocked on a profile (Ames 2026-12-06: "those are not the dataset icons").
 import thumbMec from '../images/datasets/mec.png';
 import thumbFlywire from '../images/datasets/flywire.png';
-// The forest and the menorah wear pictures of themselves (Ames 2026-12-06).
+// The forest wears a picture of itself (Ames 2026-12-06). The menorah has no tile here: its link stays, but the game
+// does not point to it (Ames 2026-12-07).
 import forestArt from '../../static/images/holidays/forest-tile.jpg';
 import frameArt from '../../static/images/advent-door/frame.png';
 import leafL from '../../static/images/advent-door/leaf-left.png';
 import leafR from '../../static/images/advent-door/leaf-right.png';
-import menorahArt from '../../static/images/holidays/menorah-tile.jpg';
 import { flurriesOn, setFlurries } from '../util/flurry';
 
 const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null; white: boolean }>();
@@ -78,9 +77,6 @@ const calDays = (() => {
   const first = Math.max(FOREST_FIRST, Math.min(doorDay - 3, FOREST_LAST - 6));
   return Array.from({ length: 7 }, (_, k) => ({ day: first + k, c: C[(first + k) % C.length] }));
 })();
-/** The menorah's tile: the night it is. */
-const night = hanukkahNight();
-const menorahLine = hanukkahNow() && night ? `Night ${night}. Light a candle` : 'Light all eight candles';
 /** The bulbs on the card's string: clear Christmas colors (Ames 2026-11-30). */
 const BULBS = ['#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#ff9440', '#c98bff', '#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#c98bff', '#ff9440', '#ffcf5c'];
 /** Each bulb's place along the wire's dip, 0..1 across the card. */
@@ -137,11 +133,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
              :style="{ backgroundImage: `linear-gradient(180deg, rgba(8, 14, 34, 0) 30%, rgba(8, 14, 34, 0.9) 100%), url(${forestArt})` }">
             <i class="nge-glow-new">New</i>
             <b>The Magical Forest</b><span>Every holiday neuron</span>
-          </a>
-          <a class="nge-glow-tile nge-glow-wide" href="/?tree=menorah" target="_blank" rel="noopener" @click="emit('close')">
-            <i class="nge-glow-new">New</i>
-            <img class="nge-glow-pic" :src="menorahArt" alt="">
-            <span><b>The Neuron Menorah</b><span>{{ menorahLine }}</span></span>
           </a>
           <button ref="goEl" class="nge-glow-tile" @click="emit('tree')">
             <img class="nge-glow-thumb" :src="thumbMec" alt="">
