@@ -18,7 +18,7 @@ interface Puff { x: number; y: number; vx: number; vy: number; age: number; size
 /** The hourly fly-by (Ames 2026-11-20: "maybe he could just fly across the
  *  top 2/3 of the page"): in from the left, climbing at 15 degrees, out at
  *  the right, on a straight, wavy or looping path picked at random. */
-export function flyNurroAcross(src: string = nurroFlying): Promise<void> { return flyNurroFrom(null, src, true); }
+export function flyNurroAcross(src: string = nurroFlying, kind?: 'up' | 'down' | 'loop'): Promise<void> { return flyNurroFrom(null, src, true, kind); }
 
 interface PathPoint { x: number; y: number; turn: number; heading: number; }
 /** The fly-by's path, sampled: top left corner, the turn of the art (his
@@ -61,7 +61,7 @@ function pathAt(path: PathPoint[], f: number): PathPoint {
   return path[Math.max(0, Math.min(path.length - 1, Math.round(f * (path.length - 1))))];
 }
 
-export function flyNurroFrom(box: { left: number; top: number; width: number; height: number } | null, src: string = nurroFlying, across = false): Promise<void> {
+export function flyNurroFrom(box: { left: number; top: number; width: number; height: number } | null, src: string = nurroFlying, across = false, forceKind?: 'up' | 'down' | 'loop'): Promise<void> {
   return new Promise(done => {
     try { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; } } catch { /* fly */ }
     const W = window.innerWidth, H = window.innerHeight;
@@ -93,7 +93,8 @@ export function flyNurroFrom(box: { left: number; top: number; width: number; he
     // Three ways (Ames 2026-11-20): up at 15 degrees, down at 15, or up with
     // a loop-de-loop. The art is turned to point along the way he goes.
     const climb = (W + 2 * size) * SLOPE;
-    const kind = across ? (['up', 'down', 'loop'] as const)[Math.floor(Math.random() * 3)] : 'up';
+    // A caller can ask for one way (the Lab meeting title always loops, Ames 2026-12-07).
+    const kind = across ? (forceKind ?? (['up', 'down', 'loop'] as const)[Math.floor(Math.random() * 3)]) : 'up';
     const room = Math.max(0, H * 0.62 - size - climb - H * 0.04);
     const ay = kind === 'down' ? H * 0.04 + Math.random() * room : Math.min(H * 0.66 - size, climb + H * 0.04 + Math.random() * room);
     const path = across ? acrossPath(kind === 'loop' ? 'loop' : 'straight', -size, ay, W + 2 * size, kind === 'down' ? climb : -climb, size) : [];

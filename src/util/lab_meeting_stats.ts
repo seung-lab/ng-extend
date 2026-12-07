@@ -52,10 +52,12 @@ export const TALK = {
     title: 'How Pyr is built',
     browser: {
       name: 'Browser',
-      lines: [
-        "Vue 3 and TypeScript app wrapped around the lab's Neuroglancer fork",
-        "Our viewer extends Neuroglancer's Viewer class",
-        '62 Neuroglancer files changed, 20 added',
+      /** One row per line on the slide (Ames 2026-12-07). */
+      rows: [
+        [{ k: 'Compared by size', t: 'with the same cell already finished by the lab, counted in supervoxels.' }],
+        [{ k: 'Missing:', t: 'the share of the missing volume you merged in.' }, { k: 'Mergers:', t: 'the share of the wrong volume you cut off.' }],
+        [{ k: 'Match score:', t: 'the volume the two cells share, out of everything in either.' }],
+        [{ k: 'Tiny missing pieces', t: '(under 500 supervoxels) are optional. A wrong part counts at any size.' }],
       ],
     },
     services: [
@@ -112,7 +114,7 @@ export const TALK = {
       { name: 'Photo mode, screenshots', lines: 3000, named: false },
       { name: 'Cell and segment history', lines: 1500, named: false },
     ],
-    legend: ['Named in the talk', 'Everything else'],
+    legend: ['Mentioned in this deck', 'Everything else'],
     note: "Lines of code by feature area, rounded and grouped by file name; live branch on Dec 4, 2026 against the lab's Neuroglancer fork at commit 737a902. The core app (16,000 lines) is not shown. Proofreading with the graph server was already in the fork. Some lightbulb and core code dates from ng-extend in 2023.",
   },
 
@@ -156,9 +158,9 @@ export const TALK = {
 
   chat: {
     kicker: 'Pyr · Community',
-    title: 'Players chat with each other and with admins',
+    title: 'Chat builds community',
     cards: [
-      { tag: 'Messages', n: 9158, label: 'chat messages since Sep 28', sub: '6,236 from players and 2,922 from admins. Busiest week: 1,715, Oct 26' },
+      { tag: 'Messages', n: 9158, label: 'chat messages since alpha testing opened Sep 28', sub: '6,236 from players and 2,922 from admins. Busiest week: 1,715, Oct 26' },
       { tag: 'People', n: 44, label: 'people have chatted since Sep 28', sub: '5 of them are admins' },
     ],
     /** What players talk about: a keyword tally, so the shares are rough. */
@@ -174,17 +176,16 @@ export const TALK = {
 
   datasets: {
     kicker: 'Pyr · Datasets',
-    title: 'The retina gets 85% of player edits',
+    /** Her framing (Ames 2026-12-06): several datasets are open, and players put the effort where the lab needs it. */
+    title: 'Players concentrate effort where we need it',
+    sub: 'Several datasets are open in Pyr. The retina gets 85% of player edits.',
     rows: [
       { name: 'Mouse retina', edits: 61774, players: 15 },
       { name: 'MEC', edits: 7790, players: 8 },
       { name: 'Pinky sandbox', edits: 2874, players: 47 },
     ],
-    stats: [
-      { big: '72 of 91', label: 'Lost Fragments fixed since Nov 20' },
-      { big: '12 players', label: 'have sent Lost Fragments' },
-      { big: '11,605', label: 'fragments in the Lost Fragments pool' },
-    ],
+    /** The three Lost Fragments figures were dropped (Ames 2026-12-06). */
+    stats: [] as { big: string; label: string }[],
     note: 'Edits: merges plus cuts, Sep 28 to Dec 2, 2026 (10:40 AM ET); 3 admin accounts left out; 3 edits on other datasets not shown. Pinky sandbox: tutorials and practice. Source: Pyr database, Dec 2, 2026.',
   },
 
@@ -192,27 +193,30 @@ export const TALK = {
     kicker: 'Pyr · Ways to play',
     /** Ames 2026-12-06: no One Play button line; the top is the cells count, a click brings in the ways to play. */
     title: 'Cells completed in Pyr',
-    waysTitle: 'Many ways to play',
+    waysTitle: 'Ways to play',
+    /** Set under the big number, spaced to its width (Ames 2026-12-06). */
+    lockup: 'Cells completed',
     /** The big number above the cards. */
-    hero: { tag: 'all modes, so far', n: 4626, label: '' },
+    hero: { tag: '', n: 4626, label: '' },
     /** Two ways to play show first; a click splits each into its modes (Ames 2026-12-06). */
     ways: [
       { name: 'Cell mapping', text: 'Proofreading',
         modes: [
-          { name: 'BC Challenge', when: 'Live Nov 9', n: 567, text: 'bipolar cells completed by 14 players' },
-          { name: 'Lost Fragments', when: 'Live Nov 20', n: 97, text: 'fixed and 19 glia tagged by 13 players' },
+          { name: 'BC Challenge', when: 'Launched Nov 9', n: 567, text: 'bipolar cells, 14 players' },
+          { name: 'Lost Fragments', when: 'Launched Nov 20', n: 97, text: '13 players' },
         ],
         /** The Before Pyr bipolar line was tried and omitted (Ames 2026-12-06). */
         next: null as null | { name: string; when: string; text: string } },
       { name: 'Quests', text: 'All other activities, such as annotation',
         modes: [
-          { name: 'Cilia Quest 1', when: 'Live Oct 13', n: 2582, text: 'cells answered by 16 annotators' },
-          { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'cells answered by 7 annotators so far' },
+          { name: 'Cilia Quest 1', when: 'Launched Oct 13', n: 2582, text: 'annotations, 16 players' },
+          { name: 'Cilia Quest 2', when: 'Launched Dec 1', n: 28, text: 'annotations, 7 players' },
         ],
-        next: { name: 'Glia Quest', when: 'Coming early December', text: 'Is it a Muller glia?' } as null | { name: string; when: string; text: string } },
+        next: { name: 'Glia Quest', when: 'Coming early December', text: '' } as null | { name: string; when: string; text: string } },
     ],
     /** Kept short so it does not compete with the cards. Lost Fragments pool: 11,605. */
-    note: "Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. BC Challenge: Retina cells completed from a claim. Cilia Quests: answers in the lab's sheet. Source: Pyr database and changelog.",
+    /** The footnote was removed (Ames 2026-12-06). Counts through Dec 4, 2026; cells completed as of Dec 2, all datasets. */
+    note: '',
   },
 
   /** Security (Ames 2026-12-06): her review protocol in her words, and safeguards from
@@ -233,8 +237,6 @@ export const TALK = {
       { head: 'Nobody can promote themselves.', text: 'The server decides who is an admin, who sent a chat message and who owns a report.' },
       { head: 'Uploads are checked.', text: 'Real image files only, with size and rate limits.' },
       { head: 'Player text cannot run code.', text: 'Guide and notification text is cleaned of scripts and tracking images.' },
-      { head: 'The fix robot holds no keys.', text: 'It cannot reach the database, Slack, cloud or the code repository, and an admin approves each exact build.' },
-      { head: 'AI use is capped.', text: 'Paid model requests have size limits and quotas.' },
     ],
     note: 'Sources: docs/SECURITY-REMEDIATION.md and docs/PILOT-SECURITY.md, Sep 28, 2026; review prompt in docs/SECURITY-REVIEW-PROMPT.md.',
   },
@@ -276,7 +278,7 @@ export const TALK = {
       { tag: 'Where', head: 'Its own admin page', text: 'A separate page that only admins can open. Each report waits there with its plan, to approve, edit or dismiss.' },
       { tag: 'Behind it', head: 'A whole pipeline', text: 'Reports land in the database. Approved fixes are built and tested by a robot loop, and the sender gets a message when it is done.' },
     ],
-    note: 'Gold marks the steps only a person can take. The safety checks are on a backup slide.',
+    note: 'The reply shown is an example. Gold marks the steps only a person can take. The safety checks are on a backup slide.',
   },
 
   triage: {
@@ -295,6 +297,23 @@ export const TALK = {
       { big: '14 fixes', label: 'built start to finish by the robot' },
     ],
     note: 'Reports sent Aug 11 to Dec 6, 2026, access requests left out (820 with them). Handled: done (514), or reviewed and closed without a change (89). Open: waiting or in progress. The four figures on the right were read Dec 1: times are the 445 reports sent since Oct 10 and done by then, 70% within 24 hours. Source: Pyr triage database.',
+  },
+
+  /** The lighthearted one (Ames 2026-12-06). Per week, from Sep 28 as she asked: 632 reports
+   *  over the 10 weeks Sep 28 to Dec 6, 2026 is 63.2 a week, 9.0 a day (read by Ames, Dec 6). The Thanksgiving break part was tried and dropped. */
+  triageFun: {
+    pinWho: '', pin: '', pinEnd: '',
+    title: 'The players keep us busy',
+    perWeek: 63,
+    perWeekLabel: 'reports a week, on average',
+    perWeekSub: 'That is 9 a day, weekends included. Busiest week: 87, the week of Oct 19.',
+    /** 820 entries less 646 reports, Aug 11 to Dec 6, 2026 (her triage query, Dec 6). */
+    extra: 'Plus 174 beta access requests',
+    /** The three count boxes were dropped: just the joke (Ames 2026-12-06). */
+    kinds: [] as { n: number; label: string; color: string }[],
+    rates: [] as { label: string; rate: string; pct: number; color: string }[],
+    drop: '', dropLabel: '',
+    note: 'Average: 632 bug, idea and other reports sent in the 10 weeks from Sep 28 to Dec 6, 2026, access requests left out. Beta access requests: 174 since Aug 11, 2026. Source: Pyr database, Dec 6, 2026.',
   },
 
   /** How far players get through the tutorials (Ames 2026-12-06). Read by Ames from
@@ -332,23 +351,47 @@ export const TALK = {
   trainingSim: {
     kicker: 'Pyr · Training Sim',
     title: 'Training Sim: practice proofreading with a live score',
-    artAlt: 'Cells of the Sandbox in 3D, with one spot to fix shown in a magnifying ring',
-    scoreLabel: 'Match score, an example',
-    scoreExample: 86,
+    artAlt: 'A finished Sandbox cell in Review: the parts found in green and blue, the 23 missed pieces in gold',
+    reviewAlt: 'The Review box: Missing 58%, 11 of 34 pieces found. Mergers 98%, 6 of 6 cut off. 23 missed pieces to step through',
+    /** From functions/sandbox-match.js: sizes are counted in supervoxels; SMALL_PIECE is 500. */
+    how: {
+      head: 'How the score is worked out',
+      /** One row per line on the slide (Ames 2026-12-07). */
+      rows: [
+        [{ k: 'Compared by size', t: 'with the same cell already finished by the lab, counted in supervoxels.' }],
+        [{ k: 'Missing:', t: 'the share of the missing volume you merged in.' }, { k: 'Mergers:', t: 'the share of the wrong volume you cut off.' }],
+        [{ k: 'Match score:', t: 'the volume the two cells share, out of everything in either.' }],
+        [{ k: 'Tiny missing pieces', t: '(under 500 supervoxels) are optional. A wrong part counts at any size.' }],
+      ],
+    },
     flow: ['Press Play on the Sandbox', 'Fix a real cell', 'Score updates', 'Jump to the next spot', 'Complete and Review'],
     cards: [
       { tag: 'The score', head: 'Checked against a finished cell', text: 'Match score is Merge and Cut averaged. Merge: the share of missing pieces merged in, by size. Cut: the share of wrong parts cut off.' },
       { tag: 'The coach', head: 'Jump finds the next spot', text: 'A pin lands on the cell: blue for look near here, gold for merge this piece in, red for cut here. A light bulb holds a hint and Show me.' },
       { tag: 'The numbers', head: 'Replayed again and again', text: 'Sandbox cells have been finished 251 times: 189 in the Merger Sandbox by 21 players, 62 in the Extension Sandbox by 14.' },
     ],
-    note: 'The Sandbox has been scored as the Training Sim since Nov 17, 2026. Finish counts: all time, read Dec 6, 2026, so some are from before the score. The 86% is an example, not a measured average.',
+    note: 'The Sandbox has been scored as the Training Sim since Nov 17, 2026. Finish counts: all time, read Dec 6, 2026, so some are from before the score. Picture: a real Review, Dec 6, 2026.',
+  },
+
+  /** Team play (Ames 2026-12-06): her screenshot, a player from Greece, one from the USA and one from China on one cell. Two names are blurred. */
+  teamPlay: {
+    kicker: 'Pyr · Only in Pyr',
+    title: 'Team play',
+    places: ['Greece', 'USA', 'China'],
+    bullets: [
+      'A team shares one cell, live',
+      'Every annotation layer is shared with the team',
+      'Each glowing dot is where a teammate is looking',
+      'Jump to a teammate, mark a part Checked, or ask for Help',
+    ],
+    artAlt: 'A retina cell in 3D with three glowing dots on it, one for each teammate, and the team panel listing three players',
   },
 
   /** The turn from triage to features (Ames 2026-12-06: speaking of new features that exist only in Pyr). */
   onlyInPyr: {
     kicker: 'Speaking of new features',
     title: 'Only in Pyr',
-    items: ['Tutorials', 'Highlight mode', 'Lantern mode', 'In progress cells', 'Pyr Radio', 'and more'],
+    items: ['Tutorials', 'Highlight mode', 'Lantern mode', 'In progress cells', 'Team play', 'Pyr Radio', 'and more'],
   },
 
   tutorials: {
