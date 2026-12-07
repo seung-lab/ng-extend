@@ -133,7 +133,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
       <a :href="credit.href" target="_blank" rel="noopener">{{ credit.link }}</a>
       <!-- The holiday song on and off (Ames 2026-12-07: "microscopic frost should play on all the holiday links").
            The forest has this button on its row of days. -->
-      <button v-if="!FOREST_VIEW" type="button" class="nge-tree-music" :class="{ 'nge-tree-music--off': !forestMusicOn }" :aria-pressed="forestMusicOn"
+      <button type="button" class="nge-tree-music" :class="{ 'nge-tree-music--off': !forestMusicOn }" :aria-pressed="forestMusicOn"
               :title="forestMusicOn ? 'Music on: Microscopic Frost. Press to turn it off' : 'Music off. Press to turn it on'" @click="toggleForestMusic">
         <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><circle cx="4.2" cy="12.2" r="1.9" fill="currentColor" /><circle cx="11.2" cy="10.4" r="1.9" fill="currentColor" /></svg>
         {{ forestMusicOn ? 'Music on' : 'Music off' }}
