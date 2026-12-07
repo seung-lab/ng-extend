@@ -181,11 +181,11 @@ export const TALK = {
       { name: 'Pinky sandbox', edits: 2874, players: 47 },
     ],
     stats: [
-      { big: '72 of 91', label: 'Lost Fragments fixed since Nov 20' },
+      { big: '97', label: 'Lost Fragments fixed since Nov 20' },
       { big: '12 players', label: 'have sent Lost Fragments' },
       { big: '11,605', label: 'fragments in the Lost Fragments pool' },
     ],
-    note: 'Edits: merges plus cuts, Sep 28 to Dec 2, 2026 (10:40 AM ET); 3 admin accounts left out; 3 edits on other datasets not shown. Pinky sandbox: tutorials and practice. Source: Pyr database, Dec 2, 2026.',
+    note: 'Edits: merges plus cuts, Sep 28 to Dec 2, 2026 (10:40 AM ET); 3 admin accounts left out; 3 edits on other datasets not shown. Pinky sandbox: tutorials and practice. Lost Fragments fixed: through Dec 4. Source: Pyr database, Dec 2, 2026.',
   },
 
   play: {
@@ -233,8 +233,6 @@ export const TALK = {
       { head: 'Nobody can promote themselves.', text: 'The server decides who is an admin, who sent a chat message and who owns a report.' },
       { head: 'Uploads are checked.', text: 'Real image files only, with size and rate limits.' },
       { head: 'Player text cannot run code.', text: 'Guide and notification text is cleaned of scripts and tracking images.' },
-      { head: 'The fix robot holds no keys.', text: 'It cannot reach the database, Slack, cloud or the code repository, and an admin approves each exact build.' },
-      { head: 'AI use is capped.', text: 'Paid model requests have size limits and quotas.' },
     ],
     note: 'Sources: docs/SECURITY-REMEDIATION.md and docs/PILOT-SECURITY.md, Sep 28, 2026; review prompt in docs/SECURITY-REVIEW-PROMPT.md.',
   },
