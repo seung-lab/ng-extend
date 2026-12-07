@@ -1030,7 +1030,7 @@ const longRead = computed(() => String(openNotif.value?.body ?? '').length > LON
  *  day on its door. The picture alone; a press swings the door open, then the
  *  day's cell opens in a new tab. */
 const adventDay = computed(() => {
-  const m = String(openNotif.value?.image_url || '').match(/\/advent\/advent-(\d\d)\.jpg$/);
+  const m = String(openNotif.value?.image_url || '').match(/\/advent\/advent-(\d\d)\.jpg(\?.*)?$/);   // a ?v= on the end brings a redrawn picture past the cache
   return m ? parseInt(m[1], 10) : 0;
 });
 const adventOpening = ref(false);

@@ -136,7 +136,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
           <a v-if="FOREST_OPEN" class="nge-glow-tile nge-glow-scene" href="/?tree=forest" target="_blank" rel="noopener" @click="emit('close')"
              :style="{ backgroundImage: `linear-gradient(180deg, rgba(8, 14, 34, 0) 30%, rgba(8, 14, 34, 0.9) 100%), url(${forestArt})` }">
             <i class="nge-glow-new">New</i>
-            <b>The Magical Forest</b><span>Every cell in Pyr's advent calendar</span>
+            <b>The Magical Forest</b><span>Every holiday neuron</span>
           </a>
           <a class="nge-glow-tile nge-glow-wide" href="/?tree=menorah" target="_blank" rel="noopener" @click="emit('close')">
             <i class="nge-glow-new">New</i>
