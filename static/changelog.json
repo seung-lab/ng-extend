@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T16:05:00Z",
+      "title": "Moonlit snow at the advent door",
+      "items": [
+        "The Pyr Advent Calendar notification has new moonlit snow along the bottom of its picture, and the door stands in it.",
+        "A sliver of snow no longer shows under the bottom edge of that picture."
+      ]
+    },
+    {
       "at": "2026-12-07T15:53:00Z",
       "title": "Snow for the advent door, and a visit from Nurro",
       "items": [
