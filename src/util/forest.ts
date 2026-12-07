@@ -28,7 +28,7 @@ const param = (k: string) => { try { return new URLSearchParams(location.search)
 export const FOREST_OPEN = location.hostname.startsWith('claude-christmas-lights-dot-') || location.hostname === 'localhost';
 export const FOREST_VIEW = FOREST_OPEN && (param('tree') || '').toLowerCase() === 'forest';
 /** The first and last days of December a cell arrives. */
-export const FOREST_FIRST = 6, FOREST_LAST = 31;
+export const FOREST_FIRST = 1, FOREST_LAST = 31;   // Ames 2026-12-06: "we need to add cells for days 1-6 too"
 
 /** The day of December it is; 99 the rest of the year (every cell is there).
  *  On the test server ?peek=12 looks ahead. */

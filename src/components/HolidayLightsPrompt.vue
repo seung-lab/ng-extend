@@ -28,7 +28,9 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { FOREST_FIRST, FOREST_LAST, FOREST_OPEN, forestToday } from '../util/forest';
 import { hanukkahNight, hanukkahNow } from '../util/season';
-import { SPECIES_ICONS } from '../datasets';
+// The two trees wear their datasets' pictures, as the profile's Datasets tab shows them (Ames 2026-12-06).
+import thumbMec from '../../static/images/datasets/mec.jpg';
+import thumbFlywire from '../../static/images/datasets/flywire.jpg';
 
 const props = defineProps<{ lightsOff: boolean; barOff: boolean; snowOff: boolean | null; white: boolean }>();
 const emit = defineEmits({ visit: null, tree: null, toggle: null, bar: null, rainbow: null, snow: null, close: null });
@@ -90,11 +92,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
             <b>The Neuron Menorah</b><span>{{ menorahLine }}</span>
           </a>
           <button ref="goEl" class="nge-glow-tile" @click="emit('tree')">
-            <span class="nge-glow-em" aria-hidden="true">{{ SPECIES_ICONS.mouse }}</span>
+            <img class="nge-glow-thumb" :src="thumbMec" alt="">
             <b>The Big Tree</b><span>A mouse pyramidal cell</span>
           </button>
           <a class="nge-glow-tile" href="/?tree=fly" target="_blank" rel="noopener" @click="emit('close')">
-            <span class="nge-glow-em" aria-hidden="true">{{ SPECIES_ICONS.fly }}</span>
+            <img class="nge-glow-thumb" :src="thumbFlywire" alt="">
             <b>The Fly Tree</b><span>CT1 from FlyWire</span>
           </a>
         </div>
@@ -237,7 +239,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 .nge-glow .nge-glow-tile:hover { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.55); transform: translateY(-1px); }
 .nge-glow .nge-glow-tile:active { transform: scale(0.98); }
 .nge-glow-tile:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 2px; }
-.nge-glow-em { display: block; font-size: 25px; line-height: 1; }
+.nge-glow-em { display: block; font-size: 25px; line-height: 32px; height: 32px; }
+.nge-glow-thumb { display: block; width: 57px; height: 32px; object-fit: cover; border-radius: 7px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); }
 .nge-glow-tile b { display: block; margin-top: 8px; font-size: 15px; font-weight: 700; color: #fff; }
 .nge-glow-tile b + span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: #9fb0cf; }
 .nge-glow-new { position: absolute; right: 10px; top: 10px; padding: 2px 8px; border-radius: 999px; background: #3ee89a; color: #04210f; font: 800 10.5px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
