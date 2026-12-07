@@ -23,7 +23,8 @@ import nurroLaser from '../../static/nurro/nurro-laser-teach.png';
 import nurroCool from '../../static/nurro/nurro-success.png';
 import nurroScope from '../../static/nurro/nurro-microscope.png';
 import nurroInspect from '../../static/nurro/nurro-inspector.png';
-import nurroSly from '../../static/nurro/nurro-wheres.png';
+import nurroBusy from '../../static/nurro/nurro-wheres.png';
+import nurroSly from '../../static/nurro/nurro-experiment-recap.png';
 import nurroBuild from '../../static/nurro/nurro-construction.png';
 import reportArt from '../images/report-form.jpg';
 import replyArt from '../images/report-reply.jpg';
@@ -729,7 +730,7 @@ onUnmounted(() => {
       <!-- Backup -->
       <section v-else-if="scene.id === 'triageFun'" key="triageFun" class="lm-scene lm-stack">
         <div v-if="TALK.triageFun.pin" class="lm-fun-pin" :class="{ on: after(300) }"><b>{{ TALK.triageFun.pinWho }}</b> {{ TALK.triageFun.pin }} <strong>{{ TALK.triageFun.pinEnd }}</strong></div>
-        <h2 class="lm-h lm-fun-h" :class="{ on: after(500) }">{{ TALK.triageFun.title }}</h2>
+        <h2 class="lm-h lm-fun-h" :class="{ on: after(500) }">{{ TALK.triageFun.title }}<img :src="nurroBusy" alt="" draggable="false" /></h2>
         <div class="lm-fun" :class="{ 'lm-fun--solo': !TALK.triageFun.kinds.length }">
           <div class="lm-fun-big" :class="{ on: after(2300) }">
             <span class="lm-hero-n">{{ count(TALK.triageFun.perWeek, 2400, 2400) }}</span>
@@ -1173,6 +1174,8 @@ onUnmounted(() => {
 .lm-fun-pin strong { color: #ffffff; }
 .lm-fun-h { color: #ffcf4a; opacity: 0; transform: scale(.92); transition: all .6s cubic-bezier(.2, 1.4, .4, 1); }
 .lm-fun-h.on { opacity: 1; transform: none; }
+.lm-fun-h { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 1); }
+.lm-fun-h img { height: calc(var(--u) * 7.5); width: auto; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .5)); }
 .lm-fun { display: grid; grid-template-columns: 1fr 1.7fr; gap: calc(var(--u) * 1.6); width: 100%; max-width: calc(var(--u) * 84); align-items: stretch; }
 .lm-fun-big, .lm-fun-kinds > div, .lm-fun-bars { border-radius: calc(var(--u) * 1.3); border: 1px solid rgba(63, 216, 255, .4); background: rgba(16, 29, 68, .82); opacity: 0; transform: translateY(10px); transition: all .55s; }
 .lm-fun-big.on, .lm-fun-kinds > div.on, .lm-fun-bars.on { opacity: 1; transform: none; }

@@ -301,7 +301,7 @@ export const TALK = {
    *  over the 10 weeks Sep 28 to Dec 6, 2026 is 63.2 a week, 9.0 a day (read by Ames, Dec 6). The Thanksgiving break part was tried and dropped. */
   triageFun: {
     pinWho: '', pin: '', pinEnd: '',
-    title: 'The players keep us busy 😅',
+    title: 'The players keep us busy',
     perWeek: 63,
     perWeekLabel: 'reports a week, on average',
     perWeekSub: 'That is 9 a day, weekends included. Busiest week: 87, the week of Oct 19.',
