@@ -1576,7 +1576,7 @@ function padRank(rank: number): string {
                     <img class="nge-advent-frame" :src="adventFrame" alt="">
                   </span>
                   <!-- a drift of snow over the door's feet: it stands in the snow, not on it (Ames 2026-12-07: "we need snow on the bottom") -->
-                  <img class="nge-advent-drift" :src="adventSnow" alt="">
+                  <span class="nge-advent-drift" aria-hidden="true"><img :src="adventSnow" alt=""></span>
                 </button>
               </div>
               <div v-else-if="openNotif.image_url || openNotif.thumbnail_url" class="nge-notif-detail-image">
@@ -2854,7 +2854,8 @@ span.nge-notif-reply-part { cursor: default; }
 .nge-advent-card--open .nge-advent-leaf--r, .nge-advent-card--open:hover .nge-advent-leaf--r { transform: rotateY(108deg); filter: brightness(0.8); }
 .nge-advent-card--open .nge-advent-light { filter: brightness(1.5) saturate(0.6); box-shadow: 0 0 9cqw 4cqw rgba(190, 250, 255, 0.85); }
 /* Ames's moonlit snow once more, lower and in front of the door, so its feet are in the snow */
-.nge-advent-drift { position: absolute; left: -25%; width: 150%; max-width: none; bottom: -8.5%; height: auto; pointer-events: none; }
+.nge-advent-drift { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; overflow: hidden; pointer-events: none; border-radius: 0 0 8px 8px; }   /* its own window: nothing of it shows below the picture */
+.nge-advent-drift img { position: absolute; left: -25%; width: 150%; max-width: none; bottom: -38.6%; height: auto; margin: 0; border: 0; }
 .nge-advent-card::after { /* the light floods the picture as the door stands open */ content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
   background: radial-gradient(circle at 50% 68%, #ffffff 0%, rgba(210, 250, 255, 0.9) 18%, rgba(120, 235, 255, 0) 60%); transition: opacity 0.5s ease-in 0.5s; }
 .nge-advent-card--open::after { opacity: 1; }
