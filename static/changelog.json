@@ -2,6 +2,16 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T15:53:00Z",
+      "title": "Snow for the advent door, and a visit from Nurro",
+      "items": [
+        "The Pyr Advent Calendar notification has deep snow along the bottom of its picture, and Nurro stands by the door with an armful of snowballs.",
+        "Folded to its title, the forest's row of days is a clean pill, with nothing running through its words and buttons.",
+        "Hovering a lit button on the row of days only brightens it.",
+        "The Snow switch on the holiday lights card now gives its weather report as periodic flurries."
+      ]
+    },
+    {
       "at": "2026-12-07T15:45:00Z",
       "title": "Starship Tour: move the card, follow the signal",
       "items": [
