@@ -17,6 +17,7 @@
  * on a timer: the bulbs hold still, so they are drawn with the rest of the view.
  */
 import {setNgeGlow, type NgeGlow} from 'neuroglancer/perspective_view/nge_props';
+import {setNgeLantern, type NgeLantern} from 'neuroglancer/mesh/nge_lantern';
 import {latestDescendants} from '../widgets/pcg_service';
 import {useUserPreferencesStore} from '../store';
 import {setStatedColor} from '../widgets/widget_utils';
@@ -98,7 +99,7 @@ if (TREE_VIEW) {
     // Also no AI button, no position box, no layout button (Ames 2026-12-02:
     // "remove these buttons"); the spin button a warm pill, "stylize this".
     st.textContent = `
-body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab,
+body.nge-tree-view .nge-radio, body.nge-tree-view .nge-chat-float, body.nge-tree-view .nge-stt, body.nge-tree-view .nge-stt-tab,
 body.nge-tree-view .nge-ask-btn, body.nge-tree-view .nge-play-dock, body.nge-tree-view .neuroglancer-position-widget,
 body.nge-tree-view .neuroglancer-layer-panel, body.nge-tree-view #insertNGTopBar .neuroglancer-icon[title*="Share"],
 body.nge-tree-view [title="Show layer side panel"],
@@ -123,6 +124,8 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-bt
 body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { width: 14px; height: 14px; }
 /* The spin button sits bottom right, clear of the Cell scan card (Ames 2026-12-04: "maybe put spin bottom right?"). */
 body.nge-tree-view .neuroglancer-data-panel-layout-controls { top: auto !important; bottom: 18px !important; right: 16px !important; left: auto !important; }
+/* The forest shows a scale bar in that corner: the button stands above it (Ames 2026-12-07: "this overlaps with scale bar"). */
+body.nge-forest-view .neuroglancer-data-panel-layout-controls { bottom: 64px !important; }
 /* The curtain: nothing of Pyr's own start (the login box, the first dataset) shows before the tree
    (Ames 2026-12-04: "stop it from loading all the crazy stuff before it loads the cell"). */
 #nge-tree-curtain { position: fixed; inset: 0; z-index: 2147483000; background: radial-gradient(120% 90% at 50% 0%, #0b1330 0%, #03050d 55%, #000 100%);
@@ -462,6 +465,54 @@ function stringFrame() {
   if (lit < n + 6) raf = requestAnimationFrame(stringFrame);
 }
 
+/** A forest cell arrives growing out from its cell body (Ames 2026-12-07: "can you have it grow from the soma
+ *  outward?"). The mesh shader's lantern light (mesh/nge_lantern.ts) does it: with no light left in the shadow, the
+ *  cell is black on the black sky beyond the light's reach, and the reach widens from the cell body to the tips.
+ *  growId is the cell waiting to grow or growing; its lights wait for it (check). */
+let growId = '';
+let growRaf = 0;
+let growEnd: ReturnType<typeof setTimeout> | null = null;
+let growLight: NgeLantern | null = null;
+const GROW_MS = 2800;
+function growStop() {
+  if (growRaf) cancelAnimationFrame(growRaf);
+  if (growEnd) clearTimeout(growEnd);
+  growRaf = 0; growEnd = null; growId = '';
+  try { document.body.classList.remove('nge-tree-growing'); } catch { /* fine */ }
+  if (growLight) { growLight = null; setNgeLantern(null); }
+}
+/** Before the cell is shown: it starts unseen, so it never flashes whole. */
+function growHide(cell: ForestCell | null) {
+  growStop();
+  const per = nmPerUnit();
+  const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!cell?.soma || !per || calm) return;
+  growId = cell.id;
+  // The Cell scan card waits for it (TreeInfoBox.vue).
+  try { document.body.classList.add('nge-tree-growing'); } catch { /* fine */ }
+  growLight = {center: Float32Array.from(cell.soma.map((x, k) => x / per[k])), scaleNm: Float32Array.from(per), radiusNm: 1, heightNm: 0, intensity: 1, shadow: 0, mask: null};
+  setNgeLantern(growLight);
+}
+/** The cell has drawn: the light spreads out, then the cell is as it always is and its lights go on. */
+function growStart(cell: ForestCell) {
+  if (growRaf || growEnd || !growLight || !cell.soma) return;
+  const far = Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(cell.lo[k] - cell.soma![k]), Math.abs(cell.hi[k] - cell.soma![k]))));
+  // On arrival the curtain is still fading away: the growth waits for it, so its start is seen.
+  const wait = TREE_VIEW && !curtainUp ? 800 : 0;
+  const t0 = performance.now() + wait, id = cell.id;
+  const done = () => { if (growId !== id) return; growStop(); check(); };
+  const step = () => {
+    if (growId !== id || !growLight) return;
+    const u = Math.max(0, Math.min(1, (performance.now() - t0) / GROW_MS));
+    // the light fades out between 0.8 and 1.2 of its reach: all of the cell is inside 0.8 at the end
+    growLight.radiusNm = 1 + (far / 0.8) * u * u * (3 - 2 * u);
+    try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
+    if (u < 1) growRaf = requestAnimationFrame(step); else done();
+  };
+  growRaf = requestAnimationFrame(step);
+  // a page that draws no frames (a tab in the background) still ends with the whole cell
+  growEnd = setTimeout(done, GROW_MS + wait + 1200);
+}
 let shownTree: HolidayTree | null = null;
 function takeDown() {
   showing = false;
@@ -480,6 +531,11 @@ function check() {
   if (cell) {
     if (!seenAt) seenAt = Date.now();
     want = showing || meshDrawn(cell.ml, cell.seg) || Date.now() - seenAt > (cell.tree.edited ? MESH_WAIT_MS : 2500);
+    // A forest cell grows out from its cell body first; the curtain is up for it, and its lights follow.
+    if (want && growId) {
+      if (forestFocus.value?.id === growId) { growStart(forestFocus.value); liftTreeCurtain(); want = false; }
+      else growStop();
+    }
     if (!want) { if (!soon) soon = setTimeout(() => { soon = null; check(); }, 400); return; }
   } else {
     seenAt = 0;
@@ -553,6 +609,7 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
         takeDown();
         // The forest opened on one day: that cell alone.
         const shown = tree.key === 'forest' && forestFocus.value ? [forestFocus.value.id] : tree.edited && current.length ? current : tree.ids;
+        if (tree.key === 'forest') growHide(forestFocus.value);
         for (const id of shown) g.visibleSegments.add(Uint64.parseString(id));
         // The forest is seen without perspective, so nearer cells do not loom: every cell at one scale,
         // and the view's own scale bar shows (Ames 2026-12-06: "are these really drawn to scale?").
@@ -578,12 +635,19 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
 let glide = 0;
 export function forestFly(cell: ForestCell | null) {
   forestFocus.value = cell;
+  // The address follows, so it can be shared or refreshed as it is (Ames 2026-12-07: "how do I share link?").
+  try {
+    const q = new URLSearchParams(location.search);
+    if (cell) q.set('day', String(cell.day)); else q.delete('day');
+    history.replaceState(history.state, '', `${location.pathname}?${q.toString()}${location.hash}`);
+  } catch { /* the bar's Copy link has it */ }
   const per = nmPerUnit();
   if (!viewer || !per) return;
   // One cell looked at stands alone, in its own lights; the whole forest brings every cell back.
   const forest = TREES.find(t => t.key === 'forest');
   if (forest) {
     forestDress(cell);
+    growHide(cell);
     try {
       for (const ml of treeLayers(forest)) {
         const vs = ml.layer.displayState.segmentationGroupState.value.visibleSegments;

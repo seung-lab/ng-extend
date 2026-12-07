@@ -19,7 +19,7 @@
  * screen (Ames 2026-12-04: "make sure this will scale to display on a giant
  * screen"): every size is in em, and the em grows with the window's width.
  */
-import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { MENORAH_VIEW } from '../util/neuron_lights';
 import { hanukkahNight, hanukkahNow } from '../util/season';
@@ -67,6 +67,8 @@ const rows = computed<Row[]>(() => {
     ['Next', ['A new cell every day in December']],
   ];
 });
+/** The forest cell's source, from the science-reviewed list (Ames 2026-12-07). */
+const source = computed(() => FOREST_VIEW ? forestFocus.value?.src ?? null : null);
 const head = computed(() => FOREST_VIEW && !forestFocus.value ? 'Forest scan' : 'Cell scan');
 const greeting = MENORAH_VIEW ? 'Happy Hanukkah' : 'Happy Holidays';
 
@@ -82,6 +84,25 @@ const cardEl = ref<HTMLElement | null>(null);
 const frameEl = ref<HTMLElement | null>(null);
 let obs: ResizeObserver | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** Where the player has dragged the card to; null is its own corner. Kept while the page is open. */
+const pos = ref<{ x: number; y: number } | null>(null);
+const held = ref(false);
+let grip: { dx: number; dy: number } | null = null;
+function dragStart(e: PointerEvent) {
+  const c = cardEl.value;
+  if (!c || (e.target as HTMLElement).closest('button, a')) return;
+  const r = c.getBoundingClientRect();
+  grip = { dx: e.clientX - r.left, dy: e.clientY - r.top }; held.value = true;
+  try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* moves all the same */ }
+  e.preventDefault();
+}
+function dragMove(e: PointerEvent) {
+  const c = cardEl.value;
+  if (!grip || !c) return;
+  // never off the screen: its heading stays in reach
+  pos.value = { x: Math.max(0, Math.min(window.innerWidth - c.offsetWidth, e.clientX - grip.dx)), y: Math.max(0, Math.min(window.innerHeight - 48, e.clientY - grip.dy)) };
+}
+function dragEnd() { grip = null; held.value = false; }
 let fw = 0, fh = 0;
 function drawFrame() {
   const c = cardEl.value, host = frameEl.value;
@@ -106,16 +127,30 @@ function arrive() {
     // After the cell and every animation on it: the string lights itself bottom to top (2.6 s), then the ornaments
     // pop on (Ames 2026-12-06: "wait to load the [card] in until AFTER ... ALL the animations on the cell load").
     // The menorah has no string; calm screen has no animations.
-  }, MENORAH_VIEW || document.body.classList.contains('nge-calm') ? 900 : 5200);
+    // A forest cell first grows out from its cell body (neuron_lights.ts), about 3.6 s more (Ames 2026-12-07:
+    // "load the neuron first then load the top right UI").
+  }, MENORAH_VIEW || document.body.classList.contains('nge-calm') ? 900 : 5200 + (document.body.classList.contains('nge-tree-growing') ? 3600 : 0));
 }
+// Another day's cell: the card steps aside while that cell grows and lights up, then comes back with its words.
+if (FOREST_VIEW) watch(forestFocus, () => {
+  if (!arrived.value) return;
+  if (timer) clearTimeout(timer);
+  shown.value = false; fw = fh = 0; obs?.disconnect();
+  timer = setTimeout(async () => {
+    shown.value = true;
+    await nextTick(); drawFrame();
+    try { obs = new ResizeObserver(drawFrame); if (cardEl.value) obs.observe(cardEl.value); } catch { /* drawn once */ }
+  }, document.body.classList.contains('nge-calm') ? 900 : forestFocus.value ? 8000 : 4200);
+});
 onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); document.removeEventListener('nge:tree-ready', arrive); });
 </script>
 
 <template>
   <teleport to="body">
-    <section v-if="shown" ref="cardEl" class="ng-extend nge-tree-info nge-intro--in" aria-label="About this cell">
+    <section v-if="shown" ref="cardEl" class="ng-extend nge-tree-info nge-intro--in" :class="{ 'nge-tree-info--held': held }" aria-label="About this cell"
+             :style="pos ? { left: pos.x + 'px', top: pos.y + 'px', right: 'auto' } : undefined">
       <span class="nge-intro-plate-bg"></span><span ref="frameEl" class="nge-frame-host"></span><span class="nge-intro-ring"></span><span class="nge-intro-scan"></span>
-      <div class="nge-intro-head"><span class="nge-intro-dot"></span>{{ head }}
+      <div class="nge-intro-head" title="Drag to move this card" @pointerdown="dragStart" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragEnd"><span class="nge-intro-dot"></span>{{ head }}
         <button class="nge-tree-info-x" type="button" aria-label="Close" @click="shown = false">
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         </button>
@@ -125,6 +160,16 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
           <dt :style="{ '--i': n }">{{ k }}</dt>
           <dd :style="{ '--i': n }"><span v-for="line in v" :key="line">{{ line }}</span></dd>
         </template>
+        <!-- what the Function line rests on (Ames 2026-12-07: "this should be reference and style that a bit better") -->
+        <template v-if="source">
+          <dt :style="{ '--i': rows.length }">Reference</dt>
+          <dd :style="{ '--i': rows.length }">
+            <a class="nge-tree-info-ref" :href="source[1]" target="_blank" rel="noopener" title="Opens the reference in a new tab">
+              <span>{{ source[0] }}</span>
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </a>
+          </dd>
+        </template>
       </dl>
     </section>
     <div v-if="arrived" class="ng-extend nge-tree-credit">
@@ -133,7 +178,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
       <a :href="credit.href" target="_blank" rel="noopener">{{ credit.link }}</a>
       <!-- The holiday song on and off (Ames 2026-12-07: "microscopic frost should play on all the holiday links").
            The forest has this button on its row of days. -->
-      <button v-if="!FOREST_VIEW" type="button" class="nge-tree-music" :class="{ 'nge-tree-music--off': !forestMusicOn }" :aria-pressed="forestMusicOn"
+      <button type="button" class="nge-tree-music" :class="{ 'nge-tree-music--off': !forestMusicOn }" :aria-pressed="forestMusicOn"
               :title="forestMusicOn ? 'Music on: Microscopic Frost. Press to turn it off' : 'Music off. Press to turn it on'" @click="toggleForestMusic">
         <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><circle cx="4.2" cy="12.2" r="1.9" fill="currentColor" /><circle cx="11.2" cy="10.4" r="1.9" fill="currentColor" /></svg>
         {{ forestMusicOn ? 'Music on' : 'Music off' }}
@@ -143,6 +188,15 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
 </template>
 
 <style>
+.nge-tree-info .nge-tree-info-ref { display: flex; align-items: flex-start; gap: 0.6em; margin-top: 0.15em; padding: 0.55em 0.7em; border-radius: 0.5em; text-decoration: none;
+  font: 600 0.86em/1.35 'Inter', 'Roboto', sans-serif; color: #cfeaff; text-shadow: none; background: rgba(126, 202, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(126, 202, 255, 0.3); transition: background 0.2s, box-shadow 0.2s, color 0.2s; }
+.nge-tree-info .nge-tree-info-ref span { flex: 1; }
+.nge-tree-info .nge-tree-info-ref svg { flex: 0 0 auto; width: 0.95em; height: 0.95em; margin-top: 0.2em; color: #7ecaff; transition: transform 0.2s; }
+.nge-tree-info .nge-tree-info-ref:hover { color: #fff; background: rgba(126, 202, 255, 0.18); box-shadow: inset 0 0 0 1px rgba(150, 220, 255, 0.7), 0 0 1em rgba(90, 180, 255, 0.25); }
+.nge-tree-info .nge-tree-info-ref:hover svg { transform: translate(1px, -1px); }
+/* the card moves: drag it by its heading (Ames 2026-12-07: "make it so I can move this box around") */
+.nge-tree-info .nge-intro-head { cursor: grab; user-select: none; touch-action: none; }
+.nge-tree-info--held .nge-intro-head { cursor: grabbing; }
 /* Top right, under the top bar; below every popup. Every size is in em and
    the em follows the window's width, so it reads the same on a giant screen. */
 .nge-tree-info {

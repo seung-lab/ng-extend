@@ -2,6 +2,24 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-07T13:47:00Z",
+      "title": "The forest's cells grow in",
+      "items": [
+        "On the Magical Neuron Forest link, each day's cell now grows out from its cell body, and then its lights come on.",
+        "The Cell scan card arrives after the cell, ends with a Reference to the science behind it, and can be dragged anywhere by its heading.",
+        "The row of days has a new look and a Copy link button, so you can send any day's cell to a friend.",
+        "A Music on button sits under Happy Holidays on the forest too, to turn the song off and on."
+      ]
+    },
+    {
+      "at": "2026-12-07T13:43:41.970Z",
+      "title": "Highlight counts the color you picked",
+      "items": [
+        "The count at the bottom of the Highlight box is now for the color you picked, such as 2828 Checked.",
+        "On MEC it matches the Checked chip and the layer list."
+      ]
+    },
+    {
       "at": "2026-12-07T13:07:00Z",
       "title": "Lab meeting, and whole cells in the Starship Tour",
       "items": [

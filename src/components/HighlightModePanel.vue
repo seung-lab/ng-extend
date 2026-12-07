@@ -17,7 +17,7 @@ import { runPanelTrace, runParticleBurst, runPanelLap } from '../util/holo_trace
 import { pointParticlesOn } from '../util/point_particles';
 import HighlightHelp from './HighlightHelp.vue';
 import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, clickPointsOf, setClickPointsOf, addClickPoints, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, teamHighlightOn, highlightPointOn, type Pick, type HighlightStyle } from '../util/highlight';
-import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer } from '../util/mec_marks';
+import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer, layerKey } from '../util/mec_marks';
 
 const emit = defineEmits({ hide: null });
 /** The (i): what each option does, as pictures. */
@@ -131,6 +131,8 @@ const messageBad = ref(false);
 /** A small count shown after the message, e.g. "74 points". */
 const stat = ref('');
 const markCount = ref(0);
+/** Highlight marks by color, for the count at the foot of the box. */
+const marksByKey = ref<Record<string, number>>({});
 /** Points placed by hand this session: Undo takes them too (report 310). */
 const handCount = ref(0);
 const hHeld = ref(false);
@@ -371,7 +373,11 @@ watch([ctrlHeld, hHeld], () => document.body.classList.toggle('nge-highlight-arm
 
 function say(text: string, bad = false, count = '') { message.value = text; messageBad.value = bad; stat.value = count; }
 function refresh() {
-  markCount.value = listHighlights().length;
+  const hs = listHighlights();
+  markCount.value = hs.length;
+  const by: Record<string, number> = {};
+  for (const h of hs) by[h.style.key] = (by[h.style.key] ?? 0) + 1;
+  marksByKey.value = by;
   handCount.value = handPointsToUndo();
   shown.value = highlightsShown();
   mec.value = isMec();
@@ -390,6 +396,16 @@ function setLabAs(v: 'point' | 'stretch') {
   try { localStorage.setItem(LAB_AS_KEY, v); } catch { /* private mode */ }
 }
 const picked = () => allStyles.value.find(s => s.key === styleKey.value) ?? styles.value[0];
+/** The count at the foot of the box: the picked color's own. A color that
+ *  draws into a lab layer on MEC counts that layer's points, as its chip and
+ *  the layer list do; the total of Highlight marks read 2816 beside a Checked
+ *  of 2828 (toknow, report 708; Ames 2026-12-07: "go for 708"). */
+const footCount = computed(() => {
+  const s = picked();
+  const lab = mec.value ? (s.lab ? MEC_KINDS.find(k => k.key === s.key) : MEC_KINDS.find(k => layerKey(k.layer) === layerKey(s.layer))) : undefined;
+  if (lab) return { n: labCounts.value[lab.key] ?? 0, label: s.label };
+  return { n: marksByKey.value[s.key] ?? 0, label: s.label };
+});
 /** The lab mark picked, when its marks are stretches. */
 const stretchKind = () => { const s = picked(); return s.lab && labAs.value === 'stretch' && !noTrace.value ? s : null; };
 const styleOf = (): HighlightStyle => {
@@ -967,7 +983,7 @@ onBeforeUnmount(() => {
         </template>
         <span class="nge-hl-slim-step" :class="{ 'nge-hl-bad': messageBad }" :title="slimStep">{{ busy ? 'Tracing' : slimStep }}</span>
         <button class="nge-hl-btn nge-hl-btn--sm" type="button" :disabled="busy || (!markCount && !handCount && !first)" :title="chainPts.length ? 'Remove the last point of the chain, and its stretch.' : 'Remove the last mark.'" @click="undo">Undo</button>
-        <span class="nge-hl-count" :title="`${markCount} ${markCount === 1 ? 'mark' : 'marks'}`">{{ markCount }}</span>
+        <span class="nge-hl-count" :title="`${footCount.n} ${footCount.label}`">{{ footCount.n }}</span>
         <button class="nge-hl-close" type="button" aria-label="Close" @click="emit('hide')">×</button>
       </div>
       <template v-else>
@@ -1136,7 +1152,7 @@ onBeforeUnmount(() => {
         <span v-else-if="!busy && !bandOn" class="nge-hl-dim">{{ branchWay ? '' : first ? (chainOn ? 'Chain started.' : 'Start placed. Ctrl + click another spot to highlight between.') : pointOn ? 'One click drops a plain point.' : labOn ? 'One click drops the mark.' : 'No point placed yet.' }}</span>
         <span v-if="stat && !busy" class="nge-hl-stat">{{ stat }}</span>
         <span v-if="chainPending" class="nge-hl-chain-q" :title="`${chainPending} ${chainPending === 1 ? 'stretch' : 'stretches'} of the chain still being traced`"><span class="nge-hl-spin" aria-hidden="true"></span>{{ chainPending }} tracing</span>
-        <span class="nge-hl-count">{{ markCount }} {{ markCount === 1 ? 'mark' : 'marks' }}</span>
+        <span class="nge-hl-count" :title="`${footCount.n} ${footCount.label}, the color picked`">{{ footCount.n }} {{ footCount.label }}</span>
       </div>
       </template>
       <!-- The path search, as the bottom edge of the box, its label beside it. -->
@@ -1423,7 +1439,7 @@ onBeforeUnmount(() => {
 .nge-hl-team { margin: 2px 0 4px; font: 600 10px/1.2 ui-monospace, 'Cascadia Code', monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #8fc7ff; }
 .nge-hl-stat { color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }
 .nge-hl-bad { color: #ff9aa8; }
-.nge-hl-count { margin-left: auto; flex-shrink: 0; color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }
+.nge-hl-count { margin-left: auto; flex-shrink: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(200, 212, 228, 0.4); font-variant-numeric: tabular-nums; }
 .nge-hl-spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(124, 255, 178, 0.3); border-top-color: #7cffb2; animation: nge-hl-spin 0.7s linear infinite; }
 @keyframes nge-hl-spin { to { transform: rotate(360deg); } }
 </style>
