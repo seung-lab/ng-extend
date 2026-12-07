@@ -693,7 +693,10 @@ export function forestFly(cell: ForestCell | null) {
  *  2026-12-07: "click a mesh to load its info card and center view on that cell"). A drag still turns the forest. */
 function forestCellUnderMouse(): ForestCell | null {
   const forest = TREES.find(t => t.key === 'forest');
-  if (!forest || !viewer?.mouseState?.active) return null;
+  if (!forest || !viewer?.mouseState) return null;
+  // what is under the mouse is read again now: the view only looks when it next draws
+  try { viewer.mouseState.updateUnconditionally(); } catch { /* as it last was */ }
+  if (!viewer.mouseState.active) return null;
   for (const ml of treeLayers(forest)) {
     try {
       const picked = viewer.mouseState.pickedRenderLayer;
@@ -716,16 +719,21 @@ function startForestClicks() {
     if (!d || forestFocus.value || !inView(e)) return;
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || Date.now() - d.t > 600) return;   // a drag, or a long press
     // read as the button went down: the view lets go of what is under the mouse while it is pressed
-    const cell = d.cell ?? forestCellUnderMouse();
+    const cell = d.cell ?? forestCellUnderMouse() ?? (seen && Math.hypot(e.clientX - seen.x, e.clientY - seen.y) < 6 ? seen.cell : null);
     if (cell) forestFly(cell);
   }, true);
   // a hand over a cell that can be opened
   let last = 0;
+  /** The cell last seen under the mouse, and where: a click that has not moved from there opens it. */
+  let seen: {x: number; y: number; cell: ForestCell} | null = null;
   window.addEventListener('pointermove', e => {
     if (e.buttons || Date.now() - last < 120) return;
     last = Date.now();
     const panel = (e.target as HTMLElement | null)?.closest?.('.neuroglancer-rendered-data-panel') as HTMLElement | null;
-    if (panel) panel.style.cursor = !forestFocus.value && forestCellUnderMouse() ? 'pointer' : '';
+    if (!panel) return;
+    const cell = forestFocus.value ? null : forestCellUnderMouse();
+    seen = cell ? {x: e.clientX, y: e.clientY, cell} : null;
+    panel.style.cursor = cell ? 'pointer' : '';
   }, true);
 }
 (window as any).__ngeForest = () => ({cells: forestCells.value.length, focus: forestFocus.value?.key ?? null});
