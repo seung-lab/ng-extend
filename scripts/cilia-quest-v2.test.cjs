@@ -160,6 +160,16 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
       check('the Instructions say Start Playing, with no guide link', /Press Start Playing/.test(qi) && !/this guide/.test(qi) && !await page.locator('.nge-qi a[href*="sharepoint"]').count(), qi.slice(0, 200));
       check('the picture is the one made for Cilia Quest 2', /cilia-quest2-annotated/.test(await page.getAttribute('.nge-qi img', 'src') || ''), await page.getAttribute('.nge-qi img', 'src'));
       await page.waitForTimeout(900); await shot('1b-help');
+      {
+        // Ames 2026-12-06: shorter, and a scroll bar when the words run past the box.
+        check('the Instructions are six steps', await page.locator('.nge-qi-steps li').count() === 6, await page.locator('.nge-qi-steps li').count());
+        const vp = page.viewportSize();
+        await page.setViewportSize({ width: 1366, height: 600 }); await page.waitForTimeout(300);
+        const sc = await page.evaluate(() => { const e = document.querySelector('.nge-qi-scroll'); const c = getComputedStyle(e); e.scrollTop = 99999; const li = [...e.querySelectorAll('.nge-qi-steps li')].pop().getBoundingClientRect(); const b = e.getBoundingClientRect(); return { oy: c.overflowY, color: c.scrollbarColor, over: e.scrollHeight > e.clientHeight, lastSeen: li.bottom <= b.bottom + 1 }; });
+        check('on a short screen they scroll to the last step, with a bar to see', sc.oy === 'auto' && sc.over && sc.lastSeen && !/transparent/.test(sc.color), sc);
+        await shot('1b-help-short');
+        await page.setViewportSize(vp); await page.waitForTimeout(300);
+      }
       await page.click('.nge-qi a[data-nge-action="difference"]'); await page.waitForSelector('.nge-cd');
       check('See both on a real example opens the demo, one box at a time', !await page.locator('.nge-qi').count());
       await page.waitForTimeout(700); await shot('1c-demo');
