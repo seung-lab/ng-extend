@@ -2,6 +2,17 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-08T13:22:00Z",
+      "title": "Mind Control, a mini game",
+      "items": [
+        "Mind Control is in the burger menu under Just for fun: a mini game played on a real circuit of neurons from a mouse's brain.",
+        "Fire the right cells at the right moment and make the circuit obey.",
+        "It opens in a new tab, so your view in Pyr stays as it is.",
+        "It has nine levels, each with a short tour and the science behind it, and a leaderboard.",
+        "No sign in is needed, so the link from its Share button works for friends too."
+      ]
+    },
+    {
       "at": "2026-12-08T13:12:00Z",
       "title": "Notifications remember your tab",
       "items": [
