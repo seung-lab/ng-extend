@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-08T14:28:00Z",
+      "title": "The advent calendar opens on the right day",
+      "items": [
+        "A link to a day of the Magical Neuron Forest now always opens on that day's cell. Before, it could bring back the cell you looked at last.",
+        "In the whole forest, a click on a cell now only centers the view on it and shows its card. The rest of the forest stays as it is.",
+        "The cells for December 9, 10 and 11 are ready behind their doors."
+      ]
+    },
+    {
       "at": "2026-12-08T13:55:58Z",
       "title": "Highlights stay bright in 3D",
       "items": [
