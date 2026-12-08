@@ -21,7 +21,7 @@
  * Cell Library takes once its cells are in: go to (or claim) a task now.
  */
 import { reactive } from 'vue';
-import { DATASETS, findDatasetBySegName, findDatasetByCanonical, currentSegLayerName, canonicalDataset, segLayerName, switchToDataset, type DatasetEntry } from '../datasets';
+import { DATASETS, findDatasetBySegName, findDatasetByCanonical, currentSegLayerName, onTrainingCopy, canonicalDataset, segLayerName, switchToDataset, type DatasetEntry } from '../datasets';
 import { datasetAccess, loadDatasetPermissions, refreshDatasetPermissions } from './dataset_access';
 import { startDatasetTransition, transitionDone } from './dataset_transition';
 import { skipNextViewRestoreOffer } from './view_autosave';
@@ -187,7 +187,9 @@ export async function startPlay(k: PlayKind, on?: DatasetEntry, justOpen = false
   askEnter(k);
   const tab = k === 'quests' ? 'quests' : k === 'fragments' ? 'orphans' : 'available';
   const here = datasetHere();
-  const already = here && (here.id === target.id || (onRetina && isQuestDataset(here)));
+  // The Tutorial's training copy says Sandbox but is not it: Play loads the
+  // Sandbox itself, or the Training Sim cell went into the Tutorial's layer.
+  const already = here && !onTrainingCopy() && (here.id === target.id || (onRetina && isQuestDataset(here)));
   if (already) {
     document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab, play: k } }));
     return true;

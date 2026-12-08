@@ -69,7 +69,7 @@ import { mecKindOfLayer } from '../util/mec_marks';
 import { buildState } from '../hunt_build';
 import { openInNewTab } from '../util/new_tab';
 import { cellLinkHref as cellHref, spotLinkHref as spotHref } from '../util/cell_link';
-import { datasetLocked, findDatasetBySegName, findDatasetByCanonical, switchToDataset, canonicalDataset, segLayerName, currentSegLayerName, currentSegLayer, currentCellTypes, currentDatasetTag, cellTypeLabel, datasetDisplayName, datasetAbbrev, DATASETS, DATASET_GROUPS, SPECIES_ICONS, type DatasetEntry } from '../datasets';
+import { datasetLocked, findDatasetBySegName, findDatasetByCanonical, switchToDataset, canonicalDataset, segLayerName, currentSegLayerName, currentSegLayer, onTrainingCopy, currentCellTypes, currentDatasetTag, cellTypeLabel, datasetDisplayName, datasetAbbrev, DATASETS, DATASET_GROUPS, SPECIES_ICONS, type DatasetEntry } from '../datasets';
 import { CONNECTOME_QUEST_RESOURCES } from '../data/connectome-quest';
 import scytheIcon from '../../static/tags/scythe-icon.png';
 import { scoutPinSvg } from '../data/toolbar-icons';
@@ -940,7 +940,7 @@ async function saveClaimView(cell: CellRow) {
   if (!cell.taskId || savingView.value) return;
   // Only the cell's own dataset is saved as its view: a save made while
   // another dataset was on screen (during a switch) sent Play there later.
-  if (cell.dataset && canonicalDataset(cell.dataset) !== canonicalDataset(currentDatasetTag())) {
+  if (cell.dataset && (canonicalDataset(cell.dataset) !== canonicalDataset(currentDatasetTag()) || (onTrainingCopy() && canonicalDataset(cell.dataset) === 'pinky_nf_v2'))) {
     console.warn('[cell library] not saving claim', cell.taskId, 'view: on', currentDatasetTag(), 'not', cell.dataset);
     return;
   }
@@ -1005,6 +1005,9 @@ onBeforeUnmount(() => { if (firstSaveTimer) clearTimeout(firstSaveTimer); });
 
 /** Is any of this cell's IDs showing? */
 function claimInView(cell: CellRow): boolean {
+  // The Tutorial's training copy of the Sandbox never shows a Sandbox claim:
+  // its IDs only look like the Sandbox's (Ames 2026-12-08).
+  if (onTrainingCopy() && canonicalDataset(cell.dataset) === 'pinky_nf_v2') return false;
   try {
     const shown = new Set<string>();
     for (const id of currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments ?? []) shown.add(String(id));
@@ -1084,8 +1087,10 @@ async function checkSavedViewShowsClaim(cell: CellRow) {
   try { await backend.refreshLaterRoots(); } catch { /* lookup failed */ }
   if (!stillHere() || (currentSegLayer()?.layer && claimInView(cell))) return;
   const here = canonicalDataset(currentSegLayerName());
-  const wrongDataset = !!cell.dataset && !!here && here !== canonicalDataset(cell.dataset)
-    && DATASETS.some(ds => canonicalDataset(segLayerName(ds)) === here);
+  // A view saved on the Tutorial's training copy is not the Sandbox either.
+  const wrongDataset = (onTrainingCopy() && canonicalDataset(cell.dataset) === 'pinky_nf_v2')
+    || (!!cell.dataset && !!here && here !== canonicalDataset(cell.dataset)
+    && DATASETS.some(ds => canonicalDataset(segLayerName(ds)) === here));
   console.warn('[cell-library] the saved view of claim', cell.taskId, wrongDataset ? `is of ${here}` : 'does not show it', '- opening the cell');
   const link = taskById.value.get(cell.taskId as number)?.working_link;
   if (wrongDataset) {
@@ -2470,7 +2475,8 @@ function datasetHeading(raw: string | undefined | null): string {
  */
 async function ensureDataset(raw: string | undefined | null, forJump = true): Promise<boolean> {
   activeDataset.value = getCurrentDatasetName() || activeDataset.value;
-  if (!raw || canonicalDataset(raw) === canonicalDataset(activeDataset.value)) return true;
+  // The Tutorial's training copy is "Sandbox" by name only: switch to the real one.
+  if (!raw || (canonicalDataset(raw) === canonicalDataset(activeDataset.value) && !(onTrainingCopy() && canonicalDataset(raw) === 'pinky_nf_v2'))) return true;
   const target = datasetEntryFor(raw);
   if (!target) return false;
   const ok = await switchToDataset(target, {forJump});

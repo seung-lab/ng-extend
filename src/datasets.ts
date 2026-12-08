@@ -751,6 +751,22 @@ export function currentSegLayerName(): string {
   return currentSegLayer()?.name ?? '';
 }
 
+/** The Tutorial's training copy of pinky (pinky_training3 or 6) is on screen,
+ *  not the Sandbox itself. Both are "Sandbox" by name (canonicalDataset), but
+ *  their IDs are not the Sandbox's: a Training Sim cell opened there went into
+ *  the Tutorial's layer, with its hint pieces, and drew nothing (Ames
+ *  2026-12-08: "make sure that when someone's going in the training
+ *  simulation, it's not accidentally adding additional segments"). */
+export function onTrainingCopy(): boolean {
+  const ml = currentSegLayer();
+  if (!ml) return false;
+  let url = '';
+  try { url = String(ml.layer?.dataSources?.[0]?.spec?.url ?? ''); } catch { /* still loading */ }
+  return /\/table\/pinky_training/i.test(url) || /^pinky_training/i.test(String(ml.name ?? ''));
+}
+/** For headless checks. */
+(window as any).__ngeOnTrainingCopy = onTrainingCopy;
+
 /**
  * Canonical dataset tag to STAMP on and FILTER Supabase rows (tasks, edits,
  * help, etc.) for whatever dataset is currently on screen. Replaces the old
