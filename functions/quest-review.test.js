@@ -224,3 +224,24 @@ test("a new player's Cilia Quest 2 submit: Celia's bell at once, never twice for
  assert.ok(!notes[1].body.includes('javascript:'),'only an https link is shown');
  assert.equal((await review.notifyNewSubmit({sb,input,me:{id:review.REVIEWERS[0].id,display_name:'Celia D'}})).sent,0,"not for the reviewer's own cell");
 });
+test("a new player's Cilia Quest 2 submit: Slack tags Celia once, without the player's notes",async()=>{
+ const notes=[], said=[];
+ const sb=async(path,init)=>{
+  if(path.startsWith('notifications?')){const t=decodeURIComponent((path.match(/title=eq\.([^&]+)/)||[])[1]||'');return notes.filter(n=>path.includes('target_id=eq.'+n.target_id)&&n.title===t);}
+  if(path==='notifications'){const r=JSON.parse(init.body);notes.push(r);return [r];}
+  throw new Error('unexpected '+path);
+ };
+ const me={id:'u9',display_name:'Tom & <b>Jerry</b>',username:'tj'};
+ const input={index:'F9011',status:'Need help',link:'https://example.org/#!view',notes:'secret words',checks:[]};
+ const slack=async t=>{said.push(t);};
+ const out=await review.notifyNewSubmit({sb,input,me,slack});
+ assert.equal(out.slacked,true);
+ assert.equal(said.length,1);
+ assert.equal(said[0],'📝 <@U033NHWDE> *Tom &amp; bJerry/b* is new to Cilia Quest 2 and just sent cell *F9011* (Need help). <https://example.org/#!view|Open their view> · <https://docs.google.com/spreadsheets/d/1PIhKmacqzo2cZeqda_e5cOp0PKDaBOrJ71OLc9vu8jk/edit#gid=1045779050|Open the quest sheet>');
+ assert.ok(!said[0].includes('secret words'));
+ await review.notifyNewSubmit({sb,input,me,slack});
+ assert.equal(said.length,1,'a resend is quiet in Slack too');
+ const down=await review.notifyNewSubmit({sb,input:{...input,index:'F2'},me,slack:async()=>{throw new Error('down');}});
+ assert.deepEqual([down.sent,down.slacked],[1,false],'the bell still goes when Slack is down');
+ assert.ok(!review.newSubmitSlack({...input,link:'https://x.org/a|b'},me,'https://s',review.REVIEWERS.slice(0,1)).includes('x.org'),'a link that would break Slack is left out');
+});

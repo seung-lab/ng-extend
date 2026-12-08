@@ -262,7 +262,7 @@ async function reply(args, {api, me, questKey = 'retina_cilia'}) {
 // One bell note each, only on a morning with something waiting: every row a
 // player answered ("Reviewed"), and every new player's quest ("New Player").
 const REVIEWERS = Object.freeze([
-  {id: '942bda30-fcf0-424c-8785-91db4d62d2aa', name: 'Celia D'},
+  {id: '942bda30-fcf0-424c-8785-91db4d62d2aa', name: 'Celia D', slack: 'U033NHWDE'},
   {id: 'ebdb33d8-1cc5-4d2c-bd9e-f1216742fb51', name: 'M Sorek'}, // Marissa's Pyr account (Ames 2026-11-06)
 ]);
 const DIGEST_TITLE = '📝 Cilia Quest reviews waiting';
@@ -340,12 +340,25 @@ function newSubmitNotice(input, me, sheetUrl) {
   lines.push(`[Open the quest sheet](${sheetUrl})`);
   return {title: cap(`${NEW_SUBMIT_TITLE}: ${who}, cell ${cell}`, 120), body: lines.join('\n')};
 }
-async function notifyNewSubmit({sb, input, me, questKey = 'retina_cilia_v2', to = NEW_SUBMIT_TO, now = () => new Date().toISOString()}) {
+/** The same news for Slack, with the reviewers tagged (Ames 2026-12-08: "can
+ *  it also tag her in slack"). The player's notes stay out of Slack. */
+function newSubmitSlack(input, me, sheetUrl, to) {
+  const esc = s => String(s).replace(/&/g, '&amp;');
+  const who = esc(plain(me && (me.display_name || me.username), 60) || 'A player');
+  const cell = esc(plain(input.index, 30) || 'a cell'), status = esc(plain(input.status, 80));
+  const pings = to.map(r => r.slack ? `<@${r.slack}>` : r.name).join(' ');
+  const links = [isLink(input.link) && !/[|<>]/.test(input.link) ? `<${input.link}|Open their view>` : '', `<${sheetUrl}|Open the quest sheet>`].filter(Boolean).join(' · ');
+  return `📝 ${pings} *${who}* is new to Cilia Quest 2 and just sent cell *${cell}*${status ? ` (${status})` : ''}. ${links}`;
+}
+/** `slack` posts one line of text to the team's channel; without it, the bell only. */
+async function notifyNewSubmit({sb, input, me, questKey = 'retina_cilia_v2', to = NEW_SUBMIT_TO, slack = null, now = () => new Date().toISOString()}) {
   const quest = QUESTS[questKey];
   if (!quest) fail(400, 'There is no such quest.');
-  const notice = newSubmitNotice(input, me, `https://docs.google.com/spreadsheets/d/${quest.id}/edit#gid=${quest.gid}`);
+  const sheetUrl = `https://docs.google.com/spreadsheets/d/${quest.id}/edit#gid=${quest.gid}`;
+  const notice = newSubmitNotice(input, me, sheetUrl);
   const since = new Date(Date.now() - 864e5).toISOString();
   let sent = 0;
+  const told = [];
   for (const r of to) {
     if (me && r.id === me.id) continue;  // a reviewer's own cell
     const dup = await sb(`notifications?target_type=eq.user&target_id=eq.${encodeURIComponent(r.id)}&title=eq.${encodeURIComponent(notice.title)}&created_at=gte.${since}&select=id&limit=1`);
@@ -354,9 +367,16 @@ async function notifyNewSubmit({sb, input, me, questKey = 'retina_cilia_v2', to 
       title: notice.title, body: notice.body, image_url: IMAGE, thumbnail_url: IMAGE,
       target_type: 'user', target_id: r.id, send_at: now(), created_by: null,
     })});
-    sent++;
+    sent++; told.push(r);
   }
-  return {sent, notice};
+  // Slack only for those whose bell was just sent, so a resend stays quiet
+  // there too. A Slack failure never undoes the bell.
+  let slacked = false;
+  if (slack && told.length) {
+    try { await slack(newSubmitSlack(input, me, sheetUrl, told)); slacked = true; }
+    catch (e) { console.warn('[quest-review] new player Slack note', String(e && e.message || e).slice(0, 200)); }
+  }
+  return {sent, slacked, notice};
 }
 
 // ── The sheet row reminder (Ames 2026-11-06: "remind me to update the sheet
@@ -400,5 +420,5 @@ async function rowsReminder({api, sb, questKey = 'retina_cilia', now = () => new
   return {last, sent: true};
 }
 
-module.exports = {newSubmitNotice, notifyNewSubmit, rowsReminder, lastWorkedRow, WARN_ROW,STATUS, REVIEW_COLUMNS, TITLE_START, reviewHeader, rowView, reviewNotice, segmentOfNotice, playerFor,
+module.exports = {newSubmitNotice, newSubmitSlack, notifyNewSubmit, rowsReminder, lastWorkedRow, WARN_ROW,STATUS, REVIEW_COLUMNS, TITLE_START, reviewHeader, rowView, reviewNotice, segmentOfNotice, playerFor,
   replyValues, check, get, reply, findRows, REVIEWERS, DIGEST_TITLE, digestNotice, digest};
