@@ -80,6 +80,7 @@ import { lantern, toggleLantern } from "../util/lantern";
 import LanternBar from "./LanternBar.vue";
 import RadioPlayer from "components/RadioPlayer.vue";
 import UsernamePrompt from "components/UsernamePrompt.vue";
+import TutorialSurvey from "components/TutorialSurvey.vue";
 import MobileWelcome from "components/MobileWelcome.vue";
 import MobileTour from "components/MobileTour.vue";
 import {hideMobileWelcomeRef, isMobileRef, mobileWelcomeOpenRef} from '../util/mobile';
@@ -1542,6 +1543,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <!-- Self-contained: listens for nge:prompt-username (fired after Tutorial 1)
        and no-ops if the user already has a handle or dismissed it before. -->
   <username-prompt />
+  <TutorialSurvey />
 
   <assistant-dock
     :show="showAssistant"

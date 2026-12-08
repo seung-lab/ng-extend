@@ -281,6 +281,8 @@ const next = (_auto?: unknown) => {
         }
         if (tutorialNum === 1) {
             document.dispatchEvent(new CustomEvent('nge:prompt-username'));
+            // Then four short questions about the introduction (TutorialSurvey.vue).
+            document.dispatchEvent(new CustomEvent('nge:tutorial-survey'));
             // Then its top bar icons arrive and Merge starts by itself.
             const doneStep = store.getTutorialStep();
             const startMerge = !skipFollowOn;

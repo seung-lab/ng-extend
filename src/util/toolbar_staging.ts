@@ -40,6 +40,7 @@ import { editsAny } from './dataset_access';
 import { resolveToolbarOrder } from '../data/toolbar-icons';
 import { reportStagingProblem } from './error_reporting';
 import { STAGE_MOMENTS, NEVER_AUTO, ALL_AUTO, tutorialStepReveals } from '../data/toolbar-stages';
+import { surveyHolding } from './tutorial_survey_gate';
 export { STAGE_MOMENTS, NEVER_AUTO, ALL_AUTO, TUTORIAL_REVEALS, checkTutorialWiring, tutorialStepReveals, dragInFull, togglesInFull } from '../data/toolbar-stages';
 export type { StageMoment } from '../data/toolbar-stages';
 
@@ -326,12 +327,13 @@ export async function getStartedFinished(isStillOnGetStarted: () => boolean) {
  *  closed its own, and Merge is about to open the next. */
 async function untilQuietExceptTutorial() {
   const backend: any = useProofreadingBackendStore();
-  const busy = () => !!backend.pendingBadgeCelebration
+  const busy = () => !!backend.pendingBadgeCelebration || surveyHolding()
     || !!document.querySelector('.nge-hero-overlay, .nge-cell-overlay, .nge-batch-overlay, .nge-un-backdrop, .nge-profile-modal');
   const start = Date.now();
   let quietSince = 0;
   await new Promise(r => setTimeout(r, 1500));
-  while (Date.now() - start < 90000) {
+  // The Get Started survey may take longer than the 90 seconds to answer.
+  while (Date.now() - start < 90000 || surveyHolding()) {
     if (busy()) quietSince = 0;
     else if (!quietSince) quietSince = Date.now();
     else if (Date.now() - quietSince > 2500) return;
