@@ -12,7 +12,7 @@ const row=(o={})=>{
 };
 const letterIdx=L=>[...L].reduce((n,c)=>n*26+(c.charCodeAt(0)-64),0)-1;
 /** An in-memory quest tab behind the Sheets API calls the review code makes. */
-function fakeSheet(rows){
+function fakeSheet(rows,gid=0){
   const writes=[], reads=[];
   const slice=a1=>{
     const m=a1.split('!')[1].match(/^([A-Z]+)(\d+)?(?::([A-Z]+)(\d+)?)?$/);
@@ -20,7 +20,7 @@ function fakeSheet(rows){
     const v=[];for(let r=r0;r<=Math.min(r1,rows.length-1);r++)v.push((rows[r]||[]).slice(c0,c1+1));return v;
   };
   const api=async(path,init)=>{
-    if(path.includes('?fields=sheets.properties')) return {sheets:[{properties:{sheetId:0,title:'All Cells (Updated June 15th)'}}]};
+    if(path.includes('?fields=sheets.properties')) return {sheets:[{properties:{sheetId:gid,title:'All Cells (Updated June 15th)'}}]};
     if(path.includes('values:batchUpdate')){
       for(const w of JSON.parse(init.body).data){writes.push(w);const m=w.range.split('!')[1].match(/^([A-Z]+)(\d+)$/);rows[+m[2]-1][letterIdx(m[1])]=w.values[0][0];}
       return {};
@@ -195,6 +195,49 @@ test('the row reminder: Ames once, when worked rows near what Pyr reads',async()
 });
 test('the reviewers are Celia D and M Sorek (Marissa)',()=>{
  assert.deepEqual(review.REVIEWERS.map(r=>r.name),['Celia D','M Sorek']);
+});
+// Cilia Quest 2's Main tab, row 1 as the lab's sheet has it (read 2026-12-08).
+const V2_HEADER=['Index','Soma Coords','Latest SegID','SegID used','Cell Class','Cell Class (machine)','Confidence Cell Class \n(machine)','Cell Type','Cell Type \n(machine)','Confidence Cell Type \n(machine)','Soma layer','Priority','Neuroglancer predictions link','Centriole 1','Score 1','Centriole 2','Score 2','Distance 1-2 (nm)','Flag','Search radius (um)','Model','Centriole 1 correct','Centriole 2 correct','Centriole 1 is...','Centriole 2 is...','Cilium status','Cilium split or \nmerged?','Annotated link','Notes','Checked by','Date','Review Notes & Feedback','Annotations reviewed by','Updated link','Review status','Player Link','Player Notes','Review accepted'];
+function v2Row(over={}){
+ const r=V2_HEADER.map(()=>'');
+ const set=(k,v)=>{r[V2_HEADER.indexOf(k)]=v;};
+ set('Index','F9011');set('Latest SegID','720575940500000001');set('SegID used','720575940576816149');set('Cilium status','Cilium annotated');
+ set('Annotated link','https://pyr.example/#!mine');set('Notes','my notes');set('Checked by','Nseraf');
+ set('Review Notes & Feedback','C2 is the basal body here.');set('Annotations reviewed by','Celia');set('Review status','Send Review');
+ for(const [k,v] of Object.entries(over)) set(k,v);
+ return r;
+}
+const V2_GID=require('./sheet-policy').QUESTS.retina_cilia_v2.gid;
+test('Cilia Quest 2: the review columns are found on its own sheet, whole names only',()=>{
+ const quest=require('./sheet-policy').QUESTS.retina_cilia_v2;
+ const {cols}=review.reviewHeader([V2_HEADER],quest);
+ const at=k=>V2_HEADER[cols[k]];
+ assert.deepEqual([at('segment'),at('index'),at('name'),at('link'),at('notes'),at('startLink'),at('soma')],
+  ['SegID used','Index','Checked by','Annotated link','Notes','Neuroglancer predictions link','Soma Coords']);
+ assert.deepEqual([at('reviewNotes'),at('reviewer'),at('reviewLink'),at('reviewStatus'),at('playerLink'),at('playerNotes'),at('accepted')],
+  ['Review Notes & Feedback','Annotations reviewed by','Updated link','Review status','Player Link','Player Notes','Review accepted']);
+});
+test('Cilia Quest 2: a review reaches the player, and their update goes back to its sheet',async()=>{
+ const sheet=fakeSheet([V2_HEADER,v2Row()],V2_GID);
+ const {sb,notes}=fakeDb([{id:'u1',display_name:'Nseraf',username:'nseraf'}]);
+ const out=await review.check({api:sheet.api,sb,questKey:'retina_cilia_v2'});
+ assert.equal(out.checked,1);
+ assert.equal(notes.length,1);
+ assert.ok(notes[0].title.startsWith(review.TITLE_START),'the bell knows it as a review');
+ assert.match(notes[0].body,/looked over your Cilia Quest 2 cell \*\*F9011\*\*/);
+ assert.match(notes[0].body,/segment 720575940576816149$/,'the segment the player worked on');
+ const me={id:'u1',display_name:'Nseraf',username:'nseraf'};
+ // The game asks by segment alone: the first quest's sheet does not have it, this one does.
+ const got=await review.get({segmentId:'720575940576816149'},{api:sheet.api,me});
+ assert.equal(got.status,'Review Sent');
+ const sent=await review.reply({segmentId:'720575940576816149',link:'https://pyr.example/#!fixed',notes:'Swapped them.'},{api:sheet.api,me});
+ assert.equal(sent.status,'Reviewed');
+ const row=sheet.rows[1], col=k=>row[V2_HEADER.indexOf(k)];
+ assert.deepEqual([col('Player Link'),col('Player Notes'),col('Review status')],['https://pyr.example/#!fixed','Swapped them.','Reviewed']);
+ assert.deepEqual([col('Notes'),col('Annotated link'),col('Cilium status')],['my notes','https://pyr.example/#!mine','Cilium annotated'],'nothing else is touched');
+ const d=await review.digest({api:sheet.api,sb,questKey:'retina_cilia_v2',dryRun:true});
+ assert.equal(d.answered,1);
+ assert.match(d.notice.title,/^📝 Cilia Quest 2 reviews waiting: 1 update$/);
 });
 test("a new player's Cilia Quest 2 submit: Celia's bell at once, never twice for the same cell",async()=>{
  const notes=[];

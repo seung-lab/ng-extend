@@ -54,15 +54,21 @@ const norm = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const letters = n => { let s = ''; do { s = String.fromCharCode(65 + n % 26) + s; n = Math.floor(n / 26) - 1; } while (n >= 0); return s; };
 const isLink = v => /^https:\/\/[^\s"'<>]+$/i.test(String(v || '')) && String(v).length <= LINK_MAX;
 
-/** The header row of the quest tab and where each column is, or -1. */
-function reviewHeader(grid) {
+/** The header row of the quest tab and where each column is, or -1.
+ *  A quest with columns of its own (Cilia Quest 2, sheet-policy QUESTS) has
+ *  them matched whole, as sheet-policy does ("Notes" must not find "Player
+ *  Notes"), and its segment is the one the player worked on ("SegID used"). */
+function reviewHeader(grid, quest) {
   const first = (h, patterns) => { for (const p of patterns) { const n = h.findIndex(x => x.includes(p)); if (n >= 0) return n; } return -1; };
+  const whole = (h, patterns) => { for (const p of patterns || []) { const n = h.indexOf(p); if (n >= 0) return n; } return -1; };
+  const own = quest && quest.columns;
   for (let i = 0; i < Math.min(grid.length, 10); i++) {
     const h = (grid[i] || []).map(norm);
-    const segment = first(h, SEGMENT_HEADERS);
+    const segment = own ? whole(h, own.segment) : first(h, SEGMENT_HEADERS);
     if (segment < 0) continue;
     const cols = {segment};
-    for (const [key, patterns] of Object.entries({...QUEST_COLUMNS, ...REVIEW_COLUMNS})) cols[key] = first(h, patterns);
+    for (const key of Object.keys(QUEST_COLUMNS)) cols[key] = own ? whole(h, own[key]) : first(h, QUEST_COLUMNS[key]);
+    for (const [key, patterns] of Object.entries(REVIEW_COLUMNS)) cols[key] = first(h, patterns);
     return {headerRow: i, cols};
   }
   fail(409, 'The quest sheet needs a segment ID column.');
@@ -89,6 +95,8 @@ function rowView(line, cols, rowNumber) {
 const quote = text => String(text).replace(/\r\n?/g, '\n').split('\n').map(l => '> ' + l).join('\n');
 const cap = (text, n) => { const s = String(text || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
+/** The quest as the bell names it. */
+const questName = quest => quest && quest.keyBy === 'index' ? 'Cilia Quest 2' : 'Cilia Quest';
 /** The bell notification for one row. Plain words, no dashes (Ames's house style). */
 function reviewNotice(r, questTitle) {
   const cell = r.index || 'your cell';
@@ -148,7 +156,7 @@ const getRange = (api, quest, range) => api(quest.id + '/values/' + encodeURICom
 /** The header, plus the rows (1-based numbers) whose column `key` passes `want`. */
 async function findRows(api, quest, title, key, want) {
   const head = await getRange(api, quest, q(title) + '!A1:AZ10');
-  const {headerRow, cols} = reviewHeader(head);
+  const {headerRow, cols} = reviewHeader(head, quest);
   needColumns(cols);
   const L = letters(cols[key]), first = headerRow + 2;
   const column = await getRange(api, quest, `${q(title)}!${L}${first}:${L}`);
@@ -184,7 +192,7 @@ async function check({api, sb, questKey = 'retina_cilia', only = '', dryRun = fa
       if (!/^\d{1,20}$/.test(r.segmentId)) { out.push({...done, sent: false, why: 'no segment ID'}); continue; }
       const {user, why} = await playerFor(sb, r.annotator);
       if (!user) { out.push({...done, sent: false, why}); continue; }
-      const notice = reviewNotice(r, 'Cilia Quest');
+      const notice = reviewNotice(r, questName(quest));
       if (dryRun) { out.push({...done, sent: false, why: 'dry run', to: user.id, notice}); continue; }
       // A run that sent the bell but could not mark the row is not sent twice:
       // the same words to the same player within a week count as sent.
@@ -215,11 +223,34 @@ async function ownRow(api, quest, title, me, segmentId) {
   return {cols, r};
 }
 
+/** The quests a review can be on, the first Cilia Quest first. */
+const REVIEW_QUESTS = Object.freeze(['retina_cilia', 'retina_cilia_v2']);
+/**
+ * The player's own row for a segment on whichever quest has it. The bell and
+ * the game ask by segment alone, so each quest's sheet is looked at in turn:
+ * a row waiting for the player's update ("Review Sent") wins, then the first
+ * row of theirs. `questKey` names one quest and skips the search.
+ */
+async function ownQuestRow(api, me, segmentId, questKey) {
+  if (!/^[0-9]{1,20}$/.test(String(segmentId))) fail(400, 'Invalid segment ID.');
+  let found = null, refused = null;
+  for (const key of questKey ? [questKey] : REVIEW_QUESTS) {
+    const quest = QUESTS[key];
+    if (!quest) fail(400, 'There is no such quest.');
+    try {
+      const title = await tabTitle(api, quest);
+      const hit = {quest, title, ...(await ownRow(api, quest, title, me, segmentId))};
+      if (hit.r.status === STATUS.sent) return hit;
+      found = found || hit;
+    } catch (e) { if (!e.status || e.status >= 500) throw e; refused = refused || e; }
+  }
+  if (found) return found;
+  throw refused;
+}
+
 /** Where the player's review of one cell stands. */
-async function get(args, {api, me, questKey = 'retina_cilia'}) {
-  const quest = QUESTS[questKey];
-  const title = await tabTitle(api, quest);
-  const {r} = await ownRow(api, quest, title, me, args.segmentId);
+async function get(args, {api, me, questKey}) {
+  const {r} = await ownQuestRow(api, me, args.segmentId, questKey);
   // The Start Link and soma, for the notification's Jump to cell (Celia
   // 2026-11-06: the buttons did nothing; a bare segment ID had no place to go).
   return {status: r.status, accepted: r.accepted, playerLink: r.playerLink, playerNotes: r.playerNotes, reviewer: r.reviewer, index: r.index,
@@ -237,11 +268,9 @@ function replyValues(args) {
 }
 
 /** The player's fix goes back to the sheet. */
-async function reply(args, {api, me, questKey = 'retina_cilia'}) {
-  const quest = QUESTS[questKey];
+async function reply(args, {api, me, questKey}) {
   const {link, notes} = replyValues(args);
-  const title = await tabTitle(api, quest);
-  const {cols, r} = await ownRow(api, quest, title, me, args.segmentId);
+  const {quest, title, cols, r} = await ownQuestRow(api, me, args.segmentId, questKey);
   if (r.status !== STATUS.sent) {
     fail(409, r.status === STATUS.reviewed ? 'Your update is already with the reviewer.'
       : r.status === STATUS.complete ? 'This review is complete.'
@@ -270,7 +299,7 @@ const NEW_PLAYER = 'New Player';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /** The note's words for the waiting rows, or null when nothing waits. */
-function digestNotice(answered, newcomers, sheetUrl) {
+function digestNotice(answered, newcomers, sheetUrl, name = 'Cilia Quest') {
   if (!answered.length && !newcomers.length) return null;
   const line = r => `• **${r.index || 'a cell'}** from ${r.annotator || 'a player'}`;
   const lines = [];
@@ -287,17 +316,19 @@ function digestNotice(answered, newcomers, sheetUrl) {
   }
   lines.push('', `[Open the quest sheet](${sheetUrl})`);
   const parts = [answered.length && plural(answered.length, 'update', 'updates'), newcomers.length && plural(newcomers.length, 'new player quest', 'new player quests')].filter(Boolean);
-  return {title: cap(`${DIGEST_TITLE}: ${parts.join(', ')}`, 120), body: lines.join('\n')};
+  return {title: cap(`${DIGEST_TITLE.replace('Cilia Quest', name)}: ${parts.join(', ')}`, 120), body: lines.join('\n')};
 }
 
 /** Send the morning note to each reviewer. `dryRun` reports it unsent. */
-async function digest({api, sb, questKey = 'retina_cilia', to = REVIEWERS, dryRun = false, now = () => new Date().toISOString()}) {
+async function digest({api, sb, questKey = 'retina_cilia', to, dryRun = false, now = () => new Date().toISOString()}) {
   const quest = QUESTS[questKey];
   if (!quest) fail(400, 'There is no such quest.');
+  // Cilia Quest 2's goes to Celia alone (Ames 2026-12-08, while Marissa is on leave).
+  to = to || (questKey === 'retina_cilia_v2' ? [REVIEWERS[0]] : REVIEWERS);
   const title = await tabTitle(api, quest);
   const {rows} = await findRows(api, quest, title, 'reviewStatus', v => v === STATUS.reviewed || v === NEW_PLAYER);
   const answered = rows.filter(r => r.status === STATUS.reviewed), newcomers = rows.filter(r => r.status === NEW_PLAYER);
-  const notice = digestNotice(answered, newcomers, `https://docs.google.com/spreadsheets/d/${quest.id}/edit#gid=${quest.gid}`);
+  const notice = digestNotice(answered, newcomers, `https://docs.google.com/spreadsheets/d/${quest.id}/edit#gid=${quest.gid}`, questName(quest));
   if (!notice || dryRun) return {answered: answered.length, newcomers: newcomers.length, sent: 0, notice};
   let sent = 0;
   for (const r of to) {
@@ -390,7 +421,7 @@ const READ_ROWS = 2000, WARN_ROW = 1800, TEST_ROW = /test|delete me/i;
 const ROWS_TITLE = '📋 The Cilia Quest sheet is nearly past what Pyr reads';
 async function lastWorkedRow(api, quest, title) {
   const head = await getRange(api, quest, q(title) + '!A1:AZ10');
-  const {headerRow, cols} = reviewHeader(head);
+  const {headerRow, cols} = reviewHeader(head, quest);
   if (!(cols.name >= 0)) return 0;
   const L = letters(cols.name), first = headerRow + 2;
   const column = await getRange(api, quest, `${q(title)}!${L}${first}:${L}`);
@@ -420,5 +451,5 @@ async function rowsReminder({api, sb, questKey = 'retina_cilia', now = () => new
   return {last, sent: true};
 }
 
-module.exports = {newSubmitNotice, newSubmitSlack, notifyNewSubmit, rowsReminder, lastWorkedRow, WARN_ROW,STATUS, REVIEW_COLUMNS, TITLE_START, reviewHeader, rowView, reviewNotice, segmentOfNotice, playerFor,
+module.exports = {REVIEW_QUESTS, ownQuestRow, questName, newSubmitNotice, newSubmitSlack, notifyNewSubmit, rowsReminder, lastWorkedRow, WARN_ROW,STATUS, REVIEW_COLUMNS, TITLE_START, reviewHeader, rowView, reviewNotice, segmentOfNotice, playerFor,
   replyValues, check, get, reply, findRows, REVIEWERS, DIGEST_TITLE, digestNotice, digest};

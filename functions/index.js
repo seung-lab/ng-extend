@@ -3361,7 +3361,9 @@ exports.ewQuestReview = onRequest(
       if (!(await rateLimit({ ip: who.email }, true, action === "get" || action === "canEdit" ? "read:quests" : "write:sheets")).ok) throw ewErr(429, "Please wait a moment, then try again.");
       if (action === "check") {
         if (!isAdmin) throw ewErr(403, "Admins only");
-        const out = await review.check({ api, sb, only: args.segmentId ? String(args.segmentId) : "", dryRun: !!args.dryRun });
+        // `quest` names one quest; without it, the first Cilia Quest (as before).
+        if (args.quest != null && !review.REVIEW_QUESTS.includes(String(args.quest))) throw ewErr(400, "There is no such quest.");
+        const out = await review.check({ api, sb, only: args.segmentId ? String(args.segmentId) : "", dryRun: !!args.dryRun, ...(args.quest ? { questKey: String(args.quest) } : {}) });
         console.info("[ewQuestReview] check by", who.email, JSON.stringify(out.results.map(r => ({ row: r.row, sent: r.sent, why: r.why }))));
         return res.json({ ok: true, ...out });
       }
@@ -3379,7 +3381,8 @@ exports.ewQuestReview = onRequest(
       }
       if (action === "digest") {
         if (!isAdmin) throw ewErr(403, "Admins only");
-        const out = await review.digest({ api, sb, dryRun: !!args.dryRun, ...(args.toMe ? { to: [{ id: me.id, name: me.display_name || "you" }] } : {}) });
+        if (args.quest != null && !review.REVIEW_QUESTS.includes(String(args.quest))) throw ewErr(400, "There is no such quest.");
+        const out = await review.digest({ api, sb, dryRun: !!args.dryRun, ...(args.quest ? { questKey: String(args.quest) } : {}), ...(args.toMe ? { to: [{ id: me.id, name: me.display_name || "you" }] } : {}) });
         return res.json({ ok: true, ...out });
       }
       // A review is found by the row's Annotator Name: see name-owner.js.
@@ -3472,8 +3475,15 @@ exports.ewUsersSheet = onSchedule(
 exports.ewQuestReviewCheck = onSchedule(
   { schedule: "0 8-21 * * *", timeZone: "America/New_York", region: "us-central1", serviceAccount: EW_SHEET_IDENTITY, secrets: [ewServiceKey], timeoutSeconds: 300, retryCount: 0 },
   async () => {
-    const out = await require("./quest-review").check({ api: ewSheetsApi(), sb: ewSb(ewServiceKey.value().trim()) });
-    console.info("[ewQuestReviewCheck]", JSON.stringify({ checked: out.checked, results: out.results.map(r => ({ row: r.row, index: r.index, sent: r.sent, why: r.why })) }));
+    // Each Cilia Quest's sheet in turn (Cilia Quest 2 since 2026-12-08); one
+    // sheet that cannot be read does not stop the other.
+    const qr = require("./quest-review"), io = { api: ewSheetsApi(), sb: ewSb(ewServiceKey.value().trim()) };
+    for (const questKey of qr.REVIEW_QUESTS) {
+      try {
+        const out = await qr.check({ ...io, questKey });
+        console.info("[ewQuestReviewCheck]", questKey, JSON.stringify({ checked: out.checked, results: out.results.map(r => ({ row: r.row, index: r.index, sent: r.sent, why: r.why })) }));
+      } catch (e) { console.warn("[ewQuestReviewCheck]", questKey, String(e && e.message || e).slice(0, 200)); }
+    }
   }
 );
 // The reviewers' morning note (Celia 2026-11-06): once a day at 8 Eastern,
@@ -3484,8 +3494,10 @@ exports.ewQuestReviewDigest = onSchedule(
   { schedule: "0 8 * * *", timeZone: "America/New_York", region: "us-central1", serviceAccount: EW_SHEET_IDENTITY, secrets: [ewServiceKey], timeoutSeconds: 120, retryCount: 0 },
   async () => {
     const qr = require("./quest-review"), io = { api: ewSheetsApi(), sb: ewSb(ewServiceKey.value().trim()) };
-    const out = await qr.digest(io);
-    console.info("[ewQuestReviewDigest]", JSON.stringify(out));
+    for (const questKey of qr.REVIEW_QUESTS) {
+      try { console.info("[ewQuestReviewDigest]", questKey, JSON.stringify(await qr.digest({ ...io, questKey }))); }
+      catch (e) { console.warn("[ewQuestReviewDigest]", questKey, String(e && e.message || e).slice(0, 200)); }
+    }
     // And Ames, once, when the sheet's worked rows near what Pyr reads.
     try { console.info("[ewQuestReviewDigest] rows", JSON.stringify(await qr.rowsReminder(io))); }
     catch (e) { console.warn("[ewQuestReviewDigest] rows check failed", String(e && e.message || e).slice(0, 200)); }
