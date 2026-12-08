@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-08T15:00:00Z",
+      "title": "Two points and Chain on MEC",
+      "items": [
+        "On MEC, Highlight's Two points and Chain now color along the cell, following its 3D mesh. Show the cell in 3D first.",
+        "Your computer works out the path from the cell's 3D shape, so it doesn't wait on the server. Your marks save and share like any highlight. Thanks to toknow for the idea."
+      ]
+    },
+    {
       "at": "2026-12-08T14:28:00Z",
       "title": "The advent calendar opens on the right day",
       "items": [

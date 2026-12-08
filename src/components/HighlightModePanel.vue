@@ -1112,7 +1112,7 @@ onBeforeUnmount(() => {
                   class="nge-hl-switch-opt" :title="clickTip(m)" @click="setClickMode(m)"
                   @keydown.right.prevent.stop="stepClickMode(1)" @keydown.left.prevent.stop="stepClickMode(-1)">{{ CLICK_NAMES[m] }}</button>
         </div>
-        <p v-if="mecClicks && meshTrace" class="nge-hl-notrace">Test: Two points and Chain follow the cell's 3D mesh, worked out on your computer. To soma and Beyond still need the server.</p>
+        <p v-if="mecClicks && meshTrace" class="nge-hl-notrace">Two points and Chain follow the cell's 3D mesh, worked out on your computer. To soma and Beyond still need the server.</p>
         <p v-else-if="mecClicks" class="nge-hl-notrace">Two points, Chain, To soma and Beyond trace along the cell, which MEC can't do yet.</p>
       </div>
       <label v-if="oneClick && !labOn && !meshSpot" class="nge-hl-width" title="How far along the branch one click colors, each way from the click.">
