@@ -133,7 +133,7 @@ const TEAM = [...Array.from({ length: 520 }, (_, i) => ({ user_id: UID(1), name:
       // Reminders to sign in (Ames 2026-12-07): list0 had one, list1 unsubscribed.
       if (a === 'access.remindSent') return r.fulfill(ok({ sent: { 'list0@example.org': { at: ago(1) } }, off: { 'list1@example.org': { at: ago(0.5) } } }));
       if (a === 'access.remindEmail') return r.fulfill(ok(input.preview
-        ? { to: input.email, subject: 'Your spot in Pyr is waiting', text: `Hi ${String(input.name || 'there').split(' ')[0]},
+        ? { to: input.email, subject: 'Your Pyr beta invitation is waiting', text: `Hi ${String(input.name || 'there').split(' ')[0]},
 
 Unsubscribe in one click: https://x/?action=remind-off`, sentAt: null, off: null }
         : { sent: true, at: new Date().toISOString() }));
@@ -487,7 +487,7 @@ Amy Sterling and the Pyr Team at Princeton` }));
     await page.click('.ah-col:has(.ah-col-title:text-is("Let in")) .ah-pick-all');
     await page.waitForSelector('.ah-remind-text', { timeout: 3000 }).catch(() => {});
     const remindPanel = (await page.textContent('.ah-remind').catch(() => '')).replace(/\s+/g, ' ');
-    check('Remind shows the email and who gets it, nothing sent', /Your spot in Pyr is waiting/.test(remindPanel) && /Unsubscribe in one click/.test(remindPanel) && /Who gets it \(5\)/.test(remindPanel)
+    check('Remind shows the email and who gets it, nothing sent', /Your Pyr beta invitation is waiting/.test(remindPanel) && /Unsubscribe in one click/.test(remindPanel) && /Who gets it \(5\)/.test(remindPanel)
       && !calls.some(c => c.action === 'access.remindEmail' && !c.args.preview), remindPanel.slice(0, 400));
     await (await page.$('.ah-remind')).screenshot({ path: path.join(OUT, 'access-hub-remind.png') }).catch(() => {});
     let remindAsk = '';

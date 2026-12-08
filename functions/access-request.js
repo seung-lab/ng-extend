@@ -1043,7 +1043,7 @@ const remindOffUrl = (email, key) => `${REMIND_OFF_URL}?action=remind-off&e=${en
 function remindDraft(name, email, off) {
   const first = String(name || '').trim().split(/\s+/)[0] || 'there';
   return {
-    subject: 'Your spot in Pyr is waiting',
+    subject: 'Your Pyr beta invitation is waiting',
     text: `Hi ${first},\n\nYour private invitation to the Pyr beta is still waiting for you. `
       + 'Pyr is a puzzle game by Princeton University where you help map the brain, '
       + 'and people like you have already mapped over 4,000 real neurons.\n\n'

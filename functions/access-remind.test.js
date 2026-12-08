@@ -29,7 +29,7 @@ test(`the reminder goes once, only ${REMIND_AFTER_DAYS}+ days after being let in
   const t = io();
   const d = await handle('access.remindEmail', { email: 'Late@x.org', name: 'Kayla Stafford', preview: true }, t.io);
   assert.strictEqual(t.sent.length, 0, 'a preview sends nothing');
-  assert.strictEqual(d.subject, 'Your spot in Pyr is waiting');
+  assert.strictEqual(d.subject, 'Your Pyr beta invitation is waiting');
   assert.match(d.text, /^Hi Kayla,/);
   assert.match(d.text, /\(late@x\.org\)/);
   assert.match(d.text, /https:\/\/connectome\.quest\/play\//);
