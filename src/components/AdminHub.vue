@@ -610,7 +610,9 @@ const triageGroups = computed(() => {
     // New replies first: an old card would otherwise land at the bottom.
     if (d.key === 'decide') return { ...d, rows: [...rows.filter(hasNewReply), ...rows.filter(r => !hasNewReply(r))] };
     return { ...d, rows };
-  });
+  // After Thanksgiving is over (Ames 2026-12-08: "we can remove"): its section
+  // stays only while a report is still in it.
+  }).filter(g => g.key !== 'holiday' || g.rows.length > 0);
 });
 
 // A light page for reading (Ames 2026-10-10: "it's hard to read this much
@@ -1138,22 +1140,6 @@ async function markInProgress(row: TriageRow, later = false, holiday = false, qu
   } finally {
     if (!quiet) triageActing.value = null;
   }
-}
-/** Open reports from the same player as this one that are not put by yet. */
-function openFromSameReporter(row: TriageRow): TriageRow[] {
-  const who = reporterOf(row)?.name;
-  if (!who) return [];
-  return triageRows.value.filter(r => reporterOf(r)?.name === who && !isHoliday(r)
-    && ['decide', 'progress', 'todo', 'later'].includes(triageGroupOf(r)) && !r.impl_state);
-}
-/** Every open report from this player, put by until after Thanksgiving. */
-async function holidayAllFrom(row: TriageRow) {
-  if (triageActing.value) return;
-  const rows = openFromSameReporter(row);
-  if (!rows.length || !window.confirm(`Put all ${rows.length} open reports from ${reporterOf(row)?.name} under After Thanksgiving?`)) return;
-  triageActing.value = row.id;
-  try { for (const r of rows) await markInProgress(r, false, true, true); }
-  finally { triageActing.value = null; await loadTriage(); }
 }
 /** A card on the To do board for this report, at the bottom of To do. The
  *  server also puts the report on To do here, so the robot never builds it,
@@ -4052,12 +4038,6 @@ function practiceWhen(iso: string | null) {
             <button v-if="row.status === 'proposed' || isByHand(row) || isTodo(row)" class="nge-admin-action-btn nge-triage-later-btn" :disabled="triageActing === row.id"
                     title="A good idea, but not now. Moves the card to Ideas for later. The robot does not build it and nothing is sent to the reporter."
                     @click="markInProgress(row, true)">💡 Later</button>
-            <button v-if="(row.status === 'proposed' || isByHand(row) || isTodo(row) || isLater(row)) && !isHoliday(row)" class="nge-admin-action-btn nge-triage-later-btn" :disabled="triageActing === row.id"
-                    title="Not until after the Thanksgiving break. Moves the card to After Thanksgiving. The robot does not build it and nothing is sent to the reporter."
-                    @click="markInProgress(row, false, true)">🦃 After Thanksgiving</button>
-            <button v-if="!isHoliday(row) && openFromSameReporter(row).length > 1" class="nge-admin-action-btn nge-triage-later-btn" :disabled="!!triageActing"
-                    :title="`Moves every open report from ${reporterOf(row)?.name} to After Thanksgiving. Nothing is sent to them.`"
-                    @click="holidayAllFrom(row)">🦃 All {{ openFromSameReporter(row).length }} from {{ reporterOf(row)?.name }}</button>
             <button v-if="triageGroupOf(row) !== 'done'" class="nge-admin-action-btn nge-triage-done-btn" :disabled="triageActing === row.id"
                     title="It is fixed or handled. Moves this card to Done and posts the update in its Slack thread."
                     @click="setTriageStatus(row, 'done')">✓ Done</button>
