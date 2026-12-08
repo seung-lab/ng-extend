@@ -113,8 +113,10 @@ const labCounts = ref<Record<string, number>>(mecCounts());
 const hintOf = (key: string) => MEC_KINDS.find(k => k.key === key)?.hint ?? '';
 /** The cell clicked last: the one Color the axon and Find ends work on. */
 const lastRoot = ref<string | null>(null);
-if (mec.value) styleKey.value = sharedLabPick.value
-  || (!labCounts.value['mec:soma'] ? 'mec:soma' : !labCounts.value['mec:ais'] ? 'mec:ais' : 'mec:end');
+// On MEC the box opens on a highlight color, picked and in sight (Ames
+// 2026-12-08: "When highlight opens, it should automatically have a color
+// selected"), unless a lab mark was picked in the Cell Library.
+if (mec.value && sharedLabPick.value) styleKey.value = sharedLabPick.value;
 /** Where the soma mark is, for the hint under the chips. */
 const somaAt = ref<number[] | null>(somaXyz());
 /** The cell's starting point (the nucleus), when the Cell Library knows it. */
