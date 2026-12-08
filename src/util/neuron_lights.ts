@@ -233,6 +233,10 @@ let raf = 0;
 /** A quick look again while the cell's mesh is still coming. */
 let soon: ReturnType<typeof setTimeout> | null = null;
 
+/** The forest's own lights switch, on its row of days (toknow, report 715: "so players can see undecorated
+ *  cells"). For this visit only: it works without an account and leaves the game's Lights out as it is. */
+export const forestLightsOn = ref(true);
+export function toggleForestLights() { forestLightsOn.value = !forestLightsOn.value; check(); }
 function lightsHidden(): boolean {
   try { return useUserPreferencesStore().prefs.hideLights === true; } catch { return false; }
 }
@@ -559,6 +563,8 @@ function check() {
   } else {
     seenAt = 0;
   }
+  // Forest lights off: the cells have grown in and stand plain, with no lights, ornaments or snow on them.
+  if (want && cell && cell.tree.key === 'forest' && !forestLightsOn.value) { liftTreeCurtain(); want = false; }
   snowOn(viewer, want && cell && !cell.tree.flames ? {key: cell.tree.key === 'forest' ? '*' : segKey(cell.seg), tree: cell.tree, per: nmPerUnit()} : null);
   // The color switch: the string changes at once, already lit.
   if (want && showing && cell && builtPer !== `${nmPerUnit()?.join()}|${whiteLights()}|${hanukkahNight()}`) {
