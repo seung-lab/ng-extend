@@ -286,14 +286,15 @@ const showAdminGroup = computed(() => ADMIN_SIDES.some(sideShown));
 const onAdminGroup = computed(() => isAdminSide(feedTab.value));
 const showAdminSwitch = computed(() => onAdminGroup.value && ADMIN_SIDES.filter(sideShown).length > 1);
 const adminGroupUnread = computed(() => unreadIn(accessNotes.value) + unreadIn(adminNotes.value) + unreadIn(editNotes.value) + unreadIn(triageNotes.value) + (huntOn.value ? unreadIn(huntNotes.value) : 0));
-let lastAdminSide: AdminSide = isAdminSide(feedTab.value) ? feedTab.value : 'admin';
-watch(feedTab, t => { if (isAdminSide(t)) lastAdminSide = t; });
-/** The Admin tab opens on the side with the newest unread note, else the side
- *  used last, else whichever side has notes. */
+// The Admin side used last is kept across reloads, like the tab itself.
+const SIDE_KEY = 'nge-notif-admin-side';
+let lastAdminSide: AdminSide = isAdminSide(feedTab.value) ? feedTab.value
+  : (() => { try { const t = localStorage.getItem(SIDE_KEY) as FeedTab | null; return t && isAdminSide(t) ? t : 'admin'; } catch { return 'admin'; } })();
+watch(feedTab, t => { if (isAdminSide(t)) { lastAdminSide = t; try { localStorage.setItem(SIDE_KEY, t); } catch { /* private mode */ } } });
+/** The Admin tab opens on the side used last, else whichever side has notes
+ *  (Ames 2026-12-08: the one you clicked last, not the newest unread). */
 function openAdminGroup() {
-  const newest = (list: any[]) => { const n = list.find(x => !isRead(x.id)); return n ? String(n.send_at || n.created_at || '') : ''; };
-  let side: AdminSide = lastAdminSide, best = '';
-  for (const t of ADMIN_SIDES) { const at = sideShown(t) ? newest(sideNotes(t)) : ''; if (at > best) { best = at; side = t; } }
+  let side: AdminSide = lastAdminSide;
   if (!sideShown(side)) side = ADMIN_SIDES.find(sideShown) || 'admin';
   feedTab.value = side;
 }
@@ -315,24 +316,9 @@ const awayRange = computed(() => {
 });
 const AWAY_BLOG_URL = 'https://connectome.quest/blog/whats-new/';
 function closeAway() { void backend.markAwayDigestsRead(); }
-/** Opening the bell: the tab with the newest unread notification, or the
- *  tab used last when nothing is unread. It never moves while open. */
-watch(() => props.visible, open => {
-  if (!open || !showFeedTabs.value) return;
-  const tabs: [FeedTab, any[]][] = splitMain.value ? [['mine', mineNotes.value], ['updates', updateNotes.value]] : [['mine', mainNotes.value]];
-  if (showAccessTab.value) tabs.push(['access', accessNotes.value]);
-  if (showAdminTab.value) tabs.push(['admin', adminNotes.value]);
-  if (showEditsTab.value) tabs.push(['edits', editNotes.value]);
-  if (showTriageTab.value) tabs.push(['triage', triageNotes.value]);
-  if (showHuntTab.value) tabs.push(['hunt', huntNotes.value]);
-  let best: FeedTab | null = null, bestAt = '';
-  for (const [tab, list] of tabs) {
-    const n = list.find((x: any) => !isRead(x.id));
-    const at = n ? String(n.send_at || n.created_at || '') : '';
-    if (n && at > bestAt) { best = tab; bestAt = at; }
-  }
-  if (best) feedTab.value = best;
-}, { immediate: true });
+// Opening the bell keeps the tab you clicked last (saved above); it used to
+// jump to the tab with the newest unread note, which was nearly always Admin
+// (Ames 2026-12-08: "notifications should default to my most recent clicked").
 // The feed loads the newest notifications of every kind together, so one tab
 // could show only two or three while triage alerts took the rest (Ames
 // 2026-10-21: "this should load more than 2"). While the panel is open, the
@@ -1360,7 +1346,7 @@ function padRank(rank: number): string {
   <Teleport to="body">
   <div v-show="visible" ref="panelRef" class="nge-notif-panel">
     <div class="nge-notif-topbar">
-      <span class="nge-notif-title">🔔 Notifications</span>
+      <span class="nge-notif-title">Notifications</span>
       <!-- Close: in the panel's top right corner, apart from the two feed
            buttons, with a tooltip (Ames 2026-11-20: "What is this X ... It
            doesn't have a tooltip"; beside Delete all it read as part of it). -->
@@ -1919,8 +1905,10 @@ function padRank(rank: number): string {
 .nge-notif-topbar-actions { display: flex; align-items: center; gap: 6px; }
 .nge-notif-topbar { flex-wrap: wrap; row-gap: 6px; }
 .nge-notif-mark-all, .nge-notif-delete-all { white-space: nowrap; }
-.nge-notif-digest { white-space: nowrap; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(127, 190, 255, 0.35); background: rgba(74, 158, 255, 0.1);
-  color: #a9c3e0; font: 500 12px Inter, sans-serif; cursor: pointer; }
+/* The same shape as Mark all read and Delete all beside it (Ames 2026-12-07:
+   "these buttons have different styling"). */
+.nge-notif-digest { white-space: nowrap; padding: 7px 10px; min-height: 30px; border-radius: 8px; border: 1px solid rgba(74, 158, 255, 0.45); background: rgba(74, 158, 255, 0.08);
+  color: #8cc4ff; font-size: 12.5px; font-weight: 600; line-height: 1; cursor: pointer; }
 .nge-notif-digest:hover { color: #fff; border-color: rgba(143, 214, 255, 0.7); }
 .nge-notif-digest--off { color: #ffd35a; border-color: rgba(255, 211, 90, 0.5); background: rgba(255, 211, 90, 0.08); }
 

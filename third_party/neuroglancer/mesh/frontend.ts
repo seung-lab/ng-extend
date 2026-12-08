@@ -434,6 +434,29 @@ export class MeshShaderManager {
     }
   }
 
+  /** Highlight tint, per cell: a cell in the map's `skip` set is drawn in its
+   *  own colour everywhere (mesh/nge_tint.ts). Nothing to set when the map
+   *  skips no one; beginModel has already cleared the flag. */
+  setTintSkip(gl: GL, shader: ShaderProgram, objectId: {toString(): string}) {
+    const tint = getNgeMeshTint();
+    const skip = tint?.skip;
+    if (skip !== undefined) gl.uniform1f(shader.uniform('uNgeTintSkip'), skip.has(objectId.toString()) ? 1 : 0);
+    // its own mark colour, when the map has one a cell (w = 1)
+    const own = tint?.own;
+    if (own !== undefined) {
+      const m = own.get(objectId.toString());
+      gl.uniform4f(shader.uniform('uNgeTintOwn'), m?.[0] ?? 0, m?.[1] ?? 0, m?.[2] ?? 0, m ? 1 : 0);
+    }
+    // lit from its cell body out to a radius (w, nm), while one is set for it
+    const reveal = tint?.reveal;
+    if (reveal !== undefined) {
+      const r = reveal.get(objectId.toString());
+      gl.uniform4f(shader.uniform('uNgeTintReveal'), r?.[0] ?? 0, r?.[1] ?? 0, r?.[2] ?? 0, r?.[3] ?? 0);
+      const nmv = tint!.revealNm;
+      if (nmv) gl.uniform3f(shader.uniform('uNgeTintRevealNm'), nmv[0], nmv[1], nmv[2]);
+    }
+  }
+
   setColor(gl: GL, shader: ShaderProgram, color: vec4) {
     gl.uniform4fv(shader.uniform('uColor'), color);
   }
@@ -485,11 +508,15 @@ export class MeshShaderManager {
       const glow = tint.glow;
       gl.uniform4f(shader.uniform('uNgeTintGlow'), glow?.[0] ?? 0, glow?.[1] ?? 0, glow?.[2] ?? 0, glow ? 1 : 0);
       const dim = tint.dim;
-      gl.uniform4f(shader.uniform('uNgeTintDim'), dim?.[0] ?? 0, dim?.[1] ?? 0, dim?.[2] ?? 0, dim ? 1 : 0);
+      gl.uniform4f(shader.uniform('uNgeTintDim'), dim?.[0] ?? 0, dim?.[1] ?? 0, dim?.[2] ?? 0, dim ? (tint.dimLevel ?? 0.32) : 0);
     } else {
       gl.uniform1f(shader.uniform('uNgeTintOn'), 0);
       ngeTintOnly = null;
     }
+    // No cell is skipped, and none has a mark of its own, until its own draw says so (setTintSkip).
+    gl.uniform1f(shader.uniform('uNgeTintSkip'), 0);
+    gl.uniform4f(shader.uniform('uNgeTintOwn'), 0, 0, 0, 0);
+    gl.uniform4f(shader.uniform('uNgeTintReveal'), 0, 0, 0, 0);
     // The fine map of the cut preview, over the map above.
     const fineTint = renderContext.emitColor ? getNgeMeshTintFine() : null;
     const fineUnit = shader.textureUnit(ngeFineSamplerSymbol);
@@ -600,6 +627,12 @@ export class MeshShaderManager {
         builder.addUniform('highp uint', 'uPickID');
         builder.addUniform('highp mat4', 'uNgeTintMatrix');
         builder.addUniform('highp float', 'uNgeTintOn');
+        builder.addUniform('highp float', 'uNgeTintSkip');
+        // The cell's own mark colour (rgb) and whether it has one (w).
+        builder.addUniform('highp vec4', 'uNgeTintOwn');
+        // Lit from the cell body (xyz, global units) out to a radius (w, nm; 0 for none), and nm per unit.
+        builder.addUniform('highp vec4', 'uNgeTintReveal');
+        builder.addUniform('highp vec3', 'uNgeTintRevealNm');
         builder.addUniform('highp vec4', 'uNgeReveal');
         builder.addUniform('highp vec3', 'uNgeSnow');
         builder.addUniform('highp vec3', 'uNgeRevealCenter');
@@ -755,7 +788,7 @@ if (uNgeSnow.x > 0.0) {
   highp float snowLies = smoothstep(snowEdge - 0.08, snowEdge + 0.2, -normal.y + 0.28 * snowN);
   vColor.rgb = mix(vColor.rgb, min(vec3(0.93, 0.96, 1.0) * (0.6 + 0.45 * lightingFactor), vec3(1.0)) * uColor.a, 0.96 * snowLies);
 }
-if (uNgeTintOn > 0.5) {
+if (uNgeTintOn > 0.5 && uNgeTintSkip < 0.5) {
   highp vec3 tintCoord = (uNgeTintMatrix * vec4(vertexPosition, 1.0)).xyz;
   if (all(greaterThanEqual(tintCoord, vec3(0.0))) && all(lessThanEqual(tintCoord, vec3(1.0)))) {
     highp vec4 tint = texture(uNgeTint, tintCoord);
@@ -770,13 +803,27 @@ if (uNgeTintOn > 0.5) {
       highp float tintLight = mix(lightingFactor, min(1.0, 0.58 + 0.44 * lightingFactor), isGlow);
       // Dim checked: a Checked mark (its newest, lighter shade too) is drawn
       // as a dim grey of the cell, so what is left to check stands out.
-      if (uNgeTintDim.w > 0.5 && distance(tintRgb, uNgeTintDim.rgb) < 0.16) {
+      // (w is how bright: the cell's grey times it, 0.32 for Highlight)
+      // Own marks (Signal Controller's haze): a mark in this cell's own
+      // colour lights it, and any other, the grey or another cell's, dims
+      // it, so one cell's wire never lights the branches passing through.
+      bool ownLit = uNgeTintOwn.w > 0.5 && distance(tintRgb, uNgeTintOwn.rgb) < 0.2;
+      if (!ownLit && (uNgeTintOwn.w > 0.5 || (uNgeTintDim.w > 0.001 && distance(tintRgb, uNgeTintDim.rgb) < 0.16))) {
         highp float cellGrey = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));
-        vColor.rgb = mix(vColor.rgb, vec3(cellGrey) * 0.32, min(1.0, tint.a * 1.15));
-      } else {
+        vColor.rgb = mix(vColor.rgb, vec3(cellGrey) * uNgeTintDim.w, min(1.0, tint.a * 1.15));
+      } else if (!ownLit) {
         vColor.rgb = mix(vColor.rgb, tintLight * tintRgb, min(1.0, tint.a * 1.15));
       }
     }
+  }
+}
+if (uNgeTintReveal.w > 0.0) {
+  // Signal Controller's reveal: beyond a radius from the cell body, growing
+  // frame by frame, the cell is drawn dim, so it lights from the body outward.
+  highp vec3 revealAt = (uNgeModel * vec4(vertexPosition, 1.0)).xyz;
+  if (length((revealAt - uNgeTintReveal.xyz) * uNgeTintRevealNm) > uNgeTintReveal.w) {
+    highp float revealGrey = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));
+    vColor.rgb = vec3(revealGrey) * max(uNgeTintDim.w, 0.2);
   }
 }
 if (uNgeFineOn > 0.5) {
@@ -1072,6 +1119,7 @@ export class MeshLayer extends
           }
           if (renderContext.emitColor) {
             meshShaderManager.setColor(gl, shader, color!);
+            meshShaderManager.setTintSkip(gl, shader, objectId);
             if (ngeTintOnly !== null) gl.uniform1f(shader.uniform('uNgeTintOn'), key === ngeTintOnly ? 1 : 0);
             ngeRevealFor(gl, shader, key);
             ngeSnowFor(gl, shader, key);
@@ -1362,6 +1410,7 @@ export class MultiscaleMeshLayer extends
           if (shells !== null && ngeCrumbleDrawPoints) return;
           if (shells === null && renderContext.emitColor) {
             meshShaderManager.setColor(gl, shader, color!);
+            meshShaderManager.setTintSkip(gl, shader, objectId);
             if (ngeTintOnly !== null) gl.uniform1f(shader.uniform('uNgeTintOn'), key === ngeTintOnly ? 1 : 0);
             ngeRevealFor(gl, shader, key);
             ngeSnowFor(gl, shader, key);

@@ -283,6 +283,19 @@ if (fs.existsSync(INTRO_DIR)) {
   }
   console.log(`Copied the Starship to ${dest}`);
 }
+// ── Copy the Signal Controller's assets (src/util/signal_controller.ts): the
+// circuit it plays on (the real MICrONS cells, synapses and axon paths, built
+// by scripts/signal-circuit.py) and its score (score.mp3, Ames's
+// "Bioluminescent Sparks"), fetched when it starts.
+const SIGNAL_DIR = path.join(STATIC_DIR, 'signal');
+if (fs.existsSync(SIGNAL_DIR)) {
+  const dest = path.join(DIST_MIN, 'signal');
+  fs.mkdirSync(dest, { recursive: true });
+  for (const file of fs.readdirSync(SIGNAL_DIR)) {
+    if (/\.(json|mp3)$/.test(file)) fs.copyFileSync(path.join(SIGNAL_DIR, file), path.join(dest, file));
+  }
+  console.log(`Copied the Signal Controller circuit and score to ${dest}`);
+}
 // ── Copy the mini volume (Get Started page 2 shows it in a frame: a block of
 // EM, its slices, then the neuron). A page with its own data files.
 const MINI_VOLUME_DIR = path.join(STATIC_DIR, 'mini-volume');

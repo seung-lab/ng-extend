@@ -54,6 +54,7 @@ import { LAB_MEETING_FOR_PLAYERS } from "../util/lab_meeting_stats";
 import { IS_LIVE_SITE } from "../util/toolbar_staging";
 import {celebrateSpecialDay} from "../util/special_days";
 import { ARCADE_ENABLED } from "../util/arcade";
+import { SIGNAL_HREF, SIGNAL_OPEN } from "../util/signal_controller";
 import { isShowcaseHash, showcaseOpened } from "../showcase";
 import { mintShortStateLink } from "../util/state_link";
 import { fullViewUrl } from "../util/local_view";
@@ -81,7 +82,7 @@ import RadioPlayer from "components/RadioPlayer.vue";
 import UsernamePrompt from "components/UsernamePrompt.vue";
 import MobileWelcome from "components/MobileWelcome.vue";
 import MobileTour from "components/MobileTour.vue";
-import {isMobileRef, mobileWelcomeOpenRef} from '../util/mobile';
+import {hideMobileWelcomeRef, isMobileRef, mobileWelcomeOpenRef} from '../util/mobile';
 import neuronIcon from '../../static/badges/pyr/neuron-icon-white.png';
 import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 
@@ -793,6 +794,11 @@ function hideMobileWelcome() {
   showMobileWelcome.value = false;
   try { sessionStorage.setItem(MOBILE_WELCOME_SEEN_KEY, '1'); } catch {}
 }
+// A game that takes the whole screen (Signal Controller) asks for the sheet
+// to go, the same as the visitor closing it: whether or not it is up yet,
+// since the logged-out auto-reopen above would otherwise bring it over the
+// game once the login check completes.
+watch(hideMobileWelcomeRef, () => hideMobileWelcome());
 /** Sheet dismissed in "just exploring" mode: also skip identity verification,
  *  same as tapping BYPASS on the login box. */
 function exploreWithoutLogin() {
@@ -1885,6 +1891,18 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         </li>
         </template>
         <li class="nge-menu-heading" @click.stop>Just for fun</li>
+        <!-- Mind Control, the mini game (Ames 2026-11-13: "can we put this game
+             as a link in the Pyr hamburger menu too?"), for every player since
+             2026-12-08 ("link up browser experience in Pyr"). It opens in a
+             new tab ("make sure in Pyr it opens in a new tab"): the game
+             changes the data under the view, and the player's own tab stays
+             as it is. Built as the menu's other new tab links are
+             (SIGNAL_OPEN is the game's one switch). -->
+        <li v-if="SIGNAL_OPEN">
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" :href="SIGNAL_HREF" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>Mind Control ↗</span>
+          </a>
+        </li>
         <li v-if="ARCADE_ENABLED">
           <div class="logoutButton button nge-menu-item" @click="showArcade = true; closeHamburger()">
             <span class="nge-menu-num nge-menu-num--icon">🕹️</span><span>Pyr Arcade</span>

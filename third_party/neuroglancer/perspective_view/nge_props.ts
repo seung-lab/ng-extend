@@ -79,6 +79,9 @@ export interface NgeGlow {
   /** One nanometre across the screen (toward the camera's right), in global
    *  coordinates: how the sprites get their size on screen. */
   nmRight: [number, number, number];
+  /** Drawn through everything, with no depth test (Signal Controller's
+   *  beacons on the cell bodies, seen behind the branches in front). */
+  through?: boolean;
   /** 1: each point an oblong Christmas bulb hanging from its top, round
    *  at the shoulder and coming to a point below (the holiday lights);
    *  0 or left out: a round glow. */
@@ -437,6 +440,7 @@ export function drawNgeGlow(gl: GL, viewProjectionMat: mat4) {
   gl.blendFuncSeparate(T.ONE, T.ONE, T.ONE, T.ONE);
   gl.bindVertexArray(st.vao);
   for (const g of glows.values()) {
+    if (g.through) gl.disable(T.DEPTH_TEST); else gl.enable(T.DEPTH_TEST);
     gl.uniform3f(st.u.uNmRight, g.nmRight[0], g.nmRight[1], g.nmRight[2]);
     gl.uniform1f(st.u.uShape, g.shape ?? 0);
     gl.bindBuffer(T.ARRAY_BUFFER, st.buffers[0]);
@@ -449,6 +453,7 @@ export function drawNgeGlow(gl: GL, viewProjectionMat: mat4) {
   }
   gl.bindVertexArray(null);
   gl.bindBuffer(T.ARRAY_BUFFER, null);
+  gl.enable(T.DEPTH_TEST);
   gl.depthMask(true);
   gl.disable(T.BLEND);
   gl.blendFunc(T.SRC_ALPHA, T.ONE_MINUS_SRC_ALPHA);

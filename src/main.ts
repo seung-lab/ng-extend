@@ -16,6 +16,7 @@ import {startColorFamilies} from './util/color_families';
 import {startSlowFrameLog} from './util/slow_frames';
 import {startScytheControls} from './util/scythe';
 import {startStarshipIntro} from './util/intro_tour';
+import {signalLinkAsked, startSignalController} from './util/signal_controller';
 import { startInvalidSegmentWatch } from './util/invalid_segment_watch';
 import { startBoundsColor } from './util/bounds_color';
 import { recoverCellHistory } from './util/cell_history';
@@ -497,8 +498,12 @@ function setupViewer() {
   startPumpkin(viewer);
   startNeuronLights(viewer);
   startScytheControls();
-  startStarshipIntro();
+  // A visitor who came by a Mind Control link (?mind) came for the game: the
+  // new player's Starship tour, which plays once, waits for their next plain
+  // visit. Leaving the game reloads Pyr without ?mind, and it plays then.
+  if (!signalLinkAsked()) startStarshipIntro();
   startStarshipFlyby();
+  startSignalController();
   startPointParticles();
   startTurkey();
   startLeaves();

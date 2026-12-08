@@ -25,6 +25,27 @@ export interface NgeMeshTint {
    *  in this colour (RGB 0..1, the player's Checked colour) are drawn as a
    *  dim grey instead, so what is left to check stands out. */
   dim?: [number, number, number];
+  /** How bright the dimmed marks are drawn: the cell's grey times this
+   *  (0.32 when unset, Highlight's dim; Signal Controller on a phone uses
+   *  0.07, the branches all but gone). */
+  dimLevel?: number;
+  /** Segments (ids as decimal strings) the map leaves alone: drawn in their
+   *  own colour everywhere, however the map is painted there (Signal
+   *  Controller's target cell, lit whole while the rest is hazed). */
+  skip?: Set<string>;
+  /** Each cell's own mark colour (RGB 0..1, by segment id as a decimal
+   *  string): a mark in a cell's own colour lights it, and any other mark,
+   *  the grey or another cell's, dims it, so a mark laid along one cell's
+   *  wire never lights the branches of other cells passing through it
+   *  (Signal Controller's haze; Ames 2026-11-11: "weird striping on the E
+   *  cells"). A cell with no entry is tinted as without this. */
+  own?: Map<string, [number, number, number]>;
+  /** A cell lit from its cell body outward (Signal Controller's reveal): by
+   *  segment id, the body's centre in global units and the radius in nm
+   *  beyond which the cell is drawn dim, set frame by frame as it grows;
+   *  revealNm is nm per global unit, for the distance. */
+  reveal?: Map<string, [number, number, number, number]>;
+  revealNm?: [number, number, number];
   /** Only this object (its getObjectKey) takes the tint; other cells in the
    *  same layer pass through it untouched (the intro: a partner's axon
    *  crossing a coloured dendrite stays its own colour, Ames 2026-11-08). */
