@@ -3033,7 +3033,7 @@ async function mirrorQuestRows(sb,quest,rows) {
   } catch(e) { console.warn("[ewSheetSync] quest copy not saved",String(e&&e.message||e).slice(0,200)); }
 }
 exports.ewSheetSync = onRequest(
- {region:"us-central1",serviceAccount:`eyewire-sheet-sync@${process.env.GCLOUD_PROJECT || JSON.parse(process.env.FIREBASE_CONFIG || "{}").projectId || "eyewire-ii-e4d52"}.iam.gserviceaccount.com`,secrets:[ewServiceKey],cors:EW_ORIGINS,invoker:"public",maxInstances:1,concurrency:1,timeoutSeconds:90},
+ {region:"us-central1",serviceAccount:`eyewire-sheet-sync@${process.env.GCLOUD_PROJECT || JSON.parse(process.env.FIREBASE_CONFIG || "{}").projectId || "eyewire-ii-e4d52"}.iam.gserviceaccount.com`,secrets:[ewServiceKey,slackBotToken],cors:EW_ORIGINS,invoker:"public",maxInstances:1,concurrency:1,timeoutSeconds:90},
  async(req,res)=>{
   res.set("Cache-Control","no-store");
   if(req.method!=="POST") return res.status(405).json({error:"POST only"});
@@ -3136,7 +3136,9 @@ exports.ewSheetSync = onRequest(
     // A new player's Cilia Quest 2 goes to Celia's bell at once (Ames
     // 2026-12-08: "so they don't have to wait a day"). Never fails the submit.
     if(newPlayer && input.action==='quest_submit' && input.quest==='retina_cilia_v2') {
-      try { await require('./quest-review').notifyNewSubmit({sb,input,me}); }
+      // Slack too, in the team's feedback channel, with Celia tagged.
+      const slack=async text=>{ const r=await slackPost(slackBotToken.value().trim(),"chat.postMessage",{channel:REVIEW_CHANNEL_ID,text,unfurl_links:false}); if(!r||!r.ok) throw new Error('Slack: '+(r&&r.error||'no answer')); };
+      try { await require('./quest-review').notifyNewSubmit({sb,input,me,slack}); }
       catch(e) { console.warn("[ewSheetSync] new player note",String(e&&e.message||e).slice(0,200)); }
     }
     // A submit is what moves the Quests leaderboard, which reads only the
