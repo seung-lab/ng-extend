@@ -645,7 +645,19 @@ export async function visitLitNeuron(tree: HolidayTree = SANDBOX_TREE): Promise<
 }
 /** The forest's link: glide to one of its cells, or (null) out to all of it. */
 let glide = 0;
-export function forestFly(cell: ForestCell | null) {
+/** A cell picked by a click in the whole forest: the forest stays as it is around it (forestFly with keep). */
+let forestKept = false;
+/** The last move only glided: nothing was drawn again (the card comes straight up, TreeInfoBox.vue). */
+let forestGlided = false;
+export const forestStays = () => forestGlided;
+/** keep: the whole forest stays on screen as it is, nothing fades or is drawn again; the view centers on the cell
+ *  and its card comes up (Ames 2026-12-08: "When I click a cell, I don't need all the other cells to fade away and
+ *  to reload the cell and redraw it ... update the UI box with information about that cell and ... center the view
+ *  on that cell"). Back to the whole forest from there is a glide too. */
+export function forestFly(cell: ForestCell | null, keep = false) {
+  const stay = keep || (forestKept && !cell);
+  forestKept = keep && !!cell;
+  forestGlided = stay;
   forestFocus.value = cell;
   // The address follows, so it can be shared or refreshed as it is (Ames 2026-12-07: "how do I share link?").
   try {
@@ -657,7 +669,7 @@ export function forestFly(cell: ForestCell | null) {
   if (!viewer || !per) return;
   // One cell looked at stands alone, in its own lights; the whole forest brings every cell back.
   const forest = TREES.find(t => t.key === 'forest');
-  if (forest) {
+  if (forest && !stay) {
     forestDress(cell);
     growHide(cell);
     try {
@@ -676,8 +688,8 @@ export function forestFly(cell: ForestCell | null) {
   const s0 = viewer.projectionScale.value as number, s1 = to.viewNm / Math.min(per[0], per[1], per[2]);
   const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const t0 = performance.now(), MS = calm ? 1 : 1500, mine = ++glide;
-  // Face on again, as the forest was planted.
-  try { viewer.projectionOrientation.restoreState([0, 0, 0, 1]); } catch { /* as it is */ }
+  // Face on again, as the forest was planted (a cell picked by a click keeps the way the forest is turned).
+  if (!stay || !cell) { try { viewer.projectionOrientation.restoreState([0, 0, 0, 1]); } catch { /* as it is */ } }
   const step = () => {
     if (mine !== glide) return;
     const u = Math.min(1, (performance.now() - t0) / MS), e = u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
@@ -716,11 +728,11 @@ function startForestClicks() {
   window.addEventListener('pointerdown', e => { down = e.button === 0 && inView(e) ? {x: e.clientX, y: e.clientY, t: Date.now(), cell: forestCellUnderMouse()} : null; }, true);
   window.addEventListener('pointerup', e => {
     const d = down; down = null;
-    if (!d || forestFocus.value || !inView(e)) return;
+    if (!d || (forestFocus.value && !forestKept) || !inView(e)) return;
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || Date.now() - d.t > 600) return;   // a drag, or a long press
     // read as the button went down: the view lets go of what is under the mouse while it is pressed
     const cell = d.cell ?? forestCellUnderMouse() ?? (seen && Math.hypot(e.clientX - seen.x, e.clientY - seen.y) < 6 ? seen.cell : null);
-    if (cell) forestFly(cell);
+    if (cell && cell !== forestFocus.value) forestFly(cell, true);
   }, true);
   // a hand over a cell that can be opened
   let last = 0;
@@ -731,7 +743,7 @@ function startForestClicks() {
     last = Date.now();
     const panel = (e.target as HTMLElement | null)?.closest?.('.neuroglancer-rendered-data-panel') as HTMLElement | null;
     if (!panel) return;
-    const cell = forestFocus.value ? null : forestCellUnderMouse();
+    const cell = forestFocus.value && !forestKept ? null : forestCellUnderMouse();
     seen = cell ? {x: e.clientX, y: e.clientY, cell} : null;
     panel.style.cursor = cell ? 'pointer' : '';
   }, true);

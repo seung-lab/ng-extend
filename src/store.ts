@@ -600,7 +600,11 @@ export const useLayersStore = defineStore('layers', () => {
     // as a reload. Not on the way to a cell, not while a tutorial runs (it
     // sets the Sandbox's view itself), and not when the address already
     // holds a view.
-    if (switchOpens === 'resume' && targetSegName && !opts.forJump && !opts.keepHash && !opts.startingView
+    // Nor on a holiday link (?tree): it opens on what the link asks for, not on the forest as it was last left
+    // (Ames 2026-12-08: "Dec 8 did not center me on the bipolar cell and I don't even see the cell mesh": her last
+    // view, of December 7's cell, came back in its place).
+    const holidayLink = (() => { try { return new URLSearchParams(window.location.search).has('tree'); } catch { return false; } })();
+    if (switchOpens === 'resume' && targetSegName && !opts.forJump && !opts.keepHash && !opts.startingView && !holidayLink
         && !skipStateUrl && !(findDatasetBySegName(targetSegName)?.section === 'sandbox' && isUserInActiveTutorial())) {
       const lv = await import('./util/local_view');
       const va = await import('./util/view_autosave');

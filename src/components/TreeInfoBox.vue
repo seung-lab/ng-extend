@@ -24,6 +24,7 @@ import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { MENORAH_VIEW } from '../util/neuron_lights';
 import { hanukkahNight, hanukkahNow } from '../util/season';
 import { FOREST_VIEW, forestCells, forestFocus } from '../util/forest';
+import { forestStays } from '../util/neuron_lights';
 import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
 
 const props = defineProps<{ fly: boolean }>();
@@ -140,7 +141,8 @@ if (FOREST_VIEW) watch(forestFocus, () => {
     shown.value = true;
     await nextTick(); drawFrame();
     try { obs = new ResizeObserver(drawFrame); if (cardEl.value) obs.observe(cardEl.value); } catch { /* drawn once */ }
-  }, document.body.classList.contains('nge-calm') ? 900 : forestFocus.value ? 8000 : 4200);
+    // a cell picked by a click in the whole forest: nothing is drawn again, so the card only waits for the glide
+  }, document.body.classList.contains('nge-calm') || forestStays() ? 900 : forestFocus.value ? 8000 : 4200);
 });
 onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); document.removeEventListener('nge:tree-ready', arrive); });
 </script>
