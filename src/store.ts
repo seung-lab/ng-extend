@@ -7291,6 +7291,15 @@ function parseMessageParts(name: string, text: string, dataset?: string | null):
   for (const seg of segments) {
     if (!seg) continue;
     if (/^https?:\/\//.test(seg)) {
+      // A saved view's id is all digits, so a word typed straight after the
+      // pasted link is not part of it (Nseraf 2026-12-08: annkri's view link
+      // ended "...6317502216798208extension" and would not open).
+      const glued = seg.match(/^(.*\/nglstate\/api\/v1\/\d+)([A-Za-z].*)$/);
+      if (glued) {
+        parts.push({ type: 'link', text: glued[1] });
+        parts.push({ type: 'text', text: ' ' + glued[2] });
+        continue;
+      }
       parts.push({ type: 'link', text: seg });
     } else if (/^#\d{5,}$/.test(seg) && seg.length - 1 >= idDigits) {
       parts.push({ type: 'segment', text: seg });
