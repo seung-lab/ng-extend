@@ -186,9 +186,9 @@ document.addEventListener('nge:tutorial-survey', maybeOpen as EventListener);
           <template v-else>
             <button class="nge-ts-x" title="Skip" aria-label="Skip" @click="skip">×</button>
             <div class="nge-ts-kicker">Mission debrief</div>
-            <div id="nge-ts-title" class="nge-ts-title">How was Get Started?</div>
+            <div id="nge-ts-title" class="nge-ts-title">How is your experience in Pyr so far?</div>
             <p class="nge-ts-sub">
-              You finished the Pyr introduction. Nice work! Tell us how it went so we can make it better.
+              You finished the Pyr introduction. Nice work! Tell us how it is going so we can make Pyr even better.
               Every question is optional.
             </p>
 
