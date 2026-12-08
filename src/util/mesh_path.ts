@@ -277,7 +277,7 @@ function distancesFrom(g: MeshGraph, from: number, inside?: Uint8Array): Float64
 
 /** Everything beyond a click, away from the soma, as line pieces in
  *  nanometres (exported for tests). */
-export function beyondOnGraph(g: MeshGraph, clickNm: number[], somaNm: number[], nearSomaNm = NEAR_NM): [number[], number[]][] {
+export function beyondOnGraph(g: MeshGraph, clickNm: number[], somaNm: number[], nearSomaNm = NEAR_NM, somaMarginNm = 1500): [number[], number[]][] {
   const n = g.pos.length / 3;
   const nc = nearest(g, clickNm), ns = nearest(g, somaNm);
   if (nc.i < 0) throw new Error("This cell's 3D mesh isn't loaded yet. Show the cell in 3D and try again.");
@@ -286,7 +286,7 @@ export function beyondOnGraph(g: MeshGraph, clickNm: number[], somaNm: number[],
   const ci = nc.i, si = ns.i;
   // The soma mark is inside the soma, about its radius from the surface: a
   // click about that close to it is on the soma.
-  if (Math.hypot(clickNm[0] - somaNm[0], clickNm[1] - somaNm[1], clickNm[2] - somaNm[2]) <= ns.d + 1500) {
+  if (Math.hypot(clickNm[0] - somaNm[0], clickNm[1] - somaNm[1], clickNm[2] - somaNm[2]) <= ns.d + somaMarginNm) {
     throw new Error("That spot is on the soma, so nothing is beyond it. Click farther out along a branch.");
   }
   const dS = distancesFrom(g, si);
@@ -354,10 +354,10 @@ export function beyondOnGraph(g: MeshGraph, clickNm: number[], somaNm: number[],
 
 /** Everything beyond a click along one cell's loaded mesh, away from the
  *  soma point, as line pieces in nanometres. */
-export function meshBeyond(root: string, clickNm: number[], somaNm: number[], nearSomaNm = NEAR_NM): [number[], number[]][] {
+export function meshBeyond(root: string, clickNm: number[], somaNm: number[], nearSomaNm = NEAR_NM, somaMarginNm = 1500): [number[], number[]][] {
   const t0 = performance.now();
   const g = graphOf(root);
-  const segments = beyondOnGraph(g, clickNm, somaNm, nearSomaNm);
+  const segments = beyondOnGraph(g, clickNm, somaNm, nearSomaNm, somaMarginNm);
   (window as any).__ngeMeshPath = { root, beyond: true, cubes: g.pos.length / 3, pieces: g.pieces, loaded: g.loaded, segments: segments.length, ms: Math.round(performance.now() - t0) };
   return segments;
 }
