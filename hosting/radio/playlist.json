@@ -16,6 +16,13 @@
       "bytes": 2647728
     },
     {
+      "id": "apical-dendrite",
+      "title": "Apical Dendrite",
+      "file": "apical-dendrite.8e974af0.m4a",
+      "duration": 184,
+      "bytes": 2988439
+    },
+    {
       "id": "axon-whimsy",
       "title": "Axon Whimsy",
       "file": "axon-whimsy.88fbc2a3.m4a",
@@ -93,6 +100,13 @@
       "bytes": 1944071
     },
     {
+      "id": "perfect-puzzle",
+      "title": "Perfect Puzzle",
+      "file": "perfect-puzzle.b8592949.m4a",
+      "duration": 153,
+      "bytes": 2494807
+    },
+    {
       "id": "quiet-discovery-ii",
       "title": "Quiet Discovery II",
       "file": "quiet-discovery-ii.79e21c27.m4a",
@@ -105,6 +119,20 @@
       "file": "quiet-discovery.7f20c342.m4a",
       "duration": 173,
       "bytes": 2816360
+    },
+    {
+      "id": "relaxion-potential",
+      "title": "Relaxion Potential",
+      "file": "relaxion-potential.c4fc09e8.m4a",
+      "duration": 149,
+      "bytes": 2443893
+    },
+    {
+      "id": "soma-swing",
+      "title": "Soma Swing",
+      "file": "soma-swing.3840c7b8.m4a",
+      "duration": 96,
+      "bytes": 1599874
     },
     {
       "id": "treetop-tufts",
