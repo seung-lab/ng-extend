@@ -770,8 +770,9 @@ const showNotifications = ref(false);
 // The sheet greets every mobile visit once per browser session; the Guide
 // button in the bottom nav reopens it any time.
 const MOBILE_WELCOME_SEEN_KEY = 'nge_mobile_welcome_seen_v1';
+// Not on a holiday link (?tree): that opens straight on its decorated cells, for anyone (Ames 2026-12-08).
 const showMobileWelcome = ref(
-    isMobileRef.value && sessionStorage.getItem(MOBILE_WELCOME_SEEN_KEY) !== '1');
+    isMobileRef.value && !TREE_VIEW && sessionStorage.getItem(MOBILE_WELCOME_SEEN_KEY) !== '1');
 // LoginModal reads this shared ref: while the sheet is up, identity
 // verification stays out of the way (the sheet IS the mobile landing page).
 watch(showMobileWelcome, v => { mobileWelcomeOpenRef.value = v; }, {immediate: true});
@@ -783,7 +784,7 @@ watch(showMobileWelcome, v => { mobileWelcomeOpenRef.value = v; }, {immediate: t
 let mobileWelcomeDismissedThisLoad = false;
 let mobileWelcomeAutoReopened = false;
 watch([() => login.checked, validLogins], ([checked, valid]) => {
-  if (!checked || !isMobileRef.value) return;
+  if (!checked || !isMobileRef.value || TREE_VIEW) return;
   if (mobileWelcomeAutoReopened || mobileWelcomeDismissedThisLoad) return;
   if ((valid as loginSession[]).length > 0 || showMobileWelcome.value) return;
   mobileWelcomeAutoReopened = true;

@@ -65,6 +65,9 @@ export function watchPhoneEmptyView(isPhone: () => boolean): void {
 
 export function showDefaultCell(retryAttempts = 5): void {
   try {
+    // A holiday link (?tree) shows its own cells: on a phone the starter cell joined the day's cell and stood in
+    // front of it (Ames 2026-12-08: "When I opened it on my phone, I didn't see a cell").
+    if (new URLSearchParams(window.location.search).has('tree')) return;
     const viewer: any = (window as any)['viewer'];
     // By the layer's own `type`, never its class name: the production build
     // renames classes, so the old name test never matched there and phones

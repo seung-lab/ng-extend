@@ -130,6 +130,8 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
 <style>
 /* Bottom middle, above the page and below every popup. Sizes in em, the em
    following the window's width, as the Cell scan card (a giant screen). */
+/* on a phone it stands on the row of tabs along the bottom, not under it (Ames 2026-12-08) */
+body.nge-mobile .nge-forest-bar { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
 .nge-forest-bar { position: fixed; left: 50%; bottom: max(14px, 0.9vw); transform: translateX(-50%); z-index: 900; box-sizing: border-box;
   width: max-content; max-width: min(64em, calc(100vw - 24px)); text-align: center;
   font: clamp(12px, 0.68vw, 56px)/1.35 'Inter', 'Roboto', sans-serif; color: #e6f3ff; }
