@@ -224,7 +224,10 @@ export class PerspectivePanel extends RenderedDataPanel {
         } else {
           const f = 1.0 / Math.tan(fovy / 2);
           relativeDepthRange /= f;
-          const nearBound = Math.max(0.1, 1 - relativeDepthRange);
+          // ng-extend: how near the camera things are still drawn, as a share of its distance to the middle of the
+          // view. The holiday forest sets it small (util/neuron_lights.ts): zooming in there moves the camera in among
+          // the cells, and the ones in front were cut off (Ames 2026-12-08: "it seems to be clipping some of the cells").
+          const nearBound = Math.max((globalThis as any).__ngeNearBound ?? 0.1, 1 - relativeDepthRange);
           const farBound = 1 + relativeDepthRange;
           zoomFactor *= f;
           mat4.perspective(projectionMat, fovy, widthOverHeight, nearBound, farBound);

@@ -81,6 +81,8 @@ let viewer: any = null;
  *  "you gotta hide this tho", "and hide chat"): the tree alone, no chat, no
  *  test panel, no segment list. Set as the page loads, before any of them opens. */
 export const TREE_VIEW = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
+// On a holiday link, cells close in front of the camera are still drawn (perspective_view/panel.ts; Ames 2026-12-08).
+if (TREE_VIEW) (globalThis as any).__ngeNearBound = 0.01;
 /** ?tree=fly (or ?tree=ct1): the same page on the fly's tree, FlyWire's CT1
  *  cell (Ames 2026-12-04: "a view of the flywire neuron as well and a link
  *  directly to it"). */
@@ -303,7 +305,9 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
   const pts: number[][] = [];
   const BULB_NM = tree.bulbNm;
   // a little uneven, as real bulbs are; and its turn in the colors, along the string
-  const add = (p: number[]) => pts.push([...p, 0.8 + 0.2 * ((pts.length * 0.618) % 1), pts.length]);
+  // A bulb's fourth number, where it has one, is its size as a share of the tree's: a small cell in the forest wears
+  // small bulbs (Ames 2026-12-08, of the little bipolar cell: "The lights look a little weird here").
+  const add = (p: number[]) => pts.push([p[0], p[1], p[2], 0.8 + 0.2 * ((pts.length * 0.618) % 1), pts.length, p[3] ?? 1]);
   const white = whiteLights();
   for (const p of tree.bulbs ?? []) add(p);
   for (const {taut, p: line} of tree.strands) {
@@ -337,7 +341,8 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
   const bp = new Float32Array(n * 3), hp = new Float32Array(n * 6);
   const bc = new Float32Array(n * 4), hc = new Float32Array(n * 8);
   const bs = new Float32Array(n), hs = new Float32Array(n * 2);
-  pts.forEach(([x, y, z, b, turn], i) => {
+  pts.forEach(([x, y, z, b, turn, size], i) => {
+    const BULB_NM = tree.bulbNm * size;
     // the bulb hangs from the wire: its middle a little below it
     const c = [x / per[0], (y + BULB_NM * 0.45) / per[1], z / per[2]];
     bp.set(c, i * 3);
