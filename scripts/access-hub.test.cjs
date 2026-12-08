@@ -130,6 +130,13 @@ const TEAM = [...Array.from({ length: 520 }, (_, i) => ({ user_id: UID(1), name:
       if (a === 'access.note') { (notes[input.key] = notes[input.key] || []).push({ id: 'n' + (++noteN), text: input.text, by: 'Amy Sterling', at: new Date().toISOString() }); return r.fulfill(ok(notes)); }
       if (a === 'access.welcomeEmail') return r.fulfill(ok({ sent: true }));
       if (a === 'access.askSent') return r.fulfill(ok({}));
+      // Reminders to sign in (Ames 2026-12-07): list0 had one, list1 unsubscribed.
+      if (a === 'access.remindSent') return r.fulfill(ok({ sent: { 'list0@example.org': { at: ago(1) } }, off: { 'list1@example.org': { at: ago(0.5) } } }));
+      if (a === 'access.remindEmail') return r.fulfill(ok(input.preview
+        ? { to: input.email, subject: 'Your Pyr beta invitation is waiting', text: `Hi ${String(input.name || 'there').split(' ')[0]},
+
+Unsubscribe in one click: https://x/?action=remind-off`, sentAt: null, off: null }
+        : { sent: true, at: new Date().toISOString() }));
       if (a === 'access.waitlistSent') return r.fulfill(ok(waitSent));
       if (a === 'access.waitlistEmail') {
         if (input.preview) return r.fulfill(ok({ to: input.email, subject: "You're on the list for the Pyr beta", text: `Hi ${String(input.name).split(' ')[0]},\n\nYou are #3 in line.`, n: 3, total: 6, fromForm: 2, sentAt: null }));
@@ -473,6 +480,25 @@ Amy Sterling and the Pyr Team at Princeton` }));
       await p3.close();
     }
 
+    // Reminder to sign in (Ames 2026-12-07): let in 4+ days ago, not signed in,
+    // not reminded or unsubscribed: Sam and list2 to list5. The email shows first.
+    const remindBtn = await page.textContent('.ah-col:has(.ah-col-title:text-is("Let in")) .ah-pick-all').catch(() => '');
+    check('Let in has Remind 5 (not the one reminded or the one unsubscribed)', /Remind 5/.test(remindBtn), remindBtn);
+    await page.click('.ah-col:has(.ah-col-title:text-is("Let in")) .ah-pick-all');
+    await page.waitForSelector('.ah-remind-text', { timeout: 3000 }).catch(() => {});
+    const remindPanel = (await page.textContent('.ah-remind').catch(() => '')).replace(/\s+/g, ' ');
+    check('Remind shows the email and who gets it, nothing sent', /Your Pyr beta invitation is waiting/.test(remindPanel) && /Unsubscribe in one click/.test(remindPanel) && /Who gets it \(5\)/.test(remindPanel)
+      && !calls.some(c => c.action === 'access.remindEmail' && !c.args.preview), remindPanel.slice(0, 400));
+    await (await page.$('.ah-remind')).screenshot({ path: path.join(OUT, 'access-hub-remind.png') }).catch(() => {});
+    let remindAsk = '';
+    page.once('dialog', d => { remindAsk = d.message(); d.accept(); });
+    await page.click('.ah-remind button:has-text("Send to 5")');
+    await page.waitForTimeout(500);
+    const remindSends = calls.filter(c => c.action === 'access.remindEmail' && !c.args.preview).map(c => c.args.email).sort();
+    check('Send asks first, then sends once to each of the five', /Send the reminder to 5 people\?/.test(remindAsk) && JSON.stringify(remindSends) === JSON.stringify(['list2@example.org', 'list3@example.org', 'list4@example.org', 'list5@example.org', 'sam@example.org']), { remindAsk, remindSends });
+    const remindSaidTxt = await page.textContent('.ah-remind [role=status]').catch(() => '');
+    check('it says how many went', /Reminded 5\./.test(remindSaidTxt), remindSaidTxt);
+    await page.click('.ah-remind button:has-text("Close")');
     // Admin stats (Ames 2026-12-01): renamed, no line of explanation, and an all time number.
     const tt = (await page.textContent('.tt').catch(() => '')).replace(/\s+/g, ' ').trim();
     check('Admin stats: the name only, with all time past one page of rows', /^Admin stats ?▾/.test(tt) && /260 h 00 ?active, all time ?520 h 00 open/.test(tt) && !/Time in Pyr|Active means/.test(tt), tt.slice(0, 400));

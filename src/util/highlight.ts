@@ -1545,9 +1545,16 @@ function buildTint(): NgeMeshTint | null {
   // The newest mark is painted last, so where it overlaps an older mark its
   // lighter colour is the one that shows.
   segs.sort((x, y) => Number(!!x.latest) - Number(!!y.latest));
+  // Marks far apart make the grid coarse (one budget for the whole box), and
+  // a cell much wider than the fine size left a mark's voxels mostly empty or
+  // faint: the mesh blends them, so older marks turned pale and could nearly
+  // vanish as far ones were added (toknow, report 721). A coarse grid paints
+  // each mark that much wider, so it stays at full strength; a fine one is
+  // as before.
+  const pad = Math.max(0, cell - r / 5) * 0.87;
   for (const s of segs) {
     const { a, b, rgb } = s;
-    const r = reachOf(s);
+    const r = reachOf(s) + pad;
     const soft = Math.max(cell, (s.reach ?? base) * 0.3);   // feathered edge
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1;
@@ -1584,7 +1591,7 @@ function buildTint(): NgeMeshTint | null {
     m[12 + i] = -lo[i] / (dims[i] * cell);
   }
   // For checking from the console and in tests.
-  (window as any).__ngeHighlightTint = { segments: segs.length, boxes: boxes.length, dims: [nx, ny, nz], cellNm: cell, radiusNm: r };
+  (window as any).__ngeHighlightTint = { segments: segs.length, boxes: boxes.length, dims: [nx, ny, nz], cellNm: cell, radiusNm: r, padNm: pad };
   const glowSeg = segs.find(s => s.latest);
   const glow = glowSeg ? glowSeg.rgb.map(c => c / 255) as [number, number, number] : undefined;
   const dim = dimRgb ? dimRgb.map(c => c / 255) as [number, number, number] : undefined;

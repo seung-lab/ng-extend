@@ -146,8 +146,9 @@ body.nge-mobile .nge-forest-bar { bottom: calc(66px + env(safe-area-inset-bottom
 .nge-forest-gap { height: 0.7em; }
 .nge-forest-bar .nge-forest-music { color: #bfe6ff; margin-right: -0.4em; }
 .nge-forest-bar .nge-forest-music--off { color: rgba(159, 208, 255, 0.45); }
-.nge-forest-bar--folded .nge-forest-music svg { transform: none; }
-.nge-forest-bar--folded .nge-forest-fold svg { transform: rotate(180deg); }
+/* Only the fold arrow turns over; the music note shares its button style and
+   was flipping with it, as the later rule won (synapse123, report 720). */
+.nge-forest-bar--folded .nge-forest-fold:not(.nge-forest-music) svg { transform: rotate(180deg); }
 .nge-forest-bar--folded .nge-forest-plate { padding: 0.55em 0.8em 0.55em 1.5em; }
 /* folded to its title, the bar is too small for the circuit: its lines ran through the words and buttons (Ames 2026-12-07: "overlapping too much on small screen"). A plain glass pill with a thin lit rim. */
 .nge-forest-bar--folded .nge-frame-host, .nge-forest-bar--folded .nge-intro-scan { display: none; }

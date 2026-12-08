@@ -93,6 +93,14 @@ const asked = ref<Record<string, { at: string; by: string }>>({});
 const waitSent = ref<Record<string, { at: string; by: string; n: number | null }>>({});
 interface WaitDraft { to: string; subject: string; text: string; n: number; total: number; fromForm: number; earlier?: number; sentAt: string | null }
 const waitShown = ref<WaitDraft | null>(null);
+// The reminder to sign in (Ames 2026-12-07): once per person, to anyone let in
+// REMIND_DAYS or more ago who has not signed in. Who had it, and who unsubscribed.
+const REMIND_DAYS = 4;
+const reminded = ref<{ sent: Record<string, { at: string }>; off: Record<string, { at: string }> }>({ sent: {}, off: {} });
+interface RemindDraft { to: string; subject: string; text: string; sentAt: string | null; off: string | null }
+const remindOpen = ref(false);
+const remindShown = ref<RemindDraft | null>(null);
+const remindSaid = ref('');
 const inviteCount = ref<number | null>(null);
 const signedInAll = ref<number | null>(null);
 const ask = ref<{ email: string; subject: string; text: string; editing: boolean } | null>(null);
@@ -146,6 +154,7 @@ async function load() {
     show(read('Dataset requests', () => listDatasetRequests(), [] as DatasetRequestRow[]), v => { dsRows.value = v; }),
     show(read('Retina requests', async () => (await secureWrite<{ requests: RetinaRow[] }>('access.list', { status: 'submitted' }))?.requests ?? [], [] as RetinaRow[]), v => { rqRows.value = v; }),
     show(read('On the list emails', async () => (await secureWrite<Record<string, { at: string; by: string; n: number | null }>>('access.waitlistSent')) || {}, {} as Record<string, { at: string; by: string; n: number | null }>), v => { waitSent.value = v; }),
+    show(read('Reminders', async () => (await secureWrite<{ sent: Record<string, { at: string }>; off: Record<string, { at: string }> }>('access.remindSent')) || { sent: {}, off: {} }, { sent: {}, off: {} }), v => { reminded.value = v; }),
     show(read('Asked by email', async () => (await secureWrite<Record<string, { at: string; by: string }>>('access.askSent')) || {}, {} as Record<string, { at: string; by: string }>), v => { asked.value = v; }),
     show(read('Invites', async () => (await secureWrite<{ invited: number; signedIn?: number }>('access.inviteCount')) ?? null, null as { invited: number; signedIn?: number } | null), v => { inviteCount.value = v?.invited ?? null; signedInAll.value = v?.signedIn ?? null; }),
     show(read('Notes', async () => (await secureWrite<Record<string, Note[]>>('access.notes')) || {}, {} as Record<string, Note[]>), v => { notes.value = v; }),
@@ -511,6 +520,36 @@ const sendWait = (c: Card) => run('wait', async () => {
   waitSent.value = { ...waitSent.value, [p.email]: { at: out.at || new Date().toISOString(), by: '', n: out.n ?? null } };
   waitShown.value = null;
 });
+/** Let in REMIND_DAYS or more ago, not signed in, not reminded, not unsubscribed. */
+const remindDue = computed(() => cards.value.filter(c => c.stage === 'letin' && c.p && !c.p.is_admin && c.p.let_in_at
+  && Date.now() - Date.parse(c.p.let_in_at) >= REMIND_DAYS * 86400000
+  && !reminded.value.sent[c.p.email] && !reminded.value.off[c.p.email])
+  .sort((a, b) => String(a.p!.let_in_at).localeCompare(String(b.p!.let_in_at))));
+const openRemind = () => run('reminddraft', async () => {
+  if (remindOpen.value) { remindOpen.value = false; return; }
+  remindSaid.value = ''; remindShown.value = null; remindOpen.value = true;
+  const c = remindDue.value[0];
+  if (c?.p) remindShown.value = await secureWrite<RemindDraft>('access.remindEmail', { email: c.p.email, name: c.p.name || '', preview: true });
+});
+async function sendReminders() {
+  const list = remindDue.value;
+  if (!list.length || !window.confirm(`Send the reminder to ${list.length} ${list.length === 1 ? 'person' : 'people'}? Each gets it once, and anyone who unsubscribed is skipped.`)) return;
+  busy.value = 'remind'; remindSaid.value = ''; actionError.value = '';
+  let done = 0, queued = 0; const skipped: string[] = [], failed: string[] = [];
+  for (const c of list) {
+    const p = c.p!;
+    try {
+      const out = await secureWrite<{ sent: boolean; at?: string; reason?: string; queued?: boolean }>('access.remindEmail', { email: p.email, name: p.name || '' });
+      if (out?.sent) {
+        reminded.value = { ...reminded.value, sent: { ...reminded.value.sent, [p.email]: { at: out.at || new Date().toISOString() } } };
+        done++; if (out.queued) queued++;
+      } else skipped.push(`${nameOf(c)}: ${out?.reason || 'not sent'}`);
+    } catch (e: any) { failed.push(`${nameOf(c)}: ${e?.message || 'did not go'}`); }
+  }
+  busy.value = '';
+  remindSaid.value = `Reminded ${done}` + (queued ? ` (${queued} wait for tomorrow's sending limit and go by themselves)` : '')
+    + (skipped.length ? `. Skipped: ${skipped.join('; ')}` : '') + (failed.length ? `. Not sent: ${failed.join('; ')}` : '.');
+}
 function pick(c: Card) { waitShown.value = null; openKey.value = openKey.value === c.key ? '' : c.key; actionError.value = ''; noteDraft.value = ''; dsNote.value = ''; ewDraft.value = ''; ewEdit.value = ''; }
 // Their Proofreading Test tries, on a dataset request (Ames 2026-11-10:
 // "access request test edits linked"). The tries name the player by
@@ -884,6 +923,29 @@ const opName = (e: RecentEdit) => {
          </template>
          <span v-if="bulkSaid" class="ah-bulk-said" role="status">{{ bulkSaid }}</span>
        </div>
+       <div v-if="remindOpen" class="ah-remind" role="region" aria-label="Reminder to sign in">
+         <div class="ah-remind-head">
+           <b>Reminder to sign in</b>
+           <span class="ah-quiet">{{ remindDue.length }} {{ remindDue.length === 1 ? 'person' : 'people' }} let in {{ REMIND_DAYS }} or more days ago who {{ remindDue.length === 1 ? 'has' : 'have' }} not signed in. Each gets it once.</span>
+         </div>
+         <template v-if="remindShown">
+           <div class="ah-remind-mail">
+             <div><span class="ah-quiet">To</span> {{ remindShown.to }}<template v-if="remindDue.length > 1">, and each of the others with their own name and email</template></div>
+             <div><span class="ah-quiet">From</span> Amy at Pyr, replies go to support@eyewire.org</div>
+             <div><span class="ah-quiet">Subject</span> {{ remindShown.subject }}</div>
+             <pre class="ah-remind-text">{{ remindShown.text }}</pre>
+           </div>
+           <details class="ah-remind-who"><summary>Who gets it ({{ remindDue.length }})</summary>
+             <ul><li v-for="c in remindDue" :key="'r' + c.key">{{ nameOf(c) }}, {{ emailOf(c) }}, let in {{ day(c.p?.let_in_at ?? null) }}</li></ul>
+           </details>
+         </template>
+         <p v-else-if="busy === 'reminddraft'" class="ah-quiet">Writing the email…</p>
+         <div class="ah-remind-acts">
+           <button type="button" class="ah-btn ah-btn--yes" :disabled="!remindDue.length || busy === 'remind'" @click="sendReminders">{{ busy === 'remind' ? 'Sending…' : `Send to ${remindDue.length}` }}</button>
+           <button type="button" class="ah-btn ah-btn--quiet" :disabled="busy === 'remind'" @click="remindOpen = false">Close</button>
+           <span v-if="remindSaid" class="ah-bulk-said" role="status">{{ remindSaid }}</span>
+         </div>
+       </div>
        <div v-for="g in boardGroups" :key="g.title" class="ah-group">
         <h2 class="ah-group-title"><button type="button" class="ah-fold-btn" :aria-expanded="!folded.has('g:' + g.title)" @click="toggleFold('g:' + g.title)"><span class="ah-fold-mark" aria-hidden="true">{{ folded.has('g:' + g.title) ? '▸' : '▾' }}</span>{{ g.title }}</button></h2>
         <div v-if="!folded.has('g:' + g.title)" class="ah-board">
@@ -891,6 +953,8 @@ const opName = (e: RecentEdit) => {
           <div class="ah-col-head">
             <span class="ah-col-title">{{ col.title }}</span>
             <button v-if="PICKABLE.includes(col.stage) && columnCards(col.stage).length" type="button" class="ah-pick-all" @click="pickColumn(col.stage)">{{ columnCards(col.stage).every(c => picked.has(c.key)) ? 'Clear' : 'Select all' }}</button>
+            <button v-if="col.stage === 'letin' && (remindDue.length || remindOpen)" type="button" class="ah-pick-all" :aria-expanded="remindOpen"
+                    :title="`Email a reminder to sign in to everyone let in ${REMIND_DAYS} or more days ago who has not signed in. You see it before it goes.`" @click="openRemind">Remind {{ remindDue.length }}</button>
             <span class="ah-col-n">{{ inStage(col.stage).length }}</span>
           </div>
           <div class="ah-col-sub">{{ col.sub }}</div>
@@ -914,6 +978,8 @@ const opName = (e: RecentEdit) => {
                 <span v-if="c.p?.ew_name" class="ah-tag">{{ ewShort(c.p) }}</span>
                 <span v-if="c.p && asked[c.p.email] && (col.stage === 'asked' || col.stage === 'later')" class="ah-tag">Asked by email {{ day(asked[c.p.email].at) }}</span>
                 <span v-if="c.p && waitSent[c.p.email] && (col.stage === 'asked' || col.stage === 'emailed' || col.stage === 'later')" class="ah-tag">On the list #{{ waitSent[c.p.email].n }}, sent {{ day(waitSent[c.p.email].at) }}</span>
+                <span v-if="c.p && col.stage === 'letin' && reminded.off[c.p.email]" class="ah-tag">Unsubscribed {{ day(reminded.off[c.p.email].at) }}</span>
+                <span v-else-if="c.p && col.stage === 'letin' && reminded.sent[c.p.email]" class="ah-tag">Reminded {{ day(reminded.sent[c.p.email].at) }}</span>
                 <span v-if="dupesOf(c).length" class="ah-tag ah-tag--dupe">Maybe the same as {{ dupesOf(c)[0].name || dupesOf(c)[0].email }}</span>
                 <span v-if="noteCount(c)" class="ah-tag ah-tag--note">{{ noteCount(c) }} note{{ noteCount(c) === 1 ? '' : 's' }}</span>
               </span>
@@ -1360,6 +1426,12 @@ a.ah-total--link:hover, a.ah-total--link:focus-visible { border-color: rgba(127,
 .ah-bulk { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 10px 12px;
   background: rgba(20,40,74,.97); border: 1px solid rgba(111,182,255,.6); border-radius: 10px; color: #e6f0ff; }
 .ah-bulk-said { color: #bfe3ff; font-size: 13px; }
+.ah-remind { margin-bottom: 12px; padding: 12px 14px; border: 1px solid rgba(140, 190, 255, 0.35); border-radius: 12px; background: rgba(20, 40, 70, 0.6); display: grid; gap: 10px; }
+.ah-remind-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.ah-remind-mail { display: grid; gap: 4px; font-size: 13px; }
+.ah-remind-text { margin: 6px 0 0; padding: 10px 12px; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 system-ui, sans-serif; background: rgba(0, 0, 0, 0.25); border-radius: 8px; }
+.ah-remind-who ul { margin: 6px 0 0; padding-left: 18px; max-height: 30vh; overflow: auto; font-size: 13px; }
+.ah-remind-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ah-card-email { font-size: 12px; color: #a9c4e6; overflow-wrap: anywhere; }
 .ah-card-line { font-size: 12px; color: #8ea3c2; }
 .ah-card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
