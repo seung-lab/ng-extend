@@ -1350,7 +1350,7 @@ export function clearHighlights() {
 // How its clicks work, how far its color reaches, and how far one click
 // colors each way. A color never changed uses the settings from before this,
 // which were one for all. In this browser.
-export type HighlightClickMode = 'two' | 'chain' | 'one' | 'point';
+export type HighlightClickMode = 'two' | 'chain' | 'one' | 'soma' | 'point';
 interface ColorSettings { mode?: HighlightClickMode; reachNm?: number; spotUm?: number; points?: boolean }
 const BY_COLOR_KEY = 'nge_highlight_by_color';
 let byColor: Record<string, ColorSettings> | null = null;
@@ -1386,7 +1386,7 @@ export function highlightPointOn(): boolean {
 }
 export function clickModeOf(key: string): HighlightClickMode {
   const m = colorSettings()[key]?.mode;
-  if (m === 'two' || m === 'chain' || m === 'one' || m === 'point') return m;
+  if (m === 'two' || m === 'chain' || m === 'one' || m === 'soma' || m === 'point') return m;
   if (lesson) return 'two';
   return oneClickHighlight() ? 'one' : chainHighlight() ? 'chain' : 'two';
 }
