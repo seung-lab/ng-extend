@@ -5,6 +5,7 @@
  * "Checked" style layer (stroke_shape.ts keeps them small). The strokes are ordinary annotations, so they save
  * with the view (Save view, autosave, shared links) and survive edits.
  */
+import { meshPath, meshTraceOn } from './mesh_path';
 import { ref } from 'vue';
 import { makeLayer } from 'neuroglancer/layer';
 import { SegmentationUserLayer } from 'neuroglancer/segmentation_user_layer';
@@ -445,8 +446,21 @@ export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stil
   const viewer = viewerOf();
   const layer = currentSegLayer()?.layer;
   if (!(layer instanceof SegmentationUserLayer)) throw new Error('No segmentation layer is open.');
-  refuseTrace();
   if (a.root !== b.root) throw new Error('Those two points are on different cells. Pick both on the same cell.');
+  // Where the server can't trace (MEC), the path is found here, along the
+  // cell's own 3D mesh (toknow, report 717).
+  if (traceOffReason()) {
+    if (!meshTraceOn()) refuseTrace();
+    const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
+    const toNm = (g: number[]) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+    const ptsNm = meshPath(a.root, toNm(a.global), toNm(b.global));
+    if (!stillWanted()) return 0;
+    const src = await strokeSource(style);
+    const mark = newMarkId();
+    addStroke(src, mark, ptsNm.slice(1).map((q, i) => [ptsNm[i], q] as [number[], number[]]), scalesNm, `${style.label}: cell ${a.root}`);
+    setLatestMark(mark);
+    return ptsNm.length;
+  }
   // MEC's server takes minutes over a precise path (Ames 2026-10-24: "1m 34
   // seconds for a short path"). There the cell's branch map comes first: one
   // fetch per cell, then every stretch is worked out here. Without one, the
