@@ -236,7 +236,8 @@ function build(t: HolidayTree) {
   // The lowest first: the order they pop on.
   const order = [...t.hooks].sort((a, b) => b[1] - a[1]);
   list = order.map((hook, i) => ({
-    hook, yaw: Math.sin(i * 12.9898) * 0.7, size: 0.92 + 0.16 * ((i * 0.618) % 1),
+    // a hook's fourth number, where it has one, is its ornament's size as a share of the tree's (a small cell in the forest)
+    hook, yaw: Math.sin(i * 12.9898) * 0.7, size: (0.92 + 0.16 * ((i * 0.618) % 1)) * ((hook as number[])[3] ?? 1),
     swungAt: -1e9, push: 0, dir: 0, shakenAt: 0, note: NOTES[(i * 4) % NOTES.length],
     prop: {mesh: meshes[KINDS[i % KINDS.length]] ?? meshes.snow, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
       glow: [0.02, 0.02, 0.02], rim: [0.1, 0.1, 0.12], shade: 1.05, gloss: 0.9} as NgeProp,
