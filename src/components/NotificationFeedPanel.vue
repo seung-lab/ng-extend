@@ -315,24 +315,9 @@ const awayRange = computed(() => {
 });
 const AWAY_BLOG_URL = 'https://connectome.quest/blog/whats-new/';
 function closeAway() { void backend.markAwayDigestsRead(); }
-/** Opening the bell: the tab with the newest unread notification, or the
- *  tab used last when nothing is unread. It never moves while open. */
-watch(() => props.visible, open => {
-  if (!open || !showFeedTabs.value) return;
-  const tabs: [FeedTab, any[]][] = splitMain.value ? [['mine', mineNotes.value], ['updates', updateNotes.value]] : [['mine', mainNotes.value]];
-  if (showAccessTab.value) tabs.push(['access', accessNotes.value]);
-  if (showAdminTab.value) tabs.push(['admin', adminNotes.value]);
-  if (showEditsTab.value) tabs.push(['edits', editNotes.value]);
-  if (showTriageTab.value) tabs.push(['triage', triageNotes.value]);
-  if (showHuntTab.value) tabs.push(['hunt', huntNotes.value]);
-  let best: FeedTab | null = null, bestAt = '';
-  for (const [tab, list] of tabs) {
-    const n = list.find((x: any) => !isRead(x.id));
-    const at = n ? String(n.send_at || n.created_at || '') : '';
-    if (n && at > bestAt) { best = tab; bestAt = at; }
-  }
-  if (best) feedTab.value = best;
-}, { immediate: true });
+// Opening the bell keeps the tab you clicked last (saved above); it used to
+// jump to the tab with the newest unread note, which was nearly always Admin
+// (Ames 2026-12-08: "notifications should default to my most recent clicked").
 // The feed loads the newest notifications of every kind together, so one tab
 // could show only two or three while triage alerts took the rest (Ames
 // 2026-10-21: "this should load more than 2"). While the panel is open, the
