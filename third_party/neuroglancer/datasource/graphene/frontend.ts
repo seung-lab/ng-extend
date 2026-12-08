@@ -1163,6 +1163,11 @@ class GraphConnection extends SegmentationGraphSourceConnection {
 
     const findPathGroup = makeColoredAnnotationState(layer, loadedSubsource, "findpath", WHITE_COLOR, false);
     this.findPathAnnotationState = findPathGroup;
+    // nge: Find Path's two points as Pyr gems in 3D, bigger, and drawn over
+    // the cell with its route, so they are easy to find (Ames 2026-12-08).
+    findPathGroup.displayState.ngeMarker.value = 'pyr';
+    findPathGroup.displayState.ngeSize.value = 1.8;
+    findPathGroup.displayState.ngeOnTop.value = true;
     findPathGroup.source.childDeleted.add(annotationId => {
       if (findPathState.source.value?.annotationReference?.id === annotationId) {
         findPathState.source.value = undefined;
