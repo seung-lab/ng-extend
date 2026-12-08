@@ -196,3 +196,31 @@ test('the row reminder: Ames once, when worked rows near what Pyr reads',async()
 test('the reviewers are Celia D and M Sorek (Marissa)',()=>{
  assert.deepEqual(review.REVIEWERS.map(r=>r.name),['Celia D','M Sorek']);
 });
+test("a new player's Cilia Quest 2 submit: Celia's bell at once, never twice for the same cell",async()=>{
+ const notes=[];
+ const sb=async(path,init)=>{
+  if(path.startsWith('notifications?')){const t=decodeURIComponent((path.match(/title=eq\.([^&]+)/)||[])[1]||'');return notes.filter(n=>path.includes('target_id=eq.'+n.target_id)&&n.title===t);}
+  if(path==='notifications'){const r=JSON.parse(init.body);notes.push(r);return [r];}
+  throw new Error('unexpected '+path);
+ };
+ const me={id:'u9',display_name:'Lucid *Cupcake*',username:'lc'};
+ const input={quest:'retina_cilia_v2',action:'quest_submit',index:'F9011',status:'Cilium annotated',splitMerged:'Split',
+  link:'https://example.org/#!view',notes:'not sure [click](https://evil.example) about C2',
+  checks:[{correct:'Yes',is:'The basal body'},{correct:'No',is:''}]};
+ const out=await review.notifyNewSubmit({sb,input,me});
+ assert.equal(out.sent,1);
+ assert.equal(notes.length,1);
+ assert.equal(notes[0].target_id,review.REVIEWERS[0].id,'Celia only');
+ assert.equal(notes[0].title,'📝 New player Cilia Quest 2: Lucid Cupcake, cell F9011');
+ assert.match(notes[0].body,/\*\*Lucid Cupcake\*\* is new to Cilia Quest 2 and just sent cell \*\*F9011\*\*/);
+ assert.match(notes[0].body,/Status: \*\*Cilium annotated\*\* \(Split\)/);
+ assert.match(notes[0].body,/Centriole 1: Basal body\nCentriole 2: Not a centriole/);
+ assert.match(notes[0].body,/> not sure \[click\]/,'their notes are quoted');
+ assert.match(notes[0].body,/\[Open their view\]\(https:\/\/example\.org\/#!view\)/);
+ assert.match(notes[0].body,/\[Open the quest sheet\]\(https:\/\/docs\.google\.com\/spreadsheets\/d\/1PIhK/);
+ assert.ok(!/[–—]/.test(notes[0].title+notes[0].body),'no en or em dashes');
+ assert.equal((await review.notifyNewSubmit({sb,input,me})).sent,0,'the same cell again is not told twice');
+ assert.equal((await review.notifyNewSubmit({sb,input:{...input,index:'F1',link:'javascript:alert(1)'},me})).sent,1);
+ assert.ok(!notes[1].body.includes('javascript:'),'only an https link is shown');
+ assert.equal((await review.notifyNewSubmit({sb,input,me:{id:review.REVIEWERS[0].id,display_name:'Celia D'}})).sent,0,"not for the reviewer's own cell");
+});
