@@ -21,7 +21,7 @@ import {setNgeLantern, type NgeLantern} from 'neuroglancer/mesh/nge_lantern';
 import {latestDescendants} from '../widgets/pcg_service';
 import {useUserPreferencesStore} from '../store';
 import {setStatedColor} from '../widgets/widget_utils';
-import {baublesUp, hanukkahNight, holidaySeason} from './season';
+import {baublesUp, hanukkahNight, holidaySeason, springFestival} from './season';
 import {aimOrnaments, hideOrnaments, onOrnamentShaken, showOrnaments, sway} from './ornaments';
 import {puffAt, snowOn, snowTurned} from './snow';
 import {BIG_TREE, FLY_TREE, MENORAH_TREE, SANDBOX_TREE, segKey, TREES, type HolidayTree} from './holiday_trees';
@@ -58,6 +58,9 @@ const RAINBOW: [number, number, number][] = [
   [1, 0.5, 0.18],     // orange
   [0.74, 0.45, 1],    // purple
 ];
+/** Spring Festival: the string in red and gold, and the cell the pink of plum blossom. */
+const FESTIVAL: [number, number, number][] = [[1, 0.2, 0.16], [1, 0.74, 0.25], [1, 0.2, 0.16]];
+const BLOSSOM = 0xf59ac0;
 function whiteLights(): boolean {
   try { return useUserPreferencesStore().prefs.whiteLights === true; } catch { return false; }
 }
@@ -278,7 +281,7 @@ function cellOnScreen(): {ml: any, seg: any, tree: HolidayTree} | null {
       if (!wanted.has(id)) continue;
       if (!painted.has(id)) {
         painted.add(id);
-        try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(tree.colors?.[id] ?? tree.color)); } catch { /* color stays */ }
+        try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(tree.colors?.[id] ?? (springFestival() ? BLOSSOM : tree.color))); } catch { /* color stays */ }
       }
       if (tree.colors) { found ??= {ml, seg: s, tree}; continue; }   // every id of it takes its color
       return {ml, seg: s, tree};
@@ -349,7 +352,7 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
     bs[i] = BULB_NM * 1.7;
     hp.set(c, i * 6); hp.set(c, i * 6 + 3);
     if (!white) {
-      const c = RAINBOW[turn % RAINBOW.length];
+      const colors = springFestival() ? FESTIVAL : RAINBOW, c = colors[turn % colors.length];
       // a colored bulb: its core a little paler, its glow the full color
       bc.set([0, 1, 2].map(k => (0.75 * c[k] + 0.25) * b * CORE).concat(1), i * 4);
       hc.set([0, 1, 2].map(k => c[k] * b * HALO * 1.1).concat(1), i * 8);
@@ -540,7 +543,7 @@ function takeDown() {
 }
 function check() {
   if (document.hidden || !viewer) return;
-  const cell = holidaySeason() && !lightsHidden() ? cellOnScreen() : null;
+  const cell = (holidaySeason() || springFestival()) && !lightsHidden() ? cellOnScreen() : null;
   // From one decorated cell to the other: the first one's things come down.
   if (showing && cell && cell.tree !== shownTree) takeDown();
   // The neuron first, then its lights.
@@ -584,7 +587,7 @@ function check() {
     const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (calm) stringAt -= STRING_IN_MS * 2;
     if (!raf) raf = requestAnimationFrame(stringFrame);
-    if (baublesUp() && cell.tree.hooks.length) showOrnaments(viewer, per, STRING_IN_MS + 200, cell.tree);
+    if ((baublesUp() || springFestival()) && cell.tree.hooks.length) showOrnaments(viewer, per, STRING_IN_MS + 200, cell.tree);
   } else {
     takeDown();
   }

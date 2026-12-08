@@ -83,6 +83,23 @@ export function snowSeason(now = seasonToday()): boolean {
   return holidaySeason(now) && (now.getMonth() === 0 || now.getDate() >= 25);
 }
 
+/** Spring Festival (Lunar New Year), by year: New Year's Day and the Lantern
+ *  Festival, the fifteenth day, each [month (0 = January), day]. 2027 is the
+ *  Year of the Goat (a player's idea, toknow, 2026-12-08). */
+const SPRING_FESTIVAL: Record<number, [[number, number], [number, number]]> = {
+  2027: [[1, 6], [1, 20]],
+};
+/** Spring Festival: New Year's Eve through the Lantern Festival. The lit
+ *  neuron wears red lanterns in place of ornaments (src/util/ornaments.ts). */
+export function springFestival(now = seasonToday()): boolean {
+  // TEST SERVER ONLY (claude/spring-festival-e06ffb): lanterns every day so Ames can see them early.
+  if (location.hostname.startsWith('claude-spring-festival-e06ffb-dot-')) return true;
+  const d = SPRING_FESTIVAL[now.getFullYear()];
+  if (!d) return false;
+  const y = now.getFullYear(), t = now.getTime();
+  return t >= dayStart(y, d[0][0], d[0][1] - 1) && t < dayStart(y, d[1][0], d[1][1] + 1);
+}
+
 /** The first evening of Hanukkah, by year: [month (0 = January), day]. */
 const HANUKKAH: Record<number, [number, number]> = {
   2025: [11, 14], 2026: [11, 4], 2027: [11, 24], 2028: [11, 12], 2029: [11, 1], 2030: [11, 20],

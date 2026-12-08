@@ -20,6 +20,7 @@ import {mat4} from 'neuroglancer/util/geom';
 import {cameraAxes} from './starship';
 import {loadGlbModel} from './glb';
 import type {HolidayTree} from './holiday_trees';
+import {springFestival} from './season';
 
 type V3 = [number, number, number];
 const GROUP = 'ornaments';
@@ -42,6 +43,7 @@ const PALETTES: Record<string, Palette> = {
   emerald: {body: ['#0f8f3a', '#0c7a31', '#17a648', '#0a6a2a'], trim: GOLD, metal: GOLD, thread: '#e8c35a'},
   ruby: {body: ['#d81f36', '#bd172d', '#ee3a4d', '#a31026'], trim: GOLD, metal: GOLD, thread: '#e8c35a'},
   violet: {body: ['#7a36d8', '#6929c0', '#9150ee', '#5a1fa8'], trim: GOLD, metal: GOLD, thread: '#e8c35a'},
+  lantern: {body: ['#e8242c', '#d0161f', '#f4403f', '#bd0f1a'], trim: GOLD, metal: GOLD, thread: '#e8c35a'},
   snow: {body: ['#12a6f5', '#0b8fe0', '#31bdff', '#0a7ccb'], trim: ['#ffffff', '#f1f8ff', '#ffffff', '#e6f2ff'], metal: SILVER, thread: '#dfe6f5'},
 };
 /** Slots in the color strip: four body, four trim, four metal, the thread. */
@@ -197,6 +199,44 @@ function dropMesh(p: Palette): NgePropMesh {
   return b.mesh(strip(p));
 }
 
+/** A red lantern for Spring Festival (toknow's idea, 2026-12-08): a round red
+ *  body with gold ribs, a gold cap above and below, and a tassel. */
+function lanternMesh(p: Palette): NgePropMesh {
+  const b = new Builder();
+  hanger(b, -0.2, -0.275, 0.1, 0.125, 6);
+  const cy = -0.52, RX = 0.3, RY = 0.27, S = 12, K = 6, open = 0.42;
+  const on = (k: number, a: number, lift = 1): V3 => {
+    const phi = open + (Math.PI - 2 * open) * k / K;
+    return [RX * lift * Math.sin(phi) * Math.cos(a), cy + RY * Math.cos(phi), RX * lift * Math.sin(phi) * Math.sin(a)];
+  };
+  const from = (...ps: V3[]): V3 => [ps.reduce((s, q) => s + q[0], 0), ps.reduce((s, q) => s + q[1] - cy, 0) * 0.6, ps.reduce((s, q) => s + q[2], 0)];
+  for (let k = 0; k < K; k++) for (let i = 0; i < S; i++) {
+    const a = i / S * TURN, c = (i + 1) / S * TURN;
+    const q = [on(k, a), on(k, c), on(k + 1, c), on(k + 1, a)];
+    b.quad(q[0], q[1], q[2], q[3], BODY, from(...q));
+    // a gold rib down each corner, standing a little proud
+    const w = 0.04, r = [on(k, a - w, 1.035), on(k, a + w, 1.035), on(k + 1, a + w, 1.035), on(k + 1, a - w, 1.035)];
+    b.quad(r[0], r[1], r[2], r[3], TRIM, from(...r));
+  }
+  // the foot: a gold band, closed below
+  const top = cy - RY * Math.cos(open) + 0.012, foot = top - 0.065, rf = 0.115, n = 10;
+  for (let i = 0; i < n; i++) {
+    const u = at(rf, top, i / n * TURN), v = at(rf, top, (i + 1) / n * TURN), x = at(rf, foot, (i + 1) / n * TURN), y = at(rf, foot, i / n * TURN);
+    b.quad(u, v, x, y, METAL, outward(u, v));
+    b.shade([0, foot, 0], y, x, METAL, [0, -1, 0]);
+  }
+  // the tassel: a gold knot, then red threads spreading to the bottom
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * TURN, c = (i + 1) / 6 * TURN;
+    const u = at(0.035, foot, a), v = at(0.035, foot, c), x = at(0.035, foot - 0.045, c), y = at(0.035, foot - 0.045, a);
+    b.quad(u, v, x, y, TRIM, outward(u, v));
+    const e = at(0.07, -1, c + 0.26), f = at(0.07, -1, a + 0.26);
+    b.quad(y, x, e, f, BODY, outward(y, x));
+    b.shade([0, -1, 0], f, e, BODY, [0, -1, 0]);
+  }
+  return b.mesh(strip(p));
+}
+
 /* ── hanging them ───────────────────────────────────────────────────────── */
 interface Ornament {
   /** nm */
@@ -232,16 +272,23 @@ function build(t: HolidayTree) {
   if (tree === t && builtHooks === t.hooks) return;
   tree = t; builtHooks = t.hooks;
   const meshes: Record<string, NgePropMesh> = {};
-  for (const k of Object.keys(PALETTES)) meshes[k] = k === 'snow' ? dropMesh(PALETTES[k]) : baubleMesh(PALETTES[k]);
+  // Spring Festival: every hook holds a red lantern, lit from inside.
+  const festival = springFestival();
+  if (festival) meshes.lantern = lanternMesh(PALETTES.lantern);
+  else for (const k of Object.keys(PALETTES)) if (k !== 'lantern') meshes[k] = k === 'snow' ? dropMesh(PALETTES[k]) : baubleMesh(PALETTES[k]);
   // The lowest first: the order they pop on.
   const order = [...t.hooks].sort((a, b) => b[1] - a[1]);
   list = order.map((hook, i) => ({
     // a hook's fourth number, where it has one, is its ornament's size as a share of the tree's (a small cell in the forest)
-    hook, yaw: Math.sin(i * 12.9898) * 0.7, size: (0.92 + 0.16 * ((i * 0.618) % 1)) * ((hook as number[])[3] ?? 1),
+    hook, yaw: Math.sin(i * 12.9898) * 0.7, size: (0.92 + 0.16 * ((i * 0.618) % 1)) * ((hook as number[])[3] ?? 1) * (festival ? 1.35 : 1),
     swungAt: -1e9, push: 0, dir: 0, shakenAt: 0, note: NOTES[(i * 4) % NOTES.length],
-    prop: {mesh: meshes[KINDS[i % KINDS.length]] ?? meshes.snow, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
-      glow: [0.02, 0.02, 0.02], rim: [0.1, 0.1, 0.12], shade: 1.05, gloss: 0.9} as NgeProp,
+    prop: festival
+      ? {mesh: meshes.lantern, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
+        glow: [0.3, 0.07, 0.04], rim: [0.5, 0.26, 0.1], shade: 1.1, gloss: 0.35} as NgeProp
+      : {mesh: meshes[KINDS[i % KINDS.length]] ?? meshes.snow, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
+        glow: [0.02, 0.02, 0.02], rim: [0.1, 0.1, 0.12], shade: 1.05, gloss: 0.9} as NgeProp,
   }));
+  if (festival) return;
   // The icicles: a drop stands in for one until the model comes (it is asked
   // for as the string starts to light, so it is nearly always here first).
   icicle ??= loadGlbModel('holidays/icicle.glb').then(mesh => {

@@ -24,7 +24,7 @@
  */
 import {setNgeMeshSnow} from 'neuroglancer/mesh/nge_snow';
 import {useUserPreferencesStore} from '../store';
-import {snowSeason} from './season';
+import {snowSeason, springFestival} from './season';
 import {jostle, setOrnamentSnow} from './ornaments';
 import type {HolidayTree} from './holiday_trees';
 
@@ -373,7 +373,7 @@ function onMouse(e: PointerEvent) {
 export function snowOn(v: any, cell: {key: string; tree: HolidayTree; per: [number, number, number] | null} | null) {
   viewer = v;
   const key = cell?.key ?? null;
-  const want = key !== null && snowSeason() && !snowHidden();
+  const want = key !== null && snowSeason() && !springFestival() && !snowHidden();
   if (cell) {
     per = cell.per;
     if (cell.tree !== tree) { tree = cell.tree; amount = 0; reached = false; for (const s of sheets) s.flakes = []; }
