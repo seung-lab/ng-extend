@@ -1380,8 +1380,11 @@ export function clearHighlights() {
 // How its clicks work, how far its color reaches, and how far one click
 // colors each way. A color never changed uses the settings from before this,
 // which were one for all. In this browser.
-export type HighlightClickMode = 'two' | 'chain' | 'one' | 'soma' | 'beyond' | 'point';
-interface ColorSettings { mode?: HighlightClickMode; reachNm?: number; spotUm?: number; points?: boolean }
+export type HighlightClickMode = 'two' | 'chain' | 'one' | 'point';
+/** What One click does (Ames 2026-12-08: To soma and Beyond "under one click
+ *  with a toggle"): color around the click, back to the soma, or beyond it. */
+export type OneClickWay = 'around' | 'toward' | 'away';
+interface ColorSettings { mode?: HighlightClickMode; oneWay?: OneClickWay; reachNm?: number; spotUm?: number; points?: boolean }
 const BY_COLOR_KEY = 'nge_highlight_by_color';
 let byColor: Record<string, ColorSettings> | null = null;
 /** Set while a tutorial teaches Highlight: every color starts plain, so the
@@ -1416,11 +1419,17 @@ export function highlightPointOn(): boolean {
 }
 export function clickModeOf(key: string): HighlightClickMode {
   const m = colorSettings()[key]?.mode;
-  if (m === 'two' || m === 'chain' || m === 'one' || m === 'soma' || m === 'beyond' || m === 'point') return m;
+  if (m === 'two' || m === 'chain' || m === 'one' || m === 'point') return m;
+  if ((m as string) === 'soma' || (m as string) === 'beyond') return 'one';   // a test build's Click choices
   if (lesson) return 'two';
   return oneClickHighlight() ? 'one' : chainHighlight() ? 'chain' : 'two';
 }
 export function setClickModeOf(key: string, mode: HighlightClickMode) { saveColorSetting(key, { mode }); }
+export function oneWayOf(key: string): OneClickWay {
+  const w = colorSettings()[key]?.oneWay;
+  return w === 'toward' || w === 'away' ? w : 'around';
+}
+export function setOneWayOf(key: string, oneWay: OneClickWay) { saveColorSetting(key, { oneWay }); }
 /** How far from the path this color's tint reaches, in nanometres. */
 export function reachNmOf(key: string): number {
   const v = Number(colorSettings()[key]?.reachNm);
