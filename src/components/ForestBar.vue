@@ -11,7 +11,7 @@
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { FOREST_FIRST, FOREST_LAST, forestAll, forestCells, forestFocus, forestNotYet, forestToday } from '../util/forest';
-import { forestFly } from '../util/neuron_lights';
+import { forestFly, forestLightsOn, toggleForestLights } from '../util/neuron_lights';
 import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
 
 const arrived = ref(false);
@@ -100,6 +100,11 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
                 :title="forestMusicOn ? 'Music on: Microscopic Frost. Press to turn it off' : 'Music off. Press to turn it on'" :aria-label="forestMusicOn ? 'Turn the music off' : 'Turn the music on'" @click="toggleForestMusic">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><circle cx="4.2" cy="12.2" r="1.9" fill="currentColor" /><circle cx="11.2" cy="10.4" r="1.9" fill="currentColor" /></svg>
         </button>
+        <!-- the cells' lights off and on, to see them plain (toknow, report 715) -->
+        <button type="button" class="nge-forest-fold nge-forest-music nge-forest-lights" :class="{ 'nge-forest-music--off': !forestLightsOn }" :aria-pressed="forestLightsOn"
+                :title="forestLightsOn ? 'Lights off: see the cells plain' : 'Lights on'" :aria-label="forestLightsOn ? 'Turn the lights off' : 'Turn the lights on'" @click="toggleForestLights">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.6a4.2 4.2 0 0 0-2.4 7.6c.5.4.8.9.8 1.5v.6h3.2v-.6c0-.6.3-1.1.8-1.5A4.2 4.2 0 0 0 8 1.6Z" :fill="forestLightsOn ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /><path d="M6.3 13.2h3.4M6.8 14.8h2.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
+        </button>
         <button type="button" class="nge-forest-share" :title="forestFocus ? `Copy a link to December ${forestFocus.day}. Anyone can open it, with no account` : 'Copy a link to the forest. Anyone can open it, with no account'" @click="copyLink">
           <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6.6 9.4a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-.9.9M9.4 6.6a3 3 0 0 0-4.2 0L2.9 8.9a3 3 0 0 0 4.2 4.2l.9-.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
           {{ copied ? 'Link copied' : 'Copy link' }}
@@ -146,6 +151,7 @@ body.nge-mobile .nge-forest-bar { bottom: calc(66px + env(safe-area-inset-bottom
 .nge-forest-gap { height: 0.7em; }
 .nge-forest-bar .nge-forest-music { color: #bfe6ff; margin-right: -0.4em; }
 .nge-forest-bar .nge-forest-music--off { color: rgba(159, 208, 255, 0.45); }
+.nge-forest-bar .nge-forest-lights:not(.nge-forest-music--off) { color: #ffd76a; }
 /* Only the fold arrow turns over; the music note shares its button style and
    was flipping with it, as the later rule won (synapse123, report 720). */
 .nge-forest-bar--folded .nge-forest-fold:not(.nge-forest-music) svg { transform: rotate(180deg); }
