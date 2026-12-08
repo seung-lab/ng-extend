@@ -310,6 +310,55 @@ async function digest({api, sb, questKey = 'retina_cilia', to = REVIEWERS, dryRu
   return {answered: answered.length, newcomers: newcomers.length, sent};
 }
 
+// ── A new player's Cilia Quest 2, at once (Ames 2026-12-08) ───────────────
+// "every time a new(ish) player submits their cq2 it notifies celia ... so
+// they don't have to wait a day". One bell note to Celia for each submit that
+// is among the player's first quests (sheet-policy isNewPlayerSubmit). The
+// same cell sent again within a day is not told twice. Everything the player
+// typed is quoted and capped; their link is shown only if it is one https link.
+const NEW_SUBMIT_TO = Object.freeze([REVIEWERS[0]]);
+const NEW_SUBMIT_TITLE = '📝 New player Cilia Quest 2';
+const ROLE_WORDS = {'The basal body': 'Basal body', 'The daughter centriole': 'Daughter centriole', 'unsure': 'Unsure'};
+const plain = (v, n) => cap(String(v ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/[*_`\[\]()<>|\\]/g, '').trim(), n);
+function checkWords(c) {
+  if (!c || typeof c !== 'object') return '';
+  if (c.correct === 'No') return 'Not a centriole';
+  if (c.correct === 'unsure') return 'Unsure';
+  return c.correct === 'Yes' ? (ROLE_WORDS[c.is] || 'A centriole') : '';
+}
+function newSubmitNotice(input, me, sheetUrl) {
+  const who = plain(me && (me.display_name || me.username), 60) || 'A player';
+  const cell = plain(input.index, 30) || 'a cell';
+  const lines = [`**${who}** is new to Cilia Quest 2 and just sent cell **${cell}**.`, ''];
+  const status = plain(input.status, 80);
+  if (status) lines.push(`Status: **${status}**${input.splitMerged ? ` (${plain(input.splitMerged, 20)})` : ''}`);
+  (Array.isArray(input.checks) ? input.checks.slice(0, 2) : []).forEach((c, i) => { const w = checkWords(c); if (w) lines.push(`Centriole ${i + 1}: ${w}`); });
+  const notes = String(input.notes ?? '').trim();
+  if (notes) lines.push('', 'Their notes:', quote(cap(notes, 600)));
+  lines.push('');
+  if (isLink(input.link)) lines.push(`[Open their view](${input.link})`);
+  lines.push(`[Open the quest sheet](${sheetUrl})`);
+  return {title: cap(`${NEW_SUBMIT_TITLE}: ${who}, cell ${cell}`, 120), body: lines.join('\n')};
+}
+async function notifyNewSubmit({sb, input, me, questKey = 'retina_cilia_v2', to = NEW_SUBMIT_TO, now = () => new Date().toISOString()}) {
+  const quest = QUESTS[questKey];
+  if (!quest) fail(400, 'There is no such quest.');
+  const notice = newSubmitNotice(input, me, `https://docs.google.com/spreadsheets/d/${quest.id}/edit#gid=${quest.gid}`);
+  const since = new Date(Date.now() - 864e5).toISOString();
+  let sent = 0;
+  for (const r of to) {
+    if (me && r.id === me.id) continue;  // a reviewer's own cell
+    const dup = await sb(`notifications?target_type=eq.user&target_id=eq.${encodeURIComponent(r.id)}&title=eq.${encodeURIComponent(notice.title)}&created_at=gte.${since}&select=id&limit=1`);
+    if (Array.isArray(dup) && dup.length) continue;
+    await sb('notifications', {method: 'POST', body: JSON.stringify({
+      title: notice.title, body: notice.body, image_url: IMAGE, thumbnail_url: IMAGE,
+      target_type: 'user', target_id: r.id, send_at: now(), created_by: null,
+    })});
+    sent++;
+  }
+  return {sent, notice};
+}
+
 // ── The sheet row reminder (Ames 2026-11-06: "remind me to update the sheet
 // when we get close") ─────────────────────────────────────────────────────
 // The game reads the quest tab's first READ_ROWS rows (sheet-sync.js
@@ -351,5 +400,5 @@ async function rowsReminder({api, sb, questKey = 'retina_cilia', now = () => new
   return {last, sent: true};
 }
 
-module.exports = {rowsReminder, lastWorkedRow, WARN_ROW,STATUS, REVIEW_COLUMNS, TITLE_START, reviewHeader, rowView, reviewNotice, segmentOfNotice, playerFor,
+module.exports = {newSubmitNotice, notifyNewSubmit, rowsReminder, lastWorkedRow, WARN_ROW,STATUS, REVIEW_COLUMNS, TITLE_START, reviewHeader, rowView, reviewNotice, segmentOfNotice, playerFor,
   replyValues, check, get, reply, findRows, REVIEWERS, DIGEST_TITLE, digestNotice, digest};

@@ -3166,8 +3166,14 @@ exports.ewSheetSync = onRequest(
     // The sheet knows a row's owner by name alone, so the name has to be this
     // player's and nobody else's (name-owner.js; security review 2026-11-13).
     { const {ownsName,SHARED_NAME}=require('./name-owner'); if(!(await ownsName(sb,me))) throw ewErr(409,SHARED_NAME); }
-    const done=await syncQuest(input,me,admin.applicationDefault());
+    const {newPlayer,...done}=await syncQuest(input,me,admin.applicationDefault());
     questMirrorAt[input.quest]=0;  // the next list copies this write
+    // A new player's Cilia Quest 2 goes to Celia's bell at once (Ames
+    // 2026-12-08: "so they don't have to wait a day"). Never fails the submit.
+    if(newPlayer && input.action==='quest_submit' && input.quest==='retina_cilia_v2') {
+      try { await require('./quest-review').notifyNewSubmit({sb,input,me}); }
+      catch(e) { console.warn("[ewSheetSync] new player note",String(e&&e.message||e).slice(0,200)); }
+    }
     // A submit is what moves the Quests leaderboard, which reads only the
     // copy (Ames 2026-11-06), so the copy takes it now, not at the next list.
     if(input.action==='quest_submit') {

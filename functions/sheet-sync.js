@@ -252,7 +252,8 @@ async function syncQuest(input,me,credential,api=(path,init)=>sheetsApi(credenti
   } catch(e) { gridCache.delete(wroteTo.key); listCache.delete(input.quest); throw e; }
   keepWrites(wroteTo.key,wroteTo.title,plan);
   listCache.delete(input.quest);  // the next list is made again from the kept grids
-  return {ok:true,updated:plan.data.length+plan.userEnteredData.length};
+  // newPlayer: for the reviewer's note on a new player's submit (index.js).
+  return {ok:true,updated:plan.data.length+plan.userEnteredData.length,...(newPlayer?{newPlayer:true}:{})};
 }
 /** Tests start from nothing kept. */
 function forgetQuestReads() { listCache.clear(); gridCache.clear(); layoutCache.clear(); tabCache.clear(); }
