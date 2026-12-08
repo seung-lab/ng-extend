@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-08T18:41:12Z",
+      "title": "The Training Sim always opens on the Sandbox",
+      "items": [
+        "Pressing Play right after a tutorial now takes you to the Sandbox itself, so no extra cells from the tutorial show up beside your Training Sim cell.",
+        "A hint's gold piece and pin no longer stay behind after you refresh the page."
+      ]
+    },
+    {
       "at": "2026-12-08T18:26:00Z",
       "title": "Your first 10 Cilia Quests get an expert review",
       "items": [
