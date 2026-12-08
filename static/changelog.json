@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-08T23:14:30Z",
+      "title": "Shared views open, and The Big Tree opens in a new tab",
+      "items": [
+        "An Open view link in chat now opens even when a word was typed straight after it with no space.",
+        "The Big Tree in the holiday lights card now opens in a new tab, like the other tiles, so the cells you were working on stay where they were."
+      ]
+    },
+    {
       "at": "2026-12-08T22:24:00Z",
       "title": "Find Path and Color the axon on MEC",
       "items": [
