@@ -1909,6 +1909,10 @@ function padRank(rank: number): string {
    "these buttons have different styling"). */
 .nge-notif-digest { white-space: nowrap; padding: 7px 10px; min-height: 30px; border-radius: 8px; border: 1px solid rgba(74, 158, 255, 0.45); background: rgba(74, 158, 255, 0.08);
   color: #8cc4ff; font-size: 12.5px; font-weight: 600; line-height: 1; cursor: pointer; }
+/* Today in Pyr filters the feed, the other two act on the notes, so it
+   stands apart on the far right (Ames 2026-12-08). */
+.nge-notif-topbar-actions { flex-grow: 1; }
+.nge-notif-digest { order: 9; margin-left: auto; }
 .nge-notif-digest:hover { color: #fff; border-color: rgba(143, 214, 255, 0.7); }
 .nge-notif-digest--off { color: #ffd35a; border-color: rgba(255, 211, 90, 0.5); background: rgba(255, 211, 90, 0.08); }
 
