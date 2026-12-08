@@ -286,14 +286,15 @@ const showAdminGroup = computed(() => ADMIN_SIDES.some(sideShown));
 const onAdminGroup = computed(() => isAdminSide(feedTab.value));
 const showAdminSwitch = computed(() => onAdminGroup.value && ADMIN_SIDES.filter(sideShown).length > 1);
 const adminGroupUnread = computed(() => unreadIn(accessNotes.value) + unreadIn(adminNotes.value) + unreadIn(editNotes.value) + unreadIn(triageNotes.value) + (huntOn.value ? unreadIn(huntNotes.value) : 0));
-let lastAdminSide: AdminSide = isAdminSide(feedTab.value) ? feedTab.value : 'admin';
-watch(feedTab, t => { if (isAdminSide(t)) lastAdminSide = t; });
-/** The Admin tab opens on the side with the newest unread note, else the side
- *  used last, else whichever side has notes. */
+// The Admin side used last is kept across reloads, like the tab itself.
+const SIDE_KEY = 'nge-notif-admin-side';
+let lastAdminSide: AdminSide = isAdminSide(feedTab.value) ? feedTab.value
+  : (() => { try { const t = localStorage.getItem(SIDE_KEY) as FeedTab | null; return t && isAdminSide(t) ? t : 'admin'; } catch { return 'admin'; } })();
+watch(feedTab, t => { if (isAdminSide(t)) { lastAdminSide = t; try { localStorage.setItem(SIDE_KEY, t); } catch { /* private mode */ } } });
+/** The Admin tab opens on the side used last, else whichever side has notes
+ *  (Ames 2026-12-08: the one you clicked last, not the newest unread). */
 function openAdminGroup() {
-  const newest = (list: any[]) => { const n = list.find(x => !isRead(x.id)); return n ? String(n.send_at || n.created_at || '') : ''; };
-  let side: AdminSide = lastAdminSide, best = '';
-  for (const t of ADMIN_SIDES) { const at = sideShown(t) ? newest(sideNotes(t)) : ''; if (at > best) { best = at; side = t; } }
+  let side: AdminSide = lastAdminSide;
   if (!sideShown(side)) side = ADMIN_SIDES.find(sideShown) || 'admin';
   feedTab.value = side;
 }
