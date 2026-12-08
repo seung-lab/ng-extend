@@ -22,7 +22,7 @@
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { MENORAH_VIEW } from '../util/neuron_lights';
-import { hanukkahNight, hanukkahNow } from '../util/season';
+import { hanukkahNight, hanukkahNow, springFestival } from '../util/season';
 import { FOREST_VIEW, forestCells, forestFocus } from '../util/forest';
 import { forestStays } from '../util/neuron_lights';
 import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
@@ -71,7 +71,13 @@ const rows = computed<Row[]>(() => {
 /** The forest cell's source, from the science-reviewed list (Ames 2026-12-07). */
 const source = computed(() => FOREST_VIEW ? forestFocus.value?.src ?? null : null);
 const head = computed(() => FOREST_VIEW && !forestFocus.value ? 'Forest scan' : 'Cell scan');
-const greeting = MENORAH_VIEW ? 'Happy Hanukkah' : 'Happy Holidays';
+/** Spring Festival: the card is dressed as a couplet on a door (Ames 2026-12-08: "need the UI box to be like a
+ *  couplet"; couplets were toknow's idea): a red strip down each side and one across the top, gold characters.
+ *  The first line hangs on the right, as on a door. A common pair, to be checked by toknow before it goes live:
+ *  "Smooth sailing, every year a good one" and "All as you wish, every step higher", under "Lucky stars shine on high". */
+const festival = springFestival() && !MENORAH_VIEW && !FOREST_VIEW;
+const COUPLET = { top: '吉星高照', first: '一帆风顺年年好', second: '万事如意步步高' };
+const greeting = MENORAH_VIEW ? 'Happy Hanukkah' : festival ? 'Happy Spring Festival' : 'Happy Holidays';
 
 // Bottom left: who it is from, and where to go next (Ames 2026-12-04).
 const credit = FOREST_VIEW
@@ -149,9 +155,14 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
 
 <template>
   <teleport to="body">
-    <section v-if="shown" ref="cardEl" class="ng-extend nge-tree-info nge-intro--in" :class="{ 'nge-tree-info--held': held }" aria-label="About this cell"
+    <section v-if="shown" ref="cardEl" class="ng-extend nge-tree-info nge-intro--in" :class="{ 'nge-tree-info--held': held, 'nge-tree-info--couplet': festival }" aria-label="About this cell"
              :style="pos ? { left: pos.x + 'px', top: pos.y + 'px', right: 'auto' } : undefined">
       <span class="nge-intro-plate-bg"></span><span ref="frameEl" class="nge-frame-host"></span><span class="nge-intro-ring"></span><span class="nge-intro-scan"></span>
+      <template v-if="festival">
+        <span class="nge-couplet-top" lang="zh-Hans" title="Lucky stars shine on high">{{ COUPLET.top }}</span>
+        <span class="nge-couplet-side nge-couplet-side--first" lang="zh-Hans" title="Smooth sailing, every year a good one">{{ COUPLET.first }}</span>
+        <span class="nge-couplet-side nge-couplet-side--second" lang="zh-Hans" title="All as you wish, every step higher">{{ COUPLET.second }}</span>
+      </template>
       <div class="nge-intro-head" title="Drag to move this card" @pointerdown="dragStart" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragEnd"><span class="nge-intro-dot"></span>{{ head }}
         <button class="nge-tree-info-x" type="button" aria-label="Close" @click="shown = false">
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -223,6 +234,24 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
   animation: nge-tree-info-row 420ms ease-out both; animation-delay: calc(960ms + var(--i) * 140ms); }
 .nge-tree-info-rows dd span { display: block; }
 @keyframes nge-tree-info-row { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
+/* Spring Festival: a couplet on a door. Red paper strips with gold characters down both sides and across the top;
+   the words about the cell are the door between them. */
+.nge-tree-info--couplet { width: 24.5em; padding: 5em 4.7em 1.9em; border-radius: 0.5em; overflow: hidden;
+  background: linear-gradient(180deg, rgba(64, 10, 18, 0.9), rgba(34, 6, 12, 0.92)); box-shadow: inset 0 0 0 1px rgba(255, 206, 110, 0.4), 0 0 2.4em rgba(255, 70, 50, 0.22); }
+.nge-tree-info--couplet .nge-intro-plate-bg, .nge-tree-info--couplet .nge-frame-host, .nge-tree-info--couplet .nge-intro-ring, .nge-tree-info--couplet .nge-intro-scan { display: none; }
+.nge-couplet-top, .nge-couplet-side { position: absolute; box-sizing: border-box; color: #ffe08a; text-shadow: 0 0 0.5em rgba(255, 200, 90, 0.55); cursor: default;
+  font: 700 1.45em/1 'KaiTi', 'STKaiti', 'Kaiti SC', 'BiauKai', 'Noto Serif CJK SC', 'Songti SC', 'SimSun', serif;
+  background: linear-gradient(135deg, #e4222b, #c8141f 60%, #dc1f28); box-shadow: inset 0 0 0 1px rgba(255, 214, 120, 0.75), inset 0 0 0 0.22em #c8141f, inset 0 0 0 calc(0.22em + 1px) rgba(255, 214, 120, 0.45), 0 0.15em 0.6em rgba(0, 0, 0, 0.45); }
+.nge-couplet-top { top: 0.6em; left: 50%; transform: translateX(-50%); padding: 0.5em 0.9em 0.5em 1.25em; letter-spacing: 0.35em; white-space: nowrap; }
+.nge-couplet-side { top: 0.6em; bottom: 0.6em; width: 2em; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 0.42em; padding-top: 0.42em; white-space: nowrap; }
+.nge-couplet-side--first { right: 0.6em; }
+.nge-couplet-side--second { left: 0.6em; }
+.nge-tree-info--couplet .nge-intro-head { color: #ffd98a; }
+.nge-tree-info--couplet .nge-intro-dot { background: #ffcf6b; box-shadow: 0 0 8px #ffcf6b; animation: none; }
+.nge-tree-info--couplet .nge-intro-head .nge-tree-info-x { color: #ffd98a; }
+.nge-tree-info--couplet .nge-intro-head .nge-tree-info-x:hover { background: rgba(255, 206, 110, 0.16); }
+.nge-tree-info--couplet .nge-tree-info-rows dt { color: #ffcf6b; }
+.nge-tree-info--couplet .nge-tree-info-rows dd { color: #fff6e6; text-shadow: 0 0 10px rgba(255, 190, 90, 0.35); }
 /* Phones and narrow windows: no card, the tree has the whole screen (Ames 2026-12-04). */
 @media (max-width: 760px), (max-height: 480px) { .nge-tree-info { display: none; } }
 @media (prefers-reduced-motion: reduce) { .nge-tree-info .nge-intro-dot, .nge-tree-info-rows dt, .nge-tree-info-rows dd { animation: none; opacity: 1; } }

@@ -237,6 +237,68 @@ function lanternMesh(p: Palette): NgePropMesh {
   return b.mesh(strip(p));
 }
 
+/** A Chinese knot (Ames 2026-12-08: "we need a couple chinese knots too"; toknow's
+ *  list): red cords woven into a diamond, a loop at its top and sides, a gold
+ *  bead and a long tassel. Flat, as the real ones are. */
+function knotMesh(p: Palette): NgePropMesh {
+  const b = new Builder();
+  const cy = -0.38, D = 0.24, side = D * Math.SQRT2, h = Math.SQRT1_2;
+  const add = (a: V3, c: V3, k = 1): V3 => [a[0] + c[0] * k, a[1] + c[1] * k, a[2] + c[2] * k];
+  /** A bar: its middle, and half of its length, width and depth as arrows. */
+  const box = (c: V3, l: V3, w: V3, t: V3, group: number) => {
+    for (const [n, u, v] of [[l, w, t], [w, t, l], [t, l, w]] as [V3, V3, V3][]) for (const sgn of [1, -1]) {
+      const m = add(c, n, sgn);
+      b.quad(add(add(m, u), v), add(add(m, u, -1), v), add(add(m, u, -1), v, -1), add(add(m, u), v, -1), group, [n[0] * sgn, n[1] * sgn, n[2] * sgn]);
+    }
+  };
+  /** A loop of cord facing the front. */
+  const loop = (cx: number, y: number, R: number, tube: number, group: number) => {
+    const M = 8, T = 4;
+    const q = (i: number, j: number): V3 => {
+      const a = i / M * TURN, t = (j + 0.5) / T * TURN, r = R + tube * Math.cos(t);
+      return [cx + r * Math.cos(a), y + r * Math.sin(a), tube * Math.sin(t)];
+    };
+    for (let i = 0; i < M; i++) for (let j = 0; j < T; j++) {
+      const a = (i + 0.5) / M * TURN, t = (j + 1) / T * TURN;
+      b.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), group, [Math.cos(t) * Math.cos(a), Math.cos(t) * Math.sin(a), Math.sin(t)]);
+    }
+  };
+  // the thread down to the top loop
+  box([0, (cy + D + 0.09) / 2, 0], [0, -(cy + D + 0.09) / 2, 0], [0.011, 0, 0], [0, 0, 0.011], THREAD);
+  loop(0, cy + D + 0.045, 0.048, 0.017, BODY);
+  // the woven diamond: four cords each way, one set a little in front of the other
+  const N = 4, gap = side / N, w = gap * 0.44, t = 0.03;
+  for (let i = 0; i < N; i++) {
+    const o = (i - (N - 1) / 2) * gap;
+    box([-o * h, cy + o * h, 0.012], [h * side / 2, h * side / 2, 0], [-h * w, h * w, 0], [0, 0, t], BODY);
+    box([o * h, cy + o * h, -0.012], [-h * side / 2, h * side / 2, 0], [h * w, h * w, 0], [0, 0, t], BODY);
+  }
+  // a loop at each side corner, and two small ones on each lower edge
+  for (const sx of [-1, 1]) {
+    loop(sx * (D + 0.04), cy, 0.046, 0.016, BODY);
+    loop(sx * (D * 0.5 + 0.045), cy - D * 0.5 - 0.045, 0.034, 0.013, BODY);
+    loop(sx * (D * 0.5 + 0.045), cy + D * 0.5 + 0.045, 0.034, 0.013, BODY);
+  }
+  // the gold bead under it
+  const by = cy - D - 0.05, r = 0.05;
+  const tips: V3[] = [[0, by + r, 0], [0, by - r, 0]];
+  for (let i = 0; i < 6; i++) {
+    const u = at(r, by, i / 6 * TURN), v = at(r, by, (i + 1) / 6 * TURN);
+    for (const tip of tips) b.shade(u, v, tip, METAL, [u[0] + v[0], tip[1] - by, u[2] + v[2]]);
+  }
+  // the tassel: a gold band, then red threads spreading to the bottom
+  const top = by - r, band = top - 0.04;
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * TURN, c = (i + 1) / 6 * TURN;
+    const u = at(0.034, top, a), v = at(0.034, top, c), x = at(0.034, band, c), y = at(0.034, band, a);
+    b.quad(u, v, x, y, TRIM, outward(u, v));
+    const e = at(0.075, -1, c + 0.26), f = at(0.075, -1, a + 0.26);
+    b.quad(y, x, e, f, BODY, outward(y, x));
+    b.shade([0, -1, 0], f, e, BODY, [0, -1, 0]);
+  }
+  return b.mesh(strip(p));
+}
+
 /* ── hanging them ───────────────────────────────────────────────────────── */
 interface Ornament {
   /** nm */
@@ -274,17 +336,19 @@ function build(t: HolidayTree) {
   const meshes: Record<string, NgePropMesh> = {};
   // Spring Festival: every hook holds a red lantern, lit from inside.
   const festival = springFestival();
-  if (festival) meshes.lantern = lanternMesh(PALETTES.lantern);
+  if (festival) { meshes.lantern = lanternMesh(PALETTES.lantern); meshes.knot = knotMesh(PALETTES.lantern); }
   else for (const k of Object.keys(PALETTES)) if (k !== 'lantern') meshes[k] = k === 'snow' ? dropMesh(PALETTES[k]) : baubleMesh(PALETTES[k]);
+  // a few knots among the lanterns
+  const knot = (i: number) => festival && i % 9 === 4;
   // The lowest first: the order they pop on.
   const order = [...t.hooks].sort((a, b) => b[1] - a[1]);
   list = order.map((hook, i) => ({
     // a hook's fourth number, where it has one, is its ornament's size as a share of the tree's (a small cell in the forest)
-    hook, yaw: Math.sin(i * 12.9898) * 0.7, size: (0.92 + 0.16 * ((i * 0.618) % 1)) * ((hook as number[])[3] ?? 1) * (festival ? 1.35 : 1),
+    hook, yaw: Math.sin(i * 12.9898) * 0.7, size: (0.92 + 0.16 * ((i * 0.618) % 1)) * ((hook as number[])[3] ?? 1) * (festival ? (knot(i) ? 1.7 : 1.35) : 1),
     swungAt: -1e9, push: 0, dir: 0, shakenAt: 0, note: NOTES[(i * 4) % NOTES.length],
     prop: festival
-      ? {mesh: meshes.lantern, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
-        glow: [0.42, 0.1, 0.05], rim: [0.6, 0.32, 0.12], shade: 1.1, gloss: 0.35} as NgeProp
+      ? {mesh: knot(i) ? meshes.knot : meshes.lantern, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
+        glow: knot(i) ? [0.2, 0.03, 0.03] : [0.42, 0.1, 0.05], rim: [0.6, 0.32, 0.12], shade: 1.1, gloss: 0.35} as NgeProp
       : {mesh: meshes[KINDS[i % KINDS.length]] ?? meshes.snow, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
         glow: [0.02, 0.02, 0.02], rim: [0.1, 0.1, 0.12], shade: 1.05, gloss: 0.9} as NgeProp,
   }));
@@ -401,6 +465,8 @@ export function showOrnaments(v: any, nmPer: V3, delay: number, t: HolidayTree) 
   window.addEventListener('pointerdown', onDown, true);
   window.addEventListener('pointerup', onUp, true);
   (window as any).__ngeOrnaments = list.length;
+  // for checks: where ornament i hangs, in the viewer's own units
+  (window as any).__ngeOrnamentAt = (i: number) => list[i] && per ? list[i].hook.slice(0, 3).map((x, k) => x / per![k]) : null;
   run();
 }
 
