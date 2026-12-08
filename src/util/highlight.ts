@@ -5,7 +5,7 @@
  * "Checked" style layer (stroke_shape.ts keeps them small). The strokes are ordinary annotations, so they save
  * with the view (Save view, autosave, shared links) and survive edits.
  */
-import { meshPath, meshDistance, meshTraceOn } from './mesh_path';
+import { meshPath, meshDistance, meshBeyond, meshTraceOn } from './mesh_path';
 import { ref } from 'vue';
 import { makeLayer } from 'neuroglancer/layer';
 import { SegmentationUserLayer } from 'neuroglancer/segmentation_user_layer';
@@ -701,11 +701,11 @@ export async function addBranchHighlight(a: Pick, way: BranchWay, style: Highlig
   const layer = currentSegLayer()?.layer;
   if (!(layer instanceof SegmentationUserLayer)) throw new Error('No segmentation layer is open.');
   if (somaSide && somaSide.root !== a.root) throw new Error('Those two points are on different cells. Pick both on the same cell.');
-  // Where the server can't trace (MEC): To soma follows the 3D mesh to the
-  // cell's soma mark, found here (Ames 2026-12-08). Beyond still needs it.
+  // Where the server can't trace (MEC): To soma and Beyond follow the 3D
+  // mesh from the cell's soma mark, found here (Ames 2026-12-08).
   if (traceOffReason()) {
-    if (way !== 'toward' || label !== undefined || !meshTraceOn()) refuseTrace();
-    return meshToSoma(a, style, somaSide, stillWanted);
+    if (label !== undefined || !meshTraceOn()) refuseTrace();
+    return way === 'toward' ? meshToSoma(a, style, somaSide, stillWanted) : meshBeyondMark(a, style, somaSide, stillWanted);
   }
   const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
   const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
@@ -771,19 +771,49 @@ export async function addBranchHighlight(a: Pick, way: BranchWay, style: Highlig
  *  The way from the click to the soma, then the soma itself as one block
  *  around the soma point, sized by how far its surface lies from that point
  *  (the soma mark is the nucleus, in the middle). Returns the path's points. */
-async function meshToSoma(a: Pick, style: HighlightStyle, somaSide: Pick | undefined, stillWanted: () => boolean): Promise<number> {
-  const viewer = viewerOf();
-  const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
-  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+/** The soma a mesh To soma or Beyond works from, in nanometres, and how far
+ *  it lies from the cell's mesh: the click on the soma, else the soma on
+ *  record nearest this cell's mesh. */
+function meshSomaOf(a: Pick, somaSide: Pick | undefined, toNm: (g: ArrayLike<number>) => number[]): { soma: number[]; somaDist: number } {
   const somas = somaSide ? [toNm(somaSide.global)] : knownSomas(a.root).map(toNm);
   if (!somas.length) throw new NeedsSomaSide();
-  // Of the somas on record, the one on this cell: nearest its mesh.
   let soma: number[] | undefined, somaDist = Infinity;
   for (const p of somas) { const d = meshDistance(a.root, p); if (d < somaDist) { somaDist = d; soma = p; } }
   if (!soma || somaDist > MESH_SOMA_NM) {
     if (somaSide) throw new Error("That click isn't on this cell's soma. Ctrl + click the soma itself.");
     throw new NeedsSomaSide();
   }
+  return { soma, somaDist };
+}
+
+/** Beyond along the cell's 3D mesh, where the server can't trace (MEC):
+ *  everything past the click, away from the soma. Returns its line pieces. */
+async function meshBeyondMark(a: Pick, style: HighlightStyle, somaSide: Pick | undefined, stillWanted: () => boolean): Promise<number> {
+  const viewer = viewerOf();
+  const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
+  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+  const { soma } = meshSomaOf(a, somaSide, toNm);
+  const segments = meshBeyond(a.root, toNm(a.global), soma, MESH_SOMA_NM);
+  if (!stillWanted()) return 0;
+  const src = await strokeSource(style);
+  const mark = newMarkId();
+  const what = `${style.label}, beyond: cell ${a.root}`;
+  if (mecKindOfLayer(style.layer)) {
+    let k = 0;
+    for (const [p, q] of segments) for (const d of dotsAlong([p, q], MESH_DOT_NM)) {
+      src.add({ id: `${mark}_${k++}`, type: POINT, point: Float32Array.from([0, 1, 2].map(i => d[i] / (scalesNm[i] || 1))), properties: [], description: what }, true).dispose();
+    }
+  } else addStroke(src, mark, segments, scalesNm, what);
+  setLatestMark(mark);
+  if (somaSide) rememberSoma(somaSide, scalesNm);
+  return segments.length;
+}
+
+async function meshToSoma(a: Pick, style: HighlightStyle, somaSide: Pick | undefined, stillWanted: () => boolean): Promise<number> {
+  const viewer = viewerOf();
+  const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
+  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+  const { soma, somaDist } = meshSomaOf(a, somaSide, toNm);
   const ptsNm = meshPath(a.root, toNm(a.global), soma, MESH_SOMA_NM);
   if (!stillWanted()) return 0;
   const src = await strokeSource(style);
@@ -1350,7 +1380,7 @@ export function clearHighlights() {
 // How its clicks work, how far its color reaches, and how far one click
 // colors each way. A color never changed uses the settings from before this,
 // which were one for all. In this browser.
-export type HighlightClickMode = 'two' | 'chain' | 'one' | 'soma' | 'point';
+export type HighlightClickMode = 'two' | 'chain' | 'one' | 'soma' | 'beyond' | 'point';
 interface ColorSettings { mode?: HighlightClickMode; reachNm?: number; spotUm?: number; points?: boolean }
 const BY_COLOR_KEY = 'nge_highlight_by_color';
 let byColor: Record<string, ColorSettings> | null = null;
@@ -1386,7 +1416,7 @@ export function highlightPointOn(): boolean {
 }
 export function clickModeOf(key: string): HighlightClickMode {
   const m = colorSettings()[key]?.mode;
-  if (m === 'two' || m === 'chain' || m === 'one' || m === 'soma' || m === 'point') return m;
+  if (m === 'two' || m === 'chain' || m === 'one' || m === 'soma' || m === 'beyond' || m === 'point') return m;
   if (lesson) return 'two';
   return oneClickHighlight() ? 'one' : chainHighlight() ? 'chain' : 'two';
 }

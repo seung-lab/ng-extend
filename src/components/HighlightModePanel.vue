@@ -236,6 +236,7 @@ const slimStep = computed(() => {
   if (pointOn.value && !message.value) return `${clickWord.value}: a point`;
   if (first.value && chainOn.value) return chainPending.value ? `Next point (${chainPending.value} tracing)` : 'Next point, or Done';
   if (somaMode.value && !first.value && !chainPending.value && !message.value) return `${clickWord.value}: to soma`;
+  if (beyondMode.value && !first.value && !chainPending.value && !message.value) return `${clickWord.value}: beyond`;
   if (first.value) return 'Now the end';
   if (chainPending.value) return `${chainPending.value} tracing`;
   if (message.value === 'Highlight complete') return stat.value ? `Done, ${stat.value}` : 'Done';
@@ -348,11 +349,16 @@ function useClickMode(m: ClickMode) {
   if (clickMode.value === 'chain' && chainPts.value.length) endChain();
   clickMode.value = m;
   if (first.value && !busy.value) { first.value = null; branchWay.value = null; clearStartMarker(); }
+  // A message about the old way to click goes with it ("Start placed" stayed
+  // on under To soma, Ames 2026-12-08).
+  if (!busy.value && !messageBad.value) say('');
 }
 // To soma (Ames 2026-12-08: "you only need one click"): one click colors the
 // way from there back to the soma.
-const CLICK_MODES: ClickMode[] = ['two', 'chain', 'one', 'soma', 'point'];
-const CLICK_NAMES: Record<ClickMode, string> = { two: 'Two points', chain: 'Chain', one: 'One click', soma: 'To soma', point: 'Point' };
+// Beyond beside it (Ames 2026-12-08: "we need to have the ability to go
+// towards Soma or away from Soma here"): one click colors everything past it.
+const CLICK_MODES: ClickMode[] = ['two', 'chain', 'one', 'soma', 'beyond', 'point'];
+const CLICK_NAMES: Record<ClickMode, string> = { two: 'Two points', chain: 'Chain', one: 'One click', soma: 'To soma', beyond: 'Beyond', point: 'Point' };
 function stepClickMode(d: number) {
   const modes = clickModes.value, i = modes.indexOf(shownMode.value);
   setClickMode(modes[Math.max(0, Math.min(modes.length - 1, i + d))]);
@@ -437,7 +443,7 @@ const chainOn = computed(() => clickMode.value === 'chain' && !labOn.value && !p
  *  ways that need no tracing, One click (a spot) and Point. */
 const mecClicks = computed(() => !!noTrace.value && !picked().lab && !isOneClickStyle(allStyles.value.find(s => s.key === styleKey.value)));
 // Point only with its setting on (Ames 2026-12-05); MEC always has it, as it can't trace.
-const clickModes = computed<ClickMode[]>(() => (mecClicks.value ? (meshTrace.value ? ['two', 'chain', 'one', 'soma', 'point'] : ['one', 'point']) : CLICK_MODES.filter(m => m !== 'point' || highlightPointOn())));
+const clickModes = computed<ClickMode[]>(() => (mecClicks.value ? (meshTrace.value ? ['two', 'chain', 'one', 'soma', 'beyond', 'point'] : ['one', 'point']) : CLICK_MODES.filter(m => m !== 'point' || highlightPointOn())));
 const shownMode = computed<ClickMode>(() => (clickModes.value.includes(clickMode.value) ? clickMode.value : clickModes.value[0]));
 const pointOn = computed(() => clickMode.value === 'point' && clickModes.value.includes('point') && (!labOn.value || mecClicks.value) && !picked().lab);
 /** On MEC with the mesh path, One click is still a spot: spreading along the
@@ -445,8 +451,11 @@ const pointOn = computed(() => clickMode.value === 'point' && clickModes.value.i
 const meshSpot = computed(() => meshTrace.value && mecClicks.value && shownMode.value === 'one');
 /** To soma is the Click: one click colors back to the soma. */
 const somaMode = computed(() => shownMode.value === 'soma' && !labOn.value && !picked().lab);
-/** Five Click buttons: three on top, two below, each row filling the box. */
-const clickGrid = computed(() => (clickModes.value.length === 5 ? { gridTemplateColumns: 'repeat(6, 1fr)' } : mecClicks.value ? { gridTemplateColumns: 'repeat(2, 1fr)' } : undefined));
+/** Beyond is the Click: one click colors everything past it, away from the soma. */
+const beyondMode = computed(() => shownMode.value === 'beyond' && !labOn.value && !picked().lab);
+/** Six Click buttons: two rows of three. Five: three on top, two below,
+ *  each row filling the box. */
+const clickGrid = computed(() => (clickModes.value.length === 6 ? { gridTemplateColumns: 'repeat(3, 1fr)' } : clickModes.value.length === 5 ? { gridTemplateColumns: 'repeat(6, 1fr)' } : mecClicks.value ? { gridTemplateColumns: 'repeat(2, 1fr)' } : undefined));
 const clickSpan = (i: number) => (clickModes.value.length === 5 ? { gridColumn: `span ${i < 3 ? 2 : 3}` } : undefined);
 const clickWord = computed(() => (isTouchRef.value ? 'Tap' : 'Ctrl + click'));
 /** Each Click button says what it does (toknow, report 677). */
@@ -454,6 +463,8 @@ function clickTip(m: ClickMode): string {
   const w = clickWord.value;
   if (m === 'soma' && meshTrace.value) return `${w} once: the cell is colored from there back to the soma, along its 3D mesh to the Soma mark.`;
   if (m === 'soma') return `${w} once: the branch is colored from there back to the soma, and the soma too.`;
+  if (m === 'beyond' && meshTrace.value) return `${w} once: everything past that spot, away from the soma, is colored, worked out from the 3D mesh.`;
+  if (m === 'beyond') return `${w} once: every branch past that spot, away from the soma, is colored.`;
   if (m === 'two' && meshTrace.value) return `${w} where a stretch starts, then where it ends. Pyr follows the cell's 3D mesh between them, so show the cell in 3D first.`;
   if (m === 'chain' && meshTrace.value) return `${w} point after point, each colored back along the 3D mesh to the one before. Done or Esc ends it.`;
   if (m === 'two') return `${w} where a stretch starts, then where it ends. The branch between them is colored.`;
@@ -662,10 +673,10 @@ async function place(x: number, y: number) {
   }
   if (chainOn.value && !branchWay.value) { placeChain(pick); return; }
   // To soma in one click: the click is the start, and To soma runs at once.
-  if (somaMode.value && !branchWay.value) {
+  if ((somaMode.value || beyondMode.value) && !branchWay.value) {
     first.value = pick;
     try { showStartMarker(pick, style); } catch (e) { console.warn('[highlight] start marker failed:', e); }
-    await markBranch('toward');
+    await markBranch(somaMode.value ? 'toward' : 'away');
     return;
   }
   if (!first.value) {
@@ -816,7 +827,7 @@ function onKeyDown(e: KeyboardEvent) {
     hHeld.value = true;
   } else if (e.key === 'Escape' && first.value) {
     if (chainOn.value) endChain(); else cancelPick();
-  } else if ((e.key === 's' || e.key === 'S' || e.key === 'b' || e.key === 'B') && first.value && !busy.value && !branchWay.value && !labOn.value && !chainOn.value && (!noTrace.value || (meshTrace.value && (e.key === 's' || e.key === 'S')))) {
+  } else if ((e.key === 's' || e.key === 'S' || e.key === 'b' || e.key === 'B') && first.value && !busy.value && !branchWay.value && !labOn.value && !chainOn.value && (!noTrace.value || meshTrace.value)) {
     // S for To soma, B for Beyond, while their buttons show (Ames 2026-11-13).
     // Only then: S and B keep their usual jobs the rest of the time.
     e.stopImmediatePropagation();
@@ -1014,7 +1025,7 @@ onBeforeUnmount(() => {
                 title="Stop waiting for this path. Nothing is marked.">Stop</button>
         <template v-if="first && !busy && !branchWay && !labOn && !chainOn && (!noTrace || meshTrace)">
           <button class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark the way from this point back to the soma. (S)" @click="markBranch('toward')">To soma</button>
-          <button v-if="!noTrace" class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
+          <button class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
         </template>
         <span class="nge-hl-slim-step" :class="{ 'nge-hl-bad': messageBad }" :title="slimStep">{{ busy ? 'Tracing' : slimStep }}</span>
         <button class="nge-hl-btn nge-hl-btn--sm" type="button" :disabled="busy || (!markCount && !handCount && !first)" :title="chainPts.length ? 'Remove the last point of the chain, and its stretch.' : 'Remove the last mark.'" @click="undo">Undo</button>
@@ -1117,7 +1128,7 @@ onBeforeUnmount(() => {
                 title="Drop the start point you placed. Finished marks stay. (Esc)">Cancel this mark</button>
         <button v-else-if="busy" class="nge-hl-btn nge-hl-btn--main" @click="stopTracing"
                 title="Stop waiting for this path. Nothing is marked.">Stop tracing</button>
-        <span v-else class="nge-hl-step">{{ pointOn ? `${clickWord} to drop a point` : labOn ? `${isTouchRef ? 'Tap' : 'Ctrl + click'} to mark ${styleOf().label}` : oneClick ? (isTouchRef ? 'Tap the branch' : 'Ctrl + click the branch') : somaMode ? `${clickWord} a spot to color to the soma` : chainOn ? `${clickWord} the first point` : isTouchRef ? 'Tap the start' : 'Ctrl + click the start' }}</span>
+        <span v-else class="nge-hl-step">{{ pointOn ? `${clickWord} to drop a point` : labOn ? `${isTouchRef ? 'Tap' : 'Ctrl + click'} to mark ${styleOf().label}` : oneClick ? (isTouchRef ? 'Tap the branch' : 'Ctrl + click the branch') : somaMode ? `${clickWord} a spot to color to the soma` : beyondMode ? `${clickWord} a spot to color all beyond it` : chainOn ? `${clickWord} the first point` : isTouchRef ? 'Tap the start' : 'Ctrl + click the start' }}</span>
         <button class="nge-hl-btn" :disabled="busy || (!markCount && !handCount && !first)" :title="chainPts.length ? 'Remove the last point of the chain, and its stretch.' : 'Remove the last mark.'" @click="undo">Undo</button>
         <button class="nge-hl-btn nge-hl-btn--danger" :disabled="busy || !markCount" @click="clearAll"
                 title="Remove every highlight mark in this view. Asks first. Your segments and lab marks stay.">Clear all</button>
@@ -1136,7 +1147,7 @@ onBeforeUnmount(() => {
                   class="nge-hl-switch-opt" :title="clickTip(m)" @click="setClickMode(m)"
                   @keydown.right.prevent.stop="stepClickMode(1)" @keydown.left.prevent.stop="stepClickMode(-1)">{{ CLICK_NAMES[m] }}</button>
         </div>
-        <p v-if="mecClicks && meshTrace" class="nge-hl-notrace">Two points, Chain and To soma follow the cell's 3D mesh, worked out on your computer. Beyond still needs the server.</p>
+        <p v-if="mecClicks && meshTrace" class="nge-hl-notrace">Two points, Chain, To soma and Beyond follow the cell's 3D mesh, worked out on your computer.</p>
         <p v-else-if="mecClicks" class="nge-hl-notrace">Two points, Chain, To soma and Beyond trace along the cell, which MEC can't do yet.</p>
       </div>
       <label v-if="oneClick && !labOn && !meshSpot" class="nge-hl-width" title="How far along the branch one click colors, each way from the click.">
@@ -1202,15 +1213,26 @@ onBeforeUnmount(() => {
       <div v-if="first && !busy && !branchWay && !labOn && !chainOn && (!noTrace || meshTrace)" class="nge-hl-branch">
         <span class="nge-hl-branch-label">From here</span>
         <button class="nge-hl-btn" type="button" :title="noTrace ? 'Mark the way from this point back to the soma, along the 3D mesh to the Soma mark. (S)' : 'Mark the way from this point back to the soma. (S)'" @click="markBranch('toward')">To soma</button>
-        <button v-if="!noTrace" class="nge-hl-btn" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
+        <button class="nge-hl-btn" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
       </div>
       <!-- The soma is not on record: one clear ask, lit as it arrives so the
            eye goes to it (Ames 2026-10-10). -->
-      <div v-if="first && !busy && branchWay" ref="askEl" class="nge-hl-ask" role="status"
+      <div v-if="first && !busy && branchWay" class="nge-hl-ask" role="status"
            title="This cell's soma is not on record yet. Your click is kept as a point in a Soma layer, so you are asked once per cell.">
         <span class="nge-hl-ask-gem" aria-hidden="true"></span>
         <span><kbd>Ctrl</kbd> + click the soma</span>
       </div>
+    </div>
+  </Teleport>
+  <!-- The soma ask, also at the top middle of the screen, where it is seen
+       (Ames 2026-12-08: "pop up at the top ... to make it more obvious"). -->
+  <Teleport to="body">
+    <div v-if="first && !busy && branchWay" ref="askEl" class="nge-hl-ask nge-hl-ask--top" role="alert">
+      <span class="nge-hl-ask-gem" aria-hidden="true"></span>
+      <span class="nge-hl-ask-text">
+        <span><kbd>Ctrl</kbd> + click the soma</span>
+        <span class="nge-hl-ask-sub">{{ branchWay === 'toward' ? 'To soma' : 'Beyond' }} needs to know where this cell's soma is. Pyr remembers it for the cell. Esc to cancel.</span>
+      </span>
     </div>
   </Teleport>
 </template>
@@ -1363,6 +1385,13 @@ onBeforeUnmount(() => {
   background: rgba(255, 210, 77, 0.09); border: 1px solid rgba(255, 210, 77, 0.45);
   animation: nge-hl-ask-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
 }
+.nge-hl-ask--top {
+  position: fixed; top: 64px; left: 50%; z-index: 2147483000; margin: 0; max-width: min(520px, calc(100vw - 24px));
+  translate: -50% 0; padding: 12px 18px; font-size: 16px; pointer-events: none;
+  background: rgba(30, 24, 8, 0.92); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.nge-hl-ask-text { display: flex; flex-direction: column; gap: 3px; }
+.nge-hl-ask-sub { font-size: 12px; font-weight: 500; color: rgba(255, 233, 168, 0.75); }
 .nge-hl-ask kbd { padding: 0 5px; border-radius: 4px; border: 1px solid rgba(255, 233, 168, 0.4); background: rgba(255, 210, 77, 0.14); font: 600 12px 'JetBrains Mono', 'Consolas', monospace; color: #fff; }
 /* A small gem, the soma marker's shape, that settles after one pulse. */
 .nge-hl-ask-gem {

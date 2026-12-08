@@ -226,6 +226,142 @@ export function meshDistance(root: string, pNm: number[]): number {
   return nearest(graphOf(root), pNm).d;
 }
 
+// ── Beyond, along the mesh (Ames 2026-12-08) ─────────────────────────────
+// Everything on the far side of a click, away from the soma. How far each
+// cube is from the soma along the mesh says which side is which. A small
+// ball around the click is cut out of the cell, grown until the branch's far
+// side comes loose from the soma; what came loose is "beyond". It is drawn
+// as a skeleton: the cubes in rings by their distance from the click, each
+// ring's pieces one point, joined ring to ring.
+
+/** Ball sizes tried, smallest first: a thin branch is cut by a small ball,
+ *  a thick one needs a bigger one. */
+const CUT_RADII_NM = [700, 1000, 1400, 1900, 2500, 3200, 4000, 5000];
+/** Rings of the skeleton, this far apart along the mesh. */
+const RING_NM = 1500;
+const MAX_BEYOND_SEGMENTS = 6000;
+
+/** Distances along the graph from one cube to every cube; `inside` limits
+ *  the walk to the cubes marked 1. */
+function distancesFrom(g: MeshGraph, from: number, inside?: Uint8Array): Float64Array {
+  const n = g.pos.length / 3;
+  const dist = new Float64Array(n).fill(Infinity);
+  const hf: number[] = [], hn: number[] = [];
+  const push = (f: number, v: number) => {
+    let k = hf.length; hf.push(f); hn.push(v);
+    while (k > 0) { const p = (k - 1) >> 1; if (hf[p] <= hf[k]) break; [hf[p], hf[k]] = [hf[k], hf[p]]; [hn[p], hn[k]] = [hn[k], hn[p]]; k = p; }
+  };
+  const pop = (): [number, number] => {
+    const top: [number, number] = [hf[0], hn[0]]; const lf = hf.pop()!, ln = hn.pop()!;
+    if (hf.length) {
+      hf[0] = lf; hn[0] = ln; let k = 0;
+      for (;;) { const l = 2 * k + 1, r = l + 1; let s = k;
+        if (l < hf.length && hf[l] < hf[s]) s = l; if (r < hf.length && hf[r] < hf[s]) s = r;
+        if (s === k) break; [hf[s], hf[k]] = [hf[k], hf[s]]; [hn[s], hn[k]] = [hn[k], hn[s]]; k = s; }
+    }
+    return top;
+  };
+  dist[from] = 0; push(0, from);
+  while (hf.length) {
+    const [d, u] = pop();
+    if (d > dist[u]) continue;
+    for (let j = g.start[u]; j < g.start[u + 1]; j++) {
+      const v = g.adj[j];
+      if (inside && !inside[v]) continue;
+      const nd = d + Math.hypot(g.pos[3 * u] - g.pos[3 * v], g.pos[3 * u + 1] - g.pos[3 * v + 1], g.pos[3 * u + 2] - g.pos[3 * v + 2]);
+      if (nd < dist[v]) { dist[v] = nd; push(nd, v); }
+    }
+  }
+  return dist;
+}
+
+/** Everything beyond a click, away from the soma, as line pieces in
+ *  nanometres (exported for tests). */
+export function beyondOnGraph(g: MeshGraph, clickNm: number[], somaNm: number[], nearSomaNm = NEAR_NM): [number[], number[]][] {
+  const n = g.pos.length / 3;
+  const nc = nearest(g, clickNm), ns = nearest(g, somaNm);
+  if (nc.i < 0) throw new Error("This cell's 3D mesh isn't loaded yet. Show the cell in 3D and try again.");
+  if (nc.d > NEAR_NM) throw new Error("The cell's 3D mesh hasn't loaded where you clicked. Show it in 3D, wait a moment and try again.");
+  if (ns.d > nearSomaNm) throw new Error("The soma mark isn't on this cell's loaded 3D mesh. Show the whole cell in 3D and try again.");
+  const ci = nc.i, si = ns.i;
+  // The soma mark is inside the soma, about its radius from the surface: a
+  // click about that close to it is on the soma.
+  if (Math.hypot(clickNm[0] - somaNm[0], clickNm[1] - somaNm[1], clickNm[2] - somaNm[2]) <= ns.d + 1500) {
+    throw new Error("That spot is on the soma, so nothing is beyond it. Click farther out along a branch.");
+  }
+  const dS = distancesFrom(g, si);
+  if (!Number.isFinite(dS[ci])) throw new Error("The cell's 3D mesh has a gap between that point and the soma, so Pyr can't tell which way is away from it.");
+  const near = (v: number, r: number) => Math.hypot(g.pos[3 * v] - g.pos[3 * ci], g.pos[3 * v + 1] - g.pos[3 * ci + 1], g.pos[3 * v + 2] - g.pos[3 * ci + 2]) <= r;
+  let region: Uint8Array | null = null;
+  for (const r of CUT_RADII_NM) {
+    // The ball: cubes within r of the click, reached without leaving it, so
+    // a branch that only passes close by is not cut too.
+    const cut = new Uint8Array(n); const inCut = [ci]; cut[ci] = 1;
+    for (let k = 0; k < inCut.length; k++) {
+      const u = inCut[k];
+      for (let j = g.start[u]; j < g.start[u + 1]; j++) { const v = g.adj[j]; if (!cut[v] && near(v, r)) { cut[v] = 1; inCut.push(v); } }
+    }
+    if (cut[si]) throw new Error("That spot is on the soma, so nothing is beyond it. Click farther out along a branch.");
+    // The far side starts where the ball's edge is farther from the soma
+    // than the click; it is cut off when the soma can't reach it.
+    const seeds: number[] = [];
+    for (const u of inCut) for (let j = g.start[u]; j < g.start[u + 1]; j++) { const v = g.adj[j]; if (!cut[v] && dS[v] > dS[ci]) seeds.push(v); }
+    const fromSoma = new Uint8Array(n); const q = [si]; fromSoma[si] = 1;
+    for (let k = 0; k < q.length; k++) {
+      const u = q[k];
+      for (let j = g.start[u]; j < g.start[u + 1]; j++) { const v = g.adj[j]; if (!cut[v] && !fromSoma[v]) { fromSoma[v] = 1; q.push(v); } }
+    }
+    if (seeds.some(v => fromSoma[v])) continue;
+    // Beyond: the ball's far half, and all that came loose.
+    region = new Uint8Array(n);
+    for (const u of inCut) if (dS[u] >= dS[ci]) region[u] = 1;
+    const stack = seeds.filter(v => !region![v]); for (const v of stack) region[v] = 1;
+    while (stack.length) {
+      const u = stack.pop()!;
+      for (let j = g.start[u]; j < g.start[u + 1]; j++) { const v = g.adj[j]; if (!cut[v] && !region[v]) { region[v] = 1; stack.push(v); } }
+    }
+    break;
+  }
+  if (!region) throw new Error("Near here this branch touches another part of the cell, so Pyr can't tell which way is away from the soma. Try a spot a little farther along the branch.");
+  // The skeleton: rings by distance from the click, within the region.
+  region[ci] = 1;
+  const dC = distancesFrom(g, ci, region);
+  const ring = (u: number) => Math.floor(dC[u] / RING_NM);
+  const parent = new Int32Array(n).fill(-1);
+  const find = (x: number): number => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  const members: number[] = [];
+  for (let u = 0; u < n; u++) if (region[u] && Number.isFinite(dC[u])) { parent[u] = u; members.push(u); }
+  for (const u of members) for (let j = g.start[u]; j < g.start[u + 1]; j++) {
+    const v = g.adj[j];
+    if (parent[v] >= 0 && ring(v) === ring(u)) { const a = find(u), b = find(v); if (a !== b) parent[a] = b; }
+  }
+  const sum = new Map<number, number[]>();
+  for (const u of members) { const k = find(u); const s = sum.get(k) ?? [0, 0, 0, 0]; s[0] += g.pos[3 * u]; s[1] += g.pos[3 * u + 1]; s[2] += g.pos[3 * u + 2]; s[3]++; sum.set(k, s); }
+  const mid = (k: number) => { const s = sum.get(k)!; return [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; };
+  const links = new Set<string>();
+  const segments: [number[], number[]][] = [[clickNm, mid(find(ci))]];
+  for (const u of members) for (let j = g.start[u]; j < g.start[u + 1]; j++) {
+    const v = g.adj[j];
+    if (parent[v] < 0 || ring(v) !== ring(u) + 1) continue;
+    const a = find(u), b = find(v), key = `${a},${b}`;
+    if (links.has(key)) continue;
+    links.add(key);
+    segments.push([mid(a), mid(b)]);
+    if (segments.length > MAX_BEYOND_SEGMENTS) throw new Error('That is too much of the cell to mark at once. Pick a point farther out along the branch.');
+  }
+  return segments;
+}
+
+/** Everything beyond a click along one cell's loaded mesh, away from the
+ *  soma point, as line pieces in nanometres. */
+export function meshBeyond(root: string, clickNm: number[], somaNm: number[], nearSomaNm = NEAR_NM): [number[], number[]][] {
+  const t0 = performance.now();
+  const g = graphOf(root);
+  const segments = beyondOnGraph(g, clickNm, somaNm, nearSomaNm);
+  (window as any).__ngeMeshPath = { root, beyond: true, cubes: g.pos.length / 3, pieces: g.pieces, loaded: g.loaded, segments: segments.length, ms: Math.round(performance.now() - t0) };
+  return segments;
+}
+
 /** Mesh tracing on datasets the server can't trace: on unless turned off in
  *  this browser (localStorage nge_mesh_trace = 0). A test, for now. */
 export function meshTraceOn(): boolean {
