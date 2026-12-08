@@ -197,9 +197,9 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
       <a :href="credit.href" target="_blank" rel="noopener">{{ credit.link }}</a>
       <!-- The holiday song on and off (Ames 2026-12-07: "microscopic frost should play on all the holiday links").
            The forest has this button on its row of days. -->
-      <button v-if="finale" type="button" class="nge-tree-music nge-tree-release" title="Every lantern rises into the sky, then they are hung again" @click="releaseLanterns">
+      <button v-if="finale" type="button" class="nge-tree-music nge-tree-release" title="Sky lanterns rise from the branches into the sky" @click="releaseLanterns">
         <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 1.5v1.6M5.2 3.1h5.6M4 7.2c0-2.2 1.8-4.1 4-4.1s4 1.900 4 4.1-1.800 4.100-4 4.100-4-1.900-4-4.100zM6.300 11.300h3.400M8 11.300v3.200" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        Release the lanterns
+        Release sky lanterns
       </button>
       <button type="button" class="nge-tree-music" :class="{ 'nge-tree-music--off': !forestMusicOn }" :aria-pressed="forestMusicOn"
               :title="forestMusicOn ? 'Music on: Microscopic Frost. Press to turn it off' : 'Music off. Press to turn it on'" @click="toggleForestMusic">

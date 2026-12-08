@@ -58,8 +58,8 @@ const RAINBOW: [number, number, number][] = [
   [1, 0.5, 0.18],     // orange
   [0.74, 0.45, 1],    // purple
 ];
-/** Spring Festival: the cell the pink of plum blossom. */
-const BLOSSOM = 0xf59ac0;
+/** Spring Festival: the cell is golden yellow (Ames 2026-12-08: "the neuron should be golden yellow"). */
+const FESTIVAL_GOLD = 0xf6c12f;
 function whiteLights(): boolean {
   try { return useUserPreferencesStore().prefs.whiteLights === true; } catch { return false; }
 }
@@ -280,7 +280,7 @@ function cellOnScreen(): {ml: any, seg: any, tree: HolidayTree} | null {
       if (!wanted.has(id)) continue;
       if (!painted.has(id)) {
         painted.add(id);
-        try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(tree.colors?.[id] ?? (springFestival() ? BLOSSOM : tree.color))); } catch { /* color stays */ }
+        try { setStatedColor(ml.layer.displayState.segmentationColorGroupState.value.segmentStatedColors, s, packed(tree.colors?.[id] ?? (springFestival() ? FESTIVAL_GOLD : tree.color))); } catch { /* color stays */ }
       }
       if (tree.colors) { found ??= {ml, seg: s, tree}; continue; }   // every id of it takes its color
       return {ml, seg: s, tree};

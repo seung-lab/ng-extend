@@ -44,6 +44,7 @@ const PALETTES: Record<string, Palette> = {
   emerald: {body: ['#0f8f3a', '#0c7a31', '#17a648', '#0a6a2a'], trim: GOLD, metal: GOLD, thread: '#e8c35a'},
   ruby: {body: ['#d81f36', '#bd172d', '#ee3a4d', '#a31026'], trim: GOLD, metal: GOLD, thread: '#e8c35a'},
   violet: {body: ['#7a36d8', '#6929c0', '#9150ee', '#5a1fa8'], trim: GOLD, metal: GOLD, thread: '#e8c35a'},
+  sky: {body: ['#ff9a3c', '#f58a2a', '#ffab52', '#ee7d1f'], trim: ['#fff3b0', '#ffe98a', '#fffbe0', '#ffdf6b'], metal: ['#e4572e', '#d9481f', '#ee6a3c', '#c93f18'], thread: '#e8c35a'},
   lantern: {body: ['#e8242c', '#d0161f', '#f4403f', '#bd0f1a'], trim: GOLD, metal: GOLD, thread: '#e8c35a'},
   snow: {body: ['#12a6f5', '#0b8fe0', '#31bdff', '#0a7ccb'], trim: ['#ffffff', '#f1f8ff', '#ffffff', '#e6f2ff'], metal: SILVER, thread: '#dfe6f5'},
 };
@@ -204,6 +205,31 @@ function dropMesh(p: Palette): NgePropMesh {
   return b.mesh(strip(p));
 }
 
+/** A sky lantern, the kind that floats (Ames 2026-12-08: "these aren't the kind of lanterns that float tho?"):
+ *  a tall paper shade, wider at its closed top, open below round a small flame. Its top is at the origin. */
+function skyLanternMesh(p: Palette): NgePropMesh {
+  const b = new Builder();
+  const S = 10, rings: [number, number][] = [[0.2, 0], [0.36, -0.14], [0.37, -0.42], [0.25, -0.92]];
+  for (let i = 0; i < S; i++) {
+    const a = i / S * TURN, c = (i + 1) / S * TURN;
+    b.shade([0, 0.03, 0], at(rings[0][0], rings[0][1], a), at(rings[0][0], rings[0][1], c), BODY, [0, 1, 0]);
+    for (let k = 0; k + 1 < rings.length; k++) {
+      const u = at(rings[k][0], rings[k][1], a), v = at(rings[k][0], rings[k][1], c), x = at(rings[k + 1][0], rings[k + 1][1], c), y = at(rings[k + 1][0], rings[k + 1][1], a);
+      b.quad(u, v, x, y, BODY, [u[0] + v[0], k === 0 ? 0.5 : 0, u[2] + v[2]]);
+    }
+    // the rim round the opening
+    const u = at(0.255, -0.92, a), v = at(0.255, -0.92, c), x = at(0.255, -0.97, c), y = at(0.255, -0.97, a);
+    b.quad(u, v, x, y, METAL, outward(u, v));
+  }
+  // the flame in the opening
+  for (let i = 0; i < 5; i++) {
+    const u = at(0.085, -0.93, i / 5 * TURN), v = at(0.085, -0.93, (i + 1) / 5 * TURN);
+    b.shade(u, v, [0, -0.74, 0], TRIM, outward(u, v));
+    b.shade(u, v, [0, -1, 0], TRIM, outward(u, v));
+  }
+  return b.mesh(strip(p));
+}
+
 /** A red lantern for Spring Festival (toknow's idea, 2026-12-08): a round red
  *  body with gold ribs, a gold cap above and below, and a tassel. */
 function lanternMesh(p: Palette): NgePropMesh {
@@ -256,34 +282,42 @@ function knotMesh(p: Palette): NgePropMesh {
       b.quad(add(add(m, u), v), add(add(m, u, -1), v), add(add(m, u, -1), v, -1), add(add(m, u), v, -1), group, [n[0] * sgn, n[1] * sgn, n[2] * sgn]);
     }
   };
-  /** A loop of cord facing the front. */
-  const loop = (cx: number, y: number, R: number, tube: number, group: number) => {
-    const M = 8, T = 4;
+  /** A length of round cord bent in an arc, flat to the front: about `c`, from angle a0 to a1, measured from ex toward ey. */
+  const arc = (c: V3, ex: V3, ey: V3, R: number, tube: number, a0: number, a1: number, M: number) => {
+    const T = 5;
     const q = (i: number, j: number): V3 => {
-      const a = i / M * TURN, t = (j + 0.5) / T * TURN, r = R + tube * Math.cos(t);
-      return [cx + r * Math.cos(a), y + r * Math.sin(a), tube * Math.sin(t)];
+      const a = a0 + (a1 - a0) * i / M, t = (j + 0.5) / T * TURN, r = R + tube * Math.cos(t), cs = Math.cos(a) * r, sn = Math.sin(a) * r;
+      return [c[0] + ex[0] * cs + ey[0] * sn, c[1] + ex[1] * cs + ey[1] * sn, c[2] + tube * Math.sin(t)];
     };
     for (let i = 0; i < M; i++) for (let j = 0; j < T; j++) {
-      const a = (i + 0.5) / M * TURN, t = (j + 1) / T * TURN;
-      b.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), group, [Math.cos(t) * Math.cos(a), Math.cos(t) * Math.sin(a), Math.sin(t)]);
+      const a = a0 + (a1 - a0) * (i + 0.5) / M, t = (j + 1) / T * TURN, k = Math.cos(t);
+      b.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), BODY,
+        [(ex[0] * Math.cos(a) + ey[0] * Math.sin(a)) * k, (ex[1] * Math.cos(a) + ey[1] * Math.sin(a)) * k, Math.sin(t)]);
     }
   };
-  // the thread down to the top loop
-  box([0, (cy + D + 0.09) / 2, 0], [0, -(cy + D + 0.09) / 2, 0], [0.011, 0, 0], [0, 0, 0.011], THREAD);
-  loop(0, cy + D + 0.045, 0.048, 0.017, BODY);
-  // the woven diamond: four cords each way, one set a little in front of the other
-  const N = 4, gap = side / N, w = gap * 0.44, t = 0.03;
-  for (let i = 0; i < N; i++) {
-    const o = (i - (N - 1) / 2) * gap;
-    box([-o * h, cy + o * h, 0.012], [h * side / 2, h * side / 2, 0], [-h * w, h * w, 0], [0, 0, t], BODY);
-    box([o * h, cy + o * h, -0.012], [-h * side / 2, h * side / 2, 0], [h * w, h * w, 0], [0, 0, t], BODY);
+  const U: V3 = [h, h, 0], W: V3 = [-h, h, 0], neg = (v: V3): V3 => [-v[0], -v[1], -v[2]];
+  const O: V3 = [0, cy, 0];
+  // the loop it hangs by, on the top corner, and the thread to it
+  const topY = cy + D + 0.05;
+  arc([0, topY, 0], [1, 0, 0], [0, 1, 0], 0.05, 0.014, 0, TURN, 10);
+  box([0, (topY + 0.05) / 2, 0], [0, -(topY + 0.05) / 2, 0], [0.011, 0, 0], [0, 0, 0.011], THREAD);
+  // The woven diamond (Ames 2026-12-08: "this one doesn't look like a knot"): thin cords with gaps between
+  // them, each going over one and under the next, and at every edge two cords turn back into one another in an ear.
+  const N = 6, gap = side / N, w = gap * 0.27, t = 0.015, lift = 0.014;
+  const o = (i: number) => (i - (N - 1) / 2) * gap;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const z = ((i + j) % 2 ? 1 : -1) * lift;
+    // cord i along U crossing cord j along W, and the other way about
+    box(add(add(add(O, W, o(i)), U, o(j)), [0, 0, 1], z), [U[0] * gap * 0.52, U[1] * gap * 0.52, 0], [W[0] * w, W[1] * w, 0], [0, 0, t], BODY);
+    box(add(add(add(O, U, o(i)), W, o(j)), [0, 0, 1], -z), [W[0] * gap * 0.52, W[1] * gap * 0.52, 0], [U[0] * w, U[1] * w, 0], [0, 0, t], BODY);
   }
-  // a loop at each side corner, and two small ones on each lower edge
-  for (const sx of [-1, 1]) {
-    loop(sx * (D + 0.04), cy, 0.046, 0.016, BODY);
-    loop(sx * (D * 0.5 + 0.045), cy - D * 0.5 - 0.045, 0.034, 0.013, BODY);
-    loop(sx * (D * 0.5 + 0.045), cy + D * 0.5 + 0.045, 0.034, 0.013, BODY);
+  for (let i = 0; i < N; i += 2) {
+    const mid = (o(i) + o(i + 1)) / 2;
+    for (const [along, across] of [[U, W], [neg(U), W], [W, U], [neg(W), U]] as [V3, V3][])
+      arc(add(add(O, along, side / 2), across, mid), along, across, gap / 2, w * 0.9, -Math.PI / 2, Math.PI / 2, 6);
   }
+  // a long ear at each side corner
+  for (const sx of [-1, 1]) arc([sx * (D + 0.055), cy, 0], [1, 0, 0], [0, 1, 0], 0.05, 0.014, 0, TURN, 10);
   // the gold bead under it
   const by = cy - D - 0.05, r = 0.05;
   const tips: V3[] = [[0, by + r, 0], [0, by - r, 0]];
@@ -472,14 +506,6 @@ function place(o: Ornament, i: number, now: number, cam: ReturnType<typeof camer
     else if (p < BACK_MS) o.prop.alpha = 0;
     o.prop.dissolve = p >= BACK_MS && p < BACK_MS + 700 ? 1 - (p - BACK_MS) / 700 : 0;
   }
-  // The Lantern Festival: the lanterns let go rise into the sky, each in its turn, drifting a little.
-  let up = 0, drift = 0;
-  if (o.kind === 'lantern' && releasedAt) {
-    const u = Math.max(0, Math.min(1, (now - releasedAt - (i % 7) * 420 - i * 60) / RISE_MS));
-    up = (tree ? tree.bottom - tree.top : 300000) * 1.25 * (0.12 * u + 0.88 * u * u);
-    drift = Math.sin(u * 9 + i) * (tree?.ornamentNm ?? 6500) * 1.6 * u;
-    if (u > 0.8) o.prop.alpha = Math.max(0, (1 - u) / 0.2);
-  }
   const ms = now - o.swungAt;
   const th = ms < SWING_MS ? o.push * SWING * Math.exp(-ms / 1000 / FADE_S) * Math.sin(ms / 1000 / PERIOD_S * TURN) : 0;
   // Model axes: x right, y up, z toward the front (the data's -z). Turned
@@ -501,7 +527,7 @@ function place(o: Ornament, i: number, now: number, cam: ReturnType<typeof camer
     for (let row = 0; row < 3; row++) m[col * 4 + row] = M[row][col] * flip[row] * h / per[row];
     m[col * 4 + 3] = 0;
   }
-  m[12] = (o.hook[0] + drift) / per[0]; m[13] = (o.hook[1] - up) / per[1]; m[14] = o.hook[2] / per[2]; m[15] = 1;
+  m[12] = o.hook[0] / per[0]; m[13] = o.hook[1] / per[1]; m[14] = o.hook[2] / per[2]; m[15] = 1;
   if (cam) {
     const e = [0, 1, 2].map(a => cam.toEye[a] * flip[a]);
     o.prop.eye = [0, 1, 2].map(j => M[0][j] * e[0] + M[1][j] * e[1] + M[2][j] * e[2]) as V3;
@@ -520,22 +546,55 @@ function frame() {
   placeAll(now);
   try { viewer?.display?.scheduleRedraw(); } catch { /* fine */ }
   const popping = now < popAt + list.length * popEvery() + POP_MS;
-  // the lanterns let go are all out of sight: they are hung again, one by one
-  if (releasedAt && now - releasedAt > RISE_MS + 5200) { releasedAt = 0; popAt = now + 600; placeAll(now); raf = requestAnimationFrame(frame); return; }
+  // the sky lanterns: on their way up, or all out of sight
+  if (releasedAt && now - releasedAt > RISE_MS + SKY_SPREAD_MS + 300) { releasedAt = 0; sky = []; setNgeProps([], SKY_GROUP); }
+  else if (releasedAt) skyPlace(now);
   if (popping || releasedAt || list.some(o => now - o.swungAt < SWING_MS + 100 || now - o.poppedAt < BACK_MS + 800)) raf = requestAnimationFrame(frame);
 }
 const run = () => { if (!raf && shown) raf = requestAnimationFrame(frame); };
 
 /* ── Spring Festival: firecrackers and the lanterns let go ───────────────── */
-const BANG_MS = 950, BACK_MS = 5200, RISE_MS = 15000;
+const BANG_MS = 950, BACK_MS = 5200, RISE_MS = 15000, SKY_SPREAD_MS = 6500, SKY_GROUP = 'sky-lanterns';
 let releasedAt = 0;
+interface Sky { prop: NgeProp; from: V3; delay: number; size: number; sway: number }
+let sky: Sky[] = [];
+let skyMesh: NgePropMesh | null = null;
+/** Each sky lantern where it is now: rising from among the low branches, drifting, small in the distance at the end. */
+function skyPlace(now: number) {
+  if (!per || !tree) return;
+  const cam = cameraAxes(per), H = tree.bottom - tree.top, flip = [1, -1, -1];
+  for (const s of sky) {
+    const u = Math.max(0, Math.min(1, (now - releasedAt - s.delay) / RISE_MS));
+    const h = tree.ornamentNm * s.size * Math.min(1, u * 14);
+    const m = s.prop.modelMat as unknown as Float32Array;
+    m.fill(0);
+    for (let a = 0; a < 3; a++) m[a * 4 + a] = flip[a] * h / per[a];
+    m[12] = (s.from[0] + Math.sin(u * 7 + s.sway) * tree.ornamentNm * 3.5 * u) / per[0];
+    m[13] = (s.from[1] - H * 1.45 * (0.3 * u + 0.7 * u * u)) / per[1];
+    m[14] = s.from[2] / per[2]; m[15] = 1;
+    s.prop.alpha = u <= 0 ? 0 : u > 0.85 ? Math.max(0, (1 - u) / 0.15) : 1;
+    if (cam) s.prop.eye = [0, 1, 2].map(a => cam.toEye[a] * flip[a]) as V3;
+  }
+}
 /** Are the lanterns on their way up? */
 export const lanternsAway = () => releasedAt > 0;
-/** The Lantern Festival's finale (Ames 2026-12-08: "finale yes!"): every lantern rises into
- *  the sky, and they are hung again once the last is out of sight. Calm screen: nothing moves. */
+/** The Lantern Festival's finale (Ames 2026-12-08: "finale yes!"): sky lanterns rise from among
+ *  the low branches into the sky. The red lanterns stay hung: they are not the kind that floats.
+ *  Calm screen: nothing moves. */
 export function releaseLanterns(): boolean {
-  if (!shown || releasedAt || calm() || !list.some(o => o.kind === 'lantern')) return false;
+  if (!shown || releasedAt || calm() || !tree || !list.some(o => o.kind === 'lantern')) return false;
+  const t = tree, H = t.bottom - t.top;
+  skyMesh ??= skyLanternMesh(PALETTES.sky);
+  const rnd = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  sky = Array.from({length: 30}, (_, i) => ({
+    from: [t.center[0] + (rnd(i) - 0.5) * t.viewNm * 0.62, t.bottom - rnd(i + 50) * H * 0.55, t.center[2] + (rnd(i + 100) - 0.5) * t.viewNm * 0.4] as V3,
+    delay: rnd(i + 150) * SKY_SPREAD_MS, size: 1.25 + rnd(i + 200) * 0.7, sway: rnd(i + 250) * TURN,
+    prop: {mesh: skyMesh!, modelMat: mat4.create(), alpha: 0, dissolve: 0, seed: i * 0.13,
+      glow: [0.36, 0.13, 0.02], rim: [0.9, 0.5, 0.15], shade: 0.95, gloss: 0.1} as NgeProp,
+  }));
   releasedAt = performance.now();
+  skyPlace(releasedAt);
+  setNgeProps(sky.map(s => s.prop), SKY_GROUP);
   [0, 2, 4, 5, 7].forEach((n, k) => setTimeout(() => chime(NOTES[n], 0.5), k * 260));
   run();
   return true;
@@ -624,7 +683,8 @@ export function hideOrnaments() {
   if (!shown) return;
   shown = false;
   for (const o of list) { o.swungAt = -1e9; o.poppedAt = -1e9; }
-  releasedAt = 0;
+  releasedAt = 0; sky = [];
+  setNgeProps([], SKY_GROUP);
   setNgeProps([], GROUP);
   window.removeEventListener('pointerdown', onDown, true);
   window.removeEventListener('pointerup', onUp, true);
