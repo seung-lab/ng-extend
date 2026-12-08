@@ -58,8 +58,7 @@ const RAINBOW: [number, number, number][] = [
   [1, 0.5, 0.18],     // orange
   [0.74, 0.45, 1],    // purple
 ];
-/** Spring Festival: the string in red and gold, and the cell the pink of plum blossom. */
-const FESTIVAL: [number, number, number][] = [[1, 0.2, 0.16], [1, 0.74, 0.25], [1, 0.2, 0.16]];
+/** Spring Festival: the cell the pink of plum blossom. */
 const BLOSSOM = 0xf59ac0;
 function whiteLights(): boolean {
   try { return useUserPreferencesStore().prefs.whiteLights === true; } catch { return false; }
@@ -312,8 +311,10 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
   // small bulbs (Ames 2026-12-08, of the little bipolar cell: "The lights look a little weird here").
   const add = (p: number[]) => pts.push([p[0], p[1], p[2], 0.8 + 0.2 * ((pts.length * 0.618) % 1), pts.length, p[3] ?? 1]);
   const white = whiteLights();
-  for (const p of tree.bulbs ?? []) add(p);
-  for (const {taut, p: line} of tree.strands) {
+  // Spring Festival: no string of bulbs, the red lanterns are the lights (Ames 2026-12-08: "no lights - lanterns in stead").
+  const lit = !springFestival();
+  for (const p of lit ? tree.bulbs ?? [] : []) add(p);
+  for (const {taut, p: line} of lit ? tree.strands : []) {
     if (taut) {
       // Round the apical dendrite: a bulb every so far along the line.
       let left = tree.spacingNm;
@@ -352,7 +353,7 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
     bs[i] = BULB_NM * 1.7;
     hp.set(c, i * 6); hp.set(c, i * 6 + 3);
     if (!white) {
-      const colors = springFestival() ? FESTIVAL : RAINBOW, c = colors[turn % colors.length];
+      const c = RAINBOW[turn % RAINBOW.length];
       // a colored bulb: its core a little paler, its glow the full color
       bc.set([0, 1, 2].map(k => (0.75 * c[k] + 0.25) * b * CORE).concat(1), i * 4);
       hc.set([0, 1, 2].map(k => c[k] * b * HALO * 1.1).concat(1), i * 8);
@@ -587,7 +588,7 @@ function check() {
     const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (calm) stringAt -= STRING_IN_MS * 2;
     if (!raf) raf = requestAnimationFrame(stringFrame);
-    if ((baublesUp() || springFestival()) && cell.tree.hooks.length) showOrnaments(viewer, per, STRING_IN_MS + 200, cell.tree);
+    if ((baublesUp() || springFestival()) && cell.tree.hooks.length) showOrnaments(viewer, per, springFestival() ? 300 : STRING_IN_MS + 200, cell.tree);
   } else {
     takeDown();
   }

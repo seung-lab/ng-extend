@@ -284,7 +284,7 @@ function build(t: HolidayTree) {
     swungAt: -1e9, push: 0, dir: 0, shakenAt: 0, note: NOTES[(i * 4) % NOTES.length],
     prop: festival
       ? {mesh: meshes.lantern, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
-        glow: [0.3, 0.07, 0.04], rim: [0.5, 0.26, 0.1], shade: 1.1, gloss: 0.35} as NgeProp
+        glow: [0.42, 0.1, 0.05], rim: [0.6, 0.32, 0.12], shade: 1.1, gloss: 0.35} as NgeProp
       : {mesh: meshes[KINDS[i % KINDS.length]] ?? meshes.snow, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
         glow: [0.02, 0.02, 0.02], rim: [0.1, 0.1, 0.12], shade: 1.05, gloss: 0.9} as NgeProp,
   }));
