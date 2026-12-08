@@ -18,7 +18,7 @@
  * (tutorial_survey_gate.ts).
  */
 import { computed, nextTick, ref } from 'vue';
-import { takeTurn } from '../util/popup_queue';
+import { takeTurn, activePopup } from '../util/popup_queue';
 import { setSurveyHold } from '../util/tutorial_survey_gate';
 import { useProofreadingBackendStore } from '../store';
 
@@ -99,6 +99,19 @@ async function sentBefore(): Promise<boolean> {
   } catch { return false; }
 }
 
+/** Resolve once no Achievement celebration is up or pending (60 s ceiling). */
+async function afterCelebration(maxMs = 60_000) {
+  const start = Date.now();
+  const busy = () => !!backend.pendingBadgeCelebration || activePopup.value === 'achievement' ||
+    !!document.querySelector('.nge-hero-overlay, .nge-cell-overlay, .nge-batch-overlay');
+  const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+  await wait(1500);
+  while (Date.now() - start < maxMs) {
+    if (!busy()) { await wait(2500); if (!busy()) return; }
+    await wait(500);
+  }
+}
+
 async function maybeOpen(e?: Event) {
   if (visible.value) return;
   const force = !!(e as CustomEvent)?.detail?.force;
@@ -106,8 +119,13 @@ async function maybeOpen(e?: Event) {
   setSurveyHold(true);
   try {
     if (!force && await sentBefore()) { markDone('sent'); return; }
+    // Never over the Achievement (Ames 2026-12-08: "make sure it doesn't
+    // overlap with achievements"): wait for its celebration to clear, then
+    // a breath longer than the username prompt waits, so that prompt queues
+    // first; priority -1 keeps anything else that asks in the meantime ahead.
+    await afterCelebration();
     // One popup at a time (popup_queue.ts): after the Achievement and the username prompt.
-    if (!(await takeTurn('tutorial-survey', () => visible.value, { maxWaitMs: 15 * 60_000 }))) return;
+    if (!(await takeTurn('tutorial-survey', () => visible.value, { priority: -1, maxWaitMs: 15 * 60_000 }))) return;
     answers.value = { confusing: '', irritating: '', liked: '', other: '' };
     sent.value = false; error.value = '';
     visible.value = true;
