@@ -54,7 +54,7 @@ import { LAB_MEETING_FOR_PLAYERS } from "../util/lab_meeting_stats";
 import { IS_LIVE_SITE } from "../util/toolbar_staging";
 import {celebrateSpecialDay} from "../util/special_days";
 import { ARCADE_ENABLED } from "../util/arcade";
-import { playSignalController, SIGNAL_OPEN } from "../util/signal_controller";
+import { SIGNAL_HREF, SIGNAL_OPEN } from "../util/signal_controller";
 import { isShowcaseHash, showcaseOpened } from "../showcase";
 import { mintShortStateLink } from "../util/state_link";
 import { fullViewUrl } from "../util/local_view";
@@ -1893,12 +1893,15 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
         <li class="nge-menu-heading" @click.stop>Just for fun</li>
         <!-- Mind Control, the mini game (Ames 2026-11-13: "can we put this game
              as a link in the Pyr hamburger menu too?"), for every player since
-             2026-12-07 ("link up browser experience in Pyr"): the game opens
-             here in Pyr, over the page (SIGNAL_OPEN is its one switch). -->
+             2026-12-08 ("link up browser experience in Pyr"). It opens in a
+             new tab ("make sure in Pyr it opens in a new tab"): the game
+             changes the data under the view, and the player's own tab stays
+             as it is. Built as the menu's other new tab links are
+             (SIGNAL_OPEN is the game's one switch). -->
         <li v-if="SIGNAL_OPEN">
-          <div class="logoutButton button nge-menu-item" @click="playSignalController(); closeHamburger()">
-            <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>Mind Control</span>
-          </div>
+          <a class="logoutButton button nge-menu-item" target="_blank" rel="noopener" :href="SIGNAL_HREF" @click="closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🧠</span><span>Mind Control ↗</span>
+          </a>
         </li>
         <li v-if="ARCADE_ENABLED">
           <div class="logoutButton button nge-menu-item" @click="showArcade = true; closeHamburger()">

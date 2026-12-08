@@ -28,8 +28,10 @@
  * clock: it fires on its own period, inhibition pushes its clock back,
  * excitation pulls it forward.
  *
- * Test sites only for now: the palette (admins), the Intro test panel's
- * bolt, ?signal in the address, or window.pyrSignal.play().
+ * Open to every player since 2026-12-08: the menu's Mind Control and the
+ * palette open ?mind in a new tab, and ?mind (or ?signal) in the address
+ * plays it in that tab. On a test site also the Intro test panel's bolt, in
+ * place, and window.pyrSignal.play().
  */
 import {setNgeGlow, setNgeProps, type NgeGlow, type NgeProp, type NgePropMesh} from 'neuroglancer/perspective_view/nge_props';
 import {getNgeMeshTint, ngeMeshTintChanged, setNgeMeshTint, type NgeMeshTint} from 'neuroglancer/mesh/nge_tint';
@@ -1436,7 +1438,7 @@ function buildPanel() {
       <button class="nge-sig-quiet nge-sig-recenter" type="button" data-el="recenter" title="Bring the camera back to the circuit">Recenter</button>
       <div class="nge-sig-msg" data-el="msg"></div></div>
     <div class="nge-sig-sci"><button type="button" class="nge-sig-sci-btn" data-el="sci" aria-expanded="false">The science <i>›</i></button><p class="nge-sig-sci-text" data-el="sciText" hidden></p></div>
-    <div class="nge-sig-note"><button type="button" class="lvl" data-el="lvl" aria-expanded="false" title="Choose a level"></button><button type="button" class="ranks" data-el="ranks" title="The leaderboard">Ranks</button><div class="nge-sig-levels" data-el="levels" hidden></div></div></div>`;
+    <div class="nge-sig-note"><button type="button" class="lvl" data-el="lvl" aria-expanded="false" title="Choose a level"></button><button type="button" class="ranks" data-el="ranks" title="The leaderboard: the fastest on each level, and who has cleared the most">Leaderboard</button><div class="nge-sig-levels" data-el="levels" hidden></div></div></div>`;
   document.body.appendChild(panel);
   footEl?.remove();
   footEl = document.createElement('p');
@@ -5190,7 +5192,26 @@ export function stopSignalController(leave = false) {
   if (panel) { const p = panel; p.classList.add('nge-sig--out'); setTimeout(() => p.remove(), 400); panel = null; }
   footEl?.remove(); footEl = null;
   try { viewerNow()?.display?.scheduleRedraw(); } catch { /* nothing to redraw */ }
-  if (leave) void returnToPyr();
+  if (leave) void leaveGame();
+}
+
+/** Was this tab opened from Pyr itself, for the game? The menu's link and
+ *  the palette open ?mind in a new tab, so the page it came from is on this
+ *  same site. */
+function openedFromPyr(): boolean {
+  try { return signalLinkAsked() && !!document.referrer && new URL(document.referrer).origin === location.origin; } catch { return false; }
+}
+/** Leaving the game (the X, Esc). A tab that Pyr opened for the game closes,
+ *  and the player is back in their own Pyr tab, as they left it. Where the
+ *  browser does not let a page close its tab, or the visitor came by a link
+ *  from somewhere else, Pyr opens in this tab (returnToPyr). */
+async function leaveGame() {
+  if (openedFromPyr()) {
+    try { window.close(); } catch { /* not ours to close */ }
+    await new Promise(r => setTimeout(r, 600));
+    if (window.closed) return;
+  }
+  await returnToPyr();
 }
 
 /** Leaving the game: back to where the player was (Ames 2026-11-13: "close
@@ -5222,6 +5243,14 @@ async function returnToPyr() {
  *  live site. This is the one switch for the menu entry, the command palette
  *  and the ?mind link. */
 export const SIGNAL_OPEN = true;
+
+/** The game's own address on this site: what the menu's link and the palette
+ *  open, in a new tab (Ames 2026-12-08: "make sure in Pyr it opens in a new
+ *  tab"), so the player's own tab and view stay as they are. */
+export const SIGNAL_HREF = (() => { try { return location.pathname + '?mind'; } catch { return '/?mind'; } })();
+export function openSignalTab() {
+  try { window.open(SIGNAL_HREF, '_blank', 'noopener'); } catch { /* the menu's link is the other way in */ }
+}
 
 /** Does the address ask for the game (?mind, or ?signal, its first name)? */
 const SIGNAL_LINK = /[?&](?:signal|mind)(?:=(\d+))?\b/;
