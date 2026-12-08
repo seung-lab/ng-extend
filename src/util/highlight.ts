@@ -250,6 +250,13 @@ export function traceOffReason(): string {
   } catch { return ''; }
 }
 function refuseTrace() { const why = traceOffReason(); if (why) throw new Error(why); }
+// Find Path where the server can't trace (MEC): along the cell's loaded 3D
+// mesh, as Highlight's Two points does (Ames 2026-12-08). Null: ask the server.
+(window as any).ngeMeshFindPath = (aNm: number[], bNm: number[], aRoot: string, bRoot: string): number[][] | null => {
+  if (!traceOffReason() || !meshTraceOn()) return null;
+  if (aRoot !== bRoot) throw new Error('The two points are on different cells. Put both on the same cell.');
+  return meshPath(aRoot, aNm, bNm);
+};
 
 export interface Pick { selection: SegmentSelection; root: string; /** Viewer (global) coordinates of the click. */ global: number[]; }
 
@@ -1031,7 +1038,10 @@ export async function addAxonHighlight(root: string, stillWanted: () => boolean 
   const layer = currentSegLayer()?.layer;
   if (!(layer instanceof SegmentationUserLayer)) throw new Error('No segmentation layer is open.');
   const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
-  refuseTrace();
+  if (traceOffReason()) {
+    if (!meshTraceOn()) refuseTrace();
+    return meshAxon(root, scalesNm, stillWanted);
+  }
   const graph = await branchGraphOf(layer, root);
   if (!stillWanted()) return 0;
   const { from, ref, aisNm } = axonOf(root, graph, scalesNm);
@@ -1043,6 +1053,35 @@ export async function addAxonHighlight(root: string, stillWanted: () => boolean 
   setLatestMark(mark);
   return pieces;
 }
+
+/** The axon along the cell's 3D mesh, where the server can't trace (MEC):
+ *  everything beyond the AIS mark, away from the soma. */
+async function meshAxon(root: string, scalesNm: number[], stillWanted: () => boolean): Promise<number> {
+  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+  const ais = aisPointNm(scalesNm);
+  if (!ais) throw new Error('Mark the AIS first: the axon is everything beyond it.');
+  let soma: number[] | undefined, somaDist = Infinity;
+  for (const p of knownSomas(root).map(toNm)) { const d = meshDistance(root, p); if (d < somaDist) { somaDist = d; soma = p; } }
+  if (!soma || somaDist > MESH_SOMA_NM) {
+    throw new Error("Pyr doesn't know where this cell's soma is. Open the cell from the Cell Library, or mark the soma first.");
+  }
+  if (meshDistance(root, ais) > AIS_MESH_NM) throw new Error("The AIS mark isn't on this cell's loaded 3D mesh. Mark the AIS on the cell you are working on, or show the whole cell in 3D and try again.");
+  let segments: [number[], number[]][];
+  // The AIS sits just off the soma, so only a mark inside the soma itself is refused.
+  try { segments = meshBeyond(root, ais, soma, MESH_SOMA_NM, 0); }
+  catch (e: any) {
+    if (/on the soma/.test(String(e?.message))) throw new Error('The AIS mark is on the soma itself. Put it where the axon leaves the cell.');
+    if (/touches another part/.test(String(e?.message))) throw new Error("Near the AIS mark the axon touches another part of the cell, so Pyr can't tell which way is away from the soma. Move the AIS a little farther along the axon.");
+    throw e;
+  }
+  if (!stillWanted()) return 0;
+  const src = await strokeSource({ key: 'axon', label: AXON_LAYER, layer: AXON_LAYER, color: MEC_AIS.color });
+  const mark = newMarkId();
+  addStroke(src, mark, segments, scalesNm, `Axon, beyond the AIS: cell ${root}`);
+  setLatestMark(mark);
+  return segments.length;
+}
+const AIS_MESH_NM = 4000;
 
 /**
  * Hits Edge, found for the player: the branch ends that run into the edge of

@@ -1082,8 +1082,8 @@ onBeforeUnmount(() => {
           <button class="nge-hl-btn nge-hl-btn--ok" type="button" :disabled="busy" title="Put the Soma mark where the crosshairs are. Go to the starting point first to use the nucleus." @click="confirmSoma">{{ somaAt ? 'Move soma here' : 'Confirm soma here' }}</button>
         </div>
         <div v-else-if="!labShut" class="nge-hl-mec-actions">
-          <button v-if="!noTrace" class="nge-hl-btn" type="button" :disabled="busy || !labCounts['mec:ais']" @click="colourAxon"
-                  :title="labCounts['mec:ais'] ? 'Color everything beyond the AIS, away from the soma: the axon.' : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
+          <button v-if="!noTrace || meshTrace" class="nge-hl-btn" type="button" :disabled="busy || !labCounts['mec:ais']" @click="colourAxon"
+                  :title="labCounts['mec:ais'] ? (meshTrace ? 'Color everything beyond the AIS, away from the soma: the axon. Worked out from the 3D mesh, so show the whole cell in 3D first.' : 'Color everything beyond the AIS, away from the soma: the axon.') : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
         </div>
       </div>
       <div v-if="onTeam" class="nge-hl-team" title="Your race team shares these two. Everyone on the team sees what anyone marks, live.">Team highlight, shared with your team</div>
