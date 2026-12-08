@@ -44,12 +44,27 @@ export function forestToday(now = new Date()): number {
   return now.getMonth() === 11 ? now.getDate() : 99;
 }
 
+/** The newest day of December whose cell has arrived: today's, or the last one before it while a day's cell is still
+ *  being made (report 722, toknow 2026-12-08: "Calender says 8th cell is ready, but only 7 cells as I open"). 0 if
+ *  it cannot be read. */
+let newest: Promise<number> | null = null;
+export function forestNewestDay(): Promise<number> {
+  return newest ??= (async () => {
+    try {
+      const r = await fetch('/holidays/forest/forest.json', {cache: 'no-cache'});
+      const today = forestToday();
+      const days: number[] = (await r.json()).cells.map((c: ForestCell) => c.day).filter((d: number) => d <= today);
+      return days.length ? Math.max(...days) : 0;
+    } catch { newest = null; return 0; }
+  })();
+}
+
 /** Every cell made so far, and the ones that have arrived. */
 export const forestAll = ref<ForestCell[]>([]);
 export const forestCells = ref<ForestCell[]>([]);
 /** The cell in view; null is the whole forest. */
 export const forestFocus = ref<ForestCell | null>(null);
-/** A day asked for in the address that has not come yet. */
+/** A day asked for in the address whose cell is not here: the day has not come, or its cell is still being made. */
 export const forestNotYet = ref(0);
 
 /** Where to look to see a cell, or (null) all the forest. */
@@ -91,7 +106,7 @@ export async function loadForest(): Promise<HolidayTree | null> {
     forestAll.value = all; forestCells.value = here;
     const day = parseInt(param('day') || '', 10);
     forestFocus.value = here.find(c => c.day === day) ?? null;
-    if (day && !forestFocus.value && day > today && day <= FOREST_LAST) forestNotYet.value = day;
+    if (day && !forestFocus.value && day >= FOREST_FIRST && day <= FOREST_LAST) forestNotYet.value = day;
     const f = forestFrame(forestFocus.value);
     // The fly tree wears the strings of its own link (Ames 2026-12-06: "use the one we did as a standalone"):
     // the same cell, which there stands 20 um clear of zero on every side.

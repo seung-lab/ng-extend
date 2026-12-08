@@ -26,8 +26,8 @@
  * More holiday things go in as more rows. Escape or a click
  * outside closes it (no close button: Ames 2026-11-30).
  */
-import { ref, onMounted, onBeforeUnmount } from 'vue';
-import { FOREST_FIRST, FOREST_LAST, FOREST_OPEN, forestToday } from '../util/forest';
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
+import { FOREST_FIRST, FOREST_LAST, FOREST_OPEN, forestNewestDay, forestToday } from '../util/forest';
 // The two trees wear their datasets' emblems, the ones under Datasets Unlocked on a profile (Ames 2026-12-06: "those are not the dataset icons").
 import thumbMec from '../images/datasets/mec.png';
 import thumbFlywire from '../images/datasets/flywire.png';
@@ -51,9 +51,15 @@ function copyLink() {
   const done = () => { copied.value = true; setTimeout(() => { copied.value = false; }, 2000); };
   try { navigator.clipboard.writeText(url).then(done, () => { window.prompt('Copy this link', url); }); } catch { window.prompt('Copy this link', url); }
 }
-/** Today's door in the forest: the day of December, while its cells are arriving. */
+/** The door in the forest: the newest day of December whose cell has arrived. That is today's, unless today's cell
+ *  is still being made: then the door is the last one before it, and it does not say "today" (report 722, toknow
+ *  2026-12-08: "Calender says 8th cell is ready, but only 7 cells as I open"). */
 const today = forestToday();
-const doorDay = FOREST_OPEN && today >= FOREST_FIRST && today <= FOREST_LAST ? today : 0;
+const inSeason = FOREST_OPEN && today >= FOREST_FIRST && today <= FOREST_LAST;
+const doorDay = ref(inSeason ? today : 0);
+const doorKnown = ref(false);
+if (inSeason) void forestNewestDay().then(d => { if (d) { doorDay.value = d; doorKnown.value = true; } });
+const doorIsToday = computed(() => doorDay.value === today);
 /** A press on today's door (Ames 2026-12-06: "think of a great click animation"): the doors fly open, light and
  *  sparks burst out across the tile, and then the day's cell opens in a new tab. */
 const doorOpening = ref(false);
@@ -63,7 +69,7 @@ function openDoor(e: MouseEvent) {
   e.preventDefault();
   if (doorOpening.value) return;
   doorOpening.value = true;
-  const url = `${location.origin}/?tree=forest&day=${doorDay}`;
+  const url = `${location.origin}/?tree=forest&day=${doorDay.value}`;
   setTimeout(() => {
     // a new tab only: the game stays as it is behind the card (Ames 2026-12-06)
     const w = window.open(url, '_blank');
@@ -72,11 +78,11 @@ function openDoor(e: MouseEvent) {
   }, 820);
 }
 /** The week of little doors on the calendar's tile, today's in the middle where the month allows. */
-const calDays = (() => {
+const calDays = computed(() => {
   const C = ['#ff4f74', '#ffcf5c', '#3ee89a', '#4fb0ff', '#c98bff', '#ff9440'];
-  const first = Math.max(FOREST_FIRST, Math.min(doorDay - 3, FOREST_LAST - 6));
+  const first = Math.max(FOREST_FIRST, Math.min(doorDay.value - 3, FOREST_LAST - 6));
   return Array.from({ length: 7 }, (_, k) => ({ day: first + k, c: C[(first + k) % C.length] }));
-})();
+});
 /** The bulbs on the card's string: clear Christmas colors (Ames 2026-11-30). */
 const BULBS = ['#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#ff9440', '#c98bff', '#ffcf5c', '#ff4f74', '#3ee89a', '#4fb0ff', '#c98bff', '#ff9440', '#ffcf5c'];
 /** Each bulb's place along the wire's dip, 0..1 across the card. */
@@ -118,14 +124,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
                 <img class="nge-glow-cal-frame" :src="frameArt" alt="">
                 <i v-for="n in 12" :key="n" class="nge-glow-cal-spark" :style="{ '--a': `${n * 30 + (n % 2) * 11}deg`, '--r': `${30 + (n * 37) % 26}px`, '--d': `${(n % 4) * 40}ms` }"></i>
               </span></span>
-              <span class="nge-glow-today-words"><span class="nge-glow-cal-kicker">December {{ doorDay }}</span><b>Pyr Advent Calendar</b><span>Today's neuron is waiting behind the door</span></span>
+              <span class="nge-glow-today-words"><span class="nge-glow-cal-kicker">{{ doorKnown ? `December ${doorDay}` : 'December' }}</span><b>Pyr Advent Calendar</b><span>{{ !doorKnown ? `A neuron is waiting behind the door` : doorIsToday ? `Today's neuron is waiting behind the door` : `The newest neuron is waiting behind the door` }}</span></span>
             </a>
             <span class="nge-glow-cal">
               <template v-for="d in calDays" :key="d.day">
                 <a v-if="d.day <= doorDay" :href="`/?tree=forest&day=${d.day}`" target="_blank" rel="noopener" @click="emit('close')"
                    :class="{ 'nge-glow-cal--open': d.day < doorDay, 'nge-glow-cal--today': d.day === doorDay }"
-                   :title="d.day === doorDay ? `Open today's door` : `See December ${d.day}'s neuron again`">{{ d.day }}</a>
-                <i v-else :title="`December ${d.day}: not yet`">{{ d.day }}</i>
+                   :title="d.day === doorDay ? (doorIsToday ? `Open today's door` : `Open the newest door`) : `See December ${d.day}'s neuron again`">{{ d.day }}</a>
+                <i v-else :title="d.day <= today ? `December ${d.day}: on its way` : `December ${d.day}: not yet`">{{ d.day }}</i>
               </template>
             </span>
           </div>

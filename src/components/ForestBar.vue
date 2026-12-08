@@ -10,7 +10,7 @@
  */
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
-import { FOREST_FIRST, FOREST_LAST, forestAll, forestCells, forestFocus, forestNotYet } from '../util/forest';
+import { FOREST_FIRST, FOREST_LAST, forestAll, forestCells, forestFocus, forestNotYet, forestToday } from '../util/forest';
 import { forestFly } from '../util/neuron_lights';
 import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
 
@@ -33,10 +33,14 @@ const days = computed(() => {
 });
 const title = computed(() => forestFocus.value ? `December ${forestFocus.value.day}: ${forestFocus.value.name}` : 'The Magical Neuron Forest');
 const sub = computed(() => {
-  if (forestNotYet.value && !forestFocus.value) return `The cell for December ${forestNotYet.value} has not arrived yet. Come back that day.`;
+  if (forestNotYet.value && !forestFocus.value) {
+    return forestNotYet.value > forestToday()
+      ? `The cell for December ${forestNotYet.value} has not arrived yet. Come back that day.`
+      : `The cell for December ${forestNotYet.value} is still on its way. Check back soon.`;   // report 722
+  }
   const n = forestCells.value.length;
   // One cell: its type and species are on the Cell scan card, top right (Ames 2026-12-07: "we don't need this").
-  return forestFocus.value ? '' : `${n} decorated ${n === 1 ? 'cell' : 'cells'} so far, each at its true size. A new one arrives every day in December.`;
+  return forestFocus.value ? '' : `${n} decorated ${n === 1 ? 'cell' : 'cells'} so far, each at its true size. New ones arrive through December.`;
 });
 /** The link to what is on screen, the day's cell or the whole forest, with this row of days (Ames 2026-12-07:
  *  "how do I share link? ... to this view with the advent UI"). It opens for anyone, with no account. */
