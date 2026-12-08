@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-08T16:14:00Z",
+      "title": "Every door of the advent calendar has its cell",
+      "items": [
+        "The cells for every day through December 31 are ready behind their doors in the Magical Neuron Forest: more mouse and fruit fly cells, and on the last day a human one.",
+        "Zooming in on the forest no longer cuts cells off. Cells in front of you and behind stay whole.",
+        "The giant cells wear larger ornaments."
+      ]
+    },
+    {
       "at": "2026-12-08T15:22:09Z",
       "title": "See the forest cells plain",
       "items": [
