@@ -15,7 +15,7 @@
  * are asked for only while they pop on or swing. Calm screen and reduced
  * motion: they are simply there, and a click only rings.
  */
-import {setNgeProps, type NgeProp, type NgePropMesh} from 'neuroglancer/perspective_view/nge_props';
+import {setNgeGlow, setNgeProps, type NgeGlow, type NgeProp, type NgePropMesh} from 'neuroglancer/perspective_view/nge_props';
 import {mat4} from 'neuroglancer/util/geom';
 import {cameraAxes} from './starship';
 import {runParticleBurst} from './holo_trace';
@@ -415,6 +415,85 @@ function fuMesh(): NgePropMesh {
   return b.mesh(c);
 }
 
+/** A red envelope (toknow's list; Ames 2026-12-08: "red envelope with a greeting and a Year of the Goat
+ *  Achievement"): red paper with a gold flap and the character Fu on its seal. A click opens it (openEnvelope). */
+function envelopeMesh(): NgePropMesh {
+  const W = 192, H = 256, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f2c230'; g.fillRect(0, 0, W, H);
+  const red = g.createLinearGradient(0, 0, W, H); red.addColorStop(0, '#e8242c'); red.addColorStop(1, '#c4121c');
+  g.fillStyle = red; g.fillRect(6, 6, W - 12, H - 12);
+  // the flap: a shallow curve from the top corners, edged in gold
+  g.beginPath(); g.moveTo(6, 6); g.lineTo(W - 6, 6); g.quadraticCurveTo(W / 2, 150, 6, 6); g.closePath();
+  g.fillStyle = '#d81c26'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#f7d264'; g.stroke();
+  // the seal, with Fu on it
+  g.beginPath(); g.arc(W / 2, 82, 30, 0, TURN); g.fillStyle = '#f7d264'; g.fill();
+  g.fillStyle = '#c4121c'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = "700 40px 'KaiTi', 'STKaiti', 'Kaiti SC', 'BiauKai', 'Noto Serif CJK SC', 'Songti SC', 'SimSun', serif";
+  g.fillText('\u798f', W / 2, 85);
+  g.strokeStyle = 'rgba(247, 210, 100, 0.55)'; g.lineWidth = 2; g.strokeRect(18, 170, W - 36, 62);
+  const b = new Builder();
+  const top = -0.3, bot = -0.98, hw = 0.255;
+  const TL: V3 = [-hw, top, 0], TR: V3 = [hw, top, 0], BR: V3 = [hw, bot, 0], BL: V3 = [-hw, bot, 0];
+  const back = (v: V3): V3 => [v[0], v[1], -0.012];
+  b.raw(TL, BR, TR, [0, 0], [1, 1], [1, 0], [0, 0, 1]); b.raw(TL, BL, BR, [0, 0], [0, 1], [1, 1], [0, 0, 1]);
+  b.raw(back(TL), back(TR), back(BR), [1, 0], [0, 0], [0, 1], [0, 0, -1]); b.raw(back(TL), back(BR), back(BL), [1, 0], [0, 1], [1, 1], [0, 0, -1]);
+  const GOLD_UV = [0.012, 0.5];
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * TURN, e = (i + 1) / 3 * TURN, n = outward(at(1, 0, a), at(1, 0, e));
+    const l = Math.hypot(n[0], n[2]), nn: V3 = [n[0] / l, 0, n[2] / l];
+    b.raw(at(0.011, 0, a), at(0.011, top, e), at(0.011, 0, e), GOLD_UV, GOLD_UV, GOLD_UV, nn);
+    b.raw(at(0.011, 0, a), at(0.011, top, a), at(0.011, top, e), GOLD_UV, GOLD_UV, GOLD_UV, nn);
+  }
+  return b.mesh(c);
+}
+
+/** The red envelope opened: a greeting, and how the Year of the Goat Achievement is earned. Opened by the
+ *  player's own click, so it takes no turn in the popup queue; it fits any screen and closes on its button,
+ *  a click outside it or Escape. */
+function openEnvelope() {
+  if (document.getElementById('nge-red-envelope')) return;
+  if (!document.getElementById('nge-red-envelope-style')) {
+    const st = document.createElement('style');
+    st.id = 'nge-red-envelope-style';
+    st.textContent = `#nge-red-envelope { position: fixed; inset: 0; z-index: 2147482500; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
+  background: rgba(10, 2, 4, 0.55); animation: nge-re-in 260ms ease-out both; font: clamp(13px, 0.8vw, 56px)/1.45 'Inter', 'Roboto', sans-serif; }
+#nge-red-envelope .nge-re-card { box-sizing: border-box; width: min(27em, 100%); max-height: 100%; overflow: auto; padding: 2em 2.2em 1.8em; border-radius: 0.8em; text-align: center; color: #fff3da;
+  background: linear-gradient(160deg, #e4222b, #b80f1a); box-shadow: inset 0 0 0 2px rgba(255, 214, 120, 0.85), inset 0 0 0 0.5em #c8141f, inset 0 0 0 calc(0.5em + 1px) rgba(255, 214, 120, 0.5), 0 1em 3em rgba(0, 0, 0, 0.6), 0 0 4em rgba(255, 90, 50, 0.3);
+  animation: nge-re-pop 420ms cubic-bezier(.2, 1.3, .4, 1) both; }
+#nge-red-envelope .nge-re-zh { font: 700 3em/1.2 'KaiTi', 'STKaiti', 'Kaiti SC', 'BiauKai', 'Noto Serif CJK SC', 'Songti SC', 'SimSun', serif; color: #ffe08a; letter-spacing: 0.12em; text-shadow: 0 0 0.5em rgba(255, 200, 90, 0.5); }
+#nge-red-envelope .nge-re-say { margin-top: 0.2em; font-size: 0.85em; color: #ffd98a; }
+#nge-red-envelope h2 { margin: 0.9em 0 0.4em; font: 700 1.35em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; }
+#nge-red-envelope p { margin: 0.6em 0 0; }
+#nge-red-envelope .nge-re-award { margin-top: 1.1em; padding: 0.8em 1em; border-radius: 0.6em; background: rgba(90, 0, 8, 0.4); box-shadow: inset 0 0 0 1px rgba(255, 214, 120, 0.55); color: #ffe9b8; }
+#nge-red-envelope button { margin-top: 1.4em; padding: 0.6em 1.6em; border: 0; border-radius: 999px; cursor: pointer; font: 700 1em 'Inter', sans-serif; color: #7a0810; background: linear-gradient(#ffe08a, #f2c230); box-shadow: 0 0.2em 0.8em rgba(0, 0, 0, 0.35); }
+#nge-red-envelope button:hover { filter: brightness(1.08); }
+@keyframes nge-re-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nge-re-pop { from { transform: scale(0.7) translateY(1em); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #nge-red-envelope, #nge-red-envelope .nge-re-card { animation: none; } }
+body.nge-calm #nge-red-envelope, body.nge-calm #nge-red-envelope .nge-re-card { animation: none; }`;
+    document.head.appendChild(st);
+  }
+  const el = document.createElement('div');
+  el.id = 'nge-red-envelope';
+  el.className = 'ng-extend';
+  el.innerHTML = `<div class="nge-re-card" role="dialog" aria-modal="true" aria-label="A red envelope for you">
+<div class="nge-re-zh" lang="zh-Hans">\u65b0\u5e74\u5feb\u4e50</div>
+<div class="nge-re-say">X\u012bnni\u00e1n ku\u00e0il\u00e8: Happy New Year</div>
+<h2>Happy Year of the Goat</h2>
+<p>A red envelope for you, with our thanks. May the new year bring you good fortune, good health and many happy hours among the neurons.</p>
+<p class="nge-re-award">Play Pyr on New Year's Day, February 6, to earn the Year of the Goat Achievement.</p>
+<button type="button">Thank you</button></div>`;
+  const close = () => { el.remove(); document.removeEventListener('keydown', key, true); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  el.addEventListener('pointerdown', e => { if (e.target === el) close(); });
+  el.querySelector('button')!.addEventListener('click', close);
+  document.addEventListener('keydown', key, true);
+  document.body.appendChild(el);
+  (el.querySelector('button') as HTMLElement).focus();
+}
+
 /* ── hanging them ───────────────────────────────────────────────────────── */
 interface Ornament {
   /** nm */
@@ -430,7 +509,7 @@ interface Ornament {
   /** When its snow was shaken off, or 0. */
   shakenAt: number;
   /** Spring Festival: what hangs here ('' the rest of the year). */
-  kind: '' | 'lantern' | 'knot' | 'crackers' | 'fu';
+  kind: '' | 'lantern' | 'knot' | 'crackers' | 'fu' | 'envelope';
   /** Firecrackers: when they were last set off. */
   poppedAt: number;
 }
@@ -456,11 +535,11 @@ function build(t: HolidayTree) {
   const meshes: Record<string, NgePropMesh> = {};
   // Spring Festival: every hook holds a red lantern, lit from inside.
   const festival = springFestival();
-  if (festival) { meshes.lantern = lanternMesh(PALETTES.lantern); meshes.knot = knotMesh(PALETTES.lantern); meshes.crackers = crackersMesh(PALETTES.lantern); meshes.fu = fuMesh(); }
+  if (festival) { meshes.lantern = lanternMesh(PALETTES.lantern); meshes.knot = knotMesh(PALETTES.lantern); meshes.crackers = crackersMesh(PALETTES.lantern); meshes.fu = fuMesh(); meshes.envelope = envelopeMesh(); }
   else for (const k of Object.keys(PALETTES)) if (k !== 'lantern') meshes[k] = k === 'snow' ? dropMesh(PALETTES[k]) : baubleMesh(PALETTES[k]);
   // a few knots, strings of firecrackers and Fu among the lanterns
-  const kindOf = (i: number): Ornament['kind'] => !festival ? '' : i % 9 === 4 ? 'knot' : i % 9 === 8 ? 'crackers' : i % 9 === 1 ? 'fu' : 'lantern';
-  const SIZE = {'': 1, lantern: 1.35, knot: 1.7, crackers: 2.3, fu: 1.6};
+  const kindOf = (i: number): Ornament['kind'] => !festival ? '' : i % 9 === 4 ? 'knot' : i % 9 === 8 ? 'crackers' : i % 9 === 1 ? 'fu' : i % 15 === 6 ? 'envelope' : 'lantern';
+  const SIZE = {'': 1, lantern: 1.35, knot: 1.7, crackers: 2.3, fu: 1.6, envelope: 1.9};
   // The lowest first: the order they pop on.
   const order = [...t.hooks].sort((a, b) => b[1] - a[1]);
   list = order.map((hook, i) => ({
@@ -469,7 +548,7 @@ function build(t: HolidayTree) {
     swungAt: -1e9, push: 0, dir: 0, shakenAt: 0, note: NOTES[(i * 4) % NOTES.length],
     prop: festival
       ? {mesh: meshes[kindOf(i)], modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
-        glow: kindOf(i) === 'lantern' ? [0.42, 0.1, 0.05] : [0.2, 0.04, 0.03], rim: [0.6, 0.32, 0.12], shade: 1.1, gloss: kindOf(i) === 'fu' ? 0.1 : 0.35} as NgeProp
+        glow: kindOf(i) === 'lantern' ? [0.42, 0.1, 0.05] : [0.2, 0.04, 0.03], rim: [0.6, 0.32, 0.12], shade: 1.1, gloss: kindOf(i) === 'fu' || kindOf(i) === 'envelope' ? 0.1 : 0.35} as NgeProp
       : {mesh: meshes[KINDS[i % KINDS.length]] ?? meshes.snow, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
         glow: [0.02, 0.02, 0.02], rim: [0.1, 0.1, 0.12], shade: 1.05, gloss: 0.9} as NgeProp,
   }));
@@ -547,7 +626,7 @@ function frame() {
   try { viewer?.display?.scheduleRedraw(); } catch { /* fine */ }
   const popping = now < popAt + list.length * popEvery() + POP_MS;
   // the sky lanterns: on their way up, or all out of sight
-  if (releasedAt && now - releasedAt > RISE_MS + SKY_SPREAD_MS + 300) { releasedAt = 0; sky = []; setNgeProps([], SKY_GROUP); }
+  if (releasedAt && now - releasedAt > RISE_MS + SKY_SPREAD_MS + 300) { releasedAt = 0; sky = []; skyGlow = null; setNgeProps([], SKY_GROUP); setNgeGlow(null, SKY_GLOW); }
   else if (releasedAt) skyPlace(now);
   if (popping || releasedAt || list.some(o => now - o.swungAt < SWING_MS + 100 || now - o.poppedAt < BACK_MS + 800)) raf = requestAnimationFrame(frame);
 }
@@ -559,21 +638,33 @@ let releasedAt = 0;
 interface Sky { prop: NgeProp; from: V3; delay: number; size: number; sway: number }
 let sky: Sky[] = [];
 let skyMesh: NgePropMesh | null = null;
+let skyGlow: NgeGlow | null = null;
+const SKY_GLOW = 'sky-lanterns-glow';
 /** Each sky lantern where it is now: rising from among the low branches, drifting, small in the distance at the end. */
 function skyPlace(now: number) {
   if (!per || !tree) return;
-  const cam = cameraAxes(per), H = tree.bottom - tree.top, flip = [1, -1, -1];
-  for (const s of sky) {
+  const cam = cameraAxes(per), flip = [1, -1, -1];
+  if (skyGlow && cam) skyGlow.nmRight = [cam.right[0] / per[0], cam.right[1] / per[1], cam.right[2] / per[2]];
+  for (const [n, s] of sky.entries()) {
     const u = Math.max(0, Math.min(1, (now - releasedAt - s.delay) / RISE_MS));
     const h = tree.ornamentNm * s.size * Math.min(1, u * 14);
     const m = s.prop.modelMat as unknown as Float32Array;
     m.fill(0);
     for (let a = 0; a < 3; a++) m[a * 4 + a] = flip[a] * h / per[a];
     m[12] = (s.from[0] + Math.sin(u * 7 + s.sway) * tree.ornamentNm * 3.5 * u) / per[0];
-    m[13] = (s.from[1] - H * 1.45 * (0.3 * u + 0.7 * u * u)) / per[1];
+    m[13] = (s.from[1] - tree.viewNm * 1.02 * (0.4 * u + 0.6 * u * u)) / per[1];
     m[14] = s.from[2] / per[2]; m[15] = 1;
     s.prop.alpha = u <= 0 ? 0 : u > 0.85 ? Math.max(0, (1 - u) / 0.15) : 1;
     if (cam) s.prop.eye = [0, 1, 2].map(a => cam.toEye[a] * flip[a]) as V3;
+    // its glow (Ames 2026-12-08: "they need to be glowing"): a warm heart at the flame and a wide soft light round the paper
+    if (skyGlow) {
+      const flick = 0.85 + 0.15 * Math.sin(now / 170 + s.sway * 5), a = s.prop.alpha * flick;
+      skyGlow.positions.set([m[12], m[13] + h * 0.55 / per[1], m[14]], n * 6);
+      skyGlow.positions.set([m[12], m[13] + h * 0.8 / per[1], m[14]], n * 6 + 3);
+      skyGlow.colors.set([0.5 * a, 0.24 * a, 0.05 * a, 1], n * 8);
+      skyGlow.colors.set([0.9 * a, 0.6 * a, 0.22 * a, 1], n * 8 + 4);
+      skyGlow.sizesNm[n * 2] = h * 3.4; skyGlow.sizesNm[n * 2 + 1] = h * 0.9;
+    }
   }
 }
 /** Are the lanterns on their way up? */
@@ -583,18 +674,21 @@ export const lanternsAway = () => releasedAt > 0;
  *  Calm screen: nothing moves. */
 export function releaseLanterns(): boolean {
   if (!shown || releasedAt || calm() || !tree || !list.some(o => o.kind === 'lantern')) return false;
-  const t = tree, H = t.bottom - t.top;
+  const t = tree;
   skyMesh ??= skyLanternMesh(PALETTES.sky);
   const rnd = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   sky = Array.from({length: 30}, (_, i) => ({
-    from: [t.center[0] + (rnd(i) - 0.5) * t.viewNm * 0.62, t.bottom - rnd(i + 50) * H * 0.55, t.center[2] + (rnd(i + 100) - 0.5) * t.viewNm * 0.4] as V3,
+    // from below the bottom of the screen (Ames 2026-12-08), anywhere across it: the view spins, so a disc round the cell
+    from: [t.center[0] + Math.cos(rnd(i) * TURN) * Math.sqrt(rnd(i + 100)) * t.viewNm * 0.6, t.center[1] + t.viewNm * (0.46 + rnd(i + 50) * 0.05), t.center[2] + Math.sin(rnd(i) * TURN) * Math.sqrt(rnd(i + 100)) * t.viewNm * 0.6] as V3,
     delay: rnd(i + 150) * SKY_SPREAD_MS, size: 1.25 + rnd(i + 200) * 0.7, sway: rnd(i + 250) * TURN,
     prop: {mesh: skyMesh!, modelMat: mat4.create(), alpha: 0, dissolve: 0, seed: i * 0.13,
-      glow: [0.36, 0.13, 0.02], rim: [0.9, 0.5, 0.15], shade: 0.95, gloss: 0.1} as NgeProp,
+      glow: [0.5, 0.2, 0.03], rim: [1, 0.6, 0.2], shade: 0.95, gloss: 0.1} as NgeProp,
   }));
+  skyGlow = {positions: new Float32Array(sky.length * 6), colors: new Float32Array(sky.length * 8), sizesNm: new Float32Array(sky.length * 2), count: sky.length * 2, nmRight: [1 / per![0], 0, 0]};
   releasedAt = performance.now();
   skyPlace(releasedAt);
   setNgeProps(sky.map(s => s.prop), SKY_GROUP);
+  setNgeGlow(skyGlow, SKY_GLOW);
   [0, 2, 4, 5, 7].forEach((n, k) => setTimeout(() => chime(NOTES[n], 0.5), k * 260));
   run();
   return true;
@@ -683,8 +777,8 @@ export function hideOrnaments() {
   if (!shown) return;
   shown = false;
   for (const o of list) { o.swungAt = -1e9; o.poppedAt = -1e9; }
-  releasedAt = 0; sky = [];
-  setNgeProps([], SKY_GROUP);
+  releasedAt = 0; sky = []; skyGlow = null;
+  setNgeProps([], SKY_GROUP); setNgeGlow(null, SKY_GLOW);
   setNgeProps([], GROUP);
   window.removeEventListener('pointerdown', onDown, true);
   window.removeEventListener('pointerup', onUp, true);
@@ -803,6 +897,7 @@ function onUp(e: PointerEvent) {
     if (!calm()) { o.shakenAt = performance.now(); setOrnamentSnow(snow); }
   }
   if (o?.kind === 'crackers') { pop(o, e.clientX, e.clientY); return; }
+  if (o?.kind === 'envelope') { ring(d.hit); openEnvelope(); return; }
   ring(d.hit);
 }
 

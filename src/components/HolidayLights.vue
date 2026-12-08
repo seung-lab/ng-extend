@@ -11,15 +11,17 @@
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useUserPreferencesStore } from '../store';
-import { holidaySeason } from '../util/season';
+import { holidaySeason, springFestival } from '../util/season';
 
 const prefs = useUserPreferencesStore();
-const inSeason = holidaySeason();
+/** Spring Festival: small red lanterns hang there, not Christmas bulbs (Ames 2026-12-08). */
+const festival = springFestival();
+const inSeason = holidaySeason() || festival;
 // All the lights off (hideLights), or only this string (hideBarLights, the lights card's switch).
 const on = computed(() => inSeason && prefs.prefs.hideLights !== true && prefs.prefs.hideBarLights !== true);
 
 const SPAN = 40;                      // px between bulbs
-const COLORS = ['#ff4d6d', '#ffd24a', '#3ee08f', '#4fb6ff', '#c77dff', '#ff9f43'];
+const COLORS = festival ? ['#ff3b30', '#f5282e', '#ff4a36'] : ['#ff4d6d', '#ffd24a', '#3ee08f', '#4fb6ff', '#c77dff', '#ff9f43'];
 const width = ref(window.innerWidth);
 /** Where the top bar's buttons are, left and right edges in px: no bulb hangs
  *  over one, so the icons stay clear (Ames 2026-11-27: "it looks kind of busy
@@ -119,7 +121,7 @@ const bulbs = computed(() => {
 </script>
 
 <template>
-  <div v-if="on" ref="root" class="nge-holiday-lights" aria-hidden="true">
+  <div v-if="on" ref="root" class="nge-holiday-lights" :class="{ 'nge-holiday-lights--festival': festival }" aria-hidden="true">
     <svg v-if="measured" class="nge-holiday-wire" :width="width" height="48" :viewBox="`0 0 ${width} 48`">
       <path :d="wire" />
     </svg>
@@ -141,6 +143,10 @@ const bulbs = computed(() => {
   animation: nge-holiday-twinkle ease-in-out infinite;
 }
 .nge-holiday-bulb::before { content: ''; position: absolute; left: 0.5px; top: -3px; width: 4px; height: 4px; border-radius: 1px; background: #2c6b46; }
+.nge-holiday-lights--festival .nge-holiday-wire path { stroke: #8a1c22; }
+.nge-holiday-lights--festival .nge-holiday-bulb { width: 8px; height: 7px; margin-left: -4px; border-radius: 50% / 46%; }
+.nge-holiday-lights--festival .nge-holiday-bulb::before { left: 2px; top: -2px; width: 4px; height: 2px; background: #f2c230; }
+.nge-holiday-lights--festival .nge-holiday-bulb::after { content: ''; position: absolute; left: 3.5px; bottom: -3px; width: 1px; height: 3px; background: #f2c230; }
 @keyframes nge-holiday-twinkle {
   0%, 100% { opacity: 1; filter: brightness(1.15); }
   50% { opacity: 0.78; filter: brightness(0.9); }

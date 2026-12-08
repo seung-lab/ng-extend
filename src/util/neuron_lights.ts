@@ -142,6 +142,10 @@ body.nge-forest-view .neuroglancer-data-panel-layout-controls { bottom: 64px !im
 #nge-tree-curtain .nge-tc-bulb { position: absolute; font-size: 0.6em; width: 0.85em; height: 1.15em; margin: 0 0 0 -0.42em; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
   background: var(--c); opacity: 0.16; animation: nge-tc-on 420ms ease-out forwards, nge-tc-twinkle 2.6s ease-in-out infinite; animation-delay: var(--d), calc(var(--d) + 600ms); }
 #nge-tree-curtain .nge-tc-bulb::before { content: ''; position: absolute; left: 30%; right: 30%; top: -0.22em; height: 0.3em; border-radius: 0.1em; background: #3a4666; }
+/* Spring Festival: red lanterns on the string, not Christmas bulbs (Ames 2026-12-08). */
+#nge-tree-curtain .nge-tc-lantern { width: 1.3em; height: 1.2em; margin-left: -0.65em; border-radius: 50% / 46%; }
+#nge-tree-curtain .nge-tc-lantern::before { left: 27%; right: 27%; top: -0.2em; height: 0.26em; background: #f2c230; }
+#nge-tree-curtain .nge-tc-lantern::after { content: ''; position: absolute; left: 43%; right: 43%; bottom: -0.5em; height: 0.5em; border-radius: 0 0 0.1em 0.1em; background: #f2c230; }
 @keyframes nge-tc-on { from { opacity: 0.16; box-shadow: none; transform: scale(0.85); } 60% { transform: scale(1.18); } to { opacity: 1; box-shadow: 0 0 0.9em 0.15em var(--c), 0 0 2.4em 0.5em color-mix(in srgb, var(--c) 45%, transparent); transform: scale(1); } }
 @keyframes nge-tc-twinkle { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
 #nge-tree-curtain .nge-tc-title { font: 700 1.25em 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.22em; text-transform: uppercase; text-align: center; padding: 0 1em;
@@ -159,16 +163,17 @@ body.nge-tree-view .neuroglancer-data-panel-layout-controls > button.nge-spin-bt
     const cur = document.createElement('div');
     cur.id = 'nge-tree-curtain';
     // The wire hangs in five swags; the bulbs sit on it and light left to right.
-    const COLORS = MENORAH_VIEW ? ['#6ec1ff', '#ffd27a', '#e8f2ff', '#4d8dff', '#ffd27a'] : ['#ff5a5a', '#ffd27a', '#5fe08a', '#6ec1ff', '#ff8ad8'], SWAGS = 5, BULBS = 25;
+    const FESTIVAL = springFestival() && !MENORAH_VIEW && !FOREST_VIEW;
+    const COLORS = MENORAH_VIEW ? ['#6ec1ff', '#ffd27a', '#e8f2ff', '#4d8dff', '#ffd27a'] : FESTIVAL ? ['#ff3b30', '#ffc93c', '#ff3b30', '#ffc93c', '#ff3b30'] : ['#ff5a5a', '#ffd27a', '#5fe08a', '#6ec1ff', '#ff8ad8'], SWAGS = 5, BULBS = FESTIVAL ? 20 : 25;
     let wire = 'M0 8';
     for (let k = 0; k < SWAGS; k++) wire += ` Q${(k + 0.5) * 1000 / SWAGS} 92 ${(k + 1) * 1000 / SWAGS} 8`;
     let bulbs = '';
     for (let k = 0; k < BULBS; k++) {
       const t = (k + 0.5) / BULBS, f = (t * SWAGS) % 1, y = 8 + 4 * 42 * f * (1 - f);
-      bulbs += `<span class="nge-tc-bulb" style="left:${(t * 100).toFixed(2)}%;top:${y.toFixed(1)}%;--c:${COLORS[k % COLORS.length]};--d:${300 + k * 90}ms"></span>`;
+      bulbs += `<span class="nge-tc-bulb${FESTIVAL ? ' nge-tc-lantern' : ''}" style="left:${(t * 100).toFixed(2)}%;top:${y.toFixed(1)}%;--c:${FESTIVAL ? (k % 2 ? '#ff4a36' : '#f5282e') : COLORS[k % COLORS.length]};--d:${300 + k * 90}ms"></span>`;
     }
-    cur.innerHTML = `<div class="nge-tc-string"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="${wire}" fill="none" stroke="#3a4666" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${bulbs}</div>`
-      + `<div class="nge-tc-title">${MENORAH_VIEW ? 'Lighting the Neuron Menorah' : FOREST_VIEW ? 'Lighting the Neuron Forest' : 'Lighting the Neuron Tree'}</div>`
+    cur.innerHTML = `<div class="nge-tc-string"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path d="${wire}" fill="none" stroke="${FESTIVAL ? '#8a1c22' : '#3a4666'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${bulbs}</div>`
+      + `<div class="nge-tc-title">${MENORAH_VIEW ? 'Lighting the Neuron Menorah' : FOREST_VIEW ? 'Lighting the Neuron Forest' : FESTIVAL ? 'Lighting the Lanterns' : 'Lighting the Neuron Tree'}</div>`
       + `<div class="nge-tc-dots">${COLORS.map((c, k) => `<i style="--c:${c};--d:${k * 160}ms"></i>`).join('')}</div>`;
     (document.body ?? document.documentElement).appendChild(cur);
     // Never stuck: up after 20 seconds whatever happened.
