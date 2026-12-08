@@ -420,6 +420,7 @@ ${practice('tour')}
 <ul>
 <li><strong>C1</strong>, <strong>C2</strong> and <strong>Cilium</strong> get a green tick as each is done. Click one to go back and change your answer.</li>
 <li>The <strong>arrow</strong> takes you back to the point. <strong>Autopilot</strong> turns the flying and slice flipping off, and the <strong>speaker</strong> turns the sounds off.</li>
+<li>Hold <kbd>D</kbd> to hide the cell colors in 2D and see the EM underneath. Let go and they come back.</li>
 <li>If you give both the same name, the other one switches for you.</li>
 <li>In a quest, <strong>Submit</strong> comes after the cilium: you choose the <strong>cilium status</strong> there.</li>
 </ul>

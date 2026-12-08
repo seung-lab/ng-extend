@@ -87,9 +87,15 @@ export function flipbook(p: number[], span = 4) {
   const id = run, nav = viewer()?.navigationState?.position;
   if (!nav) return;
   const c = center(p), loop = 4 * span;
-  let n = 0;
+  let n = 0, waited = 0;
+  // A slice that has not loaded yet draws blurry, then sharp: flipped at this
+  // pace a new cell flashed (Ames 2026-12-08: "There's flashing when this
+  // loads for the first time"). Each step waits for the picture, a short while.
+  // The test covers the 3D view too, which can take long: 3 seconds in all.
+  const loaded = () => { try { return viewer()?.display?.isReady?.() !== false; } catch { return true; } };
   const tick = () => {
     if (id !== run) return;
+    if (!loaded() && waited < 3000) { waited += 80; timer = setTimeout(tick, 80); return; }
     n++;
     const ph = n % loop, off = ph <= span ? ph : ph <= 3 * span ? 2 * span - ph : ph - loop;
     nav.value = Float32Array.from([c[0], c[1], c[2] + off]);
