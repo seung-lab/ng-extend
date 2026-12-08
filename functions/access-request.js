@@ -1044,7 +1044,7 @@ function remindDraft(name, email, off) {
   const first = String(name || '').trim().split(/\s+/)[0] || 'there';
   return {
     subject: 'Your spot in Pyr is waiting',
-    text: `Hi ${first},\n\nYou're in the Pyr beta, and your spot is still saved for you. `
+    text: `Hi ${first},\n\nYour private invitation to the Pyr beta is still waiting for you. `
       + 'Pyr is a puzzle game by Princeton University where you help map the brain, '
       + 'and people like you have already mapped over 4,000 real neurons.\n\n'
       + `It looks like you haven't signed in yet, so here's the link again.\n\n`
