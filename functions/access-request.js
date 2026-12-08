@@ -1045,6 +1045,8 @@ function remindDraft(name, email, off) {
   return {
     subject: 'Your spot in Pyr is waiting',
     text: `Hi ${first},\n\nYou're in the Pyr beta, and your spot is still saved for you. `
+      + 'Pyr is a puzzle game by Princeton University where you help map the brain, '
+      + 'and people like you have already mapped over 4,000 real neurons.\n\n'
       + `It looks like you haven't signed in yet, so here's the link again.\n\n`
       + `Sign in with this email address (${email}) here:\n\nhttps://connectome.quest/play/\n\n`
       + 'If anything gets in the way of signing in, just reply to this email and we will help.\n\n'
