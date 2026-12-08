@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-08T15:14:00Z",
+      "title": "Tidier lights in the Magical Neuron Forest",
+      "items": [
+        "The little bipolar cell of December 8 now wears small lights set right on the cell.",
+        "When you zoom in on the forest, cells close in front of you stay whole for longer.",
+        "The stellate cell in the MEC cell types view and the MEC tour is its newest, freshly proofread version."
+      ]
+    },
+    {
       "at": "2026-12-08T15:00:00Z",
       "title": "Two points and Chain on MEC",
       "items": [
