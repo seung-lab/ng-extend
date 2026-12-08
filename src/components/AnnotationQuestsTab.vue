@@ -46,7 +46,7 @@ const sendingReviews = ref(false);
 async function sendReviews() {
   sendingReviews.value = true; error.value = ''; message.value = '';
   try {
-    const out = await sendWaitingReviews();
+    const out = await sendWaitingReviews(props.quest);
     const sent = out.results.filter(r => r.sent);
     const left = out.results.filter(r => !r.sent).map(r => `${r.index || 'row ' + r.row} (${r.why})`);
     message.value = !out.checked ? 'No reviews are marked Send Review.'
@@ -759,7 +759,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         <span v-if="hasCells" class="nge-aq-tally" title="Cells you have submitted on this quest">Submitted by you: <b>{{ mineDone }}</b></span>
         <span v-if="mineHeld" class="nge-aq-tally nge-aq-tally--held" title="A reviewer sent these back. Send your update from Needs your update below, and they count again.">Waiting on your update: <b>{{ mineHeld }}</b></span>
         <span v-if="hasCells" class="nge-aq-tally" :class="{ 'nge-aq-tally--full': atLimit }" :title="`You can hold ${QUEST_CLAIM_LIMIT} cells at a time`">Holding <b>{{ mine.length }}</b> of {{ QUEST_CLAIM_LIMIT }}</span>
-        <button v-if="backend.showAdminUi && !isV2" class="nge-aq-btn" :disabled="sendingReviews" @click="sendReviews"
+        <button v-if="backend.showAdminUi" class="nge-aq-btn" :disabled="sendingReviews" @click="sendReviews"
                 title="Admins: send every review marked Send Review in the sheet now. Pyr also does this at 8 am and 4 pm Eastern.">{{ sendingReviews ? 'Sending…' : 'Send waiting reviews now' }}</button>
       </div>
     </div>
