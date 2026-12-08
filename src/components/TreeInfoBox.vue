@@ -23,7 +23,7 @@ import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { MENORAH_VIEW } from '../util/neuron_lights';
 import { hanukkahNight, hanukkahNow } from '../util/season';
-import { FOREST_VIEW, forestCells, forestFocus } from '../util/forest';
+import { FOREST_LAST, FOREST_VIEW, forestCells, forestFocus } from '../util/forest';
 import { forestStays } from '../util/neuron_lights';
 import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
 
@@ -62,10 +62,11 @@ const rows = computed<Row[]>(() => {
   if (c) return [['Cell type', [c.type]], ['Species', [c.species]], ['Brain region', [c.region]], ['Function', [c.fn]], ['Thanks to', [c.by.replace(/^Mapped (by|in) /, '')]]];
   const kinds = [...new Set(forestCells.value.map(x => x.species))];
   return [
-    ['Cells', [`${forestCells.value.length} so far`]],
+    // every day's cell is there: no "so far", and nothing is next (Ames 2026-12-08: "no 'so far' here")
+    ['Cells', [forestCells.value.some(x => x.day >= FOREST_LAST) ? `${forestCells.value.length}` : `${forestCells.value.length} so far`]],
     ['Species', [kinds.join(' and ').replace(/ and (?=.* and )/g, ', ') || 'Mouse and fruit fly']],
     ['Sizes', ['Every cell at its true size, stood side by side']],
-    ['Next', ['A new cell every day in December']],
+    ...(forestCells.value.some(x => x.day >= FOREST_LAST) ? [] : [['Next', ['A new cell every day in December']] as [string, string[]]]),
   ];
 });
 /** The forest cell's source, from the science-reviewed list (Ames 2026-12-07). */

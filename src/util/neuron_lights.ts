@@ -83,6 +83,8 @@ let viewer: any = null;
 export const TREE_VIEW = (() => { try { return new URLSearchParams(location.search).has('tree'); } catch { return false; } })();
 // On a holiday link, cells close in front of the camera are still drawn (perspective_view/panel.ts; Ames 2026-12-08).
 if (TREE_VIEW) (globalThis as any).__ngeNearBound = 0.01;
+// The forest is drawn without perspective, so zooming in never puts a cell behind the camera (perspective_view/panel.ts).
+try { if (TREE_VIEW && (new URLSearchParams(location.search).get('tree') || '').toLowerCase() === 'forest') (globalThis as any).__ngeFlatForest = true; } catch { /* with perspective */ }
 /** ?tree=fly (or ?tree=ct1): the same page on the fly's tree, FlyWire's CT1
  *  cell (Ames 2026-12-04: "a view of the flywire neuron as well and a link
  *  directly to it"). */

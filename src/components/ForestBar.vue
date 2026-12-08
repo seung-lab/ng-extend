@@ -40,7 +40,10 @@ const sub = computed(() => {
   }
   const n = forestCells.value.length;
   // One cell: its type and species are on the Cell scan card, top right (Ames 2026-12-07: "we don't need this").
-  return forestFocus.value ? '' : `${n} decorated ${n === 1 ? 'cell' : 'cells'} so far, each at its true size. A new one arrives every day in December.`;
+  if (forestFocus.value) return '';
+  // every day's cell is there (Ames 2026-12-08: "no 'so far' here")
+  if (forestCells.value.some(c => c.day >= FOREST_LAST)) return `${n} decorated cells, each at its true size.`;
+  return `${n} decorated ${n === 1 ? 'cell' : 'cells'} so far, each at its true size. A new one arrives every day in December.`;
 });
 /** The link to what is on screen, the day's cell or the whole forest, with this row of days (Ames 2026-12-07:
  *  "how do I share link? ... to this view with the advent UI"). It opens for anyone, with no account. */

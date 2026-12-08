@@ -215,10 +215,15 @@ export class PerspectivePanel extends RenderedDataPanel {
         let {relativeDepthRange} = navigationState;
         const baseZoomFactor = navigationState.zoomFactor.value;
         let zoomFactor = baseZoomFactor / 2;
-        if (this.viewer.orthographicProjection.value) {
+        // ng-extend: the holiday forest is drawn without perspective, and as deep in front of the middle of the view as
+        // behind it (util/neuron_lights.ts sets the flag). With perspective, zooming in moves the camera in among the
+        // cells, and every cell standing nearer than the camera is gone (Ames 2026-12-08: "the cells are still clipping
+        // when i zoom in"); drawn flat, zooming only magnifies, and nothing is ever behind the camera.
+        const ngeFlat = !!(globalThis as any).__ngeFlatForest;
+        if (this.viewer.orthographicProjection.value || ngeFlat) {
           // Pick orthographic projection to match perspective projection at plane parallel to image
           // plane containing the center position.
-          const nearBound = Math.max(0.1, 1 - relativeDepthRange);
+          const nearBound = ngeFlat ? 1 - relativeDepthRange : Math.max(0.1, 1 - relativeDepthRange);
           const farBound = 1 + relativeDepthRange;
           mat4.ortho(projectionMat, -widthOverHeight, widthOverHeight, -1, 1, nearBound, farBound);
         } else {
