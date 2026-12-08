@@ -797,7 +797,7 @@ function onKeyDown(e: KeyboardEvent) {
     hHeld.value = true;
   } else if (e.key === 'Escape' && first.value) {
     if (chainOn.value) endChain(); else cancelPick();
-  } else if ((e.key === 's' || e.key === 'S' || e.key === 'b' || e.key === 'B') && first.value && !busy.value && !branchWay.value && !labOn.value && !chainOn.value && !noTrace.value) {
+  } else if ((e.key === 's' || e.key === 'S' || e.key === 'b' || e.key === 'B') && first.value && !busy.value && !branchWay.value && !labOn.value && !chainOn.value && (!noTrace.value || (meshTrace.value && (e.key === 's' || e.key === 'S')))) {
     // S for To soma, B for Beyond, while their buttons show (Ames 2026-11-13).
     // Only then: S and B keep their usual jobs the rest of the time.
     e.stopImmediatePropagation();
@@ -988,9 +988,9 @@ onBeforeUnmount(() => {
                 title="Drop the start point you placed. Finished marks stay. (Esc)">Cancel</button>
         <button v-else-if="busy" class="nge-hl-btn nge-hl-btn--sm" type="button" @click="stopTracing"
                 title="Stop waiting for this path. Nothing is marked.">Stop</button>
-        <template v-if="first && !busy && !branchWay && !labOn && !chainOn && !noTrace">
+        <template v-if="first && !busy && !branchWay && !labOn && !chainOn && (!noTrace || meshTrace)">
           <button class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark the way from this point back to the soma. (S)" @click="markBranch('toward')">To soma</button>
-          <button class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
+          <button v-if="!noTrace" class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
         </template>
         <span class="nge-hl-slim-step" :class="{ 'nge-hl-bad': messageBad }" :title="slimStep">{{ busy ? 'Tracing' : slimStep }}</span>
         <button class="nge-hl-btn nge-hl-btn--sm" type="button" :disabled="busy || (!markCount && !handCount && !first)" :title="chainPts.length ? 'Remove the last point of the chain, and its stretch.' : 'Remove the last mark.'" @click="undo">Undo</button>
@@ -1112,7 +1112,7 @@ onBeforeUnmount(() => {
                   class="nge-hl-switch-opt" :title="clickTip(m)" @click="setClickMode(m)"
                   @keydown.right.prevent.stop="stepClickMode(1)" @keydown.left.prevent.stop="stepClickMode(-1)">{{ CLICK_NAMES[m] }}</button>
         </div>
-        <p v-if="mecClicks && meshTrace" class="nge-hl-notrace">Two points and Chain follow the cell's 3D mesh, worked out on your computer. To soma and Beyond still need the server.</p>
+        <p v-if="mecClicks && meshTrace" class="nge-hl-notrace">Two points, Chain and To soma follow the cell's 3D mesh, worked out on your computer. Beyond still needs the server.</p>
         <p v-else-if="mecClicks" class="nge-hl-notrace">Two points, Chain, To soma and Beyond trace along the cell, which MEC can't do yet.</p>
       </div>
       <label v-if="oneClick && !labOn && !meshSpot" class="nge-hl-width" title="How far along the branch one click colors, each way from the click.">
@@ -1175,10 +1175,10 @@ onBeforeUnmount(() => {
       </div>
       <!-- With one point placed: the way back to the soma, or everything
            beyond the point (Krzysztof Kruk's idea, 2026-10-09). -->
-      <div v-if="first && !busy && !branchWay && !labOn && !chainOn && !noTrace" class="nge-hl-branch">
+      <div v-if="first && !busy && !branchWay && !labOn && !chainOn && (!noTrace || meshTrace)" class="nge-hl-branch">
         <span class="nge-hl-branch-label">From here</span>
-        <button class="nge-hl-btn" type="button" title="Mark the way from this point back to the soma. (S)" @click="markBranch('toward')">To soma</button>
-        <button class="nge-hl-btn" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
+        <button class="nge-hl-btn" type="button" :title="noTrace ? 'Mark the way from this point back to the soma, along the 3D mesh to the Soma mark. (S)' : 'Mark the way from this point back to the soma. (S)'" @click="markBranch('toward')">To soma</button>
+        <button v-if="!noTrace" class="nge-hl-btn" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
       </div>
       <!-- The soma is not on record: one clear ask, lit as it arrives so the
            eye goes to it (Ames 2026-10-10). -->

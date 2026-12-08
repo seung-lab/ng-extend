@@ -5,7 +5,7 @@
  * "Checked" style layer (stroke_shape.ts keeps them small). The strokes are ordinary annotations, so they save
  * with the view (Save view, autosave, shared links) and survive edits.
  */
-import { meshPath, meshTraceOn } from './mesh_path';
+import { meshPath, meshDistance, meshTraceOn } from './mesh_path';
 import { ref } from 'vue';
 import { makeLayer } from 'neuroglancer/layer';
 import { SegmentationUserLayer } from 'neuroglancer/segmentation_user_layer';
@@ -441,6 +441,26 @@ export function removeChainGuide(id: string): void {
   } catch { /* already gone */ }
 }
 
+/** How far apart the points of a mesh path go when it is drawn in a lab
+ *  layer: well inside the smallest color reach's width, so they join up. */
+const MESH_DOT_NM = 1500;
+/** Points every stepNm along a path (nanometres), both ends included. */
+export function dotsAlong(pts: number[][], stepNm: number): number[][] {
+  if (pts.length < 2) return pts.map(p => p.slice());
+  const out: number[][] = [pts[0].slice()];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    let t = stepNm - carry;
+    while (t < len) { out.push([0, 1, 2].map(d => a[d] + (b[d] - a[d]) * t / len)); t += stepNm; }
+    carry = len - (t - stepNm);
+  }
+  const last = pts[pts.length - 1], prev = out[out.length - 1];
+  if (Math.hypot(last[0] - prev[0], last[1] - prev[1], last[2] - prev[2]) > stepNm / 4) out.push(last.slice());
+  return out;
+}
+
 /** Mark the stretch between two picks. Returns how many path points it has. */
 export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stillWanted: () => boolean = () => true): Promise<number> {
   const viewer = viewerOf();
@@ -457,6 +477,17 @@ export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stil
     if (!stillWanted()) return 0;
     const src = await strokeSource(style);
     const mark = newMarkId();
+    // A color that paints into one of the lab's layers (Checked on MEC) is
+    // drawn there as points: the lab's layers hold points only, and a line
+    // in one was neither drawn nor counted (Ames 2026-12-08). Close enough
+    // apart that their glows run together into one stretch.
+    if (mecKindOfLayer(style.layer)) {
+      const dots = dotsAlong(ptsNm, MESH_DOT_NM);
+      dots.forEach((p, k) => src.add({ id: `${mark}_${k}`, type: POINT, point: Float32Array.from([0, 1, 2].map(i => p[i] / (scalesNm[i] || 1))),
+        properties: [], description: `${style.label}: cell ${a.root}` }, true).dispose());
+      setLatestMark(mark);
+      return dots.length;
+    }
     addStroke(src, mark, ptsNm.slice(1).map((q, i) => [ptsNm[i], q] as [number[], number[]]), scalesNm, `${style.label}: cell ${a.root}`);
     setLatestMark(mark);
     return ptsNm.length;
@@ -669,8 +700,13 @@ export async function addBranchHighlight(a: Pick, way: BranchWay, style: Highlig
   const viewer = viewerOf();
   const layer = currentSegLayer()?.layer;
   if (!(layer instanceof SegmentationUserLayer)) throw new Error('No segmentation layer is open.');
-  refuseTrace();
   if (somaSide && somaSide.root !== a.root) throw new Error('Those two points are on different cells. Pick both on the same cell.');
+  // Where the server can't trace (MEC): To soma follows the 3D mesh to the
+  // cell's soma mark, found here (Ames 2026-12-08). Beyond still needs it.
+  if (traceOffReason()) {
+    if (way !== 'toward' || label !== undefined || !meshTraceOn()) refuseTrace();
+    return meshToSoma(a, style, somaSide, stillWanted);
+  }
   const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
   const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
 
@@ -730,6 +766,47 @@ export async function addBranchHighlight(a: Pick, way: BranchWay, style: Highlig
   if (somaSide && label === undefined) rememberSoma(somaSide, scalesNm);
   return pieces;
 }
+
+/** To soma along the cell's 3D mesh, where the server can't trace (MEC).
+ *  The way from the click to the soma, then the soma itself as one block
+ *  around the soma point, sized by how far its surface lies from that point
+ *  (the soma mark is the nucleus, in the middle). Returns the path's points. */
+async function meshToSoma(a: Pick, style: HighlightStyle, somaSide: Pick | undefined, stillWanted: () => boolean): Promise<number> {
+  const viewer = viewerOf();
+  const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
+  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+  const somas = somaSide ? [toNm(somaSide.global)] : knownSomas(a.root).map(toNm);
+  if (!somas.length) throw new NeedsSomaSide();
+  // Of the somas on record, the one on this cell: nearest its mesh.
+  let soma: number[] | undefined, somaDist = Infinity;
+  for (const p of somas) { const d = meshDistance(a.root, p); if (d < somaDist) { somaDist = d; soma = p; } }
+  if (!soma || somaDist > MESH_SOMA_NM) {
+    if (somaSide) throw new Error("That click isn't on this cell's soma. Ctrl + click the soma itself.");
+    throw new NeedsSomaSide();
+  }
+  const ptsNm = meshPath(a.root, toNm(a.global), soma, MESH_SOMA_NM);
+  if (!stillWanted()) return 0;
+  const src = await strokeSource(style);
+  const mark = newMarkId();
+  const what = `${style.label}, to soma: cell ${a.root}`;
+  if (mecKindOfLayer(style.layer)) {
+    dotsAlong(ptsNm, MESH_DOT_NM).forEach((p, k) => src.add({ id: `${mark}_${k}`, type: POINT,
+      point: Float32Array.from([0, 1, 2].map(i => p[i] / (scalesNm[i] || 1))), properties: [], description: what }, true).dispose());
+  } else {
+    addStroke(src, mark, ptsNm.slice(1).map((q, i) => [ptsNm[i], q] as [number[], number[]]), scalesNm, what);
+    const r = Math.min(MESH_SOMA_FILL_MAX_NM, Math.max(MESH_SOMA_FILL_MIN_NM, somaDist + 2500));
+    addSomaBlocks(src, mark, [[soma[0] - r, soma[1] - r, soma[2] - r, soma[0] + r, soma[1] + r, soma[2] + r]], scalesNm);
+  }
+  setLatestMark(mark);
+  if (somaSide) rememberSoma(somaSide, scalesNm);
+  return ptsNm.length;
+}
+/** A soma point may lie this far inside the soma from its surface mesh. */
+const MESH_SOMA_NM = 15000;
+/** The soma block's half width: the soma surface's distance from the soma
+ *  point plus a little, within these. */
+const MESH_SOMA_FILL_MIN_NM = 5000;
+const MESH_SOMA_FILL_MAX_NM = 12000;
 
 // ── The lab's MEC marks (Ames 2026-10-24) ────────────────────────────────
 // On an MEC cell the lab asks for an AIS, and a True End, Can't Fix or Hits

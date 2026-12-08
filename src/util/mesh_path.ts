@@ -179,10 +179,10 @@ function simplify(pts: number[][], tolNm: number): number[][] {
 }
 
 /** The path between two points on a graph, in nanometres (exported for tests). */
-export function pathOnGraph(g: MeshGraph, aNm: number[], bNm: number[]): number[][] {
+export function pathOnGraph(g: MeshGraph, aNm: number[], bNm: number[], nearBNm = NEAR_NM): number[][] {
   const na = nearest(g, aNm), nb = nearest(g, bNm);
   if (na.i < 0 || nb.i < 0) throw new Error("This cell's 3D mesh isn't loaded yet. Show the cell in 3D and try again.");
-  if (na.d > NEAR_NM || nb.d > NEAR_NM) throw new Error("The cell's 3D mesh hasn't loaded where you clicked. Show it in 3D, wait a moment and try again.");
+  if (na.d > NEAR_NM || nb.d > nearBNm) throw new Error("The cell's 3D mesh hasn't loaded where you clicked. Show it in 3D, wait a moment and try again.");
   const ids = shortestPath(g, na.i, nb.i);
   if (!ids) throw new Error("The cell's 3D mesh has a gap between those points, so Pyr can't follow it. Try two points closer together.");
   const raw = ids.map(i => [g.pos[3 * i], g.pos[3 * i + 1], g.pos[3 * i + 2]]);
@@ -195,8 +195,8 @@ export function pathOnGraph(g: MeshGraph, aNm: number[], bNm: number[]): number[
   return [aNm, ...simplify(smooth, 150), bNm];
 }
 
-/** The path along one cell's loaded mesh between two points, in nanometres. */
-export function meshPath(root: string, aNm: number[], bNm: number[]): number[][] {
+/** The cube graph of one cell's loaded mesh, built again when more has loaded. */
+function graphOf(root: string): MeshGraph {
   const { pieces, parts } = meshPieces(root);
   if (!parts.length) throw new Error("This cell's 3D mesh isn't loaded yet. Show the cell in 3D and try again.");
   let g = cache.get(root);
@@ -207,10 +207,23 @@ export function meshPath(root: string, aNm: number[], bNm: number[]): number[][]
     cache.set(root, g);
     if (cache.size > 6) cache.delete(cache.keys().next().value as string);
   }
+  return g;
+}
+
+/** The path along one cell's loaded mesh between two points, in nanometres.
+ *  `nearBNm`: how far the second point may lie from the mesh (a soma mark
+ *  sits inside the soma, well away from its surface). */
+export function meshPath(root: string, aNm: number[], bNm: number[], nearBNm = NEAR_NM): number[][] {
   const t0 = performance.now();
-  const path = pathOnGraph(g, aNm, bNm);
-  (window as any).__ngeMeshPath = { root, cubes: g.pos.length / 3, pieces, loaded: parts.length, points: path.length, ms: Math.round(performance.now() - t0) };
+  const g = graphOf(root);
+  const path = pathOnGraph(g, aNm, bNm, nearBNm);
+  (window as any).__ngeMeshPath = { root, cubes: g.pos.length / 3, pieces: g.pieces, loaded: g.loaded, points: path.length, ms: Math.round(performance.now() - t0) };
   return path;
+}
+
+/** How far a point (nanometres) lies from one cell's loaded mesh. */
+export function meshDistance(root: string, pNm: number[]): number {
+  return nearest(graphOf(root), pNm).d;
 }
 
 /** Mesh tracing on datasets the server can't trace: on unless turned off in
