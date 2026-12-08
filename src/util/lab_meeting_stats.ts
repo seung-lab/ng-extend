@@ -282,11 +282,11 @@ export const TALK = {
     kicker: 'Pyr · Radio',
     title: 'Pyr Radio: music while you play',
     cards: [
-      { tag: 'Songs', n: 17, label: 'songs on the station' },
-      { tag: 'Minutes', n: 42, label: 'minutes before a song repeats' },
+      { tag: 'Songs', n: 21, label: 'songs on the station' },
+      { tag: 'Minutes', n: 52, label: 'minutes before a song repeats' },
       { tag: 'Tabs', n: 1, label: 'tab plays at a time, however many are open' },
     ],
-    songs: ['Sunlit Garden Puzzle', 'Ambient Afternoon', 'Axon Whimsy', 'Bouton Bubbles', 'Curious Discovery', 'Curious Motifs', 'Curious Pulse', 'Fresh Curiosity', 'Gentle Puzzle', 'Happy Mapping', 'Hidden Treasures', 'MEC Mountaintop', 'Magical Discovery', 'Quiet Discovery', 'Quiet Discovery II', 'Treetop Tufts', 'Treetop Twilight'],
+    songs: ['Sunlit Garden Puzzle', 'Ambient Afternoon', 'Axon Whimsy', 'Bouton Bubbles', 'Curious Discovery', 'Curious Motifs', 'Curious Pulse', 'Fresh Curiosity', 'Gentle Puzzle', 'Happy Mapping', 'Hidden Treasures', 'MEC Mountaintop', 'Magical Discovery', 'Quiet Discovery', 'Quiet Discovery II', 'Apical Dendrite', 'Perfect Puzzle', 'Relaxion Potential', 'Soma Swing', 'Treetop Tufts', 'Treetop Twilight'],
     note: 'Live since October. The speaker sits in the bottom right corner. Music is on unless you turn it off; your choice and volume are saved to your account, and Settings can hide the speaker.',
   },
 
