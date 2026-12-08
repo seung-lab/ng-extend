@@ -18,6 +18,7 @@
 import {setNgeProps, type NgeProp, type NgePropMesh} from 'neuroglancer/perspective_view/nge_props';
 import {mat4} from 'neuroglancer/util/geom';
 import {cameraAxes} from './starship';
+import {runParticleBurst} from './holo_trace';
 import {loadGlbModel} from './glb';
 import type {HolidayTree} from './holiday_trees';
 import {springFestival} from './season';
@@ -75,6 +76,10 @@ class Builder {
   shade(a: V3, b: V3, c: V3, group: number, out: V3) {
     this.k = (Math.imul(this.k, 1103515245) + 12345) & 0x7fffffff;
     this.tri(a, b, c, group + ((this.k >> 12) & 3), out);
+  }
+  /** One face with its own place in the picture at each corner. */
+  raw(a: V3, b: V3, c: V3, ua: number[], ub: number[], uc: number[], n: V3) {
+    for (const [p, u] of [[a, ua], [b, ub], [c, uc]] as [V3, number[]][]) { this.P.push(...p); this.N.push(...n); this.U.push(u[0], u[1]); }
   }
   quad(a: V3, b: V3, c: V3, d: V3, group: number, out: V3) { this.shade(a, b, c, group, out); this.shade(a, c, d, group, out); }
   mesh(image: TexImageSource): NgePropMesh {
@@ -299,6 +304,83 @@ function knotMesh(p: Palette): NgePropMesh {
   return b.mesh(strip(p));
 }
 
+/** A string of firecrackers (toknow's list; Ames 2026-12-08: "firecrackers def"): small red
+ *  tubes with gold ends, wound down a cord. A click sets it off (pop below). */
+function crackersMesh(p: Palette): NgePropMesh {
+  const b = new Builder();
+  const sub = (a: V3, c: V3): V3 => [a[0] - c[0], a[1] - c[1], a[2] - c[2]];
+  /** A tube from a to c, its ends closed. */
+  const tube = (a: V3, c: V3, r: number, sides: number, group: number) => {
+    const d = sub(c, a), l = Math.hypot(d[0], d[1], d[2]), z: V3 = [d[0] / l, d[1] / l, d[2] / l];
+    const h: V3 = Math.abs(z[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    let x: V3 = [h[1] * z[2] - h[2] * z[1], h[2] * z[0] - h[0] * z[2], h[0] * z[1] - h[1] * z[0]];
+    const xl = Math.hypot(x[0], x[1], x[2]); x = [x[0] / xl, x[1] / xl, x[2] / xl];
+    const y: V3 = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+    const ring = (o: V3, i: number): V3 => { const t = i / sides * TURN, cs = Math.cos(t) * r, sn = Math.sin(t) * r; return [o[0] + x[0] * cs + y[0] * sn, o[1] + x[1] * cs + y[1] * sn, o[2] + x[2] * cs + y[2] * sn]; };
+    for (let i = 0; i < sides; i++) {
+      const u = ring(a, i), v = ring(a, i + 1), w = ring(c, i + 1), q = ring(c, i);
+      const out: V3 = [u[0] + v[0] - 2 * a[0], u[1] + v[1] - 2 * a[1], u[2] + v[2] - 2 * a[2]];
+      b.quad(u, v, w, q, group, out);
+      b.shade(a, u, v, group, [-z[0], -z[1], -z[2]]);
+      b.shade(c, q, w, group, z);
+    }
+  };
+  tube([0, 0, 0], [0, -0.93, 0], 0.011, 3, THREAD);
+  const N = 15;
+  for (let k = 0; k < N; k++) {
+    const a = k * 2.4, y = -0.1 - k * 0.052, out = 0.72, down = -0.7, L = 0.17;
+    const d: V3 = [Math.cos(a) * out, down, Math.sin(a) * out];
+    const from: V3 = [d[0] * 0.02, y, d[2] * 0.02], pt = (s: number): V3 => [from[0] + d[0] * L * s, from[1] + d[1] * L * s, from[2] + d[2] * L * s];
+    tube(pt(0), pt(0.14), 0.031, 6, TRIM);
+    tube(pt(0.14), pt(0.86), 0.029, 6, BODY);
+    tube(pt(0.86), pt(1), 0.031, 6, TRIM);
+  }
+  // a big one at the end
+  tube([0, -0.86, 0], [0, -0.89, 0], 0.045, 6, TRIM);
+  tube([0, -0.89, 0], [0, -0.985, 0], 0.042, 6, BODY);
+  tube([0, -0.985, 0], [0, -1, 0], 0.045, 6, TRIM);
+  return b.mesh(strip(p));
+}
+
+/** The character Fu, good fortune, in gold on a diamond of red paper (toknow's list;
+ *  Ames 2026-12-08: "Fu"), hung upright. It reads the right way from both sides. */
+function fuMesh(): NgePropMesh {
+  const S = 256, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f2c230'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#d81c26'; g.fillRect(9, 9, S - 18, S - 18);
+  g.strokeStyle = '#f7d264'; g.lineWidth = 3; g.strokeRect(21, 21, S - 42, S - 42);
+  // the paper's top corner is the picture's top left corner: the character is drawn turned to stand upright on it
+  g.translate(S / 2, S / 2); g.rotate(-Math.PI / 4);
+  g.fillStyle = '#ffdf7a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = "700 138px 'KaiTi', 'STKaiti', 'Kaiti SC', 'BiauKai', 'Noto Serif CJK SC', 'Songti SC', 'SimSun', serif";
+  g.fillText('\u798f', 0, 6);
+  const b = new Builder();
+  const cy = -0.45, D = 0.3, T: V3 = [0, cy + D, 0], R: V3 = [D, cy, 0], B: V3 = [0, cy - D, 0], L: V3 = [-D, cy, 0];
+  const back = (v: V3): V3 => [v[0], v[1], -0.006];
+  b.raw(T, B, R, [0, 0], [1, 1], [1, 0], [0, 0, 1]); b.raw(T, L, B, [0, 0], [0, 1], [1, 1], [0, 0, 1]);
+  b.raw(back(T), back(R), back(B), [0, 0], [0, 1], [1, 1], [0, 0, -1]); b.raw(back(T), back(B), back(L), [0, 0], [1, 1], [1, 0], [0, 0, -1]);
+  // the thread above and a tassel below, in the picture's gold and red
+  const GOLD_UV = [0.012, 0.5], RED_UV = [0.055, 0.5];
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * TURN, e = (i + 1) / 3 * TURN, n = outward(at(1, 0, a), at(1, 0, e));
+    const l = Math.hypot(n[0], n[2]), nn: V3 = [n[0] / l, 0, n[2] / l];
+    b.raw(at(0.011, 0, a), at(0.011, cy + D, e), at(0.011, 0, e), GOLD_UV, GOLD_UV, GOLD_UV, nn);
+    b.raw(at(0.011, 0, a), at(0.011, cy + D, a), at(0.011, cy + D, e), GOLD_UV, GOLD_UV, GOLD_UV, nn);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * TURN, e = (i + 1) / 6 * TURN, n = outward(at(1, 0, a), at(1, 0, e));
+    const l = Math.hypot(n[0], n[2]), nn: V3 = [n[0] / l, 0, n[2] / l];
+    const top = cy - D + 0.01, band = top - 0.05;
+    b.raw(at(0.03, top, a), at(0.03, band, e), at(0.03, top, e), GOLD_UV, GOLD_UV, GOLD_UV, nn);
+    b.raw(at(0.03, top, a), at(0.03, band, a), at(0.03, band, e), GOLD_UV, GOLD_UV, GOLD_UV, nn);
+    b.raw(at(0.03, band, a), at(0.065, -1, e + 0.26), at(0.03, band, e), RED_UV, RED_UV, RED_UV, nn);
+    b.raw(at(0.03, band, a), at(0.065, -1, a + 0.26), at(0.065, -1, e + 0.26), RED_UV, RED_UV, RED_UV, nn);
+  }
+  return b.mesh(c);
+}
+
 /* ── hanging them ───────────────────────────────────────────────────────── */
 interface Ornament {
   /** nm */
@@ -313,6 +395,10 @@ interface Ornament {
   note: number;
   /** When its snow was shaken off, or 0. */
   shakenAt: number;
+  /** Spring Festival: what hangs here ('' the rest of the year). */
+  kind: '' | 'lantern' | 'knot' | 'crackers' | 'fu';
+  /** Firecrackers: when they were last set off. */
+  poppedAt: number;
 }
 let viewer: any = null;
 let list: Ornament[] = [];
@@ -336,19 +422,20 @@ function build(t: HolidayTree) {
   const meshes: Record<string, NgePropMesh> = {};
   // Spring Festival: every hook holds a red lantern, lit from inside.
   const festival = springFestival();
-  if (festival) { meshes.lantern = lanternMesh(PALETTES.lantern); meshes.knot = knotMesh(PALETTES.lantern); }
+  if (festival) { meshes.lantern = lanternMesh(PALETTES.lantern); meshes.knot = knotMesh(PALETTES.lantern); meshes.crackers = crackersMesh(PALETTES.lantern); meshes.fu = fuMesh(); }
   else for (const k of Object.keys(PALETTES)) if (k !== 'lantern') meshes[k] = k === 'snow' ? dropMesh(PALETTES[k]) : baubleMesh(PALETTES[k]);
-  // a few knots among the lanterns
-  const knot = (i: number) => festival && i % 9 === 4;
+  // a few knots, strings of firecrackers and Fu among the lanterns
+  const kindOf = (i: number): Ornament['kind'] => !festival ? '' : i % 9 === 4 ? 'knot' : i % 9 === 8 ? 'crackers' : i % 9 === 1 ? 'fu' : 'lantern';
+  const SIZE = {'': 1, lantern: 1.35, knot: 1.7, crackers: 2.3, fu: 1.6};
   // The lowest first: the order they pop on.
   const order = [...t.hooks].sort((a, b) => b[1] - a[1]);
   list = order.map((hook, i) => ({
     // a hook's fourth number, where it has one, is its ornament's size as a share of the tree's (a small cell in the forest)
-    hook, yaw: Math.sin(i * 12.9898) * 0.7, size: (0.92 + 0.16 * ((i * 0.618) % 1)) * ((hook as number[])[3] ?? 1) * (festival ? (knot(i) ? 1.7 : 1.35) : 1),
+    hook, kind: kindOf(i), poppedAt: -1e9, yaw: Math.sin(i * 12.9898) * 0.7, size: (0.92 + 0.16 * ((i * 0.618) % 1)) * ((hook as number[])[3] ?? 1) * SIZE[kindOf(i)],
     swungAt: -1e9, push: 0, dir: 0, shakenAt: 0, note: NOTES[(i * 4) % NOTES.length],
     prop: festival
-      ? {mesh: knot(i) ? meshes.knot : meshes.lantern, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
-        glow: knot(i) ? [0.2, 0.03, 0.03] : [0.42, 0.1, 0.05], rim: [0.6, 0.32, 0.12], shade: 1.1, gloss: 0.35} as NgeProp
+      ? {mesh: meshes[kindOf(i)], modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
+        glow: kindOf(i) === 'lantern' ? [0.42, 0.1, 0.05] : [0.2, 0.04, 0.03], rim: [0.6, 0.32, 0.12], shade: 1.1, gloss: kindOf(i) === 'fu' ? 0.1 : 0.35} as NgeProp
       : {mesh: meshes[KINDS[i % KINDS.length]] ?? meshes.snow, modelMat: mat4.create(), alpha: 1, dissolve: 0, seed: i * 0.17,
         glow: [0.02, 0.02, 0.02], rim: [0.1, 0.1, 0.12], shade: 1.05, gloss: 0.9} as NgeProp,
   }));
@@ -377,6 +464,22 @@ function place(o: Ornament, i: number, now: number, cam: ReturnType<typeof camer
   // ease out with a little overshoot
   const pop = t <= 0 ? 0 : 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
   o.prop.alpha = t <= 0 ? 0 : 1;
+  // Firecrackers set off: they fly apart, are gone a while, then come back out of sparks.
+  if (o.kind === 'crackers') {
+    const p = now - o.poppedAt;
+    o.prop.shatter = p < BANG_MS ? 0.02 + 0.98 * p / BANG_MS : 0;
+    if (p < BANG_MS) o.prop.alpha = Math.min(1, (BANG_MS - p) / 300);
+    else if (p < BACK_MS) o.prop.alpha = 0;
+    o.prop.dissolve = p >= BACK_MS && p < BACK_MS + 700 ? 1 - (p - BACK_MS) / 700 : 0;
+  }
+  // The Lantern Festival: the lanterns let go rise into the sky, each in its turn, drifting a little.
+  let up = 0, drift = 0;
+  if (o.kind === 'lantern' && releasedAt) {
+    const u = Math.max(0, Math.min(1, (now - releasedAt - (i % 7) * 420 - i * 60) / RISE_MS));
+    up = (tree ? tree.bottom - tree.top : 300000) * 1.25 * (0.12 * u + 0.88 * u * u);
+    drift = Math.sin(u * 9 + i) * (tree?.ornamentNm ?? 6500) * 1.6 * u;
+    if (u > 0.8) o.prop.alpha = Math.max(0, (1 - u) / 0.2);
+  }
   const ms = now - o.swungAt;
   const th = ms < SWING_MS ? o.push * SWING * Math.exp(-ms / 1000 / FADE_S) * Math.sin(ms / 1000 / PERIOD_S * TURN) : 0;
   // Model axes: x right, y up, z toward the front (the data's -z). Turned
@@ -398,7 +501,7 @@ function place(o: Ornament, i: number, now: number, cam: ReturnType<typeof camer
     for (let row = 0; row < 3; row++) m[col * 4 + row] = M[row][col] * flip[row] * h / per[row];
     m[col * 4 + 3] = 0;
   }
-  m[12] = o.hook[0] / per[0]; m[13] = o.hook[1] / per[1]; m[14] = o.hook[2] / per[2]; m[15] = 1;
+  m[12] = (o.hook[0] + drift) / per[0]; m[13] = (o.hook[1] - up) / per[1]; m[14] = o.hook[2] / per[2]; m[15] = 1;
   if (cam) {
     const e = [0, 1, 2].map(a => cam.toEye[a] * flip[a]);
     o.prop.eye = [0, 1, 2].map(j => M[0][j] * e[0] + M[1][j] * e[1] + M[2][j] * e[2]) as V3;
@@ -417,9 +520,56 @@ function frame() {
   placeAll(now);
   try { viewer?.display?.scheduleRedraw(); } catch { /* fine */ }
   const popping = now < popAt + list.length * popEvery() + POP_MS;
-  if (popping || list.some(o => now - o.swungAt < SWING_MS + 100)) raf = requestAnimationFrame(frame);
+  // the lanterns let go are all out of sight: they are hung again, one by one
+  if (releasedAt && now - releasedAt > RISE_MS + 5200) { releasedAt = 0; popAt = now + 600; placeAll(now); raf = requestAnimationFrame(frame); return; }
+  if (popping || releasedAt || list.some(o => now - o.swungAt < SWING_MS + 100 || now - o.poppedAt < BACK_MS + 800)) raf = requestAnimationFrame(frame);
 }
 const run = () => { if (!raf && shown) raf = requestAnimationFrame(frame); };
+
+/* ── Spring Festival: firecrackers and the lanterns let go ───────────────── */
+const BANG_MS = 950, BACK_MS = 5200, RISE_MS = 15000;
+let releasedAt = 0;
+/** Are the lanterns on their way up? */
+export const lanternsAway = () => releasedAt > 0;
+/** The Lantern Festival's finale (Ames 2026-12-08: "finale yes!"): every lantern rises into
+ *  the sky, and they are hung again once the last is out of sight. Calm screen: nothing moves. */
+export function releaseLanterns(): boolean {
+  if (!shown || releasedAt || calm() || !list.some(o => o.kind === 'lantern')) return false;
+  releasedAt = performance.now();
+  [0, 2, 4, 5, 7].forEach((n, k) => setTimeout(() => chime(NOTES[n], 0.5), k * 260));
+  run();
+  return true;
+}
+/** A string of firecrackers going off: a run of short cracks. */
+function crackle() {
+  try {
+    const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+    const ctx: AudioContext = ac ?? (ac = new AC());
+    void ctx.resume?.();
+    const len = Math.floor(ctx.sampleRate * 0.05), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    for (let k = 0; k < 14; k++) {
+      const src = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+      src.buffer = buf; src.playbackRate.value = 0.7 + Math.random() * 0.9;
+      f.type = 'highpass'; f.frequency.value = 900;
+      g.gain.value = 0.05 + Math.random() * 0.05;
+      src.connect(f).connect(g).connect(ctx.destination);
+      src.start(ctx.currentTime + k * 0.06 + Math.random() * 0.04);
+    }
+  } catch { /* no sound */ }
+}
+/** Set off the string under the pointer: cracks, sparks in red and gold, and it flies apart. */
+function pop(o: Ornament, x: number, y: number) {
+  const now = performance.now();
+  if (now - o.poppedAt < BACK_MS + 800) return;
+  crackle();
+  if (calm()) return;
+  o.poppedAt = now;
+  for (let k = 0; k < 7; k++) setTimeout(() => {
+    try { runParticleBurst(x + (Math.random() - 0.5) * 50, y + (Math.random() - 0.3) * 90, k % 2 ? '255,90,60' : '255,205,90', 0.55 + Math.random() * 0.35); } catch { /* no sparks */ }
+  }, k * 110);
+  run();
+}
 
 /** Snow settles from the top down: how settled it is this far down (0 the top,
  *  1 the bottom) when it is `amount` settled in all. The mesh shader's own
@@ -473,7 +623,8 @@ export function showOrnaments(v: any, nmPer: V3, delay: number, t: HolidayTree) 
 export function hideOrnaments() {
   if (!shown) return;
   shown = false;
-  for (const o of list) o.swungAt = -1e9;
+  for (const o of list) { o.swungAt = -1e9; o.poppedAt = -1e9; }
+  releasedAt = 0;
   setNgeProps([], GROUP);
   window.removeEventListener('pointerdown', onDown, true);
   window.removeEventListener('pointerup', onUp, true);
@@ -591,6 +742,7 @@ function onUp(e: PointerEvent) {
     shaken?.(e.clientX, e.clientY, 16);
     if (!calm()) { o.shakenAt = performance.now(); setOrnamentSnow(snow); }
   }
+  if (o?.kind === 'crackers') { pop(o, e.clientX, e.clientY); return; }
   ring(d.hit);
 }
 

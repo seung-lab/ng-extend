@@ -100,6 +100,14 @@ export function springFestival(now = seasonToday()): boolean {
   return t >= dayStart(y, d[0][0], d[0][1] - 1) && t < dayStart(y, d[1][0], d[1][1] + 1);
 }
 
+/** The Lantern Festival itself, the last day: the lanterns can be let go (src/util/ornaments.ts). */
+export function lanternFestival(now = seasonToday()): boolean {
+  // TEST SERVER ONLY (claude/spring-festival-e06ffb): as springFestival.
+  if (location.hostname.startsWith('claude-spring-festival-e06ffb-dot-')) return true;
+  const d = SPRING_FESTIVAL[now.getFullYear()];
+  return !!d && now.getMonth() === d[1][0] && now.getDate() === d[1][1];
+}
+
 /** The first evening of Hanukkah, by year: [month (0 = January), day]. */
 const HANUKKAH: Record<number, [number, number]> = {
   2025: [11, 14], 2026: [11, 4], 2027: [11, 24], 2028: [11, 12], 2029: [11, 1], 2030: [11, 20],

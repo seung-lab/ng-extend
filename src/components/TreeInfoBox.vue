@@ -22,7 +22,8 @@
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { MENORAH_VIEW } from '../util/neuron_lights';
-import { hanukkahNight, hanukkahNow, springFestival } from '../util/season';
+import { hanukkahNight, hanukkahNow, lanternFestival, springFestival } from '../util/season';
+import { releaseLanterns } from '../util/ornaments';
 import { FOREST_VIEW, forestCells, forestFocus } from '../util/forest';
 import { forestStays } from '../util/neuron_lights';
 import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
@@ -55,8 +56,12 @@ const MENORAH: Row[] = [
   ['Neurotransmitter', ['Acetylcholine (excitatory)']],
   ['Candles lit', [hanukkahNow() || night < 8 ? (night ? `Night ${night} of Hanukkah` : 'The shamash, the helper candle') : 'All eight nights']],
 ];
+/** Spring Festival on the tree links (the couplet card below). */
+const festival = springFestival() && !MENORAH_VIEW && !FOREST_VIEW;
 // The forest (Ames 2026-12-06): the cell in view, or the forest as a whole.
 const rows = computed<Row[]>(() => {
+  // Spring Festival: what the couplet says, for those who do not read Chinese (Ames 2026-12-08: "need translation").
+  if (!FOREST_VIEW && festival) return [...(props.fly ? FLY : MOUSE), ['The couplet says', ['Smooth sailing, every year a good one.', 'All as you wish, every step higher.', 'Above: Lucky stars shine on high.']]];
   if (!FOREST_VIEW) return MENORAH_VIEW ? MENORAH : props.fly ? FLY : MOUSE;
   const c = forestFocus.value;
   if (c) return [['Cell type', [c.type]], ['Species', [c.species]], ['Brain region', [c.region]], ['Function', [c.fn]], ['Thanks to', [c.by.replace(/^Mapped (by|in) /, '')]]];
@@ -75,7 +80,8 @@ const head = computed(() => FOREST_VIEW && !forestFocus.value ? 'Forest scan' : 
  *  couplet"; couplets were toknow's idea): a red strip down each side and one across the top, gold characters.
  *  The first line hangs on the right, as on a door. A common pair, to be checked by toknow before it goes live:
  *  "Smooth sailing, every year a good one" and "All as you wish, every step higher", under "Lucky stars shine on high". */
-const festival = springFestival() && !MENORAH_VIEW && !FOREST_VIEW;
+/** The Lantern Festival, the last day: a button lets the lanterns go (Ames 2026-12-08: "finale yes!"). */
+const finale = festival && lanternFestival() && !document.body.classList.contains('nge-calm');
 const COUPLET = { top: '吉星高照', first: '一帆风顺年年好', second: '万事如意步步高' };
 const greeting = MENORAH_VIEW ? 'Happy Hanukkah' : festival ? 'Happy Spring Festival' : 'Happy Holidays';
 
@@ -191,6 +197,10 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
       <a :href="credit.href" target="_blank" rel="noopener">{{ credit.link }}</a>
       <!-- The holiday song on and off (Ames 2026-12-07: "microscopic frost should play on all the holiday links").
            The forest has this button on its row of days. -->
+      <button v-if="finale" type="button" class="nge-tree-music nge-tree-release" title="Every lantern rises into the sky, then they are hung again" @click="releaseLanterns">
+        <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 1.5v1.6M5.2 3.1h5.6M4 7.2c0-2.2 1.8-4.1 4-4.1s4 1.900 4 4.1-1.800 4.100-4 4.100-4-1.900-4-4.100zM6.300 11.300h3.400M8 11.300v3.200" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        Release the lanterns
+      </button>
       <button type="button" class="nge-tree-music" :class="{ 'nge-tree-music--off': !forestMusicOn }" :aria-pressed="forestMusicOn"
               :title="forestMusicOn ? 'Music on: Microscopic Frost. Press to turn it off' : 'Music off. Press to turn it on'" @click="toggleForestMusic">
         <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><circle cx="4.2" cy="12.2" r="1.9" fill="currentColor" /><circle cx="11.2" cy="10.4" r="1.9" fill="currentColor" /></svg>
@@ -264,6 +274,8 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); obs?.disconnect(); docum
   font: 600 0.92em 'Inter', sans-serif; color: #ffe6b3; background: rgba(255, 190, 80, 0.12); box-shadow: inset 0 0 0 1px rgba(255, 210, 130, 0.45); }
 .nge-tree-credit .nge-tree-music:hover { background: rgba(255, 190, 80, 0.24); }
 .nge-tree-credit .nge-tree-music--off { color: #9fb0cf; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.nge-tree-credit .nge-tree-release { color: #ffe08a; background: rgba(228, 34, 43, 0.3); box-shadow: inset 0 0 0 1px rgba(255, 214, 120, 0.6); }
+.nge-tree-credit .nge-tree-release:hover { background: rgba(228, 34, 43, 0.5); }
 .nge-tree-credit a:hover { color: #fff; border-bottom-color: #fff; }
 @keyframes nge-tree-credit-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 /* Phones: the spin button has the bottom right, so the words stay left of it. */
