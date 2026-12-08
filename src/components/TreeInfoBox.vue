@@ -76,7 +76,8 @@ const greeting = MENORAH_VIEW ? 'Happy Hanukkah' : 'Happy Holidays';
 
 // Bottom left: who it is from, and where to go next (Ames 2026-12-04).
 const credit = FOREST_VIEW
-  ? { from: 'Amy Sterling, Seung & Murthy Labs, Princeton University', link: 'connectome.quest', href: 'https://connectome.quest' }
+  // the forest names no labs (Ames 2026-12-08: "remove 'Seung and Murthy Labs' here")
+  ? { from: 'Amy Sterling, Princeton University', link: 'connectome.quest', href: 'https://connectome.quest' }
   : props.fly || MENORAH_VIEW
   ? { from: 'Amy Sterling, Seung & Murthy Labs, Princeton University', link: 'flywire.ai', href: 'https://flywire.ai' }
   : { from: 'Amy Sterling, Seung Lab, Princeton University', link: 'connectome.quest', href: 'https://connectome.quest' };
