@@ -25,7 +25,7 @@ const CELLS: TourCell[] = [
     text: `The star of MEC layer II. Several thick dendrites fan out from the cell body in every direction.
 
 Many **grid cells**, the neurons that fire in a hexagonal pattern as an animal explores, are stellate.`,
-    ids: ['720575947520731264'], color: '#67f5cb',
+    ids: ['720575947541617434'], color: '#67f5cb',
     min: [2070.4, 1901.82, 129.93], max: [2514.16, 2290.08, 425.82],
   },
   {

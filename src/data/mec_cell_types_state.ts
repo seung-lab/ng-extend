@@ -4,7 +4,8 @@
  * with the same palette (tools/mec_palette.json). Opened from the Cell
  * Library's "cell types" link on MEC (Ames 2026-09-29).
  *
- * All seven roots were current in pni_mec on 2026-09-29. Pyramidal, bipolar
+ * All seven roots were current in pni_mec on 2026-09-29. The stellate cell's root is the one from 2026-12-08, after Ames
+ * cut a merged axon off it (720575947541617434). Pyramidal, bipolar
  * and microglia also show their nucleus (a separate segment in MEC) in the
  * cell's colour. The Seg tab of the segment layer's side panel is the key: each
  * cell's type label (from the MEC log) shows in place of its ID there. Shareable copy of the same view:
@@ -59,7 +60,7 @@ export const MEC_CELL_TYPES_STATE: Record<string, any> = {
         "enableDefaultSubsources": true
       },
       "segments": [
-        "720575947520731264",
+        "720575947541617434",
         "720575947422955241",
         "720575947193326845",
         "720575947567168828",
@@ -71,7 +72,7 @@ export const MEC_CELL_TYPES_STATE: Record<string, any> = {
         "720575947364826821"
       ],
       "segmentColors": {
-        "720575947520731264": "#67f5cb",
+        "720575947541617434": "#67f5cb",
         "720575947422955241": "#3e96f0",
         "720575947193326845": "#3e96f0",
         "720575947567168828": "#ff5fb0",
