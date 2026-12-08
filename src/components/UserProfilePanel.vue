@@ -25,7 +25,7 @@ import MyCellsTab from 'components/MyCellsTab.vue';
 import { isMobileRef } from '../util/mobile';
 
 import {useLoginStore, useUserStatsStore, useUserPreferencesStore, useCellHistoryStore, useProofreadingBackendStore, useHelpRequestStore, CellHistoryEntry} from '../store';
-import {BADGE_DEFINITIONS, BUILDING_BADGES, EXPLORATION_BADGES, LOYALTY_BADGES, LEGACY_BADGES, BadgeDefinition, BadgeTrack, statKeyForTrack, unitForTrack} from '../widgets/badge_definitions';
+import {BADGE_DEFINITIONS, BUILDING_BADGES, EXPLORATION_BADGES, LOYALTY_BADGES, QUEST_BADGES, LEGACY_BADGES, BadgeDefinition, BadgeTrack, statKeyForTrack, unitForTrack} from '../widgets/badge_definitions';
 import {BADGE_IMAGE_MAP} from '../widgets/badge_images';
 import {DATASETS, DatasetEntry, SPECIES_ICONS, segLayerName, canonicalDataset, currentSegLayerName, switchToDataset, isDatasetShown} from '../datasets';
 import {datasetAccess} from '../util/dataset_access';
@@ -517,7 +517,7 @@ function onShowAchievement(e: Event) {
   activeTab.value = 'trophyCase';
   selectedSpecialBadge.value = null;
   selectedBadge.value = def;
-  revealSelectedTrophy(['cells', 'editor', 'loyalty', 'legacy-cells', 'legacy-edits']);
+  revealSelectedTrophy(['cells', 'editor', 'quests', 'loyalty', 'legacy-cells', 'legacy-edits']);
 }
 /** Unfold the sections the chosen Achievement may sit in (for this look only:
  *  the player's own folded or open sections are not saved), then scroll its
@@ -829,6 +829,7 @@ function getBadgeUrl(imageKey: string): string {
 function statForTrack(track: BadgeTrack): number {
   const s = profileStats.value;
   if (track === 'loyalty') return totalDays.value;
+  if (track === 'quests') return questsCompleted.value ?? 0;
   return track === 'building'
     ? (s.editsAllTime ?? 0)
     : (s.cellsSubmitted ?? 0);
@@ -894,6 +895,13 @@ const earnedLoyaltyBadges = computed(() => {
   return { earned, next: nextLocked ?? null };
 });
 
+// Quests (Ames 2026-12-05): earned on the Quest count, newest first.
+const earnedQuestBadges = computed(() => {
+  const earned = QUEST_BADGES.filter(b => isBadgeEarned(b)).reverse();
+  const nextLocked = QUEST_BADGES.find(b => !isBadgeEarned(b));
+  return { earned, next: nextLocked ?? null };
+});
+
 /** Most recently earned badge (highest threshold among earned). Loyalty is
  *  left out: its thresholds are days, not edits or cells, so they do not
  *  compare. */
@@ -917,7 +925,7 @@ const latestExplorationBadge = computed<BadgeDefinition | null>(() => earnedExpl
 const latestBuildingBadge = computed<BadgeDefinition | null>(() => earnedBuildingBadges.value.earned[0] ?? null);
 
 const latestEarnedBadge = computed(() => {
-  const allEarned = BADGE_DEFINITIONS.filter(b => b.track !== 'loyalty' && isBadgeEarned(b));
+  const allEarned = BADGE_DEFINITIONS.filter(b => b.track !== 'loyalty' && b.track !== 'quests' && isBadgeEarned(b));
   if (allEarned.length === 0) return null;
   return allEarned.reduce((a, b) => a.threshold > b.threshold ? a : b);
 });
@@ -1124,7 +1132,7 @@ function trophyMoreLabel(k: string, list: unknown[]): string {
 // Drag a section by its heading (Ames 2026-10-09). The order is saved with
 // the profile, so visitors see the case the way its owner arranged it.
 // Competitions first by default (Ames 2026-11-04); a player's own saved order still wins.
-const TROPHY_SECTIONS = ['competitions', 'cells', 'editor', 'loyalty', 'special'] as const;
+const TROPHY_SECTIONS = ['competitions', 'cells', 'editor', 'quests', 'loyalty', 'special'] as const;
 type TrophySection = typeof TROPHY_SECTIONS[number];
 const otherTrophyOrder = ref<string[]>([]);
 const trophyOrder = computed<TrophySection[]>(() => {
@@ -1327,6 +1335,9 @@ const nextBuildingAchievement = computed(() =>
 );
 const nextExplorationAchievement = computed(() =>
   nextForTrack(EXPLORATION_BADGES, profileStats.value.cellsSubmitted ?? 0)
+);
+const nextQuestAchievement = computed(() =>
+  questsCompleted.value == null ? null : nextForTrack(QUEST_BADGES, questsCompleted.value)
 );
 // Loyalty counts total days toward the next achievement.
 const nextLoyaltyAchievement = computed(() => {
@@ -2358,6 +2369,88 @@ onUnmounted(() => clearTimeout(stageTimer));
               </div>
             </div>
 
+            <!-- Quests (Ames 2026-12-01, mock approved: "looks good!"): its
+                 own green row after Edits, with the Quest Achievements at the
+                 right. The numbers are the ones the Quests card had: today,
+                 this week and all time, by the Quests leaderboard's count. -->
+            <div class="nge-track-row nge-track-row--quests" :class="{ 'is-live': revealStage >= 2 }">
+              <div class="nge-track-head" :style="{ '--frac': nextQuestAchievement ? nextQuestAchievement.pct / 100 : 1 }">
+                <div class="nge-profile-section-label" title="Cilia Quests and Glia Quests, the count the Quests leaderboard shows. At the right, your Quest Achievements.">▌ Quests</div>
+                <div class="nge-track-wire" aria-hidden="true"></div>
+                <div class="nge-track-pads" aria-hidden="true"></div>
+                <div class="nge-track-bar" :title="nextQuestAchievement ? nextQuestAchievement.pct + '% of the way to your next Achievement' : 'Every Achievement on this track is yours'"></div>
+                <div v-if="nextQuestAchievement" class="nge-track-count" :title="nextQuestAchievement.remaining.toLocaleString() + ' more Quests to your next Achievement'">{{ nextQuestAchievement.remaining.toLocaleString() }} to go</div>
+              </div>
+              <div class="nge-track-stats">
+          <div class="nge-profile-section nge-profile-quests">
+            <div class="nge-pq-grid">
+              <div class="nge-profile-stat-col" title="Today, US Eastern time">
+                <div class="nge-profile-stat-label">Today</div>
+                <div class="nge-profile-stat-val nge-pq-val" :class="{ 'nge-pq-val--zero': !questStats?.today }"><RollUp :value="revealStage >= 2 ? (questStats?.today ?? 0) : 0" /></div>
+              </div>
+              <div class="nge-profile-stat-col" title="Since Monday, US Eastern time">
+                <div class="nge-profile-stat-label">This week</div>
+                <div class="nge-profile-stat-val nge-pq-val" :class="{ 'nge-pq-val--zero': !questStats?.week }"><RollUp :value="revealStage >= 2 ? (questStats?.week ?? 0) : 0" /></div>
+                <div v-if="questStats?.weekPlace" class="nge-pq-place" :title="`${placeLabel(questStats.weekPlace)} of ${questStats.weekPlayers} players with Quests this week`">{{ placeLabel(questStats.weekPlace) }} of {{ questStats.weekPlayers }}</div>
+              </div>
+              <div class="nge-profile-stat-col" title="Every Quest, ever">
+                <div class="nge-profile-stat-label">All time</div>
+                <div class="nge-profile-stat-val nge-pq-val">
+                  <RollUp v-if="questsCompleted !== null" :value="revealStage >= 2 ? questsCompleted : 0" />
+                  <span v-else class="nge-profile-stat-na" title="The Quest count could not be read just now">not available</span>
+                </div>
+                <div v-if="questStats?.allPlace" class="nge-pq-place" :title="`${placeLabel(questStats.allPlace)} of ${questStats.allPlayers} players with Quests`">{{ placeLabel(questStats.allPlace) }} of {{ questStats.allPlayers }}</div>
+              </div>
+            </div>
+            <button class="nge-pq-board" title="Open the Quests leaderboard" @click="openQuestBoard">Quests leaderboard →</button>
+          </div>
+              </div>
+              <div class="nge-track-achievements">
+          <div class="nge-profile-section nge-profile-section--badges">
+            <div class="nge-profile-badges-grid">
+              <div
+                v-for="badge in earnedQuestBadges.earned.slice(0, ROW_RECENT)"
+                :key="badge.id"
+                class="nge-profile-badge nge-profile-badge--quests"
+                :class="{ 'nge-profile-badge--selected': selectedBadge?.id === badge.id }"
+                :title="badgeTooltip(badge)"
+                @click="onBadgeClick(badge)"
+              >
+                <div class="nge-profile-badge-img">
+                  <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-profile-badge-icon" :class="`nge-badge--${badge.slug}`" />
+                </div>
+                <div class="nge-profile-badge-name">{{ badge.name }}</div>
+              </div>
+              <div
+                v-if="earnedQuestBadges.next && earnedQuestBadges.earned.length < ROW_RECENT"
+                class="nge-profile-badge nge-profile-badge--locked"
+                :title="`Next: ${earnedQuestBadges.next.threshold.toLocaleString()} ${unitForTrack('quests', earnedQuestBadges.next.threshold)}`"
+              >
+                <div class="nge-profile-badge-img">
+                  <div class="nge-profile-badge-mystery">
+                    <span class="nge-profile-badge-mystery-q">?</span>
+                  </div>
+                </div>
+              </div>
+              <div
+                v-if="earnedQuestBadges.earned.length >= ROW_RECENT"
+                class="nge-profile-badge nge-profile-badge--viewall"
+                title="View all Achievements in the Trophy Case"
+                @click="activeTab = 'trophyCase'"
+              >
+                <div class="nge-profile-badge-img">
+                  <svg class="nge-profile-badge-viewall-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+                <div class="nge-profile-badge-name">View all</div>
+              </div>
+            </div>
+            <div v-if="earnedQuestBadges.earned.length === 0" class="nge-profile-badges-empty">
+              Finish your first Quest to earn the Power Bar!
+            </div>
+          </div>
+              </div>
+            </div>
+
             <div v-if="totalDays > 0 || LOYALTY_BADGES.length" class="nge-track-row nge-track-row--days" :class="{ 'is-live': revealStage >= 3 }">
               <!-- One head for the row (Ames 2026-10-11): the label, a circuit
                    trace to a pad, a second pad the same small distance away in
@@ -2557,36 +2650,8 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
             </div>
             </template>
           </div>
-          <!-- The Quests card (Ames 2026-11-19: "can we do more for Quests?
-               the retina quests for example"): Cilia Quests today, this week
-               and all time, the place on the Quests leaderboard, and a bar to
-               the next milestone. The Quests column above stays. -->
-          <div v-if="questStats && questStats.all > 0" class="nge-profile-section nge-profile-quests">
-            <div class="nge-pq-head">
-              <div class="nge-profile-section-label" title="Cilia Quests on the Retina: cells whose cilium was marked, or found to have none, and sent to the lab's sheet">▌ Cilia Quests</div>
-              <button class="nge-pq-board" title="Open the Quests leaderboard" @click="openQuestBoard">Quests leaderboard →</button>
-            </div>
-            <div class="nge-pq-grid">
-              <div class="nge-profile-stat-col" title="Today, US Eastern time">
-                <div class="nge-profile-stat-label">Today</div>
-                <div class="nge-profile-stat-val nge-pq-val" :class="{ 'nge-pq-val--zero': !questStats.today }"><RollUp :value="questStats.today" /></div>
-              </div>
-              <div class="nge-profile-stat-col" title="Since Monday, US Eastern time">
-                <div class="nge-profile-stat-label">This week</div>
-                <div class="nge-profile-stat-val nge-pq-val" :class="{ 'nge-pq-val--zero': !questStats.week }"><RollUp :value="questStats.week" /></div>
-                <div v-if="questStats.weekPlace" class="nge-pq-place" :title="`${placeLabel(questStats.weekPlace)} of ${questStats.weekPlayers} players with Quests this week`">{{ placeLabel(questStats.weekPlace) }} of {{ questStats.weekPlayers }}</div>
-              </div>
-              <div class="nge-profile-stat-col" title="Every Cilia Quest, ever">
-                <div class="nge-profile-stat-label">All time</div>
-                <div class="nge-profile-stat-val nge-pq-val"><RollUp :value="questStats.all" /></div>
-                <div v-if="questStats.allPlace" class="nge-pq-place" :title="`${placeLabel(questStats.allPlace)} of ${questStats.allPlayers} players with Quests`">{{ placeLabel(questStats.allPlace) }} of {{ questStats.allPlayers }}</div>
-              </div>
-            </div>
-            <div v-if="nextQuestMilestone" class="nge-pq-next" :title="`${nextQuestMilestone.remaining.toLocaleString()} more Quests to ${nextQuestMilestone.to.toLocaleString()}`">
-              <div class="nge-pq-bar"><div class="nge-pq-fill" :style="{ width: Math.round(nextQuestMilestone.frac * 100) + '%' }"></div></div>
-              <span class="nge-pq-count">{{ nextQuestMilestone.remaining.toLocaleString() }} to {{ nextQuestMilestone.to.toLocaleString() }}</span>
-            </div>
-          </div>
+          <!-- The Quests card (Ames 2026-11-19) is now the Quests row above
+               (Ames 2026-12-05). -->
           <!-- Building Pyr: how much has been built, from GitHub. Only on
                the profile of the person building it (Ames 2026-10-10). Under
                the Scout report since the count of cells identified took its
@@ -3066,6 +3131,44 @@ No cells completed yet. <template v-if="!viewingOtherUser">Your recently complet
           </div>
 
           <!-- Loyalty track -->
+          <!-- Quest Achievements (Ames 2026-12-05) -->
+          <div v-if="earnedQuestBadges.earned.length > 0" class="nge-trophy-track" :class="{ 'is-dragging': draggingSection === 'quests', 'is-drop': dropSection === 'quests' }" :style="sectionOrder('quests')" @dragover="sectionDragOver('quests', $event)" @drop.prevent="sectionDrop('quests')">
+            <div class="nge-trophy-track-label" style="color: #7dffa8;">Quest Achievements
+              <span class="nge-trophy-track-count">{{ earnedQuestBadges.earned.length }} earned</span>
+              <span v-if="!viewingOtherUser" class="nge-trophy-track-move">
+                <button type="button" class="nge-trophy-track-grip" draggable="true" title="Drag to move this section" aria-label="Drag to move this section"
+                        @dragstart="sectionDragStart('quests', $event)" @dragend="sectionDragEnd">⠿</button>
+                <button type="button" class="nge-trophy-track-nudge" title="Move up" aria-label="Move this section up" @click="moveSection('quests', -1)">▲</button>
+                <button type="button" class="nge-trophy-track-nudge" title="Move down" aria-label="Move this section down" @click="moveSection('quests', 1)">▼</button>
+              </span>
+            </div>
+            <div class="nge-trophy-grid" :ref="el => watchTrophyGrid('quests', el)">
+              <div
+                v-for="badge in shownTrophies('quests', earnedQuestBadges.earned)"
+                :key="badge.id"
+                class="nge-trophy-badge nge-trophy-badge--quests"
+                :title="`${badge.name}: ${badge.threshold.toLocaleString()} ${unitForTrack('quests', badge.threshold)}`"
+                :class="{
+                  'nge-trophy-badge--selected': selectedBadge?.id === badge.id,
+                  'nge-trophy-badge--favorited': favoriteBadgeSlug === badge.slug,
+                  'nge-trophy-badge--silver': silverSlugs.includes(badge.slug),
+                  'nge-trophy-badge--bronze': bronzeSlugs.includes(badge.slug),
+                }"
+                @click="onBadgeClick(badge)"
+              >
+                <img v-art-glow :src="getBadgeUrl(badge.imageKey)" :alt="badge.name" class="nge-trophy-badge-icon" :class="`nge-badge--${badge.slug}`" />
+                <div class="nge-trophy-badge-name">{{ badge.name }}</div>
+                <div class="nge-trophy-badge-threshold">{{ badge.threshold.toLocaleString() }} {{ unitForTrack('quests', badge.threshold) }}</div>
+              </div>
+              <button v-if="hiddenTrophies('quests', earnedQuestBadges.earned).length" type="button" class="nge-trophy-badge nge-trophy-moretile" :aria-label="`Show all ${earnedQuestBadges.earned.length}`" :aria-expanded="false" @click="toggleTrophySection('quests')">
+                <span class="nge-moretile-stack" aria-hidden="true"><img v-for="(x, i) in hiddenTrophies('quests', earnedQuestBadges.earned).slice(0, 3)" :key="i" :src="trophyArt('quests', x)" alt="" :style="{ '--i': i }" /></span>
+                <span class="nge-moretile-n">+{{ hiddenTrophies('quests', earnedQuestBadges.earned).length }}</span>
+                <span class="nge-moretile-t">Show all {{ earnedQuestBadges.earned.length }}</span>
+              </button>
+            </div>
+            <button v-if="trophyMoreLabel('quests', earnedQuestBadges.earned)" type="button" class="nge-trophy-fewer" :aria-expanded="true" @click="toggleTrophySection('quests')">Show fewer</button>
+          </div>
+
           <div v-if="earnedLoyaltyBadges.earned.length > 0" class="nge-trophy-track" :class="{ 'is-dragging': draggingSection === 'loyalty', 'is-drop': dropSection === 'loyalty' }" :style="sectionOrder('loyalty')" @dragover="sectionDragOver('loyalty', $event)" @drop.prevent="sectionDrop('loyalty')">
             <div class="nge-trophy-track-label" style="color: #c9a8ff;">Loyalty Achievements
               <span class="nge-trophy-track-count">{{ earnedLoyaltyBadges.earned.length }} earned</span>
@@ -5732,6 +5835,7 @@ body:not(.nge-mobile) .nge-profile-modal :deep(.nge-overlay.modal.overlay-conten
 .nge-track-row--cells { --track: #90fff2; }
 .nge-track-row--edits { --track: #ffd08a; }
 .nge-track-row--days  { --track: #c9a8ff; }
+.nge-track-row--quests { --track: #7dffa8; }
 .nge-track-head {
   grid-column: 1 / -1;
   display: flex; align-items: center;
@@ -6185,19 +6289,14 @@ body:not(.nge-mobile) .is-compact .nge-track-row:not(.nge-track-row--rest) > .ng
   body:not(.nge-mobile) .nge-profile-col--right .nge-profile-viz-badge-icon--large { width: min(140px, calc(16 * var(--nge-vh, 1vh))); height: min(140px, calc(16 * var(--nge-vh, 1vh))); }
   body:not(.nge-mobile) .nge-profile-col--right .nge-profile-viz-badge { gap: 6px; padding-top: 8px; }
 }
-/* ── The Quests card (Ames 2026-11-19) ── */
-.nge-profile-quests { margin-top: 4px; padding: 10px 12px; border: 1px solid rgba(127, 224, 255, 0.16); border-radius: 10px;
-  background: linear-gradient(180deg, rgba(127, 224, 255, 0.06), rgba(127, 224, 255, 0.015)); }
-.nge-pq-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.nge-pq-head .nge-profile-section-label { color: #7fe0ff; margin-bottom: 8px; }
-.nge-pq-board { background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 11px; color: rgba(127, 224, 255, 0.75); white-space: nowrap; }
-.nge-pq-board:hover { color: #bff0ff; text-decoration: underline; }
+/* ── The Quests row (Ames 2026-12-05; was the Quests card of 2026-11-19).
+   Green is the Quest track's color (Ames 2026-12-01). ── */
+.nge-profile-quests { display: flex; flex-direction: column; gap: 6px; }
+.nge-pq-board { align-self: flex-start; background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 11px; color: rgba(125, 255, 168, 0.75); white-space: nowrap; }
+.nge-pq-board:hover { color: #c8ffd9; text-decoration: underline; }
 .nge-pq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
-.nge-pq-val { color: #7fe0ff; text-shadow: 0 0 14px rgba(127, 224, 255, 0.35); }
+.nge-pq-val { color: #e9eef6; }
+.nge-pq-grid .nge-profile-stat-col:last-child .nge-pq-val { color: #7dffa8; text-shadow: 0 0 14px rgba(125, 255, 168, 0.35); }
 .nge-pq-val--zero { color: rgba(220, 230, 245, 0.35); text-shadow: none; }
-.nge-pq-place { margin-top: 2px; font-size: 11px; color: rgba(191, 240, 255, 0.7); white-space: nowrap; }
-.nge-pq-next { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.nge-pq-bar { flex: 1; height: 3px; border-radius: 2px; background: rgba(201, 228, 255, 0.14); overflow: hidden; }
-.nge-pq-fill { height: 100%; background: #7fe0ff; box-shadow: 0 0 8px rgba(127, 224, 255, 0.6); }
-.nge-pq-count { font-size: 11px; color: rgba(220, 230, 245, 0.7); white-space: nowrap; }
+.nge-pq-place { margin-top: 2px; font-size: 11px; color: rgba(200, 255, 217, 0.7); white-space: nowrap; }
 </style>

@@ -1143,6 +1143,8 @@ async function submitGlia() {
     if (pending?.id === row.id) { pending = null; clearTimeout(saveTimer); }
     dropHeld(row.id);
     freshNext = true;
+    // A Quest, so it gets the Quest confetti (Ames 2026-12-01).
+    if (res && res.quest && res.first) document.dispatchEvent(new CustomEvent('nge:quest-confetti', { detail: {} }));
     lastSent.value = res && res.quest ? 'Labeled glia. It counts as a Quest, and it is stashed away for the Glia Quest in early December.' : 'Labeled glia. Sent to the lab.';
   } catch (e: any) {
     sendError.value = String((e && e.message) || 'Could not send it. Try again in a moment.');

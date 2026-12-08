@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The Magical Neuron Forest's share page (Ames 2026-12-07: "can you give this its own feature image?"): a link
+     preview of its own for chat apps and social sites, then straight on to the forest (/?tree=forest), keeping ?day=N. -->
+<title>The Magical Neuron Forest · Pyr Advent Calendar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A new decorated neuron every day in December: real mouse and fruit fly brain cells, lit up in 3D. Opens for anyone, no account needed.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pyr">
+<meta property="og:title" content="The Magical Neuron Forest · Pyr Advent Calendar">
+<meta property="og:description" content="A new decorated neuron every day in December: real mouse and fruit fly brain cells, lit up in 3D. Opens for anyone, no account needed.">
+<meta property="og:image" content="https://eyewire-ii-community-dot-brain-wire-dot-seung-lab.ue.r.appspot.com/holidays/forest/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The Magical Neuron Forest · Pyr Advent Calendar">
+<meta name="twitter:description" content="A new decorated neuron every day in December: real mouse and fruit fly brain cells, lit up in 3D.">
+<meta name="twitter:image" content="https://eyewire-ii-community-dot-brain-wire-dot-seung-lab.ue.r.appspot.com/holidays/forest/share.jpg">
+<script>
+(function () {
+  var day = parseInt(new URLSearchParams(location.search).get('day') || '', 10);
+  location.replace('/?tree=forest' + (day >= 1 && day <= 31 ? '&day=' + day : ''));
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=/?tree=forest"></noscript>
+<style>body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #05070f; color: #cfe6ff; font: 16px/1.5 Inter, Roboto, sans-serif; } a { color: #7ecaff; }</style>
+</head>
+<body><a href="/?tree=forest">Open the Magical Neuron Forest</a></body>
+</html>

@@ -189,6 +189,7 @@ test('silver favorites: a short list of badge slugs, nothing else',()=>{
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{favorite_badges_bronze:Array.from({length:11},(_,i)=>'b'+i)}),/Invalid favorites/);
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{favorite_badges_bronze:['no spaces']}),/Invalid favorites/);
  assert.equal(JSON.stringify((x=>x.body??x.rows)(plan('users','PATCH',`id=eq.${a}`,{trophy_order:['special','cells','editor','loyalty']}))).includes('"trophy_order":["special","cells","editor","loyalty"]'),true);
+ assert.equal(JSON.stringify((x=>x.body??x.rows)(plan('users','PATCH',`id=eq.${a}`,{trophy_order:['quests','competitions','special','cells','editor','loyalty']}))).includes('"trophy_order":["quests","competitions"'),true);
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{trophy_order:['cells','cells']}),/Invalid order/);
  assert.throws(()=>plan('users','PATCH',`id=eq.${a}`,{trophy_order:['nope']}),/Invalid order/);
  assert.equal(JSON.stringify((x=>x.body??x.rows)(plan('users','PATCH',`id=eq.${a}`,{dataset_order:['banc','zheng_ca3']}))).includes('"dataset_order":["banc","zheng_ca3"]'),true);

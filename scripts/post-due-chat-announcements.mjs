@@ -200,9 +200,60 @@ async function postDatasetsCeremony() {
   return true;
 }
 
+/**
+ * The Quest Achievements ceremony (Ames 2026-12-07: "we want a pile of
+ * achievements in chat that is fun!"): on its own clock, Nurro welcomes
+ * everyone, then tier by tier says a line and every player on the roll call
+ * who had reached that tier gets the same chat row the game writes for that
+ * Achievement (achievement:quests:<id>, drawn with its picture by ChatPanel).
+ * The game posts each of those once per player, so a player's own catch up
+ * later skips the ones said here. Each line goes once, so a re-run picks up
+ * where a failed one stopped. Roll call: scripts/quest-achievements-ceremony.json.
+ */
+async function postQuestCeremony() {
+  const fs = await import('node:fs');
+  const c = JSON.parse(fs.readFileSync(new URL('./quest-achievements-ceremony.json', import.meta.url), 'utf8'));
+  const at = Date.parse(c.at), now = Date.now();
+  if (!(now >= at && now < at + 24 * 3600 * 1000)) return false;
+  if (!dryRun && (await rest(`chat_messages?name=eq.Nurro&text=eq.${encodeURIComponent(c.outro)}&select=id&limit=1`)).length) return false;
+  const pause = { afterNurro: 3000, betweenPlayers: 500, betweenTiers: 4000, ...(c.pauseMs || {}) };
+  const wait = ms => dryRun ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
+  const nurro = async (text, after = pause.afterNurro) => {
+    if (dryRun) { console.log(`[chat-announce] DRY-RUN Nurro: ${text}`); return; }
+    if ((await rest(`chat_messages?name=eq.Nurro&text=eq.${encodeURIComponent(text)}&select=id&limit=1`)).length) return;
+    await insertChat({ name: 'Nurro', rank: 'bot', text });
+    await wait(after);
+  };
+  await nurro(c.intro);
+  let first = true;
+  for (const t of c.tiers) {
+    // Fewest Quests first within a tier, so the top questers close each tier.
+    // Each player's top few only (Ames: "just top 3 achievements per player").
+    const top = c.perPlayer || 3;
+    const list = c.rollCall.filter(p => p.quests >= t.at && c.tiers.filter(x => x.at > t.at && p.quests >= x.at).length < top).sort((a, b) => a.quests - b.quests);
+    if (!list.length) continue;
+    if (!first) await wait(pause.betweenTiers);
+    first = false;
+    await nurro(t.intro, t.pauseMs || pause.afterNurro);
+    const line = `achievement:quests:${t.id}`, text = `earned the ${t.name} achievement`;
+    for (const p of list) {
+      if (dryRun) { console.log(`[chat-announce] DRY-RUN ${p.name} ${text}`); continue; }
+      if ((await rest(`chat_messages?user_id=eq.${p.userId}&dataset=eq.${encodeURIComponent(line)}&select=id&limit=1`)).length) continue;
+      const u = (await rest(`users?id=eq.${p.userId}&select=username,display_name&limit=1`))[0];
+      await insertChat({ user_id: p.userId, name: (u && (u.username || u.display_name)) || p.name, rank: 'achievement', text, dataset: line });
+      await wait(pause.betweenPlayers);
+    }
+  }
+  await wait(pause.betweenTiers);
+  await nurro(c.outro);
+  return true;
+}
+
 (async () => {
   try { if (await postDatasetsCeremony()) console.log('[chat-announce] Datasets Unlocked ceremony posted'); }
   catch (e) { console.error('[chat-announce] ceremony failed:', e.message); process.exitCode = 1; }
+  try { if (await postQuestCeremony()) console.log('[chat-announce] Quest Achievements ceremony posted'); }
+  catch (e) { console.error('[chat-announce] quest ceremony failed:', e.message); process.exitCode = 1; }
   const due = await fetchDue();
   if (!due.length) { console.log('[chat-announce] nothing due'); return; }
   console.log(`[chat-announce] ${due.length} due`);

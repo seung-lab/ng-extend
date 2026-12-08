@@ -2096,6 +2096,8 @@ exports.ewSecureWrite = onRequest(
             line = specialAwardRow(badge);
           } else {
             const totals = (await sb(`users?id=eq.${me.id}&select=total_edits,cells_completed,total_days&limit=1`))[0] || {};
+            // Quests have no column: the same count the profile shows (Ames 2026-12-05).
+            if (String(args.track) === "quests") totals.total_quests = Number(await sb("rpc/ew_player_quests", { method: "POST", body: JSON.stringify({ p_user: me.id }) })) || 0;
             line = achievementRow(String(args.track || ""), args.badgeId, totals);
           }
           if (line.quiet) { out = { announced: false }; break; }

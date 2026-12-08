@@ -80,7 +80,7 @@ const BEATS: Beat[] = [
   {key: 'synapse2', header: 'Signals come in', part: 2, view: {at: 'synapse2', nm: 30_000},
     body: 'Out here near the tip of a {dendrite:dendrite}, {nbr:another neuron\u2019s axon} passes its signal in at a **synapse**, the glow. Thousands of inputs like this one add up, and when enough arrive together, the cell fires. The blue cell is a stand-in too.'},
   {key: 'spike', header: 'Action potential', part: 3, view: {at: 'cell', nm: 220_000},
-    body: 'Signals run in to the {cellbody:soma}. When enough arrive, the cell fires a quick electric pulse out its {axon:axon} to {down:the next cell}. It lasts about 1 ms (a blink takes 300 times longer) and can travel 220 mph. Here it is slowed down 5,000 times.'},
+    body: 'A signal comes in from {nbr:the blue cell} and runs to our cell\'s {cellbody:soma}. When enough arrive, our cell fires a quick electric pulse out its {axon:axon} to {down:the next cell}. It lasts about 1 ms (a blink takes 300 times longer) and can travel 220 mph. Here it is slowed down 5,000 times.'},
   {key: 'connectome', header: 'Connectome', view: {at: 'cell', nm: 340_000},
     body: 'A wiring diagram of the brain that includes all the cells and all the synapses is called a **connectome**. With it, scientists can follow how signals flow, to learn how we see, remember and think, and what goes wrong in brain disorders. This map doesn’t exist for a mammalian brain yet, but we’re getting closer thanks to people like you playing Pyr.'},
 ];
@@ -432,6 +432,84 @@ const standIn: Record<Which, StandIn | null> = {out: null, in: null};
 const standInOn: Record<Which, boolean> = {out: false, in: false};
 let standInsAsked = false, standInRaf = 0;
 
+/** A stand-in's cell body: where the most membrane is gathered (the triangle
+ *  area in each block of 3x3x3 cells of a coarse grid; a soma has far more
+ *  than any branch). Within about 3 um of the catalog's soma for both cells. */
+function densestSpot(P: Float32Array, I: Uint32Array, vox: number): V3 | null {
+  const K = (x: number, y: number, z: number) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+  const m = new Map<number, number[]>();
+  for (let k = 0; k < I.length; k += 3) {
+    const a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
+    const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const ar = 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    const cx = (P[a] + P[b] + P[c]) / 3, cy = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, cz = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
+    const kk = K(Math.floor(cx / vox), Math.floor(cy / vox), Math.floor(cz / vox));
+    let e = m.get(kk);
+    if (!e) { e = [0, 0, 0, 0]; m.set(kk, e); }
+    e[0] += ar; e[1] += ar * cx; e[2] += ar * cy; e[3] += ar * cz;
+  }
+  let best: V3 | null = null, most = -1;
+  for (const kk of m.keys()) {
+    const sum = [0, 0, 0, 0];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const e = m.get(kk + dx * 1048576 + dy * 1024 + dz);
+      if (e) for (let j = 0; j < 4; j++) sum[j] += e[j];
+    }
+    if (sum[0] > most) { most = sum[0]; best = [sum[1] / sum[0], sum[2] / sum[0], sum[3] / sum[0]]; }
+  }
+  return best;
+}
+
+/** The way along a stand-in's own branches from one point to another: the
+ *  shortest route through the grid cells its mesh passes through (the mesh
+ *  itself comes in loose pieces, so its edges cannot be followed). Each step
+ *  is the middle of the mesh in that cell. null if the two are not joined. */
+function branchPath(P: Float32Array, from: V3, to: V3, vox: number): V3[] | null {
+  const K = (x: number, y: number, z: number) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+  const m = new Map<number, number[]>();
+  for (let k = 0; k < P.length; k += 3) {
+    const kk = K(Math.floor(P[k] / vox), Math.floor(P[k + 1] / vox), Math.floor(P[k + 2] / vox));
+    let e = m.get(kk);
+    if (!e) { e = [0, 0, 0, 0]; m.set(kk, e); }
+    e[0]++; e[1] += P[k]; e[2] += P[k + 1]; e[3] += P[k + 2];
+  }
+  const keys = [...m.keys()], n = keys.length, idx = new Map<number, number>();
+  const C = new Float32Array(n * 3);
+  keys.forEach((kk, i) => { idx.set(kk, i); const e = m.get(kk)!; C[i * 3] = e[1] / e[0]; C[i * 3 + 1] = e[2] / e[0]; C[i * 3 + 2] = e[3] / e[0]; });
+  const near = (q: V3) => { let bi = 0, bd = Infinity; for (let i = 0; i < n; i++) { const d = (C[i * 3] - q[0]) ** 2 + (C[i * 3 + 1] - q[1]) ** 2 + (C[i * 3 + 2] - q[2]) ** 2; if (d < bd) { bd = d; bi = i; } } return bi; };
+  const s = near(from), goal = near(to);
+  const dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1);
+  const heap: [number, number][] = [];
+  const push = (d: number, v: number) => { heap.push([d, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => {
+    const top = heap[0], last = heap.pop()!;
+    if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let b = i; if (l < heap.length && heap[l][0] < heap[b][0]) b = l; if (r < heap.length && heap[r][0] < heap[b][0]) b = r; if (b === i) break; [heap[b], heap[i]] = [heap[i], heap[b]]; i = b; } }
+    return top;
+  };
+  dist[s] = 0; push(0, s);
+  while (heap.length) {
+    const [d, v] = pop();
+    if (d > dist[v]) continue;
+    if (v === goal) break;
+    const kk = keys[v];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      if (!dx && !dy && !dz) continue;
+      const w = idx.get(kk + dx * 1048576 + dy * 1024 + dz);
+      if (w === undefined) continue;
+      const nd = d + Math.hypot(C[v * 3] - C[w * 3], C[v * 3 + 1] - C[w * 3 + 1], C[v * 3 + 2] - C[w * 3 + 2]);
+      if (nd < dist[w]) { dist[w] = nd; prev[w] = v; push(nd, w); }
+    }
+  }
+  if (!isFinite(dist[goal])) return null;
+  const out: V3[] = [];
+  for (let v = goal; v !== -1; v = prev[v]) out.push([C[v * 3], C[v * 3 + 1], C[v * 3 + 2]]);
+  out.reverse();
+  // eased, so the pulse glides instead of stepping from cell to cell
+  for (let pass = 0; pass < 2; pass++) for (let k = 1; k < out.length - 1; k++) out[k] = [0, 1, 2].map(j => (out[k - 1][j] + 2 * out[k][j] + out[k + 1][j]) / 4) as V3;
+  return out;
+}
+
 async function loadStandIn(t: Tour, which: Which): Promise<StandIn> {
   const spec = STAND_INS[which];
   const res = await fetch(spec.url);
@@ -493,6 +571,10 @@ async function loadStandIn(t: Tour, which: Which): Promise<StandIn> {
   bins.forEach((q, k) => inPath.push(q.n ? [q.p[0] / q.n, q.p[1] / q.n, q.p[2] / q.n]
     : [0, 1, 2].map(j => best[j] + run[j] * (k + 0.5) / BINS) as V3));
   inPath.push(soma);
+  // better, when the mesh allows: its real cell body, and the way to it
+  // along its own branch from the point that meets the synapse
+  const body = densestSpot(P, I, 0.02);
+  const route = (body && branchPath(P, best, body, 0.005)) || inPath;
   // Placed as the VR demo places it: its body lies away from our cell,
   // beyond the synapse. (The demo's frame is ours turned half way round x,
   // so the same turn is worked out there and brought back.)
@@ -526,7 +608,7 @@ async function loadStandIn(t: Tour, which: Which): Promise<StandIn> {
   const prop: NgeProp = {mesh: {key: {}, positions: P, normals: N, uvs: new Float32Array(count * 2), indices: I, image: canvas},
     modelMat: m, alpha: 1, dissolve: 0, seed: which === 'out' ? 0.7 : 2.1,
     glow: [rgb[0] * 0.2, rgb[1] * 0.2, rgb[2] * 0.2], rim: [rgb[0] * 0.3, rgb[1] * 0.3, rgb[2] * 0.3], shade: 0.9, eye: [0, 0, 1]};
-  return {prop, path: inPath.map(toNm), toModel, grow: 0, place};
+  return {prop, path: route.map(toNm), toModel, grow: 0, place};
 }
 
 /** Fetch both models once; whichever arrives joins a tour already under way. */
@@ -688,25 +770,31 @@ let sparkFire: (() => void) | null = null;
 function runSpark(t: Tour) {
   const nm = nmPerUnit();
   if (!nm || !t.apDend || !t.apAxon) return;
-  type Leg = {path: V3[]; cum: number[]; ms: number; rgb: [number, number, number]; size: number};
-  const leg = (path: number[][], ms: number, rgb: [number, number, number], size: number): Leg => {
+  type Leg = {path: V3[]; cum: number[]; ms: number; rgb: [number, number, number]; size: number; lift: number};
+  // toward the eye, this frame: the pulse on a stand-in cell is drawn just in
+  // front of its branch, since the route runs down the branch's middle and
+  // the cell's own surface would hide it (Ames 2026-12-07: "it currently
+  // only shows purple")
+  let eye: V3 = [0, 0, 0];
+  const lifted = (p: number[], by: number): number[] => by ? [p[0] + eye[0] * by, p[1] + eye[1] * by, p[2] + eye[2] * by] : p;
+  const leg = (path: number[][], ms: number, rgb: [number, number, number], size: number, lift = 0): Leg => {
     const P = path as V3[], cum = [0];
     for (let k = 1; k < P.length; k++) cum.push(cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1], P[k][2] - P[k - 1][2]));
-    return {path: P, cum, ms, rgb, size};
+    return {path: P, cum, ms, rgb, size, lift};
   };
   // with the whole partner cells in (the VR demo's setup): in down the blue
   // cell's axon, and on along the orange cell's dendrite to its body, which
   // lights as the signal arrives
   const whole = {out: standInOn.out ? standIn.out : null, in: standInOn.in ? standIn.in : null};
-  let inPath = t.apIn;
-  if (whole.in) {
-    const rev = [...whole.in.path].reverse();
-    let k = rev.length - 1, far = 0;
-    while (k > 0 && far < 70_000) { far += Math.hypot(rev[k][0] - rev[k - 1][0], rev[k][1] - rev[k - 1][1], rev[k][2] - rev[k - 1][2]); k--; }
-    inPath = rev.slice(k);
-  }
-  const legIn = leg(inPath, whole.in ? 1300 : 1100, [0.55, 0.7, 1], 2600), legD = leg(t.apDend, 3200, [0.8, 0.7, 1], 3600);
-  const legN = leg(whole.out ? whole.out.path : t.apNext ?? [t.anchors.synapse], whole.out ? 2800 : 2200, [1, 0.7, 0.35], 3200);
+  // blue, then purple, then orange (Ames 2026-12-07: "it's supposed to go
+  // from blue to purple to yellow"): the blue cell's body fires first and
+  // its pulse runs the whole way down its axon to our dendrite
+  const LIFT = 3500, BODY_LIFT = 14_000;
+  const inPath = whole.in ? [...whole.in.path].reverse() : t.apIn;
+  const firstBody = whole.in ? inPath[0] : null;
+  const B0 = whole.in ? 900 : 0;
+  const legIn = leg(inPath, whole.in ? 2600 : 1100, [0.45, 0.65, 1], whole.in ? 6000 : 2600, whole.in ? LIFT : 0), legD = leg(t.apDend, 3200, [0.8, 0.7, 1], 3600);
+  const legN = leg(whole.out ? whole.out.path : t.apNext ?? [t.anchors.synapse], whole.out ? 2800 : 2200, [1, 0.7, 0.35], whole.out ? 6000 : 3200, whole.out ? LIFT : 0);
   const nextBody = whole.out ? whole.out.path[whole.out.path.length - 1] : null;
   const along = (L: Leg, s: number): V3 => {
     const tot = L.cum[L.cum.length - 1]; s = Math.max(0, Math.min(tot, s));
@@ -725,7 +813,7 @@ function runSpark(t: Tour) {
   const AX_MS = 3400, speed = far / AX_MS, TRAIL_NM = 7000;
   const MAX = 9000;
   const glow: NgeGlow = {positions: new Float32Array(MAX * 3), colors: new Float32Array(MAX * 4), sizesNm: new Float32Array(MAX), count: 0, nmRight: [1 / nm[0], 0, 0]};
-  const T_IN = legIn.ms, T_D0 = T_IN + 250, T_D1 = T_D0 + legD.ms, T_O0 = T_D1 + 1300, T_O1 = T_O0 + AX_MS;
+  const T_IN = B0 + legIn.ms, T_D0 = T_IN + 250, T_D1 = T_D0 + legD.ms, T_O0 = T_D1 + 1300, T_O1 = T_O0 + AX_MS;
   const T_N0 = T_O0 + dSyn / speed + 250, T_N1 = T_N0 + legN.ms, PERIOD = Math.max(T_O1, T_N1) + 2400;
   const soma = t.anchors.soma, syn2 = t.anchors.synapse2;
   const t0 = performance.now();
@@ -746,11 +834,16 @@ function runSpark(t: Tour) {
         const s = q * tot - j * tot * 0.012;
         if (s < 0 || q > 1.05) continue;
         const fade = Math.pow(1 - j / TRAIL, 1.5);
-        put(along(L, s), j === 0 ? [1, 1, 1] : L.rgb, fade, j === 0 ? L.size * 1.5 : L.size * (1 - j / TRAIL) + 900);
+        put(lifted(along(L, s), L.lift), j === 0 ? [1, 1, 1] : L.rgb, fade, j === 0 ? L.size * 1.5 : L.size * (1 - j / TRAIL) + 900);
       }
     };
     const pulse = (k: number) => Math.sin(Math.PI * Math.max(0, Math.min(1, k)));
-    if (ms < T_IN) run(legIn, ms / T_IN);
+    if (firstBody) {
+      const f0 = pulse((ms + 150) / 1500), at = lifted(firstBody, BODY_LIFT);
+      put(at, [0.3, 0.5, 1], 0.55 * f0, 70000 * (0.6 + 0.4 * f0));
+      put(at, [0.7, 0.85, 1], 0.9 * f0, 30000);
+    }
+    if (ms >= B0 && ms < T_IN) run(legIn, (ms - B0) / legIn.ms);
     const f2 = pulse((ms - T_IN + 200) / 700);
     put(syn2, [1, 0.86, 0.45], f2, 7000); put(syn2, [1, 1, 1], f2, 2500);
     if (ms >= T_D0 && ms < T_D1 + 200) run(legD, (ms - T_D0) / legD.ms);
@@ -775,12 +868,15 @@ function runSpark(t: Tour) {
     if (ms >= T_N0 && ms < T_N1 + 200) run(legN, (ms - T_N0) / legN.ms);
     if (nextBody) {
       const fn = pulse((ms - T_N1 + 100) / 1300);
-      put(nextBody, [1, 0.6, 0.25], 0.5 * fn, 70000 * (0.6 + 0.4 * fn));
-      put(nextBody, [1, 0.85, 0.55], 0.85 * fn, 30000);
+      const at = lifted(nextBody, BODY_LIFT);
+      put(at, [1, 0.6, 0.25], 0.55 * fn, 70000 * (0.6 + 0.4 * fn));
+      put(at, [1, 0.85, 0.55], 0.9 * fn, 30000);
     }
   };
   const step = (now: number) => {
     n = 0;
+    const camNow = cameraAxes(nm);
+    if (camNow) eye = camNow.toEye;
     draw((now - t0) % PERIOD);
     for (let k = extra.length - 1; k >= 0; k--) {
       const ms = now - extra[k];
@@ -882,6 +978,8 @@ function ensureStyle() {
   35% { opacity: 1; transform: translate(0, 6px) scaleY(1.02); filter: blur(3px) brightness(1.6) drop-shadow(0 0 30px rgba(80, 180, 255, 0.6)); }
   100% { opacity: 1; transform: translate(0, 0) scaleY(1); filter: blur(0) brightness(1) drop-shadow(0 0 18px rgba(80, 180, 255, 0.28)); } }
 .nge-intro--out { animation: nge-holo-out 420ms ease-in both; }
+.nge-intro-head { cursor: grab; touch-action: none; }
+.nge-intro--drag, .nge-intro--drag .nge-intro-head { cursor: grabbing; user-select: none; }
 @keyframes nge-holo-out { to { opacity: 0; transform: translate(0, 10px) scaleY(0.04); filter: blur(6px) brightness(2); } }
 /* the plate */
 .nge-intro-plate-bg { position: absolute; inset: 0; z-index: -2; pointer-events: none;
@@ -1685,6 +1783,60 @@ function keepOnScreen(el: HTMLElement) {
 }
 
 /* ── running the tour ── */
+/* ── the card can be moved (Ames 2026-12-07: "make this box so I can drag /
+   move it around") ── Drag it by its header or anywhere on it that is not a
+   button; it stays on screen, and keeps its place from step to step and the
+   next time the tour opens in this visit. A touch drags by the header only,
+   so the words can still be scrolled. */
+const cardShift = {x: 0, y: 0};
+function makeCardDraggable(card: HTMLElement) {
+  const apply = () => { card.style.translate = cardShift.x || cardShift.y ? `${cardShift.x}px ${cardShift.y}px` : ''; };
+  /** Keep the whole card inside the window. */
+  const clamp = () => {
+    const r = card.getBoundingClientRect(), pad = 6;
+    if (r.left < pad) cardShift.x += pad - r.left;
+    else if (r.right > window.innerWidth - pad) cardShift.x -= r.right - (window.innerWidth - pad);
+    if (r.top < pad) cardShift.y += pad - r.top;
+    else if (r.bottom > window.innerHeight - pad) cardShift.y -= r.bottom - (window.innerHeight - pad);
+    apply();
+  };
+  apply();
+  requestAnimationFrame(clamp);
+  let drag: {id: number; x: number; y: number; sx: number; sy: number; moved: boolean} | null = null;
+  card.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const el = e.target as HTMLElement | null;
+    if (!el || el.closest('button, a, input, textarea, select, .nge-intro-confirm')) return;
+    if (e.pointerType !== 'mouse' && !el.closest('.nge-intro-head')) return;
+    drag = {id: e.pointerId, x: e.clientX, y: e.clientY, sx: cardShift.x, sy: cardShift.y, moved: false};
+    // no text selection starting under a mouse drag (a click still works)
+    if (e.pointerType === 'mouse') e.preventDefault();
+  });
+  card.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      try { card.setPointerCapture(drag.id); } catch { /* still follows while over the card */ }
+      card.classList.add('nge-intro--drag');
+    }
+    cardShift.x = drag.sx + dx; cardShift.y = drag.sy + dy;
+    apply(); clamp();
+    e.preventDefault();
+  });
+  const end = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) { try { card.releasePointerCapture(drag.id); } catch { /* already released */ } }
+    drag = null;
+    card.classList.remove('nge-intro--drag');
+  };
+  card.addEventListener('pointerup', end);
+  card.addEventListener('pointercancel', end);
+  const onResize = () => { if (card.isConnected) clamp(); else window.removeEventListener('resize', onResize); };
+  window.addEventListener('resize', onResize);
+}
+
 let active = false;
 let savedTint: NgeMeshTint | null = null;
 
@@ -1736,6 +1888,7 @@ export async function startIntroTour() {
     <div class="nge-intro-confirm" role="alertdialog" aria-label="Leave the introduction?"><p>Leave the introduction?</p><small>You can start mapping right away.</small>
       <div class="nge-intro-row"><span style="flex:1"></span><button class="nge-go nge-go--alt nge-intro-leave" type="button"><span class="nge-go-label">Leave</span></button><button class="nge-go nge-intro-stay" type="button"><span class="nge-go-label">Keep going</span><span class="nge-go-chevs" aria-hidden="true"><i></i><i></i><i></i></span></button></div></div>`;
   document.body.appendChild(panel);
+  makeCardDraggable(panel);
   document.body.classList.add('nge-intro-on');
   keepOnScreen(panel);
   {
@@ -1851,7 +2004,16 @@ export async function startIntroTour() {
       // a portrait screen is narrow: pulled back to show the same width as a
       // wide one, so the ship never leaves it (Ames, on a phone)
       // (the axon is narrow: it needs much less, Ames: "zoomed in more")
-      const vnm = b.view.nm * (b.key === 'synapse' || b.key === 'synapse2' ? 1 : b.key === 'dendrites' ? portraitK() : Math.min(b.key === 'axon' ? 1.8 : 1.25, portraitK()));
+      // the action potential with the whole partner cells in: back far
+      // enough for all three cell bodies, blue, ours and orange
+      let wide = 0;
+      if (b.key === 'spike' && standInOn.out && standIn.out && standInOn.in && standIn.in) {
+        const pts = [cellCenter(t), standIn.out.path[standIn.out.path.length - 1], standIn.in.path[standIn.in.path.length - 1]];
+        center = [0, 1, 2].map(k => (Math.min(...pts.map(p => p[k])) + Math.max(...pts.map(p => p[k]))) / 2) as V3;
+        for (const p of pts) for (const q of pts) wide = Math.max(wide, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+        wide = wide * 1.15 + 60_000;
+      }
+      const vnm = Math.max(wide, 1) > 1 ? Math.max(wide, b.view.nm) : b.view.nm * (b.key === 'synapse' || b.key === 'synapse2' ? 1 : b.key === 'dendrites' ? portraitK() : Math.min(b.key === 'axon' ? 1.8 : 1.25, portraitK()));
       const msNow = b.key === 'spike' ? ms : Math.max(ms, glideMs(framed(center, vnm), vnm, ms), shipLeft + 500);
       if (b.key === 'spike') setTimeout(() => { if (active && i === n) moveCamera(framed(center, vnm), vnm, ms); }, 1300);
       else if (!(b.key === 'welcome' && from < 0)) moveCamera(framed(center, vnm), vnm, msNow);

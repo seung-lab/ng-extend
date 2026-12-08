@@ -41,7 +41,7 @@
  * (ew_log_activity and the view ew_cell_completions). Never feed a track from
  * a CAVE table or from cave_completions_mirror.
  */
-export type BadgeTrack = 'building' | 'exploration' | 'loyalty';
+export type BadgeTrack = 'building' | 'exploration' | 'loyalty' | 'quests';
 
 export interface BadgeDefinition {
   /** Unique badge ID: building badges 1–100, exploration badges 101–200. */
@@ -372,6 +372,63 @@ const LOYALTY_DRAFTS: BadgeDefinition[] = [
 export const LOYALTY_BADGES: BadgeDefinition[] = LOYALTY_ENABLED ? LOYALTY_DRAFTS : [];
 
 /**
+ * Quest Achievements (Ames 2026-12-01 to 12-05): one per Quest count, from 1
+ * to 10,000. A Quest is what the profile and the leaderboard count, the same
+ * number: public.ew_player_quests (Cilia Quest rows by name, each glia answer,
+ * Black Friday doubled). Names, order and jokes were set by Ames on the Quest
+ * Ladder page https://claude.ai/artifact/6ZNdTbvP1TRDsH5BM4FBr3; art in
+ * github.com/amyleesterling/badges, branch quest-achievements, quest/art (the
+ * slug is the file name), copied to center-art/quests. Ids 301 and up. The
+ * server awards them (supabase-quest-achievements.sql), from the same table.
+ */
+const quest = (n: number, at: number, slug: string, code: string, name: string, description: string): BadgeDefinition =>
+  ({ id: 300 + n, track: 'quests', sequence: n, slug, code, name, description, imageKey: `quests/${slug}`, threshold: at, editThreshold: at });
+export const QUEST_BADGES: BadgeDefinition[] = [
+  quest(1, 1, 'power-bar', 'PB', 'Power Bar', 'Pairs well with mitochondria, the other powerhouse of the cell.'),
+  quest(2, 5, 'walking-stick', 'WS', 'Walking Stick', 'For when the axon goes uphill both ways.'),
+  quest(3, 10, 'lantern', 'LAN', 'Lantern', 'Let there be light. The microscope had electrons, but this is cozier.'),
+  quest(4, 25, 'case-file', 'CF', 'Case File', 'You\'ve cracked the case. Well, the folder.'),
+  quest(5, 50, 'decoder-ring', 'DR', 'Decoder Ring', 'The secret message says: drink more water and do more Quests.'),
+  quest(6, 75, 'fingerprint-kit', 'FK', 'Fingerprint Kit', 'We dusted the whole cell. Your prints are all over the answers.'),
+  quest(7, 100, 'fake-mustache', 'FM', 'Fake Mustache', 'Nobody suspects you are the same person who did 100 Quests.'),
+  quest(8, 150, 'skeleton-key', 'SK', 'Skeleton Key', 'Opens any door. Please knock first, the neurons are firing.'),
+  quest(9, 200, 'treasure-chest', 'TC', 'Treasure Chest', 'X marks the spot. So does a cilium.'),
+  quest(10, 250, 'grappling-hook', 'GH', 'Grappling Hook', 'You really got hooked on this, didn\'t you?'),
+  quest(11, 300, 'message-in-a-bottle', 'MIA', 'Message in a Bottle', 'To whoever finds this: please send snacks and more Quests.'),
+  quest(12, 400, 'winged-boots', 'WB', 'Winged Boots', 'These boots were made for hopping synapses.'),
+  quest(13, 500, 'invisibility-cloak', 'IC', 'Invisibility Cloak', 'You can\'t see it, but trust us, it looks amazing on you.'),
+  quest(14, 750, 'secret-briefcase', 'SB', 'Secret Briefcase', 'Contents classified. Fine, it\'s a sandwich.'),
+  quest(15, 1_000, 'mountain-of-treasure', 'MOT', 'Mountain of Treasure', '1,000 Quests! You\'re swimming in neuroadventure.'),
+  quest(16, 1_250, 'cipher-disk', 'CD', 'Cipher Disk', 'Zpv ep hppe xpsl. Shift every letter back by one.'),
+  quest(17, 1_500, 'hidden-bookcase', 'HB', 'Hidden Bookcase', 'Pull the green book. No, the other green book.'),
+  quest(18, 1_750, 'magic-mirror', 'MM', 'Magic Mirror', 'Mirror, mirror, on the wall, who\'s the Questiest of them all?'),
+  quest(19, 2_000, 'flying-carpet', 'FC', 'Flying Carpet', 'Rugged good looks, and it flies.'),
+  quest(20, 2_250, 'spy-jetpack', 'SJ', 'Spy Jetpack', 'Your career is taking off. Mind the ceiling.'),
+  quest(21, 2_500, 'labyrinth', 'LAB', 'Labyrinth', 'You got lost on purpose, admit it. It\'s a-mazing in here.'),
+  quest(22, 2_750, 'cracked-safe', 'CS', 'Cracked Safe', 'Cracked under pressure. The safe did, not you.'),
+  quest(23, 3_000, 'secret-agent-car', 'SAC', 'Secret Agent Car', 'License to parallel park.'),
+  quest(24, 3_250, 'wishing-well', 'WW', 'Wishing Well', 'Toss in a coin. Wish for a cilium. You know, wishing you well.'),
+  quest(25, 3_500, 'sunken-galleon', 'SG', 'Sunken Galleon', 'A bit damp, but a hull of a find.'),
+  quest(26, 3_750, 'secret-headquarters', 'SH', 'Secret Headquarters', 'It\'s so secret we forgot where we put it.'),
+  quest(27, 4_000, 'world-tree', 'WT', 'World Tree', 'Excellent roots. You should see its family tree.'),
+  quest(28, 4_250, 'magic-lamp', 'ML', 'Magic Lamp', 'Three wishes for more Quests.'),
+  quest(29, 4_500, 'escape-cake', 'EC', 'Escape Cake', 'A file baked into every slice. For when the cell membrane starts to feel like a cell.'),
+  quest(30, 4_750, 'banana-phone', 'BP', 'Banana Phone', 'Hello? Yes, this is Quest. Please hold, I am peeling.'),
+  quest(31, 5_000, 'hot-air-balloon', 'HAB', 'Hot Air Balloon', '5,000 Quests! You have risen above. Mostly hot air, all heart.'),
+  quest(32, 5_250, 'self-destructing-note', 'SDN', 'Self-Destructing Note', 'This Achievement will self-destruct in five seconds. Just kidding, it is yours forever.'),
+  quest(33, 5_500, 'heist-laser-grid', 'HLG', 'Heist Laser Grid', 'You danced through every beam. Very smooth. Very legal.'),
+  quest(34, 6_000, 'secret-agent-blimp', 'SAB', 'Secret Agent Blimp', 'Subtle. Silent. The size of a building.'),
+  quest(35, 6_500, 'bottomless-backpack', 'BB', 'Bottomless Backpack', 'Fits 6,500 Quests and a snack. Still room for more.'),
+  quest(36, 7_000, 'legendary-sandwich', 'LS', 'Legendary Sandwich', 'Remember the Secret Briefcase? This is what was inside.'),
+  quest(37, 7_500, 'floating-island', 'FI', 'Floating Island', 'Prime real estate. The commute is a bit of a jump.'),
+  quest(38, 8_000, 'fountain-of-youth', 'FOY', 'Fountain of Youth', '8,000 Quests and you don\'t look a day over 7,999.'),
+  quest(39, 8_500, 'mystery-train', 'MT', 'Mystery Train', 'All aboard. Someone on this train did 8,500 Quests, and the detective knows who.'),
+  quest(40, 9_000, 'great-pyramid', 'GP', 'Great Pyramid', 'Pyr-amid. We\'ve been hinting the whole time.'),
+  quest(41, 9_500, 'snow-globe-universe', 'SGU', 'Snow Globe Universe', 'Shake it gently. Someone in there is doing Quests too.'),
+  quest(42, 10_000, 'the-grail', 'TG', 'The Grail', '10,000 Quests! Holy Grail, that is a lot.'),
+];
+
+/**
  * Legacy Achievements (Ames 2026-11-02): the Editor and Cell Completion ladder as it was before the
  * redesign, ids 1 to 200, with its own art (center-art/legacy-building, legacy-exploration). The
  * Trophy Case shows each one a player saved in badge_awards or had reached by its old number, so
@@ -582,24 +639,25 @@ export const LEGACY_BADGES: BadgeDefinition[] = [
   legacy(200, 'exploration', 100, 'interstellar-probe', 'IP', 'Interstellar Probe', 'To infinity, and beyond! You did it all.', 54_000),
 ];
 
-/** Every achievement: building, then exploration, then loyalty. */
+/** Every achievement: building, then exploration, then loyalty, then quests. */
 export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   ...BUILDING_BADGES,
   ...EXPLORATION_BADGES,
   ...LOYALTY_BADGES,
+  ...QUEST_BADGES,
 ];
 
 /** What a track's threshold counts, for "N <unit>" labels. */
 export function unitForTrack(track: BadgeTrack, n = 2): string {
-  return track === 'building' ? 'edits' : track === 'loyalty' ? (n === 1 ? 'day of science' : 'days of science') : 'cells completed';
+  return track === 'building' ? 'edits' : track === 'loyalty' ? (n === 1 ? 'day of science' : 'days of science') : track === 'quests' ? (n === 1 ? 'Quest' : 'Quests') : 'cells completed';
 }
 
 /** Helper: get badges for a specific track. */
 export function badgesForTrack(track: BadgeTrack): BadgeDefinition[] {
-  return track === 'building' ? BUILDING_BADGES : track === 'loyalty' ? LOYALTY_BADGES : EXPLORATION_BADGES;
+  return track === 'building' ? BUILDING_BADGES : track === 'loyalty' ? LOYALTY_BADGES : track === 'quests' ? QUEST_BADGES : EXPLORATION_BADGES;
 }
 
 /** Helper: get the stat key to check for a given track. */
-export function statKeyForTrack(track: BadgeTrack): 'editsAllTime' | 'cellsSubmitted' | 'totalDays' {
-  return track === 'building' ? 'editsAllTime' : track === 'loyalty' ? 'totalDays' : 'cellsSubmitted';
+export function statKeyForTrack(track: BadgeTrack): 'editsAllTime' | 'cellsSubmitted' | 'totalDays' | 'questsAllTime' {
+  return track === 'building' ? 'editsAllTime' : track === 'loyalty' ? 'totalDays' : track === 'quests' ? 'questsAllTime' : 'cellsSubmitted';
 }

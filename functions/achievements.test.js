@@ -6,8 +6,18 @@ const {readDefinitions} = require('../scripts/build-achievement-thresholds');
 
 test('the server\'s list is the app\'s list', () => {
   assert.deepEqual(TABLE, readDefinitions());
-  assert.equal(TABLE.length, 233);   // 75 Editor, 134 Cell Completions, 24 Loyalty (the 2026-11-02 redesign)
+  assert.equal(TABLE.length, 275);   // 75 Editor, 134 Cell Completions, 24 Loyalty, 42 Quests (2026-12-05)
   assert.equal(TABLE.filter(a => a.track === 'loyalty').length, 24);
+  assert.equal(TABLE.filter(a => a.track === 'quests').length, 42);
+});
+
+test('a Quest Achievement is checked against the Quest count', () => {
+  const quests = TABLE.filter(a => a.track === 'quests').sort((a, b) => a.id - b.id);
+  assert.deepEqual([quests[0].id, quests[0].threshold, quests[41].threshold], [301, 1, 10000]);
+  const bar = achievementRow('quests', 301, {total_quests: 1});
+  assert.equal(bar.dataset, 'achievement:quests:301');
+  assert.equal(bar.name, 'Power Bar');
+  assert.throws(() => achievementRow('quests', 315, {total_quests: 999, total_edits: 50000}), /Not earned yet/);
 });
 
 test('an achievement is announced only once the counter has reached it', () => {

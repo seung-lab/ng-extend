@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 // The advent door (Ames's art, 2026-12-06) and the forest it stands in.
 import adventScene from '../../static/images/advent-door/scene.jpg';
 import adventFrame from '../../static/images/advent-door/frame.png';
+import adventSnow from '../../static/images/advent-door/snow.png';
 import adventLeafL from '../../static/images/advent-door/leaf-left.png';
 import adventLeafR from '../../static/images/advent-door/leaf-right.png';
 import { huntState, phaseNow } from '../hunt';
@@ -285,14 +286,15 @@ const showAdminGroup = computed(() => ADMIN_SIDES.some(sideShown));
 const onAdminGroup = computed(() => isAdminSide(feedTab.value));
 const showAdminSwitch = computed(() => onAdminGroup.value && ADMIN_SIDES.filter(sideShown).length > 1);
 const adminGroupUnread = computed(() => unreadIn(accessNotes.value) + unreadIn(adminNotes.value) + unreadIn(editNotes.value) + unreadIn(triageNotes.value) + (huntOn.value ? unreadIn(huntNotes.value) : 0));
-let lastAdminSide: AdminSide = isAdminSide(feedTab.value) ? feedTab.value : 'admin';
-watch(feedTab, t => { if (isAdminSide(t)) lastAdminSide = t; });
-/** The Admin tab opens on the side with the newest unread note, else the side
- *  used last, else whichever side has notes. */
+// The Admin side used last is kept across reloads, like the tab itself.
+const SIDE_KEY = 'nge-notif-admin-side';
+let lastAdminSide: AdminSide = isAdminSide(feedTab.value) ? feedTab.value
+  : (() => { try { const t = localStorage.getItem(SIDE_KEY) as FeedTab | null; return t && isAdminSide(t) ? t : 'admin'; } catch { return 'admin'; } })();
+watch(feedTab, t => { if (isAdminSide(t)) { lastAdminSide = t; try { localStorage.setItem(SIDE_KEY, t); } catch { /* private mode */ } } });
+/** The Admin tab opens on the side used last, else whichever side has notes
+ *  (Ames 2026-12-08: the one you clicked last, not the newest unread). */
 function openAdminGroup() {
-  const newest = (list: any[]) => { const n = list.find(x => !isRead(x.id)); return n ? String(n.send_at || n.created_at || '') : ''; };
-  let side: AdminSide = lastAdminSide, best = '';
-  for (const t of ADMIN_SIDES) { const at = sideShown(t) ? newest(sideNotes(t)) : ''; if (at > best) { best = at; side = t; } }
+  let side: AdminSide = lastAdminSide;
   if (!sideShown(side)) side = ADMIN_SIDES.find(sideShown) || 'admin';
   feedTab.value = side;
 }
@@ -314,24 +316,9 @@ const awayRange = computed(() => {
 });
 const AWAY_BLOG_URL = 'https://connectome.quest/blog/whats-new/';
 function closeAway() { void backend.markAwayDigestsRead(); }
-/** Opening the bell: the tab with the newest unread notification, or the
- *  tab used last when nothing is unread. It never moves while open. */
-watch(() => props.visible, open => {
-  if (!open || !showFeedTabs.value) return;
-  const tabs: [FeedTab, any[]][] = splitMain.value ? [['mine', mineNotes.value], ['updates', updateNotes.value]] : [['mine', mainNotes.value]];
-  if (showAccessTab.value) tabs.push(['access', accessNotes.value]);
-  if (showAdminTab.value) tabs.push(['admin', adminNotes.value]);
-  if (showEditsTab.value) tabs.push(['edits', editNotes.value]);
-  if (showTriageTab.value) tabs.push(['triage', triageNotes.value]);
-  if (showHuntTab.value) tabs.push(['hunt', huntNotes.value]);
-  let best: FeedTab | null = null, bestAt = '';
-  for (const [tab, list] of tabs) {
-    const n = list.find((x: any) => !isRead(x.id));
-    const at = n ? String(n.send_at || n.created_at || '') : '';
-    if (n && at > bestAt) { best = tab; bestAt = at; }
-  }
-  if (best) feedTab.value = best;
-}, { immediate: true });
+// Opening the bell keeps the tab you clicked last (saved above); it used to
+// jump to the tab with the newest unread note, which was nearly always Admin
+// (Ames 2026-12-08: "notifications should default to my most recent clicked").
 // The feed loads the newest notifications of every kind together, so one tab
 // could show only two or three while triage alerts took the rest (Ames
 // 2026-10-21: "this should load more than 2"). While the panel is open, the
@@ -1048,11 +1035,21 @@ function openAdventDoor() {
     setTimeout(() => { adventOpening.value = false; }, 900);
   }, calm ? 0 : 950);
 }
+/** A picture whose only words are "[Go to Quests](#nge-play=quests)": the
+ *  picture alone, with that button under it (Ames 2026-12-07, the Quest
+ *  Achievements launch card). The button's words are the link's. */
+const PICTURE_QUESTS_RE = /^\s*\[([^\]]{1,40})\]\(#nge-play=quests\)\s*$/;
+const pictureQuestsButton = computed(() => {
+  const n = openNotif.value;
+  if (!n || !(n.image_url || n.thumbnail_url)) return '';
+  return String(n.body ?? '').match(PICTURE_QUESTS_RE)?.[1]?.trim() || '';
+});
 const pictureOnly = computed(() => {
   const n = openNotif.value;
   if (!n || !(n.image_url || n.thumbnail_url)) return false;
   if (adventDay.value) return true;
   if (champions.value || replyAsked.value || isHelpNotification(n)) return false;
+  if (pictureQuestsButton.value) return true;
   return !cleanCopy(String(n.body ?? '')).trim();
 });
 /** Today in Pyr ends with what players did, "Players made 1,234 edits and
@@ -1349,7 +1346,7 @@ function padRank(rank: number): string {
   <Teleport to="body">
   <div v-show="visible" ref="panelRef" class="nge-notif-panel">
     <div class="nge-notif-topbar">
-      <span class="nge-notif-title">🔔 Notifications</span>
+      <span class="nge-notif-title">Notifications</span>
       <!-- Close: in the panel's top right corner, apart from the two feed
            buttons, with a tooltip (Ames 2026-11-20: "What is this X ... It
            doesn't have a tooltip"; beside Delete all it read as part of it). -->
@@ -1564,6 +1561,8 @@ function padRank(rank: number): string {
                     <img class="nge-advent-leaf nge-advent-leaf--r" :src="adventLeafR" alt="">
                     <img class="nge-advent-frame" :src="adventFrame" alt="">
                   </span>
+                  <!-- a drift of snow over the door's feet: it stands in the snow, not on it (Ames 2026-12-07: "we need snow on the bottom") -->
+                  <span class="nge-advent-drift" aria-hidden="true"><img :src="adventSnow" alt=""></span>
                 </button>
               </div>
               <div v-else-if="openNotif.image_url || openNotif.thumbnail_url" class="nge-notif-detail-image">
@@ -1573,6 +1572,9 @@ function padRank(rank: number): string {
                   @load="onPictureLoad"
                   @click="lightboxUrl = openNotif.image_url || openNotif.thumbnail_url"
                 />
+                <div v-if="pictureQuestsButton" class="nge-champs-play-row">
+                  <button type="button" class="nge-champs-play nge-champs-play--quest" @click="goQuests">{{ pictureQuestsButton }}</button>
+                </div>
                 <div v-if="digestStats" class="nge-notif-digest-stats" aria-label="What players did">
                   <div class="nge-notif-digest-stats-kicker">Players made</div>
                   <div class="nge-notif-digest-stat">
@@ -1680,7 +1682,7 @@ function padRank(rank: number): string {
                   <div class="nge-notif-detail-rule" aria-hidden="true"></div>
                   <div
                     class="nge-notif-detail-body"
-                    v-html="withVideoEmbeds(renderMarkdown(cleanCopy(detailBody)))"
+                    v-html="pictureQuestsButton ? '' : withVideoEmbeds(renderMarkdown(cleanCopy(detailBody)))"
                     @click="onDetailBodyClick"
                   ></div>
                   <div v-if="playBlocked" class="nge-notif-blocked" role="alert">
@@ -1903,8 +1905,10 @@ function padRank(rank: number): string {
 .nge-notif-topbar-actions { display: flex; align-items: center; gap: 6px; }
 .nge-notif-topbar { flex-wrap: wrap; row-gap: 6px; }
 .nge-notif-mark-all, .nge-notif-delete-all { white-space: nowrap; }
-.nge-notif-digest { white-space: nowrap; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(127, 190, 255, 0.35); background: rgba(74, 158, 255, 0.1);
-  color: #a9c3e0; font: 500 12px Inter, sans-serif; cursor: pointer; }
+/* The same shape as Mark all read and Delete all beside it (Ames 2026-12-07:
+   "these buttons have different styling"). */
+.nge-notif-digest { white-space: nowrap; padding: 7px 10px; min-height: 30px; border-radius: 8px; border: 1px solid rgba(74, 158, 255, 0.45); background: rgba(74, 158, 255, 0.08);
+  color: #8cc4ff; font-size: 12.5px; font-weight: 600; line-height: 1; cursor: pointer; }
 .nge-notif-digest:hover { color: #fff; border-color: rgba(143, 214, 255, 0.7); }
 .nge-notif-digest--off { color: #ffd35a; border-color: rgba(255, 211, 90, 0.5); background: rgba(255, 211, 90, 0.08); }
 
@@ -2680,6 +2684,10 @@ span.nge-notif-reply-part { cursor: default; }
   box-shadow: 0 0 0 3px rgba(255, 211, 90, 0.15), 0 6px 22px rgba(255, 190, 40, 0.35); cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
 .nge-champs-play:hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
 .nge-champs-play-row { display: flex; justify-content: center; margin-top: 14px; }
+/* Under a Quest picture: the Quest Achievements green. */
+.nge-champs-play--quest { border-color: rgba(125, 255, 168, 0.85); background: linear-gradient(180deg, #a8ffc4, #4fd98a); color: #04210f !important;
+  box-shadow: 0 0 0 3px rgba(125, 255, 168, 0.15), 0 6px 22px rgba(79, 217, 138, 0.4); }
+.nge-champs-play--quest:hover { box-shadow: 0 0 0 4px rgba(125, 255, 168, 0.25), 0 8px 28px rgba(79, 217, 138, 0.55); }
 .nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]):hover, .nge-notif-detail-body :deep(a[href="#nge-play=quests"]):hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(255, 211, 90, 0.25), 0 8px 28px rgba(255, 190, 40, 0.5); }
 .nge-notif-detail-body :deep(strong) { color: #eef4fb; font-weight: 650; }
 /* No thin italic on a dark background: emphasis reads as colour instead. */
@@ -2833,6 +2841,9 @@ span.nge-notif-reply-part { cursor: default; }
 .nge-advent-card--open .nge-advent-leaf--l, .nge-advent-card--open:hover .nge-advent-leaf--l { transform: rotateY(-108deg); filter: brightness(0.8); }
 .nge-advent-card--open .nge-advent-leaf--r, .nge-advent-card--open:hover .nge-advent-leaf--r { transform: rotateY(108deg); filter: brightness(0.8); }
 .nge-advent-card--open .nge-advent-light { filter: brightness(1.5) saturate(0.6); box-shadow: 0 0 9cqw 4cqw rgba(190, 250, 255, 0.85); }
+/* Ames's moonlit snow once more, lower and in front of the door, so its feet are in the snow */
+.nge-advent-drift { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; overflow: hidden; pointer-events: none; border-radius: 0 0 8px 8px; }   /* its own window: nothing of it shows below the picture */
+.nge-advent-drift img { position: absolute; left: -25%; width: 150%; max-width: none; bottom: -38.6%; height: auto; margin: 0; border: 0; }
 .nge-advent-card::after { /* the light floods the picture as the door stands open */ content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
   background: radial-gradient(circle at 50% 68%, #ffffff 0%, rgba(210, 250, 255, 0.9) 18%, rgba(120, 235, 255, 0) 60%); transition: opacity 0.5s ease-in 0.5s; }
 .nge-advent-card--open::after { opacity: 1; }

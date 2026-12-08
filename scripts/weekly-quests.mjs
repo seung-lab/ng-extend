@@ -1,7 +1,7 @@
 /**
  * weekly-quests.mjs
- * The week's Cilia Quest champions, for the Weekly Champions broadcast
- * (Ames 2026-11-05). Counted the way the leaderboard's Quests tab and the
+ * The week's Quest champions, for the Weekly Champions broadcast (Ames
+ * 2026-11-05): Cilia Quests and glia answers, one each (Ames 2026-12-01). Counted the way the leaderboard's Quests tab and the
  * profile count them (src/annotation_quests.ts questCounts, src/store.ts
  * loadQuestBoard): a sheet row whose status says the cilium was annotated or
  * that there is none, by the annotator's name, on the sheet's Date (M/D/YYYY,
@@ -29,9 +29,9 @@ export function sheetDay(v) {
 
 /** Quests per annotator in the week starting weekStart (a Monday,
  *  YYYY-MM-DD), most first; ties by name. [{key, name, count}] */
-export function countQuestWeek(rows, weekStart) {
+export function countQuestWeek(rows, weekStart, nDays = 7) {
   const start = new Date(`${weekStart}T00:00:00Z`).getTime();
-  const days = new Set(Array.from({ length: 7 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10)));
+  const days = new Set(Array.from({ length: nDays }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10)));
   const by = new Map();
   for (const r of rows) {
     const key = nameKey(r.annotator);
@@ -49,9 +49,45 @@ export function countQuestWeek(rows, weekStart) {
  * spelling and a stand in id (it shows, but opens no profile).
  * get(path) is a Supabase REST GET with the service key.
  */
-export async function topQuesters(get, weekStart, limit = 20) {
+export async function topQuesters(get, weekStart, limit = 20, nDays = 7) {
   const rows = await get(`ew_quest_sheet_rows?quest=in.(${QUESTS.join(',')})&select=annotator,status,quest_date&limit=5000`);
-  const top = countQuestWeek(rows, weekStart).slice(0, limit);
+  // Everyone, not the first 20: glia answers are added before the cut.
+  const top = countQuestWeek(rows, weekStart, nDays);
+  const glia = await gliaByPlayer(get, weekStart, nDays);
+  const out = new Map();
+  for (const t of await matchPlayers(get, top)) {
+    const had = out.get(t.user_id);
+    if (had) had.count += t.count; else out.set(t.user_id, t);
+  }
+  const missing = [...glia.keys()].filter(id => !out.has(id));
+  const names = new Map();
+  for (let i = 0; i < missing.length; i += 80) {
+    for (const u of await get(`users?select=id,display_name,username&id=in.(${missing.slice(i, i + 80).join(',')})`)) names.set(u.id, u.display_name || u.username || 'Anonymous');
+  }
+  for (const [id, n] of glia) {
+    const had = out.get(id);
+    if (had) had.count += n; else out.set(id, { user_id: id, name: names.get(id) || 'Anonymous', count: n });
+  }
+  return [...out.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
+const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** Glia answers per player in the week (Monday to Sunday, Eastern), or in
+ *  the nDays from weekStart (a month, for Monthly Champions). */
+export async function gliaByPlayer(get, weekStart, nDays = 7) {
+  const start = new Date(`${weekStart}T00:00:00Z`).getTime();
+  const days = new Set(Array.from({ length: nDays }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10)));
+  const from = new Date(start).toISOString(), to = new Date(start + (nDays + 1) * 86400000).toISOString();
+  const by = new Map();
+  for (let at = 0; ; at += 1000) {
+    const page = await get(`muller_glia_answers?answered_at=gte.${from}&answered_at=lt.${to}&select=user_id,answered_at&order=answered_at,user_id,cell_id&limit=1000&offset=${at}`);
+    for (const a of page) if (days.has(etDay.format(new Date(a.answered_at)))) by.set(a.user_id, (by.get(a.user_id) || 0) + 1);
+    if (page.length < 1000) return by;
+  }
+}
+
+/** The players behind the sheet's names. */
+async function matchPlayers(get, top) {
   if (!top.length) return [];
   const list = top.map(t => `"${t.name.replace(/["\\]/g, '')}"`).join(',');
   const enc = encodeURIComponent(`(${list})`);
