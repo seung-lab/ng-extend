@@ -100,6 +100,14 @@ function toggleLab() {
   labShut.value = !labShut.value;
   try { localStorage.setItem(LAB_SHUT_KEY, labShut.value ? '1' : '0'); } catch { /* private mode */ }
 }
+/** The how-to lines at the top fold to one line too (Ames 2026-12-08: "We're
+ *  trying to make this box smaller"), remembered the same way. */
+const HOW_SHUT_KEY = 'nge_hl_mec_how_shut';
+const howShut = ref(localStorage.getItem(HOW_SHUT_KEY) === '1');
+function toggleHow() {
+  howShut.value = !howShut.value;
+  try { localStorage.setItem(HOW_SHUT_KEY, howShut.value ? '1' : '0'); } catch { /* private mode */ }
+}
 const labStyles = computed(() => (mec.value ? mecStyles() : []));
 /** Set where the server must not trace (MEC): the lab marks only, as points. */
 const noTrace = ref(traceOffReason());
@@ -1050,12 +1058,16 @@ onBeforeUnmount(() => {
         <HighlightHelp v-if="helpOpen" :touch="isTouchRef" :color="styleOf().color" @hide="helpOpen = false" />
         <button class="nge-hl-close" aria-label="Close" @click="emit('hide')">×</button>
       </div>
-      <p v-if="mec" class="nge-hl-how">
-        Pick a lab mark, then {{ isTouchRef ? 'tap' : 'Ctrl + click' }} the cell to drop it.
-        <template v-if="meshTrace">Or pick a highlight color and mark a stretch along the 3D mesh.</template>
-        <template v-else-if="noTrace">Or pick a highlight color to mark a spot.<br><span class="nge-hl-dim">{{ noTrace }}</span></template>
-        <template v-else>Or pick a highlight color and mark a checked stretch.</template>
-      </p>
+      <button v-if="mec" type="button" class="nge-hl-how nge-hl-how--fold" :class="{ 'nge-hl-how--shut': howShut }" :aria-expanded="howShut ? 'false' : 'true'"
+              :title="howShut ? 'Show how to use this box' : 'Fold this away'" @click="toggleHow">
+        <span class="nge-hl-colors-chev" :class="{ 'nge-hl-colors-chev--shut': howShut }" aria-hidden="true">▾</span>
+        <span class="nge-hl-how-text">
+          Pick a lab mark, then {{ isTouchRef ? 'tap' : 'Ctrl + click' }} the cell to drop it.
+          <template v-if="meshTrace">Or pick a highlight color and mark a stretch along the 3D mesh.</template>
+          <template v-else-if="noTrace">Or pick a highlight color to mark a spot.<br v-if="!howShut"><span class="nge-hl-dim">{{ noTrace }}</span></template>
+          <template v-else>Or pick a highlight color and mark a checked stretch.</template>
+        </span>
+      </button>
       <div v-if="mec" class="nge-hl-mec">
         <div class="nge-hl-mec-head">
           <button type="button" class="nge-hl-colors-head nge-hl-lab-head" :aria-expanded="labShut ? 'false' : 'true'" aria-controls="nge-hl-lab"
@@ -1079,7 +1091,7 @@ onBeforeUnmount(() => {
             <span class="nge-hl-mec-n" :aria-label="`${labCounts[s.key] ?? 0} placed`">{{ labCounts[s.key] ?? 0 }}</span>
           </span>
         </div>
-        <p class="nge-hl-mec-hint">{{ noTrace && !picked().lab && (spotsOnly || meshSpot) ? (pointOn ? 'A highlight color is picked: one click drops a plain point.' : 'A highlight color is picked: one click marks a spot.') : labOn && styleKey === 'mec:soma' && somaAt ? `Soma at ${somaAt.join(', ')}. Click again to move it.` : labOn ? hintOf(styleKey) : stretchKind() ? `${hintOf(styleKey)} Click where the stretch starts, then its end: the end gets the mark.` : 'A highlight color is picked: clicks mark a stretch.' }}</p>
+        <p v-if="!labShut" class="nge-hl-mec-hint">{{ noTrace && !picked().lab && (spotsOnly || meshSpot) ? (pointOn ? 'A highlight color is picked: one click drops a plain point.' : 'A highlight color is picked: one click marks a spot.') : labOn && styleKey === 'mec:soma' && somaAt ? `Soma at ${somaAt.join(', ')}. Click again to move it.` : labOn ? hintOf(styleKey) : stretchKind() ? `${hintOf(styleKey)} Click where the stretch starts, then its end: the end gets the mark.` : 'A highlight color is picked: clicks mark a stretch.' }}</p>
         <div v-if="!labShut && styleKey === 'mec:soma' && startAt" class="nge-hl-mec-actions">
           <button class="nge-hl-btn" type="button" title="Move the view to the cell's starting point, to see it is in the soma." @click="lookAtStart">Go to the starting point</button>
           <button class="nge-hl-btn nge-hl-btn--ok" type="button" :disabled="busy" title="Put the Soma mark where the crosshairs are. Go to the starting point first to use the nucleus." @click="confirmSoma">{{ somaAt ? 'Move soma here' : 'Confirm soma here' }}</button>
@@ -1161,8 +1173,7 @@ onBeforeUnmount(() => {
                     @keydown.right.prevent.stop="stepOneWay(1)" @keydown.left.prevent.stop="stepOneWay(-1)">{{ ONE_WAY_NAMES[w] }}</button>
           </div>
         </div>
-        <p v-if="mecClicks && meshTrace" class="nge-hl-notrace">Two points, Chain, To soma and Beyond follow the cell's 3D mesh, worked out on your computer.</p>
-        <p v-else-if="mecClicks" class="nge-hl-notrace">Two points, Chain, To soma and Beyond trace along the cell, which MEC can't do yet.</p>
+        <p v-if="mecClicks && !meshTrace" class="nge-hl-notrace">Two points, Chain, To soma and Beyond trace along the cell, which MEC can't do yet.</p>
       </div>
       <label v-if="oneClick && !labOn && !meshSpot && !somaMode && !beyondMode" class="nge-hl-width" title="How far along the branch one click colors, each way from the click.">
         <span>Spread</span>
@@ -1345,6 +1356,11 @@ onBeforeUnmount(() => {
 .nge-hl-close { margin-left: auto; background: none; border: none; color: rgba(255, 255, 255, 0.55); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }
 .nge-hl-close:hover { color: #fff; }
 .nge-hl-how { margin: 8px 0 10px; font-size: 13px; line-height: 1.45; color: rgba(220, 230, 245, 0.72); }
+.nge-hl-how--fold { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.nge-hl-how--fold:hover .nge-hl-colors-chev, .nge-hl-how--fold:focus-visible .nge-hl-colors-chev { color: #d6f7ff; }
+.nge-hl-how-text { min-width: 0; }
+.nge-hl-how--shut { margin-bottom: 6px; }
+.nge-hl-how--shut .nge-hl-how-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nge-hl-how kbd { padding: 0 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); font: 600 11px 'JetBrains Mono', 'Consolas', monospace; color: #fff; }
 .nge-hl-styles { display: flex; gap: 6px; flex-wrap: wrap; }
 .nge-hl-styles--mine { margin-top: 10px; }
