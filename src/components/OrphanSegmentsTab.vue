@@ -1477,7 +1477,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <span class="nge-orph-group-n">{{ fmt(doneIn(g.key)) }} / {{ fmt(totalIn(g.key)) }}</span>
       </button>
     </div>
-    <div v-if="!slim" class="nge-orph-about">{{ cur.about }}<template v-if="bkOnly && pool.counts.bk"> <b>{{ fmt(Math.max(0, pool.counts.bk.total - pool.counts.bk.done)) }} of {{ fmt(pool.counts.bk.total) }}</b> to go.</template>
+    <div v-if="!slim" class="nge-orph-about">{{ cur.about }}<template v-if="bkOnly && pool.counts.bk">{{ ' ' }}<b>{{ fmt(Math.max(0, pool.counts.bk.total - pool.counts.bk.done)) }} of {{ fmt(pool.counts.bk.total) }}</b> to go.</template>
       <a v-if="cur.blog" class="nge-orph-blog" :href="cur.blog" target="_blank" rel="noopener">Read more</a>
       <button v-if="cur.more" type="button" class="nge-orph-info" :class="{ on: aboutMore }" :aria-expanded="aboutMore ? 'true' : 'false'"
               :title="aboutMore ? 'Less' : 'More about this group'" @click="aboutMore = !aboutMore">i</button>

@@ -240,7 +240,7 @@ async function run(browser, perms, tag) {
   check('edit: reopening the library stays on Lost Fragments', ed.reopened, ed.reopened);
   check('edit: Play here shows in the full view when not playing', ed.playHere, ed.playHere);
   check('edit: the tab rows fold away, the title says Cell Library: Lost Fragments, and they open again', ed.fold && ed.fold.folded && ed.fold.folded.name.trim() === 'Lost Fragments' && !ed.fold.folded.rows && ed.fold.open, ed.fold);
-  check('edit: B/K Dendrites is its own library tab with its count, title and a one sentence summary with the count; Lost Fragments keeps three groups', ed.bk && ed.bk.group && ed.bk.count === '126' && ed.bk.title.trim() === 'B/K Dendrites' && !ed.bk.groupRow && /straight dendrites/.test(ed.bk.about) && /126 of 152 to go\.$/.test(ed.bk.about.replace(/\s+/g, ' ')) && !ed.bk.more && JSON.stringify(ed.bk.lfGroups) === '["Easy","Medium","Hard"]', ed.bk);
+  check('edit: B/K Dendrites is its own library tab with its count, title and a one sentence summary with the count; Lost Fragments keeps three groups', ed.bk && ed.bk.group && ed.bk.count === '126' && ed.bk.title.trim() === 'B/K Dendrites' && !ed.bk.groupRow && /straight dendrites/.test(ed.bk.about) && /lines in what we see\. 126 of 152 to go\./.test(ed.bk.about) && !ed.bk.more && JSON.stringify(ed.bk.lfGroups) === '["Easy","Medium","Hard"]', ed.bk);
   check('edit: the Play card offers B/K Dendrites', names.some(n => /^B\/K Dendrites/.test(n)), names);
   check('edit: a B/K fragment asks Yes, No or Not sure', ed.bk && JSON.stringify(ed.bk.q) === JSON.stringify(['Yes', 'No', 'Not sure']), ed.bk && ed.bk.q);
   check('edit: the banner shows in the full view', ed.banner && ed.banner.w > 200 && /lost-fragments-banner/.test(ed.banner.bg), ed.banner);
