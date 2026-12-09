@@ -64,6 +64,13 @@ test('a report: a Slack reply in its thread counts', () => {
   assert.equal(answered(tag, 'Celia D', { status: 'approved', admin_notes: [], feedback_log: [{ user: 'U033NHWDE', ts: String((WED - 3600e3) / 1000) }] }, 'U033NHWDE'), true);
   assert.equal(answered(tag, 'Celia D', { status: 'approved', admin_notes: [], feedback_log: [] }, 'U033NHWDE'), false);
 });
+test('a report: a reply to the reporter from the Admin Hub counts, only after the tag and only by the tagged person', () => {
+  const tag = { kind: 'report', at: WED - 30 * 3600e3 };
+  const reply = (by, ms) => ({ status: 'approved', admin_notes: [], feedback_log: [{ by, at: new Date(ms).toISOString(), ts: new Date(ms).toISOString(), role: 'admin' }] });
+  assert.equal(answered(tag, 'Amy R. Sterling', reply('Amy R. Sterling', WED - 3600e3), 'U02FH1DRC'), true);
+  assert.equal(answered(tag, 'Amy R. Sterling', reply('Amy R. Sterling', WED - 40 * 3600e3), 'U02FH1DRC'), false);
+  assert.equal(answered(tag, 'Amy R. Sterling', reply('Celia D', WED - 3600e3), 'U02FH1DRC'), false);
+});
 
 test('tags from before the start are never chased', () => {
   assert.equal(waitingTags([tagNote(60)], WED).length, 0);
