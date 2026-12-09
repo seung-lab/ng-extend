@@ -56,7 +56,6 @@ const props = defineProps<{ playTick?: number; slim?: boolean }>();
 const VETERAN_AT = 5;
 /** The how-to, admins edit it in the game (EditableText, key howto.lost_fragments). */
 const HOWTO_LINES = [
-  'If your cell is a glia, press <b>It\'s a glia</b> and do not proofread it. Each glia is one column rising up, covered in little barb-like projections. Put the crosshairs in a trunk. <a href="#" data-nge-action="see-glia">See a glia</a>, or <a href="#" data-nge-action="see-glia-fused">glia fused together</a>.',
   '<b>Your fragment is the piece at its start point.</b> The Start line under its name gives the coordinates, and Go to start flies you back there. If other cells are merged into it, cut them off.',
   '<b>Fix splits and merges.</b> Cut off anything that belongs to another cell, and merge in pieces that are missing.',
   '<b>Check every end.</b> Follow each branch to its tip and extend it where it was cut short.',
