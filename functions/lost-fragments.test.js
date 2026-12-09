@@ -16,7 +16,7 @@ function fakeDb() {
     if (table === 'rpc/lost_fragment_next') {
       const b = JSON.parse(init.body);
       const cut = new Date(Date.now() - 14 * 864e5).toISOString();
-      return tables.ew_lost_fragment_pool.filter(p => p.difficulty === b.p_difficulty && p.rank > (b.p_after || 0) && !p.stale
+      return tables.ew_lost_fragment_pool.filter(p => (b.p_difficulty === 'bk' ? !!p.bk : p.difficulty === b.p_difficulty) && p.rank > (b.p_after || 0) && !p.stale
         && !tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)
         && !tables.ew_lost_fragment_claims.some(c => c.fragment_id === p.fragment_id && c.claimed_at > cut && (String(c.user_id) !== String(b.p_user) || c.kept)))
         .sort((x, y) => x.rank - y.rank).slice(0, b.p_n || 5).map(p => ({ ...p }));
@@ -24,6 +24,8 @@ function fakeDb() {
     if (table === 'rpc/lost_fragment_counts') {
       const by = {};
       for (const p of tables.ew_lost_fragment_pool) { by[p.difficulty] = by[p.difficulty] || { difficulty: p.difficulty, total: 0, done: 0 }; by[p.difficulty].total++; if (tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)) by[p.difficulty].done++; }
+      const bk = tables.ew_lost_fragment_pool.filter(p => p.bk);
+      if (bk.length) by.bk = { difficulty: 'bk', total: bk.length, done: bk.filter(p => tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)).length };
       return Object.values(by);
     }
     const rows = tables[table];
@@ -32,6 +34,7 @@ function fakeDb() {
     const match = r => [...p.entries()].every(([k, v]) => {
       if (['select', 'limit', 'order', 'on_conflict'].includes(k)) return true;
       if (v === 'is.null') return r[k] == null;
+      if (v === 'is.true') return r[k] === true;
       const [op, ...rest] = v.split('.'); const want = decodeURIComponent(rest.join('.'));
       if (op === 'eq') return String(r[k]) === want;
       if (op === 'neq') return String(r[k]) !== want;
@@ -372,4 +375,31 @@ test('split pieces: cleaned, deduped, and written to the sheet note (report 614)
   const many = n => Array.from({ length: n }, (_, i) => ({ root: String(720575940700000000n + BigInt(i)), pt: [i, i, i] }));
   assert.equal(cleanAnswer({ ...base, pieces: many(50) }).pieces.length, 50);
   assert.throws(() => cleanAnswer({ ...base, pieces: many(51) }), /50 other cells at most/);
+});
+
+test('B/K Dendrites: its own group in the pool, Next stays in it, the answer reaches the sheet (Ames 2026-12-09)', async () => {
+  const { tables, sb } = fakeDb();
+  const mk = (id, rank, difficulty, bk) => ({ fragment_id: id, rank, difficulty, cls: 'orphan', split_from: '', sheet_index: '', likely_soma: false,
+    vol_ipl_um3: 100, vol_total_um3: 300, dist_um: rank, anchor: [1, 2, rank], stale: false, bk });
+  tables.ew_lost_fragment_pool.push(mk('720575940500000201', 1, 'hard', false), mk('720575940500000202', 3, 'hard', true),
+    mk('720575940500000203', 2, 'medium', true), mk('720575940500000204', 4, 'easy', false));
+  const io = { sb, me: ME, isAdmin: false };
+  const page = await fragmentsAction('fragments.pool', { difficulty: 'bk' }, io);
+  assert.deepEqual(page.rows.map(r => r.id), ['720575940500000203', '720575940500000202']);
+  assert.ok(page.rows.every(r => r.bk === true));
+  assert.deepEqual(page.counts.bk, { total: 2, done: 0 });
+  assert.deepEqual(page.counts.hard, { total: 2, done: 0 });
+  // Next in B/K: its own rows only, and nothing once they are done.
+  assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk'] }, io)).row.id, '720575940500000203');
+  tables.ew_lost_fragments.push({ fragment_id: '720575940500000203', user_id: 'u-3' }, { fragment_id: '720575940500000202', user_id: 'u-3' });
+  assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk'] }, io)).row, null);
+  // The group name and the answer.
+  const a = cleanAnswer({ ...ANSWER, group: 'bk', bkStraight: 'yes' });
+  assert.equal(a.bk_straight, 'yes');
+  assert.equal(cleanAnswer({ ...ANSWER, group: 'bk', bkStraight: 'maybe' }).bk_straight, null);
+  assert.equal(cleanAnswer(ANSWER).bk_straight, null);
+  const line = sheetRow({ ...a, pt: [1, 2, 3], updated_at: '2026-12-09T12:00:00Z' }, 'P');
+  assert.equal(line[2], 'B/K Dendrites');
+  assert.match(line[15], /B\/K: looks like a long, straight dendrite: Yes\.$/);
+  assert.match(sheetRow({ ...a, bk_straight: 'unsure', note: '', pt: [1, 2, 3] }, 'P')[15], /^B\/K: looks like a long, straight dendrite: Not sure\.$/);
 });

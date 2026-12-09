@@ -62,16 +62,23 @@ const TESTERS = new Set(['5bb0310a-b42d-4d13-937f-eab620794949']);  // Jan Lause
 /** Open to every signed in player (Ames 2026-11-20: "let's get the Lost
  *  Fragments deployed!"). Play still asks for edit access on Retina. */
 const OPEN = true;
-const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
+const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrites', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
 /** The lab's hand-out list (Ames 2026-11-21: "This replaces the old list"),
  *  in ew_lost_fragment_pool (scripts/lost-fragments-import.py): played from
  *  the centre of the volume outward ("You want to work from the center of the
  *  volume outward"). */
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
-const POOL_COLS = 'fragment_id,rank,difficulty,cls,split_from,sheet_index,likely_soma,vol_ipl_um3,vol_total_um3,dist_um,anchor';
+/** B/K Dendrites (Ames 2026-12-09): pool fragments a collaborator's list of
+ *  wide-field amacrine review cells matched, tagged `bk` in the pool
+ *  (supabase-lost-fragments-bk.sql). Each keeps its difficulty too. */
+const BK = 'bk';
+const POOL_GROUPS = [...DIFFICULTIES, BK];
+/** The player's answer to "Does it look like a long, straight dendrite?" */
+const BK_STRAIGHT = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
+const POOL_COLS = 'fragment_id,rank,difficulty,cls,split_from,sheet_index,likely_soma,vol_ipl_um3,vol_total_um3,dist_um,anchor,bk';
 function poolRow(p) {
   return { id: p.fragment_id, rank: p.rank, difficulty: p.difficulty, cls: p.cls, splitFrom: p.split_from || '', sheetIndex: p.sheet_index || '',
-    soma: !!p.likely_soma, um3: Number(p.vol_total_um3) || 0, iplUm3: Number(p.vol_ipl_um3) || 0, distUm: Number(p.dist_um) || 0, pt: p.anchor };
+    soma: !!p.likely_soma, um3: Number(p.vol_total_um3) || 0, iplUm3: Number(p.vol_ipl_um3) || 0, distUm: Number(p.dist_um) || 0, pt: p.anchor, bk: !!p.bk };
 }
 /** Which of these IDs are still current, by the player's own CAVE sign in;
  *  null when the graph can't say (they are all played then). */
@@ -143,9 +150,10 @@ function cleanAnswer(a) {
   if (otherRoot !== null && !ID.test(otherRoot)) throw bad('Not a segment ID for the other cell.');
   const otherStatus = otherRoot && OTHER[a.otherStatus] ? a.otherStatus : null;
   const pieces = cleanPieces(a.pieces, [fragmentId, rootId, otherRoot]);
+  const bkStraight = BK_STRAIGHT[a.bkStraight] ? a.bkStraight : null;
   return { fragment_id: fragmentId, group_key: a.group, root_id: rootId, lab_flag: labFlag, lab_um3: labUm3,
     fixed: true, ends: true, point_in: a.pointIn, pt, nucleus_id: nucleusId, no_nucleus: noNucleus, note, cave_annotation_id: cave,
-    other_root: otherStatus ? otherRoot : null, other_status: otherStatus, pieces: pieces.length ? pieces : null };
+    other_root: otherStatus ? otherRoot : null, other_status: otherStatus, pieces: pieces.length ? pieces : null, bk_straight: bkStraight };
 }
 /** Other finished cells the fragment split into (Nseraf, report 614): each
  *  its own root, point and cell type. They count as the one fragment. */
@@ -218,6 +226,7 @@ function cleanProgress(a) {
     const nuc = String(d.nucId || '').trim();
     if (/^\d{1,20}$/.test(nuc)) out.draft.nucId = nuc;
     if (d.noNucleus === true) out.draft.noNucleus = true;
+    if (BK_STRAIGHT[d.bkStraight]) out.draft.bkStraight = d.bkStraight;
     out.draft_at = new Date().toISOString();
   }
   return out;
@@ -278,7 +287,7 @@ function sheetRow(row, playerName) {
     row.nucleus_id ? "'" + row.nucleus_id : '', yes(row.no_nucleus),
     [row.kind === 'glia' ? (row.glia_fused === 'several' ? `Glia: several cells fused together${row.glia_count ? `, about ${row.glia_count}` : ''}${row.glia_trunk ? ', the point is in one of the trunks' : ''}.` : row.glia_trunk ? 'Glia: one cell, the point is in its main trunk.' : 'Glia: one cell.') : '',
       row.note, row.other_root && OTHER[row.other_status] ? `Part belonged to cell ${row.other_root}, ${OTHER[row.other_status]}.` : '',
-      piecesNote(row.pieces)].filter(Boolean).join(' ')];
+      piecesNote(row.pieces), row.bk_straight && BK_STRAIGHT[row.bk_straight] ? `B/K: looks like a long, straight dendrite: ${BK_STRAIGHT[row.bk_straight]}.` : ''].filter(Boolean).join(' ')];
 }
 function piecesNote(list) {
   if (!Array.isArray(list) || !list.length) return '';
@@ -310,7 +319,7 @@ async function fragmentsAction(action, args, io) {
   const playerName = String(me.display_name || me.username || 'Player').slice(0, 80);
 
   if (action === 'fragments.list') {
-    const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points&limit=2000`);
+    const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points,bk_straight&limit=2000`);
     const all = await sb('ew_lost_fragments?select=fragment_id&limit=20000');
     const others = [...new Set(all.map(r => r.fragment_id))].filter(id => !mine.some(m => m.fragment_id === id));
     const claims = await sb(`ew_lost_fragment_claims?claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,user_id,kept,claimed_at&order=claimed_at.desc&limit=20000`);
@@ -334,10 +343,11 @@ async function fragmentsAction(action, args, io) {
 
   // ── The lab's list ──────────────────────────────────────────────────────
   if (action === 'fragments.pool') {
-    const d = DIFFICULTIES.includes(args && args.difficulty) ? args.difficulty : 'easy';
+    const d = POOL_GROUPS.includes(args && args.difficulty) ? args.difficulty : 'easy';
     const after = Math.max(0, parseInt(args && args.after, 10) || 0);
     const n = Math.min(Math.max(parseInt(args && args.n, 10) || 50, 1), 100);
-    const rows = await sb(`ew_lost_fragment_pool?difficulty=eq.${d}&rank=gt.${after}&order=rank.asc&limit=${n}&select=${POOL_COLS}`);
+    const which = d === BK ? 'bk=is.true' : `difficulty=eq.${d}`;
+    const rows = await sb(`ew_lost_fragment_pool?${which}&rank=gt.${after}&order=rank.asc&limit=${n}&select=${POOL_COLS}`);
     const out = { rows: rows.map(poolRow) };
     if (!after) {
       const counts = await sb('rpc/lost_fragment_counts', { method: 'POST', body: '{}' }).catch(() => []);
@@ -355,8 +365,9 @@ async function fragmentsAction(action, args, io) {
     // The next fragment from the centre outward: not done, not anyone's, and
     // still as the lab listed it (an edited one has a new ID: someone has
     // started on it, so it is marked and passed over, HANDOVER-GAME.md).
-    const order = (Array.isArray(args && args.difficulties) ? args.difficulties : []).filter(d => DIFFICULTIES.includes(d));
-    const ds = order.length ? [...new Set([...order, ...DIFFICULTIES])] : DIFFICULTIES;
+    const order = (Array.isArray(args && args.difficulties) ? args.difficulties : []).filter(d => POOL_GROUPS.includes(d));
+    // B/K Dendrites stays in its own group: when it runs out, Next says so.
+    const ds = order[0] === BK ? [BK] : order.length ? [...new Set([...order, ...DIFFICULTIES])] : DIFFICULTIES;
     const after = Math.max(0, parseInt(args && args.after, 10) || 0);
     const skip = new Set((Array.isArray(args && args.skip) ? args.skip : []).map(String));
     for (const [k, d] of ds.entries()) {

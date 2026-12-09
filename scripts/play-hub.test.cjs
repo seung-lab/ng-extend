@@ -41,14 +41,16 @@ async function run(browser, perms, tag) {
       { id: '720575940570052036', rank: 3, difficulty: 'hard', cls: 'orphan', splitFrom: '', sheetIndex: '', soma: false, um3: 181.16, distUm: 11.6, pt: [36505, 41287, 711] },
       { id: '720575940560316561', rank: 5, difficulty: 'easy', cls: 'uncertain_orphan', splitFrom: '', sheetIndex: 'I4269', soma: true, um3: 300, distUm: 13, pt: [36000, 41000, 1000] },
       { id: '720575940567079844', rank: 7, difficulty: 'easy', cls: 'split_off_orphan', splitFrom: 'I6226', sheetIndex: '', soma: true, um3: 354.06, distUm: 14, pt: [37131, 41717, 734] },
+      // B/K Dendrites (Ames 2026-12-09): tagged, each also in its difficulty.
+      { id: '720575940548700252', rank: 4, difficulty: 'hard', cls: 'orphan', splitFrom: '', sheetIndex: '', soma: false, um3: 253.64, distUm: 12, pt: [36600, 41100, 900], bk: true },
     ];
     if (input.action === 'fragments.pool') {
-      const rows = POOL.filter(x => x.difficulty === input.difficulty);
-      return r.fulfill(json({ ok: true, data: { rows, counts: { easy: { total: 2735, done: 0 }, medium: { total: 5273, done: 0 }, hard: { total: 3597, done: 0 } } } }));
+      const rows = POOL.filter(x => input.difficulty === 'bk' ? x.bk : x.difficulty === input.difficulty);
+      return r.fulfill(json({ ok: true, data: { rows, counts: { easy: { total: 2735, done: 0 }, medium: { total: 5273, done: 0 }, hard: { total: 3597, done: 0 }, bk: { total: 152, done: 26 } } } }));
     }
     if (input.action === 'fragments.next') {
-      const a = input; const skip = new Set(a.skip || []); const ds = [...(a.difficulties || []), 'easy', 'medium', 'hard'];
-      for (const d of ds) { const row = POOL.filter(x => x.difficulty === d && !skip.has(x.id)).sort((x, y) => x.rank - y.rank)[0]; if (row) return r.fulfill(json({ ok: true, data: { row } })); }
+      const a = input; const skip = new Set(a.skip || []); const ds = (a.difficulties || [])[0] === 'bk' ? ['bk'] : [...(a.difficulties || []), 'easy', 'medium', 'hard'];
+      for (const d of ds) { const row = POOL.filter(x => (d === 'bk' ? x.bk : x.difficulty === d) && !skip.has(x.id)).sort((x, y) => x.rank - y.rank)[0]; if (row) return r.fulfill(json({ ok: true, data: { row } })); }
       return r.fulfill(json({ ok: true, data: { row: null } }));
     }
     if (input.action === 'fragments.get') {
@@ -193,6 +195,27 @@ async function run(browser, perms, tag) {
         const open = await page.evaluate(() => !!document.querySelector('.nge-cl-tabgroup'));
         return { folded, open };
       })();
+      // B/K Dendrites: its own group, and an (i) with more.
+      out.bk = await (async () => {
+        const has = await page.evaluate(() => { const b = [...document.querySelectorAll('.nge-orph-group')].find(x => /B\/K Dendrites/.test(x.textContent)); if (b) b.click(); return !!b; });
+        if (!has) return { group: false };
+        await page.waitForTimeout(800);
+        const count = await page.evaluate(() => { const b = [...document.querySelectorAll('.nge-orph-group')].find(x => /B\/K/.test(x.textContent)); return b ? b.querySelector('.nge-orph-group-n').textContent.trim() : ''; });
+        const about = await page.evaluate(() => (document.querySelector('.nge-orph-about') || {}).textContent || '');
+        await page.click('.nge-orph-info'); await page.waitForTimeout(200);
+        const more = await page.evaluate(() => (document.querySelector('.nge-orph-aboutmore') || {}).textContent || '');
+        if (SHOTS) { const el = await page.$('.nge-orph'); if (el) await el.screenshot({ path: `${SHOTS}/bk-group.png` }); }
+        await page.click('.nge-orph-info'); await page.waitForTimeout(200);
+        const closed = await page.evaluate(() => !document.querySelector('.nge-orph-aboutmore'));
+        // Play here in B/K: its fragment, and the question in the checklist.
+        await page.evaluate(() => { const b = document.querySelector('.nge-orph-playhere'); if (b) b.click(); });
+        await page.waitForTimeout(2500);
+        await page.evaluate(() => { const b = document.querySelector('.nge-orph-complete'); if (b) b.click(); });
+        await page.waitForTimeout(800);
+        const q = await page.evaluate(() => { const li = document.querySelector('.nge-orph-bkli'); return li ? [...li.querySelectorAll('button')].map(b => b.textContent.trim()) : null; });
+        if (SHOTS) { const el = await page.$('.nge-orph'); if (el) await el.screenshot({ path: `${SHOTS}/bk-question.png` }); }
+        return { group: true, count, about: about.trim().slice(0, 80), more: more.slice(0, 60), closed, q };
+      })();
     }
   } catch (e) { out.error = String(e).slice(0, 300); }
   await context.close();
@@ -214,6 +237,8 @@ async function run(browser, perms, tag) {
   check('edit: reopening the library stays on Lost Fragments', ed.reopened, ed.reopened);
   check('edit: Play here shows in the full view when not playing', ed.playHere, ed.playHere);
   check('edit: the tab rows fold away, the title says Cell Library: Lost Fragments, and they open again', ed.fold && ed.fold.folded && ed.fold.folded.name.trim() === 'Lost Fragments' && !ed.fold.folded.rows && ed.fold.open, ed.fold);
+  check('edit: B/K Dendrites shows as a group with its count, a short line and an (i) that opens and closes', ed.bk && ed.bk.group && ed.bk.count === '26 / 152' && /straight dendrites/.test(ed.bk.about) && /wide-field amacrine/.test(ed.bk.more) && ed.bk.closed, ed.bk);
+  check('edit: a B/K fragment asks Yes, No or Not sure', ed.bk && JSON.stringify(ed.bk.q) === JSON.stringify(['Yes', 'No', 'Not sure']), ed.bk && ed.bk.q);
   check('edit: the banner shows in the full view', ed.banner && ed.banner.w > 200 && /lost-fragments-banner/.test(ed.banner.bg), ed.banner);
   check('edit: the slim box resizes from its corner and keeps the size', ed.resize && ed.resize.after && ed.resize.before && ed.resize.after[0] < ed.resize.before[0] - 100 && ed.resize.after[1] > ed.resize.before[1] + 80 && !!ed.resize.kept, ed.resize);
   check('edit: slim bar has no group menu, ID, Playing chip, arrows or count', ed.slimLean && ed.slimLean.row && !ed.slimLean.select && !ed.slimLean.chip && !ed.slimLean.arrows && /^(Stashed)?$/.test(ed.slimLean.meta.trim()), ed.slimLean);

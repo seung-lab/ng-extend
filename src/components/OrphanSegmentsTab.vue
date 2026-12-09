@@ -37,7 +37,7 @@ import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
-import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView } from '../util/my_fragments';
+import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView, type BkStraight } from '../util/my_fragments';
 import { openStartLink } from '../util/start_link';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { fragmentsDone, fragmentsToDo, nextMilestone, setFragmentsDone, addFragmentDone } from '../util/fragment_milestones';
@@ -68,9 +68,12 @@ const HOWTO_LINES = [
 const HIGHLIGHT_ICON = getToolbarIconDef('highlight')?.svg ?? '';
 const name = orphanName();
 
-type PoolKey = 'easy' | 'medium' | 'hard';
+type PoolKey = 'easy' | 'medium' | 'hard' | 'bk';
 type GroupKey = PoolKey | 'large' | 'smaller' | 'glia' | 'soma' | 'stashed';
-const POOL_KEYS: PoolKey[] = ['easy', 'medium', 'hard'];
+const POOL_KEYS: PoolKey[] = ['easy', 'medium', 'hard', 'bk'];
+/** The difficulties: every pool fragment is in one. B/K Dendrites is a tag on
+ *  top (a fragment counts in both), so totals add these three only. */
+const DIFF_KEYS: PoolKey[] = ['easy', 'medium', 'hard'];
 const isPool = (g: GroupKey): g is PoolKey => (POOL_KEYS as string[]).includes(g);
 /** Cells players found attached to a fragment and stashed for proofreading
  *  (Ames 2026-11-20), from the server's list. Played like any fragment. */
@@ -78,14 +81,23 @@ const STASHED = reactive<OrphanSeg[]>([]);
 /** The lab's hand-out list (Ames 2026-11-21: "This replaces the old list";
  *  "You want to work from the center of the volume outward"), in pages from
  *  the server (fragments.pool), most central first. */
-const POOL_ROWS = { easy: reactive<OrphanSeg[]>([]), medium: reactive<OrphanSeg[]>([]), hard: reactive<OrphanSeg[]>([]) };
-const GROUPS: { key: GroupKey; label: string; about: string; color: string; rows: OrphanSeg[] }[] = [
+const POOL_ROWS = { easy: reactive<OrphanSeg[]>([]), medium: reactive<OrphanSeg[]>([]), hard: reactive<OrphanSeg[]>([]), bk: reactive<OrphanSeg[]>([]) };
+const GROUPS: { key: GroupKey; label: string; about: string; more?: string; color: string; rows: OrphanSeg[] }[] = [
   { key: 'easy',   label: 'Easy',   color: '#7ecaff', rows: POOL_ROWS.easy,
     about: 'Each probably has a cell body, which makes the cell easy to recognise and complete.' },
   { key: 'medium', label: 'Medium', color: '#9fb4ff', rows: POOL_ROWS.medium,
     about: 'Large pieces of neurite with no cell body.' },
   { key: 'hard',   label: 'Hard',   color: '#b9c7ff', rows: POOL_ROWS.hard,
     about: 'The smallest pieces, with no cell body. Fewer clues, so they can be harder to place.' },
+  // A collaborator's wide-field amacrine review cells that are Lost Fragments
+  // (Ames 2026-12-09). B/K WACs: Park et al. 2023, Lei, Clark and Demb 2024.
+  { key: 'bk',     label: 'B/K Dendrites', color: '#5fe0e8', rows: POOL_ROWS.bk,
+    about: 'Long, straight dendrites from giant cells that sense lines in what the eye sees.',
+    more: 'B/K cells are wide-field amacrine cells, named for two genes they share (Bhlhe22 and the kappa opioid receptor). '
+      + 'After a few branches near the cell body, their dendrites run mostly straight for more than half a millimeter, and each one '
+      + 'responds best to edges lined up the way it points. A researcher studying them picked these fragments: they may be pieces '
+      + 'of B/K dendrites that broke off. Proofread one like any fragment, then tell us if it looks like a long, straight dendrite. '
+      + 'If you see a branch you did not expect, say so in a note: it may be just what the lab is looking for.' },
   { key: 'stashed', label: 'Stashed', color: '#ffd35a', rows: STASHED,
     about: 'Cells another player found attached to a fragment and saved for later. Proofread the whole cell.' },
 ];
@@ -105,12 +117,14 @@ for (const og of OLD_GROUPS) for (const row of og.rows) if (!ROWS.has(row.id)) R
 /** The server's row as the tab's. */
 function fromPool(p: any): OrphanSeg {
   return { id: String(p.id), pt: p.pt, um3: Number(p.um3) || 0, flag: p.soma ? 's' : 'n', rank: p.rank, difficulty: p.difficulty,
-    cls: p.cls, splitFrom: p.splitFrom || '', sheetIndex: p.sheetIndex || '', soma: !!p.soma, distUm: Number(p.distUm) || 0 };
+    cls: p.cls, splitFrom: p.splitFrom || '', sheetIndex: p.sheetIndex || '', soma: !!p.soma, distUm: Number(p.distUm) || 0, bk: !!p.bk };
 }
+/** The group a server row plays in: B/K Dendrites when it is one, else its difficulty. */
+const poolGroupOf = (p: any): PoolKey => (p && p.bk ? 'bk' : p.difficulty) as PoolKey;
 const pool = reactive({
   counts: {} as Record<string, { total: number; done: number }>,
-  more: { easy: true, medium: true, hard: true } as Record<PoolKey, boolean>,
-  loading: { easy: false, medium: false, hard: false } as Record<PoolKey, boolean>,
+  more: { easy: true, medium: true, hard: true, bk: true } as Record<PoolKey, boolean>,
+  loading: { easy: false, medium: false, hard: false, bk: false } as Record<PoolKey, boolean>,
 });
 async function loadPage(g: PoolKey): Promise<void> {
   if (pool.loading[g] || !pool.more[g]) return;
@@ -135,8 +149,8 @@ async function ensureRow(id: string): Promise<{ g: GroupKey; row: OrphanSeg } | 
     const p = (res?.rows || [])[0];
     if (!p) return null;
     const row = fromPool(p);
-    remember(p.difficulty as PoolKey, row);
-    return { g: p.difficulty as PoolKey, row };
+    remember(poolGroupOf(p), row);
+    return { g: poolGroupOf(p), row };
   } catch { return null; }
 }
 /** The groups to show: Stashed only once something is in it. */
@@ -144,17 +158,23 @@ const shownGroups = computed(() => GROUPS.filter(g => g.key !== 'stashed' || STA
 const FLAG_WORDS: Record<OrphanFlag, string> = { n: 'no flag', s: 'soma', sg: 'soma, glia', g: 'glia' };
 /** What the lab says of it, for the sheet's flag column. */
 const labFlagOf = (row: OrphanSeg) => row.cls || FLAG_WORDS[row.flag];
-const poolTotal = computed(() => POOL_KEYS.reduce((a, k) => a + (pool.counts[k]?.total || 0), 0));
-const poolOpen = computed(() => POOL_KEYS.reduce((a, k) => a + Math.max(0, (pool.counts[k]?.total || 0) - (pool.counts[k]?.done || 0)), 0));
+const poolTotal = computed(() => DIFF_KEYS.reduce((a, k) => a + (pool.counts[k]?.total || 0), 0));
+const poolOpen = computed(() => DIFF_KEYS.reduce((a, k) => a + Math.max(0, (pool.counts[k]?.total || 0) - (pool.counts[k]?.done || 0)), 0));
 /** Done from the lab's list; the countdown also counts the first sample list. */
-const poolDone = computed(() => POOL_KEYS.reduce((a, k) => a + (pool.counts[k]?.done || 0), 0));
+const poolDone = computed(() => DIFF_KEYS.reduce((a, k) => a + (pool.counts[k]?.done || 0), 0));
 watch(poolOpen, n => { if (poolTotal.value) fragmentsToDo.value = n; }, { immediate: true });
 /** Done counts move as soon as one is finished here (toknow #610: they waited
  *  for the next time the list was read). */
-function countPoolDone(g: GroupKey) {
-  if (!isPool(g)) return;
-  const c = pool.counts[g];
-  if (c) pool.counts = { ...pool.counts, [g]: { ...c, done: Math.min(c.total, c.done + 1) } };
+function countPoolDone(g: GroupKey, row?: OrphanSeg | null) {
+  // A B/K fragment counts in B/K Dendrites and in its difficulty.
+  const keys = new Set<GroupKey>([g]);
+  if (row?.bk) keys.add('bk');
+  if (row?.difficulty) keys.add(row.difficulty);
+  for (const k of keys) {
+    if (!isPool(k)) continue;
+    const c = pool.counts[k];
+    if (c) pool.counts = { ...pool.counts, [k]: { ...c, done: Math.min(c.total, c.done + 1) } };
+  }
 }
 /** The lab's clue for this fragment (HANDOVER-GAME.md): a cell it may belong to. */
 function clueOf(row: OrphanSeg): string {
@@ -170,6 +190,11 @@ function clueOf(row: OrphanSeg): string {
 }
 
 const group = ref<GroupKey>('easy');
+/** The (i) under the groups, open (B/K Dendrites has more to say). */
+const aboutMore = ref(false);
+const BK_OPTIONS: { key: Exclude<BkStraight, ''>; label: string }[] = [
+  { key: 'yes', label: 'Yes' }, { key: 'no', label: 'No' }, { key: 'unsure', label: 'Not sure' },
+];
 const cur = computed(() => GROUPS.find(g => g.key === group.value) || GROUPS[0]);
 const oldGroupLabel = computed(() => OLD_GROUPS.find(g => g.key === group.value)?.label || 'Lost Fragment');
 const curPool = computed<PoolKey | null>(() => isPool(group.value) ? group.value : null);
@@ -187,6 +212,8 @@ interface OrphanSave {
   cellType?: string;
   /** Other finished cells it split into, with their CAVE rows (report 614). */
   pieces?: (FragmentPiece & { caveId?: number | null })[];
+  /** B/K Dendrites: does it look like a long, straight dendrite? */
+  bkStraight?: BkStraight;
 }
 /** Fragments someone else has answered: Play skips them. */
 const taken = reactive(new Set<string>());
@@ -216,6 +243,7 @@ const form = reactive({
   point: null as [number, number, number] | null, pointMsg: '', pointOk: false, checking: false,
   nucId: '', noNucleus: false, note: '', saved: false,
   cellType: '', cellTypeCustom: '',
+  bkStraight: '' as BkStraight,
 });
 /** The cell type, the same list and save as Complete in the Cell Library
  *  (Ames 2026-11-20: "add a way to label the cell class in Lost Frags? we
@@ -369,6 +397,7 @@ function resetForm(s?: OrphanSave) {
   form.nucId = s?.nucId ?? ''; form.noNucleus = s?.noNucleus ?? false; form.note = s?.note ?? '';
   form.saved = !!s;
   form.cellType = ''; form.cellTypeCustom = '';
+  form.bkStraight = s?.bkStraight || '';
   typeKnown.value = ''; typeAnnId.value = undefined; typeNote.value = '';
   fillType(s?.cellType || '');
   resetOther();
@@ -385,7 +414,7 @@ function saveDraft() {
     const a = active.value;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ group: group.value, id: a?.id ?? null, root: shownRoot.value,
       form: a && !form.saved ? { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point, pointOk: form.pointOk,
-        pointMsg: form.pointMsg, nucId: form.nucId, noNucleus: form.noNucleus, note: form.note } : null }));
+        pointMsg: form.pointMsg, nucId: form.nucId, noNucleus: form.noNucleus, note: form.note, bkStraight: form.bkStraight } : null }));
   } catch { /* private window */ }
 }
 async function restoreDraft() {
@@ -627,11 +656,11 @@ function currentDraft(): FragmentDraft {
   return { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point ? [...form.point] as [number, number, number] : null,
     pointOk: form.pointOk, note: form.note, cellType: form.cellType, cellTypeCustom: form.cellTypeCustom,
     pieces: pieces.list.map(p => ({ root: p.root, pt: [...p.pt] as [number, number, number], cellType: p.cellType, cellTypeCustom: p.cellTypeCustom })),
-    piecesOpen: pieces.open, nucId: form.nucId.trim(), noNucleus: form.noNucleus };
+    piecesOpen: pieces.open, nucId: form.nucId.trim(), noNucleus: form.noNucleus, bkStraight: form.bkStraight };
 }
 const lastSnap = new Map<string, string>();
 const draftWork = (d: FragmentDraft) => d.fixed || d.ends || !!d.point || !!d.note.trim() || !!d.cellType || !!d.cellTypeCustom.trim() || !!d.pieces?.length
-  || !!d.nucId || !!d.noNucleus;
+  || !!d.nucId || !!d.noNucleus || !!d.bkStraight;
 /** The newest saved work for a fragment, from the server's claim or this browser. */
 function applyDraft(id: string) {
   const h = heldOf(id), loc = localDrafts()[id];
@@ -640,7 +669,8 @@ function applyDraft(id: string) {
     Object.assign(form, { fixed: !!d.fixed, ends: !!d.ends, where: d.where === 'soma' ? 'soma' : 'dendrite',
       point: d.point || null, pointOk: !!(d.point && d.pointOk), note: d.note || '',
       cellType: d.cellType || '', cellTypeCustom: d.cellTypeCustom || '',
-      nucId: d.nucId || '', noNucleus: !!d.noNucleus });
+      nucId: d.nucId || '', noNucleus: !!d.noNucleus,
+      bkStraight: (['yes', 'no', 'unsure'].includes(d.bkStraight as string) ? d.bkStraight : '') as BkStraight });
     resetPieces(Array.isArray(d.pieces) ? d.pieces : []);
     if (d.piecesOpen) pieces.open = true;
     form.pointMsg = d.point ? `Saved at ${d.point.join(', ')}.` : '';
@@ -747,7 +777,7 @@ async function nextUndone(): Promise<{ g: GroupKey; row: OrphanSeg } | null> {
     });
     if (res?.row) {
       const row = fromPool(res.row);
-      const g = res.row.difficulty as PoolKey;
+      const g: PoolKey = group.value === 'bk' && res.row.bk ? 'bk' : res.row.difficulty as PoolKey;
       const rows = POOL_ROWS[g];
       if (!rows.some(x => x.id === row.id)) { rows.push(row); rows.sort((a, b) => (a.rank || 0) - (b.rank || 0)); }
       remember(g, rows.find(x => x.id === row.id)!);
@@ -1138,7 +1168,7 @@ async function submitGlia() {
       point: (form.point || row.pt) as [number, number, number], nucId: '', noNucleus: false, note: form.note.trim(), at: Date.now(),
     };
     persist();
-    if (res && res.first) { countPoolDone(group.value); addFragmentDone(); }
+    if (res && res.first) { countPoolDone(group.value, row); addFragmentDone(); }
     if (myClaim.value === row.id) myClaim.value = null;
     if (pending?.id === row.id) { pending = null; clearTimeout(saveTimer); }
     dropHeld(row.id);
@@ -1254,17 +1284,19 @@ async function submit() {
       note: form.note.trim(), caveAnnotationId: caveId,
       otherRoot, otherStatus,
       pieces: sentPieces,
+      bkStraight: row.bk && form.bkStraight ? form.bkStraight : undefined,
     });
     serverOn.value = true;
     saves[row.id] = {
       id: row.id, group: group.value, root, fixed: fixedOk.value, ends: endsOk.value, where: form.where, point: pt,
       nucId: form.nucId.trim(), noNucleus: form.noNucleus, note: form.note.trim(), at: Date.now(), caveId,
       cellType: type || saves[row.id]?.cellType || '',
+      bkStraight: row.bk ? form.bkStraight : undefined,
       pieces: sentPieces.map(p => ({ root: p.root, pt: p.pt, cellType: pieces.list.find(x => x.root === p.root)?.cellType || '',
         cellTypeCustom: pieces.list.find(x => x.root === p.root)?.cellTypeCustom || '', caveId: p.cave })),
     };
     persist();
-    if (res && res.first) { countCompleted(root, pt, row.id); countPoolDone(group.value); addFragmentDone(); }
+    if (res && res.first) { countCompleted(root, pt, row.id); countPoolDone(group.value, row); addFragmentDone(); }
     if (myClaim.value === row.id) myClaim.value = null;
     if (pending?.id === row.id) { pending = null; clearTimeout(saveTimer); }
     dropHeld(row.id);
@@ -1311,7 +1343,7 @@ async function loadAnswers() {
       const want = heldFragments.list.map(f => f.id).filter(id => !findRow(id));
       if (want.length) {
         const got = await secureWrite<{ rows: any[] }>('fragments.get', { ids: want }).catch(() => null);
-        for (const p of got?.rows || []) remember(p.difficulty as PoolKey, fromPool(p));
+        for (const p of got?.rows || []) remember(poolGroupOf(p), fromPool(p));
       }
     }
     {
@@ -1327,6 +1359,7 @@ async function loadAnswers() {
         where: m.point_in, point: m.pt, nucId: m.nucleus_id || '', noNucleus: !!m.no_nucleus, note: m.note || '',
         at: Date.parse(m.updated_at) || Date.now(), caveId: m.cave_annotation_id ?? null,
         cellType: saves[m.fragment_id]?.cellType || '',
+        bkStraight: (['yes', 'no', 'unsure'].includes(m.bk_straight) ? m.bk_straight : '') as BkStraight,
         pieces: Array.isArray(m.pieces) ? m.pieces.map((p: any) => {
           const t = String(p.type || '');
           return { root: String(p.root), pt: p.pt, cellType: cellTypes.value.includes(t) ? t : '', cellTypeCustom: cellTypes.value.includes(t) ? '' : t, caveId: p.cave ?? null };
@@ -1439,7 +1472,11 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <span class="nge-orph-group-n">{{ fmt(doneIn(g.key)) }} / {{ fmt(totalIn(g.key)) }}</span>
       </button>
     </div>
-    <div v-if="!slim" class="nge-orph-about">{{ cur.about }}</div>
+    <div v-if="!slim" class="nge-orph-about">{{ cur.about }}
+      <button v-if="cur.more" type="button" class="nge-orph-info" :class="{ on: aboutMore }" :aria-expanded="aboutMore ? 'true' : 'false'"
+              :title="aboutMore ? 'Less' : 'More about this group'" @click="aboutMore = !aboutMore">i</button>
+      <div v-if="cur.more && aboutMore" class="nge-orph-aboutmore">{{ cur.more }}</div>
+    </div>
     <!-- Start playing, always here (Ames 2026-11-21: "we need the start
          playing button back in lost frags that will launch players back where
          they were"). -->
@@ -1585,6 +1622,17 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
           </div>
           <div v-if="form.pointMsg" class="nge-orph-row">
             <span v-if="form.pointMsg" class="nge-orph-note" :class="{ 'nge-orph-note--err': !form.pointOk }">{{ form.pointMsg }}</span>
+          </div>
+        </li>
+        <li v-if="active.bk" class="nge-orph-nonum nge-orph-bkli" :class="{ done: !!form.bkStraight }">
+          <div class="nge-orph-row" title="B/K dendrites run long and mostly straight, with few branches. Answer once you have proofread it, and note any branch you did not expect.">
+            <b>Does it look like a long, straight dendrite?</b> <span class="nge-orph-sub">optional</span>
+          </div>
+          <div class="nge-orph-row">
+            <span class="nge-orph-seg nge-orph-bkseg" role="radiogroup" aria-label="Does it look like a long, straight dendrite?">
+              <button v-for="o in BK_OPTIONS" :key="o.key" type="button" role="radio" :aria-checked="form.bkStraight === o.key ? 'true' : 'false'"
+                      :class="{ on: form.bkStraight === o.key }" @click="form.bkStraight = form.bkStraight === o.key ? '' : o.key">{{ o.label }}</button>
+            </span>
           </div>
         </li>
         <li v-if="cellTypes.length" class="nge-orph-typeli nge-orph-nonum" :class="{ done: !!(form.cellType || form.cellTypeCustom.trim()) }">
@@ -1775,13 +1823,18 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 .nge-orph-lead { font-size: 14px; line-height: 1.5; color: #b3c0d3; }
 .nge-orph-mock { font-size: 12.5px; line-height: 1.45; color: #9fd0ff; background: rgba(74, 158, 255, 0.08); border: 1px dashed rgba(126, 202, 255, 0.35); border-radius: 6px; padding: 5px 8px; }
 
-.nge-orph-groups { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 2px 12px 6px; }
+.nge-orph-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; padding: 2px 12px 6px; }
 .nge-orph-group { --g: #7ecaff; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(120, 140, 255, 0.2); background: transparent; color: #b3c0d3; cursor: pointer; font: inherit; text-align: left; }
 .nge-orph-group:hover { border-color: var(--g); color: #eef; }
 .nge-orph-group--on { border-color: var(--g); background: color-mix(in srgb, var(--g) 14%, transparent); color: #fff; }
 .nge-orph-group-name { font: 700 13px 'Inter', sans-serif; color: var(--g); }
 .nge-orph-group-n { font-size: 12px; font-variant-numeric: tabular-nums; }
 .nge-orph-about { padding: 0 12px 8px; font-size: 13px; line-height: 1.5; color: #cfdcef; }
+.nge-orph-info { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; margin-left: 4px; padding: 0; vertical-align: 1px;
+  border-radius: 50%; border: 1px solid rgba(126, 202, 255, 0.5); background: transparent; color: #9fd0ff; font: italic 700 11px Georgia, serif; cursor: pointer; }
+.nge-orph-info:hover, .nge-orph-info.on { background: rgba(74, 158, 255, 0.2); color: #fff; }
+.nge-orph-aboutmore { margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: rgba(74, 158, 255, 0.08); border: 1px solid rgba(126, 202, 255, 0.2); color: #dbe6f5; }
+.nge-orph-bkseg { margin-left: 0; }
 
 .nge-orph-task { margin: 0 10px 8px; padding: 10px 12px; border-radius: 10px; background: rgba(66, 213, 236, 0.06); border: 1px solid rgba(66, 213, 236, 0.28); display: flex; flex-direction: column; gap: 8px; }
 .nge-orph-task-name { font-size: 17px; font-weight: 700; color: #fff; }
