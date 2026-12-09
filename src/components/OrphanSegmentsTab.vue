@@ -92,7 +92,8 @@ const GROUPS: { key: GroupKey; label: string; about: string; more?: string; blog
   // A collaborator's wide-field amacrine review cells that are Lost Fragments
   // (Ames 2026-12-09). B/K WACs: Park et al. 2023, Lei, Clark and Demb 2024.
   { key: 'bk',     label: 'B/K Dendrites', color: '#5fe0e8', rows: POOL_ROWS.bk,
-    about: 'Pieces of giant retina cells whose long, straight dendrites sense lines in what we see.' },
+    about: 'Pieces of giant retina cells whose long, straight dendrites sense lines in what we see.',
+    blog: 'https://connectome.quest/blog/bk-dendrites/' },
   { key: 'stashed', label: 'Stashed', color: '#ffd35a', rows: STASHED,
     about: 'Cells another player found attached to a fragment and saved for later. Proofread the whole cell.' },
 ];
