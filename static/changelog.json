@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-09T20:10:00Z",
+      "title": "Lost Fragments: B/K Dendrites",
+      "items": [
+        "Lost Fragments has a new group, B/K Dendrites: 152 fragments a researcher picked because they may be pieces of giant retina cells whose long, straight dendrites sense lines in what the eye sees.",
+        "The (i) under the groups tells you more about these cells, and the checklist asks if your fragment looks like a long, straight dendrite. If you spot a branch you did not expect, say so in a note."
+      ]
+    },
+    {
       "at": "2026-12-09T13:50:26Z",
       "title": "Your own name in chat is coral",
       "items": [
