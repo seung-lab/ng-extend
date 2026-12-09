@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-09T13:50:26Z",
+      "title": "Your own name in chat is coral",
+      "items": [
+        "In chat, your own name and the bar beside your messages are now coral on your screen, so your lines stand apart from replies to you. Everyone else still sees your usual color.",
+        "Admins and lab researchers keep their gold name. Settings > Mark my own messages in chat turns the coral off."
+      ]
+    },
+    {
       "at": "2026-12-09T13:36:00Z",
       "title": "How is your experience in Pyr so far?",
       "items": [
