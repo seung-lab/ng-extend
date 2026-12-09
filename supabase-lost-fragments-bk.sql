@@ -88,3 +88,10 @@ AS $function$
   order by p.rank
   limit least(greatest(coalesce(p_n, 5), 1), 20);
 $function$;
+
+-- B/K answers were refused (Nseraf 2026-12-09: "it wont let me complete B/K
+-- stuff in the lib"): the group_key check did not list 'bk'. Applied as
+-- migration lost_fragment_bk_group_key.
+ALTER TABLE public.ew_lost_fragments DROP CONSTRAINT IF EXISTS ew_lost_fragments_group_key_check;
+ALTER TABLE public.ew_lost_fragments ADD CONSTRAINT ew_lost_fragments_group_key_check
+  CHECK (group_key = ANY (ARRAY['large','smaller','glia','soma','stashed','easy','medium','hard','bk']));
