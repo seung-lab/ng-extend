@@ -55,14 +55,15 @@ const props = defineProps<{ playTick?: number; slim?: boolean }>();
  *  check every end every time"): the first two ticks go away and count as done. */
 const VETERAN_AT = 5;
 /** The how-to, admins edit it in the game (EditableText, key howto.lost_fragments). */
+// Short (Ames 2026-12-09: "let's make instructions more concise"; "we are not
+// asking them to proofread the other cell"; "remove the one about highlights").
+// Her saved in place text (site_texts howto.lost_fragments) matches.
 const HOWTO_LINES = [
-  '<b>Your fragment is the piece at its start point.</b> The Start line under its name gives the coordinates, and Go to start flies you back there. If other cells are merged into it, cut them off.',
-  '<b>Fix splits and merges.</b> Cut off anything that belongs to another cell, and merge in pieces that are missing.',
-  '<b>Check every end.</b> Follow each branch to its tip and extend it where it was cut short.',
-  '<b>Crosshairs.</b> Put the crosshairs inside the thickest dendrite, or inside the soma if it has one, then press Use crosshairs. Pyr checks the point is inside this fragment.',
-  '<b>Part of it belongs to another cell?</b> Cut it off and merge it into its own cell. If that cell is already proofread, you are done with it. If not, proofread it too, or stash it for later so anyone can pick it up. Never merge into an unrelated cell to get rid of a piece, and never delete anything.',
-  'After 5 fragments, Pyr trusts you on 1 and 2 and stops asking.',
-  '<b>Highlight</b> opens Highlight mode to mark what you checked: with Merge or Cut open, Ctrl+click goes to them and H+click highlights. Lost Fragments use Highlight, so no annotation layers are needed.',
+  '<b>Fix splits and merges.</b> Cut off what belongs to other cells and merge in missing pieces.',
+  '<b>Check every end.</b> Follow each branch to its tip and extend any that stop short.',
+  '<b>Crosshairs.</b> Put the crosshairs in the thickest dendrite, or the soma, then press Use crosshairs.',
+  '<b>Part of it belongs to another cell?</b> Cut it off and leave it. You do not need to proofread the other cell. Never delete anything.',
+  'After 5 fragments, Pyr stops asking you to tick 1 and 2.',
 ];
 /** The top bar's Highlight can, in place of the word (Ames 2026-11-20). */
 const HIGHLIGHT_ICON = getToolbarIconDef('highlight')?.svg ?? '';
@@ -1453,7 +1454,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 <template>
   <div ref="rootEl" class="nge-orph" :class="{ 'nge-orph--slim': slim }">
     <QuestInstructions v-if="helpOpen" kicker="Lost Fragments" title="How to rescue a Lost Fragment"
-      :lead="name.lead" lead-key="howto.lost_fragments.lead" :steps="HOWTO_LINES" steps-key="howto.lost_fragments"
+      :steps="HOWTO_LINES" steps-key="howto.lost_fragments"
       image-key="howto.lost_fragments.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"
       :legend="[]" banner circuit @close="closeHelp" @action="onHowtoAction" />
     <div v-if="!slim" class="nge-orph-head">
