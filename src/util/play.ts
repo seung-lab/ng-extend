@@ -21,6 +21,7 @@
  * Cell Library takes once its cells are in: go to (or claim) a task now.
  */
 import { reactive } from 'vue';
+import { fragmentFocus, BK_TITLE } from './fragment_focus';
 import { DATASETS, findDatasetBySegName, findDatasetByCanonical, currentSegLayerName, onTrainingCopy, canonicalDataset, segLayerName, switchToDataset, type DatasetEntry } from '../datasets';
 import { datasetAccess, loadDatasetPermissions, refreshDatasetPermissions } from './dataset_access';
 import { startDatasetTransition, transitionDone } from './dataset_transition';
@@ -223,7 +224,7 @@ export function openMyCell(ds: DatasetEntry): Promise<boolean> { return startPla
 /** What is being played, for the top bar: "BC Challenge", "Cilia Quest". */
 export function playLabel(): string {
   if (play.on === 'quests') return questPicked.key === QUEST_V2 ? QUEST_V2_TITLE : QUEST_TITLE;
-  if (play.on === 'fragments') return 'Lost Fragments';
+  if (play.on === 'fragments') return fragmentFocus.group === 'bk' ? BK_TITLE : 'Lost Fragments';
   const ds = mappingDataset();
   if (ds?.id === 'stroeh_mouse_retina') return 'BC Challenge';
   if (ds?.id === 'pinky_sandbox') return 'Training Sim';

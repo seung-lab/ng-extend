@@ -197,10 +197,14 @@ async function run(browser, perms, tag) {
       })();
       // B/K Dendrites: its own group, and an (i) with more.
       out.bk = await (async () => {
-        const has = await page.evaluate(() => { const b = [...document.querySelectorAll('.nge-orph-group')].find(x => /B\/K Dendrites/.test(x.textContent)); if (b) b.click(); return !!b; });
-        if (!has) return { group: false };
-        await page.waitForTimeout(800);
-        const count = await page.evaluate(() => { const b = [...document.querySelectorAll('.nge-orph-group')].find(x => /B\/K/.test(x.textContent)); return b ? b.querySelector('.nge-orph-group-n').textContent.trim() : ''; });
+        const lfGroups = await page.evaluate(() => [...document.querySelectorAll('.nge-orph-group-name')].map(x => x.textContent.trim()));
+        const has = await page.evaluate(() => { const b = document.querySelector('.nge-cl-bk-tab'); if (b) b.click(); return !!b; });
+        if (!has) return { group: false, lfGroups };
+        await page.waitForTimeout(1200);
+        const count = await page.evaluate(() => { const b = document.querySelector('.nge-cl-bk-tab b'); return b ? b.textContent.trim() : ''; });
+        const title = await page.evaluate(() => (document.querySelector('.nge-orph-banner .nge-orph-title') || {}).textContent || '');
+        const groupRow = await page.evaluate(() => !!document.querySelector('.nge-orph-groups'));
+        const tabName = await page.evaluate(() => (document.querySelector('.nge-cl-tabshead-name') || {}).textContent || '');
         const about = await page.evaluate(() => (document.querySelector('.nge-orph-about') || {}).textContent || '');
         await page.click('.nge-orph-info'); await page.waitForTimeout(200);
         const more = await page.evaluate(() => (document.querySelector('.nge-orph-aboutmore') || {}).textContent || '');
@@ -214,7 +218,8 @@ async function run(browser, perms, tag) {
         await page.waitForTimeout(800);
         const q = await page.evaluate(() => { const li = document.querySelector('.nge-orph-bkli'); return li ? [...li.querySelectorAll('button')].map(b => b.textContent.trim()) : null; });
         if (SHOTS) { const el = await page.$('.nge-orph'); if (el) await el.screenshot({ path: `${SHOTS}/bk-question.png` }); }
-        return { group: true, count, about: about.trim().slice(0, 80), more: more.slice(0, 60), closed, q };
+        const slimLabel = await page.evaluate(() => (document.querySelector('.nge-orph-slimlabel') || {}).textContent || '');
+        return { group: true, lfGroups, count, title, groupRow, about: about.trim().slice(0, 80), more: more.slice(0, 60), closed, q, slimLabel };
       })();
     }
   } catch (e) { out.error = String(e).slice(0, 300); }
@@ -237,7 +242,8 @@ async function run(browser, perms, tag) {
   check('edit: reopening the library stays on Lost Fragments', ed.reopened, ed.reopened);
   check('edit: Play here shows in the full view when not playing', ed.playHere, ed.playHere);
   check('edit: the tab rows fold away, the title says Cell Library: Lost Fragments, and they open again', ed.fold && ed.fold.folded && ed.fold.folded.name.trim() === 'Lost Fragments' && !ed.fold.folded.rows && ed.fold.open, ed.fold);
-  check('edit: B/K Dendrites shows as a group with its count, a short line and an (i) that opens and closes', ed.bk && ed.bk.group && ed.bk.count === '26 / 152' && /straight dendrites/.test(ed.bk.about) && /wide-field amacrine/.test(ed.bk.more) && ed.bk.closed, ed.bk);
+  check('edit: B/K Dendrites is its own library tab with its count, title, short line and an (i) that opens and closes; Lost Fragments keeps three groups', ed.bk && ed.bk.group && ed.bk.count === '126' && ed.bk.title.trim() === 'B/K Dendrites' && !ed.bk.groupRow && /straight dendrites/.test(ed.bk.about) && /wide-field amacrine/.test(ed.bk.more) && ed.bk.closed && JSON.stringify(ed.bk.lfGroups) === '["Easy","Medium","Hard"]', ed.bk);
+  check('edit: the Play card offers B/K Dendrites', names.some(n => /^B\/K Dendrites/.test(n)), names);
   check('edit: a B/K fragment asks Yes, No or Not sure', ed.bk && JSON.stringify(ed.bk.q) === JSON.stringify(['Yes', 'No', 'Not sure']), ed.bk && ed.bk.q);
   check('edit: the banner shows in the full view', ed.banner && ed.banner.w > 200 && /lost-fragments-banner/.test(ed.banner.bg), ed.banner);
   check('edit: the slim box resizes from its corner and keeps the size', ed.resize && ed.resize.after && ed.resize.before && ed.resize.after[0] < ed.resize.before[0] - 100 && ed.resize.after[1] > ed.resize.before[1] + 80 && !!ed.resize.kept, ed.resize);
@@ -249,7 +255,7 @@ async function run(browser, perms, tag) {
   // with the edit quests locked.
   const vw = await run(browser, ['view'], 'view');
   check('view: stays on Retina', /retina/i.test(String(vw.before || '')) && /retina/i.test(String((vw.dbg || {}).layer || '')), [vw.before, vw.dbg]);
-  check('view: the card shows', (vw.cards || []).length === 4, vw.cards || vw);
+  check('view: the card shows', (vw.cards || []).length === 5, vw.cards || vw);
   check('view: Cilia and Lost Fragments locked', (vw.cards || []).filter(c => /Lost|Cilia/.test(c.name)).every(c => c.off && /edit access/.test(c.lock)), vw.cards);
   await browser.close();
   console.log(`${results.filter(Boolean).length}/${results.length} passed`);

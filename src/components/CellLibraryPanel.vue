@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import QuestInstructions from './QuestInstructions.vue';
+import { fragmentFocus, setFragmentFocus, BK_TITLE, type FragmentFocus } from '../util/fragment_focus';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
 import { inProgress, activityVersion } from '../util/cell_activity';
@@ -2670,6 +2671,8 @@ watch(() => orphansHere.value && filter.value === 'mine', on => { if (on) void r
 // Off Retina (or the live game) there is no Lost Fragments tab to stay on.
 watch(orphansHere, here => { if (!here && filter.value === 'orphans') filter.value = 'mine'; });
 const orphanTitle = orphanName().title;
+/** Lost Fragments or B/K Dendrites in front (util/fragment_focus.ts). */
+function openFragmentsTab(g: FragmentFocus) { setFragmentFocus(g); filter.value = 'orphans'; }
 /** The lab's fragments still to do (toknow #610: it showed the first sample
  *  list's 151). Asked once when the tab is here; the tab keeps it current. */
 const orphanCount = computed(() => fragmentsToDo.value == null ? '' : fragmentsToDo.value.toLocaleString());
@@ -3900,7 +3903,7 @@ const slimMinWidth = computed(() => SLIM_MIN_WIDTH + (play.on ? 60 : 0));
 /** The tab you are on, by the name its button shows: the folded header. */
 const currentTabName = computed(() => {
   const f = filter.value;
-  if (f === 'orphans') return orphanTitle;
+  if (f === 'orphans') return fragmentFocus.group === 'bk' ? BK_TITLE : orphanTitle;
   if (f === 'available') return availableLabel.value;
   if (f === 'hunt') return 'Hunt';
   if (f === 'giants') return 'Super Quests';
@@ -4131,9 +4134,14 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                       title="One example cell of each retinal type, to turn in 3D, alone or all together">
                 Meet the cells <b>{{ CAST.length }}</b>
               </button>
-              <button v-if="orphansHere" :class="{ active: filter === 'orphans', 'nge-cl-orphans-tab': true }" @click="filter = 'orphans'"
+              <button v-if="orphansHere" :class="{ active: filter === 'orphans' && fragmentFocus.group !== 'bk', 'nge-cl-orphans-tab': true }" @click="openFragmentsTab('')"
                       title="Lost Fragments: pieces of the retina nobody has traced yet. Tidy one up and record what it is (test site preview)">
                 {{ orphanTitle }} <b v-if="orphanCount" title="Still to do">{{ orphanCount }}</b>
+              </button>
+              <!-- B/K Dendrites (Ames 2026-12-09): its own tab, the Lost Fragments tab with B/K in front. -->
+              <button v-if="orphansHere" :class="{ active: filter === 'orphans' && fragmentFocus.group === 'bk', 'nge-cl-orphans-tab': true, 'nge-cl-bk-tab': true }" @click="openFragmentsTab('bk')"
+                      title="B/K Dendrites: Lost Fragments a researcher picked because they may be pieces of giant amacrine cells">
+                {{ BK_TITLE }} <b v-if="fragmentFocus.bkOpen" title="Still to do">{{ fragmentFocus.bkOpen }}</b>
               </button>
               <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->
               <button v-if="castHere && raceShown" class="nge-cl-race-tab" @click="openRace"

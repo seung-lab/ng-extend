@@ -46,6 +46,7 @@ import {
   type OrphanSeg, type OrphanFlag,
 } from '../data/orphan-segments';
 import { noteFragmentGroup } from '../util/my_fragments';
+import { fragmentFocus, setFragmentFocus, BK_TITLE } from '../util/fragment_focus';
 
 const props = defineProps<{ playTick?: number; slim?: boolean }>();
 
@@ -154,7 +155,10 @@ async function ensureRow(id: string): Promise<{ g: GroupKey; row: OrphanSeg } | 
   } catch { return null; }
 }
 /** The groups to show: Stashed only once something is in it. */
-const shownGroups = computed(() => GROUPS.filter(g => g.key !== 'stashed' || STASHED.length > 0));
+/** B/K Dendrites in front (its own tab and Play card, Ames 2026-12-09): the tab shows that group only. */
+const bkOnly = computed(() => fragmentFocus.group === 'bk');
+const shownGroups = computed(() => bkOnly.value ? GROUPS.filter(g => g.key === 'bk')
+  : GROUPS.filter(g => g.key !== 'bk' && (g.key !== 'stashed' || STASHED.length > 0)));
 const FLAG_WORDS: Record<OrphanFlag, string> = { n: 'no flag', s: 'soma', sg: 'soma, glia', g: 'glia' };
 /** What the lab says of it, for the sheet's flag column. */
 const labFlagOf = (row: OrphanSeg) => row.cls || FLAG_WORDS[row.flag];
@@ -163,6 +167,7 @@ const poolOpen = computed(() => DIFF_KEYS.reduce((a, k) => a + Math.max(0, (pool
 /** Done from the lab's list; the countdown also counts the first sample list. */
 const poolDone = computed(() => DIFF_KEYS.reduce((a, k) => a + (pool.counts[k]?.done || 0), 0));
 watch(poolOpen, n => { if (poolTotal.value) fragmentsToDo.value = n; }, { immediate: true });
+watch(() => pool.counts.bk, c => { if (c) fragmentFocus.bkOpen = Math.max(0, c.total - c.done); }, { immediate: true });
 /** Done counts move as soon as one is finished here (toknow #610: they waited
  *  for the next time the list was read). */
 function countPoolDone(g: GroupKey, row?: OrphanSeg | null) {
@@ -1027,6 +1032,12 @@ function pickGroup(g: GroupKey) {
   if (active.value && !playing.value && !GROUPS.find(x => x.key === g)!.rows.some(r => r.id === active.value!.id)) active.value = null;
 }
 onMounted(() => { const g = group.value; if (isPool(g)) void loadPage(g); });
+watch(bkOnly, on => {
+  if (on && group.value !== 'bk') pickGroup('bk');
+  else if (!on && group.value === 'bk') pickGroup('easy');
+}, { immediate: true });
+// A fragment from another group opened here (My Cells, a reload): Lost Fragments is in front again.
+watch(group, g => { if (bkOnly.value && g !== 'bk') setFragmentFocus(''); });
 
 /** Complete opens the checklist and reads the crosshairs straight away, so
  *  the point is filled in if they already sit in the fragment (Ames
@@ -1456,16 +1467,17 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <!-- The banner (Ames 2026-11-19): her render of EyeWire cubes with
            gold branches running through them, the title over it. -->
       <div class="nge-orph-banner" :style="{ backgroundImage: `url(${bannerImg})` }" role="img" aria-label="Blue cubes tumbling apart with gold neuron branches running through them">
-        <div class="nge-orph-title">{{ name.title }}</div>
+        <div class="nge-orph-title">{{ bkOnly ? BK_TITLE : name.title }}</div>
       </div>
       <!-- How many are open, in the lead for everyone (Ames 2026-11-20: keep
            saying about 150 of 13,000, "add that to the text up at the top"). -->
-      <div v-if="!active" class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
+      <div v-if="!active && bkOnly" class="nge-orph-lead">Lost Fragments a researcher picked because they may be pieces of B/K dendrites. <template v-if="pool.counts.bk">{{ fmt(Math.max(0, pool.counts.bk.total - pool.counts.bk.done)) }} of {{ fmt(pool.counts.bk.total) }} are still to do, and each one counts as a completed cell.</template></div>
+      <div v-else-if="!active" class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
       <div v-if="fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
       <div v-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
     </div>
 
-    <div v-if="!slim" class="nge-orph-groups">
+    <div v-if="!slim && !bkOnly" class="nge-orph-groups">
       <button v-for="g in shownGroups" :key="g.key" class="nge-orph-group" :class="{ 'nge-orph-group--on': group === g.key }"
               :style="{ '--g': g.color }" @click="pickGroup(g.key)" :title="g.about">
         <span class="nge-orph-group-name">{{ g.label }}</span>
@@ -1498,7 +1510,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
     <div v-if="slim && active" class="nge-orph-slimrow" :data-id="shownRoot || active.id">
       <img :src="neuronIcon" class="nge-orph-slimicon" alt="" aria-hidden="true" />
       <div class="nge-orph-slimid">
-        <div class="nge-orph-slimtop"><span class="nge-orph-slimlabel">Lost Fragments</span></div>
+        <div class="nge-orph-slimtop"><span class="nge-orph-slimlabel">{{ bkOnly ? BK_TITLE : 'Lost Fragments' }}</span></div>
         <!-- No Easy, Medium or Hard on the bar (Ames 2026-12-01): they are for picking a group. -->
         <div v-if="group === 'stashed'" class="nge-orph-slimmeta" :style="{ color: cur.color }">{{ cur.label }}</div>
       </div>
