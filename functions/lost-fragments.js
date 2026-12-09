@@ -69,8 +69,9 @@ const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrite
  *  volume outward"). */
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
 /** B/K Dendrites (Ames 2026-12-09): pool fragments a collaborator's list of
- *  wide-field amacrine review cells matched, tagged `bk` in the pool
- *  (supabase-lost-fragments-bk.sql). Each keeps its difficulty too. */
+ *  widefield amacrine review cells matched, tagged `bk` in the pool
+ *  (supabase-lost-fragments-bk.sql). They MOVED there (Ames: "those lost
+ *  fragments can move to the BK category"): Easy, Medium and Hard leave them out. */
 const BK = 'bk';
 const POOL_GROUPS = [...DIFFICULTIES, BK];
 /** The player's answer to "Does it look like a long, straight dendrite?" */
@@ -346,7 +347,7 @@ async function fragmentsAction(action, args, io) {
     const d = POOL_GROUPS.includes(args && args.difficulty) ? args.difficulty : 'easy';
     const after = Math.max(0, parseInt(args && args.after, 10) || 0);
     const n = Math.min(Math.max(parseInt(args && args.n, 10) || 50, 1), 100);
-    const which = d === BK ? 'bk=is.true' : `difficulty=eq.${d}`;
+    const which = d === BK ? 'bk=is.true' : `difficulty=eq.${d}&bk=is.false`;
     const rows = await sb(`ew_lost_fragment_pool?${which}&rank=gt.${after}&order=rank.asc&limit=${n}&select=${POOL_COLS}`);
     const out = { rows: rows.map(poolRow) };
     if (!after) {
@@ -567,11 +568,46 @@ async function fragmentsAction(action, args, io) {
 /** Writes every answer waiting for the sheet (new, or sent again), oldest
  *  first. Runs every few minutes as the sheet identity. An answer sent again
  *  while it writes stays waiting, so the next run writes the newer one. */
+// ── The B/K review sheet (Ames 2026-12-09: "I shared your sheet with him",
+// Josh Singer). One row per WAC review ID; column G lists the Lost Fragment
+// IDs that row matched. A B/K answer fills O:R on every row that lists its
+// fragment: player, date, the cell ID after proofreading, and the dendrite answer.
+const WAC_SHEET_ID = '1cisXKMpdFRiZHQDDwv4jhI95LLF026-Cl6RFUJ0Yrig';
+const WAC_TAB = 'WAC x Lost Fragments';
+function wacCells(row) {
+  const day = String(row.updated_at || row.submitted_at || new Date().toISOString()).slice(0, 10);
+  return [row.player_name || 'Player', day, row.root_id ? "'" + row.root_id : "'" + row.fragment_id,
+    row.bk_straight && BK_STRAIGHT[row.bk_straight] ? BK_STRAIGHT[row.bk_straight] : ''];
+}
+/** Rows of the B/K sheet that list this fragment, from its column G (read once a run). */
+async function wacRowsFor(sheets, cache, fragmentId) {
+  if (!cache.g) {
+    const r = await sheets(`${WAC_SHEET_ID}/values/${encodeURIComponent(`${WAC_TAB}!G2:G2000`)}`);
+    cache.g = ((r && r.values) || []).map(v => String((v && v[0]) || '').split(/\s+/).filter(Boolean));
+  }
+  const out = [];
+  cache.g.forEach((ids, i) => { if (ids.includes(String(fragmentId))) out.push(i + 2); });
+  return out;
+}
+async function writeWacSheet(sheets, cache, row) {
+  const at = await wacRowsFor(sheets, cache, row.fragment_id);
+  for (const n of at) {
+    await sheets(`${WAC_SHEET_ID}/values/${encodeURIComponent(`${WAC_TAB}!O${n}:R${n}`)}?valueInputOption=USER_ENTERED`,
+      { method: 'PUT', body: JSON.stringify({ values: [wacCells(row)] }) });
+  }
+  return at.length;
+}
+
 async function syncSheet({ sb, sheets }) {
   const rows = await sb('ew_lost_fragments?sheet_dirty=eq.true&select=*&order=submitted_at.asc&limit=200');
-  let written = 0, failed = 0;
+  let written = 0, failed = 0, wac = 0;
+  const bk = rows.length ? new Set((await sb('ew_lost_fragment_pool?bk=is.true&select=fragment_id&limit=2000').catch(() => [])).map(p => p.fragment_id)) : new Set();
+  const cache = {};
   for (const row of rows) {
     try {
+      if (bk.has(row.fragment_id) || row.group_key === BK) {
+        try { wac += await writeWacSheet(sheets, cache, row); } catch (e) { console.warn('[fragments] B/K sheet:', e && e.message); }
+      }
       const at = await writeSheet(sheets, row, row.player_name || 'Player');
       if (at && at !== row.sheet_row) await sb(`ew_lost_fragments?id=eq.${row.id}`, { method: 'PATCH', body: JSON.stringify({ sheet_row: at }) });
       await sb(`ew_lost_fragments?id=eq.${row.id}&updated_at=${eq(row.updated_at)}`, { method: 'PATCH', body: JSON.stringify({ sheet_dirty: false }) });
@@ -581,7 +617,7 @@ async function syncSheet({ sb, sheets }) {
       failed++;
     }
   }
-  return { waiting: rows.length, written, failed };
+  return { waiting: rows.length, written, failed, wac };
 }
 
-module.exports = { poolRow, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, OTHER, KEEP_LIMIT };
+module.exports = { wacCells, poolRow, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, OTHER, KEEP_LIMIT };

@@ -63,27 +63,24 @@ UPDATE public.ew_lost_fragment_pool SET bk = true WHERE fragment_id IN (
   '720575940585823030', '720575940586263318', '720575940586944022', '720575940589985684'
 );
 
--- Counts per difficulty, plus one row for the B/K group (a fragment counts in both).
+-- B/K fragments MOVED out of their difficulty (Ames 2026-12-09: "those lost
+-- fragments can move to the BK category"): each counts and plays in B/K only.
+-- Applied as migration lost_fragment_bk_move.
 CREATE OR REPLACE FUNCTION public.lost_fragment_counts()
  RETURNS TABLE(difficulty text, total integer, done integer)
  LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO ''
 AS $function$
-  with d as (
-    select p.difficulty, p.bk,
-           exists (select 1 from public.ew_lost_fragments f where f.fragment_id = p.fragment_id) as is_done
-    from public.ew_lost_fragment_pool p)
-  select d.difficulty, count(*)::int, count(*) filter (where d.is_done)::int from d group by d.difficulty
-  union all
-  select 'bk', count(*)::int, count(*) filter (where d.is_done)::int from d where d.bk;
+  select case when p.bk then 'bk' else p.difficulty end, count(*)::int,
+         count(*) filter (where exists (select 1 from public.ew_lost_fragments f where f.fragment_id = p.fragment_id))::int
+  from public.ew_lost_fragment_pool p group by 1;
 $function$;
 
--- The next fragment; p_difficulty 'bk' plays the B/K group.
 CREATE OR REPLACE FUNCTION public.lost_fragment_next(p_user uuid, p_difficulty text, p_after integer DEFAULT 0, p_n integer DEFAULT 5)
  RETURNS SETOF public.ew_lost_fragment_pool
  LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO ''
 AS $function$
   select p.* from public.ew_lost_fragment_pool p
-  where (case when p_difficulty = 'bk' then p.bk else p.difficulty = p_difficulty end)
+  where (case when p_difficulty = 'bk' then p.bk else p.difficulty = p_difficulty and not p.bk end)
     and p.rank > coalesce(p_after, 0) and not p.stale
     and not exists (select 1 from public.ew_lost_fragments f where f.fragment_id = p.fragment_id)
     and not exists (select 1 from public.ew_lost_fragment_claims c where c.fragment_id = p.fragment_id

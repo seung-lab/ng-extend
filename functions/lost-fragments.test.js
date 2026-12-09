@@ -16,14 +16,14 @@ function fakeDb() {
     if (table === 'rpc/lost_fragment_next') {
       const b = JSON.parse(init.body);
       const cut = new Date(Date.now() - 14 * 864e5).toISOString();
-      return tables.ew_lost_fragment_pool.filter(p => (b.p_difficulty === 'bk' ? !!p.bk : p.difficulty === b.p_difficulty) && p.rank > (b.p_after || 0) && !p.stale
+      return tables.ew_lost_fragment_pool.filter(p => (b.p_difficulty === 'bk' ? !!p.bk : p.difficulty === b.p_difficulty && !p.bk) && p.rank > (b.p_after || 0) && !p.stale
         && !tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)
         && !tables.ew_lost_fragment_claims.some(c => c.fragment_id === p.fragment_id && c.claimed_at > cut && (String(c.user_id) !== String(b.p_user) || c.kept)))
         .sort((x, y) => x.rank - y.rank).slice(0, b.p_n || 5).map(p => ({ ...p }));
     }
     if (table === 'rpc/lost_fragment_counts') {
       const by = {};
-      for (const p of tables.ew_lost_fragment_pool) { by[p.difficulty] = by[p.difficulty] || { difficulty: p.difficulty, total: 0, done: 0 }; by[p.difficulty].total++; if (tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)) by[p.difficulty].done++; }
+      for (const p of tables.ew_lost_fragment_pool) { if (p.bk) continue; by[p.difficulty] = by[p.difficulty] || { difficulty: p.difficulty, total: 0, done: 0 }; by[p.difficulty].total++; if (tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)) by[p.difficulty].done++; }
       const bk = tables.ew_lost_fragment_pool.filter(p => p.bk);
       if (bk.length) by.bk = { difficulty: 'bk', total: bk.length, done: bk.filter(p => tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)).length };
       return Object.values(by);
@@ -35,6 +35,7 @@ function fakeDb() {
       if (['select', 'limit', 'order', 'on_conflict'].includes(k)) return true;
       if (v === 'is.null') return r[k] == null;
       if (v === 'is.true') return r[k] === true;
+      if (v === 'is.false') return !r[k];
       const [op, ...rest] = v.split('.'); const want = decodeURIComponent(rest.join('.'));
       if (op === 'eq') return String(r[k]) === want;
       if (op === 'neq') return String(r[k]) !== want;
@@ -112,12 +113,12 @@ test('the first Submit counts, a second updates the same row; the sheet job writ
   assert.equal(rows.length, 1);
   assert.equal(rows[0].sheet_dirty, true);
   assert.equal(calls.length, 0, 'Submit itself never touches the sheet');
-  assert.deepEqual(await syncSheet({ sb, sheets }), { waiting: 1, written: 1, failed: 0 });
+  assert.deepEqual(await syncSheet({ sb, sheets }), { waiting: 1, written: 1, failed: 0, wac: 0 });
   assert.equal(rows[0].sheet_row, 7);
   assert.equal(rows[0].sheet_dirty, false);
   assert.match(calls[0].path, /Results!A%3AP|Results!A:P|Results%21A%3AP/);
   assert.equal(calls[0].values[0][1], rows[0].player_name, 'the player is named on the line');
-  assert.deepEqual(await syncSheet({ sb, sheets }), { waiting: 0, written: 0, failed: 0 }, 'nothing written twice');
+  assert.deepEqual(await syncSheet({ sb, sheets }), { waiting: 0, written: 0, failed: 0, wac: 0 }, 'nothing written twice');
   const b = await fragmentsAction('fragments.submit', { ...ANSWER, note: 'changed', caveAnnotationId: null }, io);
   assert.equal(b.first, false);
   assert.equal(rows.length, 1);
@@ -132,7 +133,7 @@ test('a sheet failure keeps the answer waiting for the next run', async () => {
   const { rows, sb } = fakeDb();
   await fragmentsAction('fragments.submit', ANSWER, { sb, me: ME, isAdmin: true });
   const out = await syncSheet({ sb, sheets: async () => { throw new Error('403'); } });
-  assert.deepEqual(out, { waiting: 1, written: 0, failed: 1 });
+  assert.deepEqual(out, { waiting: 1, written: 0, failed: 1, wac: 0 });
   assert.equal(rows[0].sheet_dirty, true);
 });
 
@@ -377,6 +378,29 @@ test('split pieces: cleaned, deduped, and written to the sheet note (report 614)
   assert.throws(() => cleanAnswer({ ...base, pieces: many(51) }), /50 other cells at most/);
 });
 
+test('B/K answers also fill the review sheet shared with the researcher (Ames 2026-12-09)', async () => {
+  const { tables, sb } = fakeDb();
+  tables.ew_lost_fragment_pool.push({ fragment_id: '720575940500000301', rank: 1, difficulty: 'hard', bk: true, stale: false });
+  tables.ew_lost_fragments.push(
+    { id: 1, fragment_id: '720575940500000301', group_key: 'bk', root_id: '720575940500000399', player_name: 'P', bk_straight: 'yes', sheet_dirty: true,
+      updated_at: '2026-12-09T12:00:00Z', submitted_at: '2026-12-09T12:00:00Z', pt: [1, 2, 3], fixed: true, ends: true, point_in: 'dendrite' },
+    { id: 2, fragment_id: '720575940500000302', group_key: 'easy', root_id: null, player_name: 'Q', sheet_dirty: true,
+      updated_at: '2026-12-09T12:00:00Z', submitted_at: '2026-12-09T12:01:00Z', pt: [1, 2, 3], fixed: true, ends: true, point_in: 'dendrite' });
+  const calls = [];
+  const sheets = async (path, init = {}) => {
+    calls.push([decodeURIComponent(path), init.method || 'GET', init.body ? JSON.parse(init.body) : null]);
+    if (/G2:G2000/.test(decodeURIComponent(path))) return { values: [['720575940500000777'], ['720575940500000301 720575940500000555'], [''], ['720575940500000301']] };
+    return { updates: { updatedRange: 'Results!A9:P9' } };
+  };
+  const out = await syncSheet({ sb, sheets });
+  assert.equal(out.wac, 2);
+  const puts = calls.filter(c => /WAC x Lost Fragments!O/.test(c[0]));
+  assert.deepEqual(puts.map(c => c[0].match(/O(\d+):R/)[1]), ['3', '5']);
+  assert.deepEqual(puts[0][2].values[0], ['P', '2026-12-09', "'720575940500000399", 'Yes']);
+  // Not a B/K fragment: the review sheet is not touched for it.
+  assert.equal(calls.filter(c => /G2:G2000/.test(c[0])).length, 1);
+});
+
 test('B/K Dendrites: its own group in the pool, Next stays in it, the answer reaches the sheet (Ames 2026-12-09)', async () => {
   const { tables, sb } = fakeDb();
   const mk = (id, rank, difficulty, bk) => ({ fragment_id: id, rank, difficulty, cls: 'orphan', split_from: '', sheet_index: '', likely_soma: false,
@@ -388,7 +412,9 @@ test('B/K Dendrites: its own group in the pool, Next stays in it, the answer rea
   assert.deepEqual(page.rows.map(r => r.id), ['720575940500000203', '720575940500000202']);
   assert.ok(page.rows.every(r => r.bk === true));
   assert.deepEqual(page.counts.bk, { total: 2, done: 0 });
-  assert.deepEqual(page.counts.hard, { total: 2, done: 0 });
+  // Moved, not copied: Hard leaves the B/K one out.
+  assert.deepEqual(page.counts.hard, { total: 1, done: 0 });
+  assert.deepEqual((await fragmentsAction('fragments.pool', { difficulty: 'hard' }, io)).rows.map(r => r.id), ['720575940500000201']);
   // Next in B/K: its own rows only, and nothing once they are done.
   assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk'] }, io)).row.id, '720575940500000203');
   tables.ew_lost_fragments.push({ fragment_id: '720575940500000203', user_id: 'u-3' }, { fragment_id: '720575940500000202', user_id: 'u-3' });

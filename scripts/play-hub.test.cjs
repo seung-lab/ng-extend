@@ -45,7 +45,7 @@ async function run(browser, perms, tag) {
       { id: '720575940548700252', rank: 4, difficulty: 'hard', cls: 'orphan', splitFrom: '', sheetIndex: '', soma: false, um3: 253.64, distUm: 12, pt: [36600, 41100, 900], bk: true },
     ];
     if (input.action === 'fragments.pool') {
-      const rows = POOL.filter(x => input.difficulty === 'bk' ? x.bk : x.difficulty === input.difficulty);
+      const rows = POOL.filter(x => input.difficulty === 'bk' ? x.bk : x.difficulty === input.difficulty && !x.bk);
       return r.fulfill(json({ ok: true, data: { rows, counts: { easy: { total: 2735, done: 0 }, medium: { total: 5273, done: 0 }, hard: { total: 3597, done: 0 }, bk: { total: 152, done: 26 } } } }));
     }
     if (input.action === 'fragments.next') {
@@ -206,11 +206,9 @@ async function run(browser, perms, tag) {
         const groupRow = await page.evaluate(() => !!document.querySelector('.nge-orph-groups'));
         const tabName = await page.evaluate(() => (document.querySelector('.nge-cl-tabshead-name') || {}).textContent || '');
         const about = await page.evaluate(() => (document.querySelector('.nge-orph-about') || {}).textContent || '');
-        await page.click('.nge-orph-info'); await page.waitForTimeout(200);
-        const more = await page.evaluate(() => (document.querySelector('.nge-orph-aboutmore') || {}).textContent || '');
+        const more = await page.evaluate(() => !!document.querySelector('.nge-orph-info'));
         if (SHOTS) { const el = await page.$('.nge-orph'); if (el) await el.screenshot({ path: `${SHOTS}/bk-group.png` }); }
-        await page.click('.nge-orph-info'); await page.waitForTimeout(200);
-        const closed = await page.evaluate(() => !document.querySelector('.nge-orph-aboutmore'));
+        const closed = true;
         // Play here in B/K: its fragment, and the question in the checklist.
         await page.evaluate(() => { const b = document.querySelector('.nge-orph-playhere'); if (b) b.click(); });
         await page.waitForTimeout(2500);
@@ -219,7 +217,7 @@ async function run(browser, perms, tag) {
         const q = await page.evaluate(() => { const li = document.querySelector('.nge-orph-bkli'); return li ? [...li.querySelectorAll('button')].map(b => b.textContent.trim()) : null; });
         if (SHOTS) { const el = await page.$('.nge-orph'); if (el) await el.screenshot({ path: `${SHOTS}/bk-question.png` }); }
         const slimLabel = await page.evaluate(() => (document.querySelector('.nge-orph-slimlabel') || {}).textContent || '');
-        return { group: true, lfGroups, count, title, groupRow, about: about.trim().slice(0, 80), more: more.slice(0, 60), closed, q, slimLabel };
+        return { group: true, lfGroups, count, title, groupRow, about: about.trim().slice(0, 140), more, closed, q, slimLabel };
       })();
     }
   } catch (e) { out.error = String(e).slice(0, 300); }
@@ -242,7 +240,7 @@ async function run(browser, perms, tag) {
   check('edit: reopening the library stays on Lost Fragments', ed.reopened, ed.reopened);
   check('edit: Play here shows in the full view when not playing', ed.playHere, ed.playHere);
   check('edit: the tab rows fold away, the title says Cell Library: Lost Fragments, and they open again', ed.fold && ed.fold.folded && ed.fold.folded.name.trim() === 'Lost Fragments' && !ed.fold.folded.rows && ed.fold.open, ed.fold);
-  check('edit: B/K Dendrites is its own library tab with its count, title, short line and an (i) that opens and closes; Lost Fragments keeps three groups', ed.bk && ed.bk.group && ed.bk.count === '126' && ed.bk.title.trim() === 'B/K Dendrites' && !ed.bk.groupRow && /straight dendrites/.test(ed.bk.about) && /wide-field amacrine/.test(ed.bk.more) && ed.bk.closed && JSON.stringify(ed.bk.lfGroups) === '["Easy","Medium","Hard"]', ed.bk);
+  check('edit: B/K Dendrites is its own library tab with its count, title and a one sentence summary with the count; Lost Fragments keeps three groups', ed.bk && ed.bk.group && ed.bk.count === '126' && ed.bk.title.trim() === 'B/K Dendrites' && !ed.bk.groupRow && /straight dendrites/.test(ed.bk.about) && /126 of 152 to go\.$/.test(ed.bk.about.replace(/\s+/g, ' ')) && !ed.bk.more && JSON.stringify(ed.bk.lfGroups) === '["Easy","Medium","Hard"]', ed.bk);
   check('edit: the Play card offers B/K Dendrites', names.some(n => /^B\/K Dendrites/.test(n)), names);
   check('edit: a B/K fragment asks Yes, No or Not sure', ed.bk && JSON.stringify(ed.bk.q) === JSON.stringify(['Yes', 'No', 'Not sure']), ed.bk && ed.bk.q);
   check('edit: the banner shows in the full view', ed.banner && ed.banner.w > 200 && /lost-fragments-banner/.test(ed.banner.bg), ed.banner);

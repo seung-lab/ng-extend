@@ -72,9 +72,9 @@ const name = orphanName();
 type PoolKey = 'easy' | 'medium' | 'hard' | 'bk';
 type GroupKey = PoolKey | 'large' | 'smaller' | 'glia' | 'soma' | 'stashed';
 const POOL_KEYS: PoolKey[] = ['easy', 'medium', 'hard', 'bk'];
-/** The difficulties: every pool fragment is in one. B/K Dendrites is a tag on
- *  top (a fragment counts in both), so totals add these three only. */
-const DIFF_KEYS: PoolKey[] = ['easy', 'medium', 'hard'];
+/** Every pool fragment is in one of these: B/K Dendrites moved out of its
+ *  difficulty (Ames 2026-12-09), so the totals add all four. */
+const DIFF_KEYS: PoolKey[] = ['easy', 'medium', 'hard', 'bk'];
 const isPool = (g: GroupKey): g is PoolKey => (POOL_KEYS as string[]).includes(g);
 /** Cells players found attached to a fragment and stashed for proofreading
  *  (Ames 2026-11-20), from the server's list. Played like any fragment. */
@@ -83,7 +83,7 @@ const STASHED = reactive<OrphanSeg[]>([]);
  *  "You want to work from the center of the volume outward"), in pages from
  *  the server (fragments.pool), most central first. */
 const POOL_ROWS = { easy: reactive<OrphanSeg[]>([]), medium: reactive<OrphanSeg[]>([]), hard: reactive<OrphanSeg[]>([]), bk: reactive<OrphanSeg[]>([]) };
-const GROUPS: { key: GroupKey; label: string; about: string; more?: string; color: string; rows: OrphanSeg[] }[] = [
+const GROUPS: { key: GroupKey; label: string; about: string; more?: string; blog?: string; color: string; rows: OrphanSeg[] }[] = [
   { key: 'easy',   label: 'Easy',   color: '#7ecaff', rows: POOL_ROWS.easy,
     about: 'Each probably has a cell body, which makes the cell easy to recognise and complete.' },
   { key: 'medium', label: 'Medium', color: '#9fb4ff', rows: POOL_ROWS.medium,
@@ -93,12 +93,7 @@ const GROUPS: { key: GroupKey; label: string; about: string; more?: string; colo
   // A collaborator's wide-field amacrine review cells that are Lost Fragments
   // (Ames 2026-12-09). B/K WACs: Park et al. 2023, Lei, Clark and Demb 2024.
   { key: 'bk',     label: 'B/K Dendrites', color: '#5fe0e8', rows: POOL_ROWS.bk,
-    about: 'Long, straight dendrites from giant cells that sense lines in what the eye sees.',
-    more: 'B/K cells are wide-field amacrine cells, named for two genes they share (Bhlhe22 and the kappa opioid receptor). '
-      + 'After a few branches near the cell body, their dendrites run mostly straight for more than half a millimeter, and each one '
-      + 'responds best to edges lined up the way it points. A researcher studying them picked these fragments: they may be pieces '
-      + 'of B/K dendrites that broke off. Proofread one like any fragment, then tell us if it looks like a long, straight dendrite. '
-      + 'If you see a branch you did not expect, say so in a note: it may be just what the lab is looking for.' },
+    about: 'Pieces of giant retina cells whose long, straight dendrites sense lines in what we see.' },
   { key: 'stashed', label: 'Stashed', color: '#ffd35a', rows: STASHED,
     about: 'Cells another player found attached to a fragment and saved for later. Proofread the whole cell.' },
 ];
@@ -171,10 +166,8 @@ watch(() => pool.counts.bk, c => { if (c) fragmentFocus.bkOpen = Math.max(0, c.t
 /** Done counts move as soon as one is finished here (toknow #610: they waited
  *  for the next time the list was read). */
 function countPoolDone(g: GroupKey, row?: OrphanSeg | null) {
-  // A B/K fragment counts in B/K Dendrites and in its difficulty.
-  const keys = new Set<GroupKey>([g]);
-  if (row?.bk) keys.add('bk');
-  if (row?.difficulty) keys.add(row.difficulty);
+  // A B/K fragment counts in B/K Dendrites only (it moved out of its difficulty).
+  const keys = new Set<GroupKey>([row?.bk ? 'bk' : g]);
   for (const k of keys) {
     if (!isPool(k)) continue;
     const c = pool.counts[k];
@@ -1471,8 +1464,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       </div>
       <!-- How many are open, in the lead for everyone (Ames 2026-11-20: keep
            saying about 150 of 13,000, "add that to the text up at the top"). -->
-      <div v-if="!active && bkOnly" class="nge-orph-lead">Lost Fragments a researcher picked because they may be pieces of B/K dendrites. <template v-if="pool.counts.bk">{{ fmt(Math.max(0, pool.counts.bk.total - pool.counts.bk.done)) }} of {{ fmt(pool.counts.bk.total) }} are still to do, and each one counts as a completed cell.</template></div>
-      <div v-else-if="!active" class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
+      <div v-if="!active && !bkOnly" class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
       <div v-if="fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
       <div v-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
     </div>
@@ -1484,7 +1476,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <span class="nge-orph-group-n">{{ fmt(doneIn(g.key)) }} / {{ fmt(totalIn(g.key)) }}</span>
       </button>
     </div>
-    <div v-if="!slim" class="nge-orph-about">{{ cur.about }}
+    <div v-if="!slim" class="nge-orph-about">{{ cur.about }}<template v-if="bkOnly && pool.counts.bk"> <b>{{ fmt(Math.max(0, pool.counts.bk.total - pool.counts.bk.done)) }} of {{ fmt(pool.counts.bk.total) }}</b> to go.</template>
+      <a v-if="cur.blog" class="nge-orph-blog" :href="cur.blog" target="_blank" rel="noopener">Read more</a>
       <button v-if="cur.more" type="button" class="nge-orph-info" :class="{ on: aboutMore }" :aria-expanded="aboutMore ? 'true' : 'false'"
               :title="aboutMore ? 'Less' : 'More about this group'" @click="aboutMore = !aboutMore">i</button>
       <div v-if="cur.more && aboutMore" class="nge-orph-aboutmore">{{ cur.more }}</div>
@@ -1847,6 +1840,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 .nge-orph-info:hover, .nge-orph-info.on { background: rgba(74, 158, 255, 0.2); color: #fff; }
 .nge-orph-aboutmore { margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: rgba(74, 158, 255, 0.08); border: 1px solid rgba(126, 202, 255, 0.2); color: #dbe6f5; }
 .nge-orph-bkseg { margin-left: 0; }
+.nge-orph-blog { margin-left: 6px; color: #7ecaff; font-weight: 600; text-decoration: underline; }
 
 .nge-orph-task { margin: 0 10px 8px; padding: 10px 12px; border-radius: 10px; background: rgba(66, 213, 236, 0.06); border: 1px solid rgba(66, 213, 236, 0.28); display: flex; flex-direction: column; gap: 8px; }
 .nge-orph-task-name { font-size: 17px; font-weight: 700; color: #fff; }
