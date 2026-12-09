@@ -792,7 +792,7 @@ onUnmounted(() => { navObserver?.disconnect(); navObserver = null; });
               <input type="checkbox" v-model="draftChatFade" />
               <span class="nge-settings-toggle-label">Fade chat when I click away</span>
             </label>
-            <label data-set="chatMarkMine" class="nge-settings-toggle" title="A thin bar marks your own messages in chat, so they are easy to find when you scroll back. Switch off to hide it.">
+            <label data-set="chatMarkMine" class="nge-settings-toggle" title="Your own messages in chat get a coral bar and your name in coral (gold stays gold), on your screen only, so they are easy to find. Switch off to hide it.">
               <input type="checkbox" v-model="draftChatMarkMine" />
               <span class="nge-settings-toggle-label">Mark my own messages in chat</span>
             </label>
