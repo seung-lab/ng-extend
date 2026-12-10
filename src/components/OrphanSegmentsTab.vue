@@ -1466,7 +1466,11 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <!-- How many are open, in the lead for everyone (Ames 2026-11-20: keep
            saying about 150 of 13,000, "add that to the text up at the top"). -->
       <div v-if="!active && !bkOnly" class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
-      <div v-if="fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
+      <!-- B/K Dendrites counts its own group only (Ames 2026-12-10, "These numbers
+           don't make sense": the game wide Lost Fragments countdown sat over the
+           B/K "of 152"). -->
+      <div v-if="bkOnly && pool.counts.bk" class="nge-orph-countdown">Together we have finished <b>{{ fmt(Math.min(pool.counts.bk.done, pool.counts.bk.total)) }}</b> of {{ fmt(pool.counts.bk.total) }}. <b class="nge-orph-countdown-num">{{ fmt(Math.max(0, pool.counts.bk.total - pool.counts.bk.done)) }}</b> to go!</div>
+      <div v-else-if="!bkOnly && fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
       <div v-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
     </div>
 
@@ -1477,7 +1481,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <span class="nge-orph-group-n">{{ fmt(doneIn(g.key)) }} / {{ fmt(totalIn(g.key)) }}</span>
       </button>
     </div>
-    <div v-if="!slim" class="nge-orph-about">{{ cur.about }}<template v-if="bkOnly && pool.counts.bk">{{ ' ' }}<b>{{ fmt(Math.max(0, pool.counts.bk.total - pool.counts.bk.done)) }} of {{ fmt(pool.counts.bk.total) }}</b> to go.</template>
+    <div v-if="!slim" class="nge-orph-about">{{ cur.about }}
       <a v-if="cur.blog" class="nge-orph-blog" :href="cur.blog" target="_blank" rel="noopener">Read more</a>
       <button v-if="cur.more" type="button" class="nge-orph-info" :class="{ on: aboutMore }" :aria-expanded="aboutMore ? 'true' : 'false'"
               :title="aboutMore ? 'Less' : 'More about this group'" @click="aboutMore = !aboutMore">i</button>
