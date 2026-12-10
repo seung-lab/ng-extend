@@ -39,7 +39,12 @@ function claimOnScreen(taskId: number): boolean {
   // with it closed the autosave lost the cell and stopped saving. isTaskCell
   // also knows the IDs found after each edit, open or closed.
   try {
-    const shown = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
+    // In the layer's list, shown or hidden: hiding your own cell to look at merge
+    // candidates is still work on it, and those pieces are saved too (synapse123, report 732).
+    const ml = currentSegLayer();
+    if (!ml || ml.visible === false || ml.archived) return false;
+    const g = ml.layer?.displayState?.segmentationGroupState?.value;
+    const shown = g?.selectedSegments ?? g?.visibleSegments;
     for (const s of shown ?? []) {
       const id = s.toString();
       if (ids.has(id) || backend.isTaskCell(t, id)) return true;

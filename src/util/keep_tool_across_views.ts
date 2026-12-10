@@ -53,21 +53,27 @@ function reopenAfterRefresh(): void {
   setTimeout(look, 1500);
 }
 
+/** Merge or cut mode, if on, switched off and on again once the new layers have settled.
+ *  Also for views loaded without a hashchange: Lost Fragments' Complete + Next rebuilds
+ *  the layers in place (Nseraf, report 737: "merge/cut after complete + next don't keep
+ *  working"). */
+export function rebindToolSoon(settleMs = SETTLE_MS): void {
+  const mode = useSplitMergeOverlayStore().toolActive;
+  if (mode !== 'merge' && mode !== 'multicut') return;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => {
+    timer = null;
+    const viewer: any = (window as any).viewer;
+    const seg = viewer?.layerManager?.managedLayers?.find((x: any) => String(x.layer?.type || '').startsWith('segmentation'));
+    if (!seg) return;
+    exitGrapheneTool();
+    setTimeout(() => activateGrapheneTool(mode), 150);
+  }, settleMs);
+}
+
 export function startKeepToolAcrossViews(): void {
   reopenAfterRefresh();
   // Neuroglancer writes the view into the address with replaceState, which
   // fires no hashchange: this is only Pyr (or the player) loading a view.
-  window.addEventListener('hashchange', () => {
-    const mode = useSplitMergeOverlayStore().toolActive;
-    if (mode !== 'merge' && mode !== 'multicut') return;
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      const viewer: any = (window as any).viewer;
-      const seg = viewer?.layerManager?.managedLayers?.find((x: any) => String(x.layer?.type || '').startsWith('segmentation'));
-      if (!seg) return;
-      exitGrapheneTool();
-      setTimeout(() => activateGrapheneTool(mode), 150);
-    }, SETTLE_MS);
-  });
+  window.addEventListener('hashchange', () => rebindToolSoon());
 }
