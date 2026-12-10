@@ -70,12 +70,20 @@ const HOWTO_LINES = [
 const HIGHLIGHT_ICON = getToolbarIconDef('highlight')?.svg ?? '';
 const name = orphanName();
 
-type PoolKey = 'easy' | 'medium' | 'hard' | 'bk';
+type PoolKey = 'easy' | 'medium' | 'hard' | 'bk' | 'bk2';
 type GroupKey = PoolKey | 'large' | 'smaller' | 'glia' | 'soma' | 'stashed';
-const POOL_KEYS: PoolKey[] = ['easy', 'medium', 'hard', 'bk'];
-/** Every pool fragment is in one of these: B/K Dendrites moved out of its
- *  difficulty (Ames 2026-12-09), so the totals add all four. */
+const POOL_KEYS: PoolKey[] = ['easy', 'medium', 'hard', 'bk', 'bk2'];
+/** The lab's list: B/K Dendrites moved out of its difficulty (Ames
+ *  2026-12-09), so the totals add all four. The second B/K set is a
+ *  collaborator's list, not the lab's: it counts as done, never in "the lab found". */
 const DIFF_KEYS: PoolKey[] = ['easy', 'medium', 'hard', 'bk'];
+/** The two B/K Dendrites sets (Ames 2026-12-10), shown together on the B/K tab. */
+const BK_KEYS: PoolKey[] = ['bk', 'bk2'];
+const isBkKey = (g: GroupKey) => g === 'bk' || g === 'bk2';
+/** Each set's Achievement, for the line under its countdown. */
+const BK_AWARD: Record<string, string> = { bk: 'Walk the Line', bk2: 'Whack a WAC' };
+/** The collaborator's tier, as a player reads it. */
+const TIER_WORDS: Record<string, string> = { high: 'very likely', med: 'likely', low: 'possibly' };
 const isPool = (g: GroupKey): g is PoolKey => (POOL_KEYS as string[]).includes(g);
 /** Cells players found attached to a fragment and stashed for proofreading
  *  (Ames 2026-11-20), from the server's list. Played like any fragment. */
@@ -83,7 +91,7 @@ const STASHED = reactive<OrphanSeg[]>([]);
 /** The lab's hand-out list (Ames 2026-11-21: "This replaces the old list";
  *  "You want to work from the center of the volume outward"), in pages from
  *  the server (fragments.pool), most central first. */
-const POOL_ROWS = { easy: reactive<OrphanSeg[]>([]), medium: reactive<OrphanSeg[]>([]), hard: reactive<OrphanSeg[]>([]), bk: reactive<OrphanSeg[]>([]) };
+const POOL_ROWS = { easy: reactive<OrphanSeg[]>([]), medium: reactive<OrphanSeg[]>([]), hard: reactive<OrphanSeg[]>([]), bk: reactive<OrphanSeg[]>([]), bk2: reactive<OrphanSeg[]>([]) };
 const GROUPS: { key: GroupKey; label: string; about: string; more?: string; blog?: string; color: string; rows: OrphanSeg[] }[] = [
   { key: 'easy',   label: 'Easy',   color: '#7ecaff', rows: POOL_ROWS.easy,
     about: 'Each probably has a cell body, which makes the cell easy to recognise and complete.' },
@@ -95,6 +103,11 @@ const GROUPS: { key: GroupKey; label: string; about: string; more?: string; blog
   // (Ames 2026-12-09). B/K WACs: Park et al. 2023, Lei, Clark and Demb 2024.
   { key: 'bk',     label: 'B/K Dendrites', color: '#5fe0e8', rows: POOL_ROWS.bk,
     about: 'Pieces of giant retina cells whose long, straight dendrites sense lines in what we see.',
+    blog: 'https://connectome.quest/blog/bk-dendrites/' },
+  // The second set (Ames 2026-12-10): fragments a B/K researcher found by
+  // their synapses, in three tiers. Same question as the first set.
+  { key: 'bk2',    label: 'B/K Dendrites, second set', color: '#7fd0ff', rows: POOL_ROWS.bk2,
+    about: 'More pieces of giant retina cells, found by the cells they connect to.',
     blog: 'https://connectome.quest/blog/bk-dendrites/' },
   { key: 'stashed', label: 'Stashed', color: '#ffd35a', rows: STASHED,
     about: 'Cells another player found attached to a fragment and saved for later. Proofread the whole cell.' },
@@ -115,14 +128,17 @@ for (const og of OLD_GROUPS) for (const row of og.rows) if (!ROWS.has(row.id)) R
 /** The server's row as the tab's. */
 function fromPool(p: any): OrphanSeg {
   return { id: String(p.id), pt: p.pt, um3: Number(p.um3) || 0, flag: p.soma ? 's' : 'n', rank: p.rank, difficulty: p.difficulty,
-    cls: p.cls, splitFrom: p.splitFrom || '', sheetIndex: p.sheetIndex || '', soma: !!p.soma, distUm: Number(p.distUm) || 0, bk: !!p.bk };
+    cls: p.cls, splitFrom: p.splitFrom || '', sheetIndex: p.sheetIndex || '', soma: !!p.soma, distUm: Number(p.distUm) || 0, bk: !!p.bk || p.difficulty === 'bk2',
+    bkSet: p.difficulty === 'bk2' ? 2 : p.bk ? 1 : 0, tier: p.tier || '' };
 }
-/** The group a server row plays in: B/K Dendrites when it is one, else its difficulty. */
-const poolGroupOf = (p: any): PoolKey => (p && p.bk ? 'bk' : p.difficulty) as PoolKey;
+/** The group a server row plays in: its B/K set when it is one, else its difficulty. */
+const poolGroupOf = (p: any): PoolKey => (p && p.difficulty === 'bk2' ? 'bk2' : p && p.bk ? 'bk' : p.difficulty) as PoolKey;
+/** The B/K set a fragment plays in. */
+const bkKeyOf = (row: OrphanSeg): PoolKey => (row.bkSet === 2 || row.difficulty === 'bk2' ? 'bk2' : 'bk');
 const pool = reactive({
   counts: {} as Record<string, { total: number; done: number }>,
-  more: { easy: true, medium: true, hard: true, bk: true } as Record<PoolKey, boolean>,
-  loading: { easy: false, medium: false, hard: false, bk: false } as Record<PoolKey, boolean>,
+  more: { easy: true, medium: true, hard: true, bk: true, bk2: true } as Record<PoolKey, boolean>,
+  loading: { easy: false, medium: false, hard: false, bk: false, bk2: false } as Record<PoolKey, boolean>,
 });
 async function loadPage(g: PoolKey): Promise<void> {
   if (pool.loading[g] || !pool.more[g]) return;
@@ -154,22 +170,29 @@ async function ensureRow(id: string): Promise<{ g: GroupKey; row: OrphanSeg } | 
 /** The groups to show: Stashed only once something is in it. */
 /** B/K Dendrites in front (its own tab and Play card, Ames 2026-12-09): the tab shows that group only. */
 const bkOnly = computed(() => fragmentFocus.group === 'bk');
-const shownGroups = computed(() => bkOnly.value ? GROUPS.filter(g => g.key === 'bk')
-  : GROUPS.filter(g => g.key !== 'bk' && (g.key !== 'stashed' || STASHED.length > 0)));
+const shownGroups = computed(() => bkOnly.value ? GROUPS.filter(g => isBkKey(g.key))
+  : GROUPS.filter(g => !isBkKey(g.key) && (g.key !== 'stashed' || STASHED.length > 0)));
+/** Fragments still to play in a B/K set, or null before the server has said. */
+const bkOpenIn = (k: PoolKey): number | null => (pool.counts[k] ? Math.max(0, pool.counts[k].total - pool.counts[k].done) : null);
+/** The B/K set in front on the B/K tab. */
+const bkKey = computed<PoolKey>(() => (group.value === 'bk2' ? 'bk2' : 'bk'));
 const FLAG_WORDS: Record<OrphanFlag, string> = { n: 'no flag', s: 'soma', sg: 'soma, glia', g: 'glia' };
 /** What the lab says of it, for the sheet's flag column. */
 const labFlagOf = (row: OrphanSeg) => row.cls || FLAG_WORDS[row.flag];
 const poolTotal = computed(() => DIFF_KEYS.reduce((a, k) => a + (pool.counts[k]?.total || 0), 0));
 const poolOpen = computed(() => DIFF_KEYS.reduce((a, k) => a + Math.max(0, (pool.counts[k]?.total || 0) - (pool.counts[k]?.done || 0)), 0));
-/** Done from the lab's list; the countdown also counts the first sample list. */
-const poolDone = computed(() => DIFF_KEYS.reduce((a, k) => a + (pool.counts[k]?.done || 0), 0));
+/** Done from the pool (both B/K sets too); the countdown also counts the first sample list. */
+const poolDone = computed(() => [...DIFF_KEYS, 'bk2'].reduce((a, k) => a + (pool.counts[k]?.done || 0), 0));
 watch(poolOpen, n => { if (poolTotal.value) fragmentsToDo.value = n; }, { immediate: true });
-watch(() => pool.counts.bk, c => { if (c) fragmentFocus.bkOpen = Math.max(0, c.total - c.done); }, { immediate: true });
+watch(() => [pool.counts.bk, pool.counts.bk2], () => {
+  if (!pool.counts.bk && !pool.counts.bk2) return;
+  fragmentFocus.bkOpen = BK_KEYS.reduce((a, k) => a + Math.max(0, (pool.counts[k]?.total || 0) - (pool.counts[k]?.done || 0)), 0);
+}, { immediate: true });
 /** Done counts move as soon as one is finished here (toknow #610: they waited
  *  for the next time the list was read). */
 function countPoolDone(g: GroupKey, row?: OrphanSeg | null) {
   // A B/K fragment counts in B/K Dendrites only (it moved out of its difficulty).
-  const keys = new Set<GroupKey>([row?.bk ? 'bk' : g]);
+  const keys = new Set<GroupKey>([row?.bk ? bkKeyOf(row) : g]);
   for (const k of keys) {
     if (!isPool(k)) continue;
     const c = pool.counts[k];
@@ -785,7 +808,7 @@ async function nextUndone(): Promise<{ g: GroupKey; row: OrphanSeg } | null> {
     });
     if (res?.row) {
       const row = fromPool(res.row);
-      const g: PoolKey = group.value === 'bk' && res.row.bk ? 'bk' : res.row.difficulty as PoolKey;
+      const g: PoolKey = isBkKey(group.value) && row.bk ? bkKeyOf(row) : res.row.difficulty as PoolKey;
       const rows = POOL_ROWS[g];
       if (!rows.some(x => x.id === row.id)) { rows.push(row); rows.sort((a, b) => (a.rank || 0) - (b.rank || 0)); }
       remember(g, rows.find(x => x.id === row.id)!);
@@ -880,14 +903,16 @@ function heldBk(): { g: GroupKey; row: OrphanSeg } | null {
   }
   return null;
 }
-const isBk = (f: { g: GroupKey; row: OrphanSeg }) => f.g === 'bk' || !!f.row.bk;
+const isBk = (f: { g: GroupKey; row: OrphanSeg }) => isBkKey(f.g) || !!f.row.bk;
+/** The group a fragment shows in on the B/K tab: its own set. */
+const bkGroupOf = (f: { g: GroupKey; row: OrphanSeg }): GroupKey => (isBkKey(f.g) ? f.g : bkKeyOf(f.row));
 const fullNote = ref('');
 async function playNext() {
   const kept = nextKept();
   if (kept) {
     allDone.value = false;
     fullNote.value = `You have ${FRAGMENT_LIMIT} Lost Fragments started. Complete or skip one, and Play gives you new ones again.`;
-    group.value = bkOnly.value && isBk(kept) ? 'bk' : kept.g;
+    group.value = bkOnly.value && isBk(kept) ? bkGroupOf(kept) : kept.g;
     void open(kept.row);
     void claimHere(kept.row);
     document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title: 'Finish this one first', cell: 'Cell ID: ' + idNow(kept.row.id) } }));
@@ -990,7 +1015,7 @@ async function playResume() {
   let mine = myClaim.value ? findRow(myClaim.value) : null;
   if (bkOnly.value && mine && !isBk(mine)) mine = heldBk();
   if (mine && !saves[mine.row.id]) {
-    group.value = bkOnly.value && isBk(mine) ? 'bk' : mine.g;
+    group.value = bkOnly.value && isBk(mine) ? bkGroupOf(mine) : mine.g;
     void open(mine.row);
     void claimHere(mine.row);
     document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title: 'Your Cell', cell: 'Cell ID: ' + idNow(mine.row.id) } }));
@@ -1051,11 +1076,15 @@ function pickGroup(g: GroupKey) {
 }
 onMounted(() => { const g = group.value; if (isPool(g)) void loadPage(g); });
 watch(bkOnly, on => {
-  if (on && group.value !== 'bk') pickGroup('bk');
-  else if (!on && group.value === 'bk') pickGroup('easy');
+  if (on && !isBkKey(group.value)) pickGroup(bkOpenIn('bk') === 0 && pool.counts.bk2 ? 'bk2' : 'bk');
+  else if (!on && isBkKey(group.value)) pickGroup('easy');
 }, { immediate: true });
+// The first B/K set has nothing left to play: the tab opens on the second.
+watch(() => [pool.counts.bk, pool.counts.bk2], () => {
+  if (bkOnly.value && group.value === 'bk' && !active.value && bkOpenIn('bk') === 0 && pool.counts.bk2) pickGroup('bk2');
+});
 // A fragment from another group opened here (My Cells, a reload): Lost Fragments is in front again.
-watch(group, g => { if (bkOnly.value && g !== 'bk') setFragmentFocus(''); });
+watch(group, g => { if (bkOnly.value && !isBkKey(g)) setFragmentFocus(''); });
 
 /** Complete opens the checklist and reads the crosshairs straight away, so
  *  the point is filled in if they already sit in the fragment (Ames
@@ -1493,15 +1522,17 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <!-- B/K Dendrites counts its own group only (Ames 2026-12-10, "These numbers
            don't make sense": the game wide Lost Fragments countdown sat over the
            B/K "of 152"). -->
-      <div v-if="bkOnly && pool.counts.bk" class="nge-orph-countdown">Together we have finished <b>{{ fmt(Math.min(pool.counts.bk.done, pool.counts.bk.total)) }}</b> of {{ fmt(pool.counts.bk.total) }}. <b class="nge-orph-countdown-num">{{ fmt(Math.max(0, pool.counts.bk.total - pool.counts.bk.done)) }}</b> to go!</div>
+      <!-- Each B/K set counts itself, and names its Achievement (Ames 2026-12-10). -->
+      <div v-if="bkOnly && pool.counts[bkKey]" class="nge-orph-countdown">Together we have finished <b>{{ fmt(Math.min(pool.counts[bkKey].done, pool.counts[bkKey].total)) }}</b> of {{ fmt(pool.counts[bkKey].total) }}. <b class="nge-orph-countdown-num">{{ fmt(Math.max(0, pool.counts[bkKey].total - pool.counts[bkKey].done)) }}</b> to go!
+        <span class="nge-orph-award" :title="`When the set is finished, everyone who completed a fragment in it gets the ${BK_AWARD[bkKey]} Achievement.`">Finish the set: {{ BK_AWARD[bkKey] }} Achievement for all who helped.</span></div>
       <div v-else-if="!bkOnly && fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
       <div v-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
     </div>
 
-    <div v-if="!slim && !bkOnly" class="nge-orph-groups">
+    <div v-if="!slim && (!bkOnly || pool.counts.bk2)" class="nge-orph-groups">
       <button v-for="g in shownGroups" :key="g.key" class="nge-orph-group" :class="{ 'nge-orph-group--on': group === g.key }"
               :style="{ '--g': g.color }" @click="pickGroup(g.key)" :title="g.about">
-        <span class="nge-orph-group-name">{{ g.label }}</span>
+        <span class="nge-orph-group-name">{{ bkOnly ? (g.key === 'bk2' ? 'Second set' : 'First set') : g.label }}</span>
         <span class="nge-orph-group-n">{{ fmt(doneIn(g.key)) }} / {{ fmt(totalIn(g.key)) }}</span>
       </button>
     </div>
@@ -1662,6 +1693,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
           <div class="nge-orph-row" title="B/K dendrites run long and mostly straight, with few branches. Answer once you have proofread it, and note any branch you did not expect.">
             <b>Does it look like a long, straight dendrite?</b> <span class="nge-orph-sub">optional</span>
           </div>
+          <div v-if="active.tier && TIER_WORDS[active.tier]" class="nge-orph-row nge-orph-sub nge-orph-tier"
+               title="From the synapses a B/K researcher found on it. Your answer helps either way.">A researcher thinks it is {{ TIER_WORDS[active.tier] }} a B/K dendrite.</div>
           <div class="nge-orph-row">
             <span class="nge-orph-seg nge-orph-bkseg" role="radiogroup" aria-label="Does it look like a long, straight dendrite?">
               <button v-for="o in BK_OPTIONS" :key="o.key" type="button" role="radio" :aria-checked="form.bkStraight === o.key ? 'true' : 'false'"
@@ -1927,6 +1960,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 .nge-orph-countdown { margin: 4px 0 8px; font-size: 12.5px; color: #a9c3e0; }
 .nge-orph-countdown b { color: #e6f0ff; }
 .nge-orph-countdown .nge-orph-countdown-num { color: #ffd35a; }
+.nge-orph-award { display: block; margin-top: 2px; font-size: 11.5px; color: #8fb3d9; }
+.nge-orph-tier { margin-top: 2px; font-size: 11.5px; color: #8fb3d9; }
 .nge-orph-claimbtn { color: #9be8b4 !important; border-color: rgba(68, 170, 102, 0.55) !important; }
 .nge-orph-claimbtn--mine { color: #a9c3e0 !important; border-color: rgba(127, 190, 255, 0.3) !important; }
 /* Training Sim's look (Ames 2026-11-20). Quiet buttons: thin edge, soft words. */

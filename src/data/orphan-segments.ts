@@ -18,9 +18,12 @@ export interface OrphanSeg {
   id: string; pt: [number, number, number]; um3: number; flag: OrphanFlag;
   /** The lab's hand-out list (2026-11-21, ew_lost_fragment_pool): rank from
    *  the centre outward, difficulty, kind, and the sheet cell it may be. */
-  rank?: number; difficulty?: 'easy' | 'medium' | 'hard'; cls?: string;
+  rank?: number; difficulty?: 'easy' | 'medium' | 'hard' | 'bk2'; cls?: string;
   /** In the B/K Dendrites group (Ames 2026-12-09): a collaborator's wide-field amacrine review cell. */
-  bk?: boolean; splitFrom?: string; sheetIndex?: string; soma?: boolean; distUm?: number;
+  bk?: boolean;
+  /** Which B/K set (1 or 2) and, in set 2, the collaborator's tier (high, med, low). */
+  bkSet?: number; tier?: string;
+  splitFrom?: string; sheetIndex?: string; soma?: boolean; distUm?: number;
 }
 /** How many untracked segments the lab counted in each flag (all sizes). */
 export const ORPHAN_POOL = { n: 8929, s: 2761, sg: 1736, g: 21 } as const;

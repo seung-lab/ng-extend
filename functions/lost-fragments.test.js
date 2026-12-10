@@ -10,7 +10,7 @@ const ME = { id: 'u-1', display_name: 'Test Player' };
 
 /** A tiny Supabase in memory, answering the REST paths the module uses. */
 function fakeDb() {
-  const tables = { ew_lost_fragments: [], ew_lost_fragment_claims: [], ew_lost_fragment_stash: [], muller_glia_cells: [], muller_glia_answers: [], ew_lost_fragment_pool: [] }; let next = 1;
+  const tables = { ew_lost_fragments: [], ew_lost_fragment_claims: [], ew_lost_fragment_stash: [], muller_glia_cells: [], muller_glia_answers: [], ew_lost_fragment_pool: [], special_badges: [], special_badge_awards: [] }; let next = 1;
   const sb = async (path, init = {}) => {
     const [table, q = ''] = path.split('?');
     if (table === 'rpc/lost_fragment_next') {
@@ -63,6 +63,10 @@ function fakeDb() {
       if (table === 'muller_glia_answers') {
         const i = rows.findIndex(r => r.cell_id === body.cell_id && r.user_id === body.user_id);
         if (i >= 0) rows[i] = body; else rows.push(body); return [];
+      }
+      if (table === 'special_badge_awards') {
+        for (const b of [].concat(body)) if (!rows.some(r => r.badge_id === b.badge_id && r.user_id === b.user_id)) rows.push({ ...b });
+        return [];
       }
       if (table === 'ew_lost_fragment_claims') {
         if (rows.some(r => r.fragment_id === body.fragment_id)) throw new Error('409 duplicate');
@@ -428,4 +432,56 @@ test('B/K Dendrites: its own group in the pool, Next stays in it, the answer rea
   assert.equal(line[2], 'B/K Dendrites');
   assert.match(line[15], /B\/K: looks like a long, straight dendrite: Yes\.$/);
   assert.match(sheetRow({ ...a, bk_straight: 'unsure', note: '', pt: [1, 2, 3] }, 'P')[15], /^B\/K: looks like a long, straight dendrite: Not sure\.$/);
+});
+
+test('B/K Dendrites second set: its own group, Next goes on from set 1, tiers, and each set gives its Achievement once nothing playable is left (Ames 2026-12-10)', async () => {
+  const { tables, sb } = fakeDb();
+  const { awardSetIfDone, poolRow } = require('./lost-fragments');
+  const mk = (id, rank, difficulty, bk, extra = {}) => ({ fragment_id: id, rank, difficulty, cls: 'orphan', split_from: '', sheet_index: '', likely_soma: false,
+    vol_ipl_um3: 100, vol_total_um3: 100, dist_um: 0, anchor: [1, 2, rank], stale: false, bk, ...extra });
+  tables.ew_lost_fragment_pool.push(mk('720575940500000301', 1, 'hard', true), mk('720575940500000302', 2, 'hard', true, { stale: true }),
+    mk('720575940500000311', 20001, 'bk2', false, { bk_tier: 'high' }), mk('720575940500000312', 20002, 'bk2', false, { bk_tier: 'low' }),
+    mk('720575940500000320', 5, 'easy', false));
+  tables.special_badges.push({ id: 7, slug: 'bk-walk-the-line' }, { id: 8, slug: 'bk-whack-a-wac' });
+  const io = { sb, me: ME, isAdmin: false };
+  // Set 2 lists only its own rows, with the tier, and plays as B/K.
+  const page = await fragmentsAction('fragments.pool', { difficulty: 'bk2' }, io);
+  assert.deepEqual(page.rows.map(r => [r.id, r.bk, r.bkSet, r.tier]), [['720575940500000311', true, 2, 'high'], ['720575940500000312', true, 2, 'low']]);
+  // Set 1 and Easy leave set 2 out (code that knows only 'bk' never sees it).
+  assert.deepEqual((await fragmentsAction('fragments.pool', { difficulty: 'bk' }, io)).rows.map(r => r.id), ['720575940500000301', '720575940500000302']);
+  assert.deepEqual((await fragmentsAction('fragments.pool', { difficulty: 'easy' }, io)).rows.map(r => r.id), ['720575940500000320']);
+  assert.equal(poolRow(mk('1', 1, 'hard', true)).bkSet, 1);
+  // Next on set 1 goes on into set 2 once set 1 has nothing to play; set 2 stays in set 2.
+  assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk'] }, io)).row.id, '720575940500000301');
+  tables.ew_lost_fragments.push({ fragment_id: '720575940500000301', user_id: 'u-3' });
+  assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk'] }, io)).row.id, '720575940500000311');
+  assert.equal(cleanAnswer({ ...ANSWER, group: 'bk2', bkStraight: 'no' }).bk_straight, 'no');
+  // Set 1: the only other fragment is stale (never served), so it is finished: u-3 and Ames.
+  assert.equal(await awardSetIfDone(sb, 'bk'), 2);
+  assert.deepEqual(tables.special_badge_awards.map(a => [a.badge_id, a.user_id]).sort(), [[7, '146a3fec-ee5c-46f9-b1ac-b1ea57501f81'], [7, 'u-3']]);
+  // Set 2 is not finished yet; then it is, from a submit; again changes nothing.
+  assert.equal(await awardSetIfDone(sb, 'bk2'), 0);
+  tables.ew_lost_fragments.push({ fragment_id: '720575940500000311', user_id: 'u-4' });
+  const r = await fragmentsAction('fragments.submit', { ...ANSWER, fragmentId: '720575940500000312', rootId: '720575940500000312', group: 'bk2', bkStraight: 'yes' }, io);
+  assert.equal(r.award, true);
+  assert.deepEqual(tables.special_badge_awards.filter(a => a.badge_id === 8).map(a => a.user_id).sort(), ['146a3fec-ee5c-46f9-b1ac-b1ea57501f81', 'u-1', 'u-4']);
+  assert.equal(await awardSetIfDone(sb, 'bk2'), 3);
+  assert.equal(tables.special_badge_awards.length, 5);
+});
+
+test('B/K second set answers reach their own tab of the shared sheet', async () => {
+  const { tables, sb } = fakeDb();
+  tables.ew_lost_fragment_pool.push({ fragment_id: '720575940500000311', difficulty: 'bk2', bk: false, rank: 1 });
+  tables.ew_lost_fragments.push({ id: 1, fragment_id: '720575940500000311', group_key: 'bk2', root_id: '720575940500000399', player_name: 'P', bk_straight: 'yes',
+    sheet_dirty: true, submitted_at: '2026-12-10T12:00:00Z', updated_at: '2026-12-10T12:00:00Z', pt: [1, 2, 3], user_id: 'u-1' });
+  const calls = [];
+  const sheets = async (path, init) => {
+    calls.push(decodeURIComponent(path));
+    if (/WAC tiers x Pyr!C2:C2000/.test(decodeURIComponent(path))) return { values: [["'720575940500000999"], ["'720575940500000311"]] };
+    if (/WAC x Lost Fragments!G2/.test(decodeURIComponent(path))) return { values: [] };
+    return /:append/.test(path) ? { updates: { updatedRange: 'Results!A7:P7' } } : {};
+  };
+  const out = await syncSheet({ sb, sheets });
+  assert.equal(out.wac, 1);
+  assert.ok(calls.some(c => c.includes('WAC tiers x Pyr!E3:H3')), calls.join('\n'));
 });
