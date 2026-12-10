@@ -59,7 +59,9 @@ const MENORAH: Row[] = [
 const rows = computed<Row[]>(() => {
   if (!FOREST_VIEW) return MENORAH_VIEW ? MENORAH : props.fly ? FLY : MOUSE;
   const c = forestFocus.value;
-  if (c) return [['Cell type', [c.type]], ['Species', [c.species]], ['Brain region', [c.region]], ['Function', [c.fn]], ['Thanks to', [c.by.replace(/^Mapped (by|in) /, '')]]];
+  if (c) return [['Cell type', [c.type]], ['Species', [c.species]], ['Brain region', [c.region]], ['Function', [c.fn]],
+    // "Proofread by Nseraf" reads as its own row (Ames 2026-12-10); the others thank who mapped the cell
+    /^Proofread by /.test(c.by) ? ['Proofread by', [c.by.replace(/^Proofread by /, '')]] : ['Thanks to', [c.by.replace(/^Mapped (by|in) /, '')]]];
   const kinds = [...new Set(forestCells.value.map(x => x.species))];
   return [
     // every day's cell is there: no "so far", and nothing is next (Ames 2026-12-08: "no 'so far' here")

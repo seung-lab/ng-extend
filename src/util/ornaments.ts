@@ -216,6 +216,7 @@ let viewer: any = null;
 let list: Ornament[] = [];
 let per: V3 | null = null;
 let shown = false;
+let turnWatched = false;
 let popAt = 0;
 let raf = 0;
 
@@ -281,16 +282,19 @@ function place(o: Ornament, i: number, now: number, cam: ReturnType<typeof camer
   const Y = [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]];
   const M = R.map(r => [0, 1, 2].map(j => r[0] * Y[0][j] + r[1] * Y[1][j] + r[2] * Y[2][j]));
   const h = (tree?.ornamentNm ?? 10000) * o.size * pop;
-  const flip = [1, -1, -1];
+  // An ornament hangs straight down the screen however the cell is turned (Ames 2026-12-10: "If I turn the cell,
+  // shouldn't the ornaments always be hanging down?"): its own right, up and front are the viewer's. With the cell
+  // face on, as it opens, that is the same as before.
+  const B: number[][] = cam ? [cam.right, cam.up, cam.toEye] : [[1, 0, 0], [0, -1, 0], [0, 0, -1]];
   const m = o.prop.modelMat as unknown as Float32Array;
   for (let col = 0; col < 3; col++) {
-    for (let row = 0; row < 3; row++) m[col * 4 + row] = M[row][col] * flip[row] * h / per[row];
+    for (let row = 0; row < 3; row++) m[col * 4 + row] = (B[0][row] * M[0][col] + B[1][row] * M[1][col] + B[2][row] * M[2][col]) * h / per[row];
     m[col * 4 + 3] = 0;
   }
   m[12] = o.hook[0] / per[0]; m[13] = o.hook[1] / per[1]; m[14] = o.hook[2] / per[2]; m[15] = 1;
   if (cam) {
-    const e = [0, 1, 2].map(a => cam.toEye[a] * flip[a]);
-    o.prop.eye = [0, 1, 2].map(j => M[0][j] * e[0] + M[1][j] * e[1] + M[2][j] * e[2]) as V3;
+    // the viewer is straight in front of the ornament, in its own axes
+    o.prop.eye = [M[2][0], M[2][1], M[2][2]] as V3;
   }
 }
 
@@ -353,6 +357,11 @@ export function showOrnaments(v: any, nmPer: V3, delay: number, t: HolidayTree) 
   setNgeProps(list.map(o => o.prop), GROUP);
   window.addEventListener('pointerdown', onDown, true);
   window.addEventListener('pointerup', onUp, true);
+  // as the view turns, they are set again, so they keep hanging down the screen
+  if (!turnWatched) {
+    turnWatched = true;
+    try { v.projectionOrientation?.changed?.add(() => { if (shown) placeAll(); }); } catch { /* they are set as they swing */ }
+  }
   (window as any).__ngeOrnaments = list.length;
   run();
 }
