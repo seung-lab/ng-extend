@@ -47,6 +47,7 @@ import {
 } from '../data/orphan-segments';
 import { noteFragmentGroup } from '../util/my_fragments';
 import { fragmentFocus, setFragmentFocus, BK_TITLE } from '../util/fragment_focus';
+import { rebindToolSoon } from '../util/keep_tool_across_views';
 
 const props = defineProps<{ playTick?: number; slim?: boolean }>();
 
@@ -408,7 +409,13 @@ function resetForm(s?: OrphanSave) {
 // The fragment open and its unsent answers, for this tab's session: the
 // library closes and opens again (slim bar, Play), and the tab with it.
 const DRAFT_KEY = 'nge_orph_draft_v1';
+/** Nothing is saved until the fragment kept before has been read back: on B/K the group
+ *  changes as the tab is set up, and that save wiped the open fragment, so the bar said
+ *  "No fragment open" and Start playing showed again (wolfryder101, reports 733 and 734;
+ *  Nseraf 737). */
+let draftReady = false;
 function saveDraft() {
+  if (!draftReady) return;
   try {
     const a = active.value;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ group: group.value, id: a?.id ?? null, root: shownRoot.value,
@@ -435,7 +442,7 @@ async function restoreDraft() {
       if (d.form) Object.assign(form, d.form);
     }
     lastSnap.set(row.id, JSON.stringify(currentDraft()));
-  } catch { /* nothing kept */ }
+  } catch { /* nothing kept */ } finally { draftReady = true; saveDraft(); }
 }
 watch([group, active, shownRoot, () => ({ ...form })], saveDraft, { deep: true });
 
@@ -552,6 +559,8 @@ async function freshLayers() {
     viewer.layerSpecification.restoreState(ds.layers);
     restoreDisplayAfterLoad(snap);
   } catch (e) { console.warn('[fragments] could not start with fresh layers:', e); return; }
+  // Merge or cut, if on, moves to the new layer (report 737).
+  rebindToolSoon(1500);
   // Wait (5 s at most) for the new segmentation layer to be ready to show cells.
   for (let i = 0; i < 50; i++) {
     const now = currentSegLayer();
@@ -853,19 +862,32 @@ function nextKept(): { g: GroupKey; row: OrphanSeg } | null {
   const ids = keptFragmentIds.value.filter(id => !saves[id]);
   if (ids.length < FRAGMENT_LIMIT) return null;
   const at = active.value ? ids.indexOf(active.value.id) : -1;
+  let other: { g: GroupKey; row: OrphanSeg } | null = null;
   for (let k = 1; k <= ids.length; k++) {
     const f = findRow(ids[(at + k + ids.length) % ids.length]);
-    if (f && f.row.id !== active.value?.id) return f;
+    if (!f || f.row.id === active.value?.id) continue;
+    // On B/K, a B/K one first (report 737).
+    if (!bkOnly.value || isBk(f)) return f;
+    other = other || f;
+  }
+  return other;
+}
+/** A B/K fragment this player holds and has not sent, if any. */
+function heldBk(): { g: GroupKey; row: OrphanSeg } | null {
+  for (const h of heldFragments.list) {
+    const f = findRow(h.id);
+    if (f && isBk(f) && !saves[f.row.id]) return f;
   }
   return null;
 }
+const isBk = (f: { g: GroupKey; row: OrphanSeg }) => f.g === 'bk' || !!f.row.bk;
 const fullNote = ref('');
 async function playNext() {
   const kept = nextKept();
   if (kept) {
     allDone.value = false;
     fullNote.value = `You have ${FRAGMENT_LIMIT} Lost Fragments started. Complete or skip one, and Play gives you new ones again.`;
-    group.value = kept.g;
+    group.value = bkOnly.value && isBk(kept) ? 'bk' : kept.g;
     void open(kept.row);
     void claimHere(kept.row);
     document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title: 'Finish this one first', cell: 'Cell ID: ' + idNow(kept.row.id) } }));
@@ -964,9 +986,11 @@ async function playResume() {
     return;
   }
   // The fragment this player holds, from another computer or an earlier visit.
-  const mine = myClaim.value ? findRow(myClaim.value) : null;
+  // On B/K, a B/K one: an Easy/Medium/Hard claim does not pull the player out of B/K (Nseraf, report 737).
+  let mine = myClaim.value ? findRow(myClaim.value) : null;
+  if (bkOnly.value && mine && !isBk(mine)) mine = heldBk();
   if (mine && !saves[mine.row.id]) {
-    group.value = mine.g;
+    group.value = bkOnly.value && isBk(mine) ? 'bk' : mine.g;
     void open(mine.row);
     void claimHere(mine.row);
     document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title: 'Your Cell', cell: 'Cell ID: ' + idNow(mine.row.id) } }));

@@ -204,6 +204,22 @@ print(n)
     await page.keyboard.press('Enter'); await page.waitForTimeout(400);
     info = await layerInfo();
     check('Enter after one point keeps nothing', info && info.anns.length === 1 && (await hint()) === null, info && info.anns.length);
+    // The trash icon on a polyline not yet finished: the tool lets it go and the next click starts a new one (report 739).
+    await ctrlClick(at(0.2, 0.75)); await ctrlClick(at(0.35, 0.85));
+    const trashed = await page.evaluate(() => {
+      const ml = window.viewer.layerManager.managedLayers.find(l => l.name === 'Cilium centerline');
+      const tool = ml.layer.tool.value; const st = tool && tool.inProgressAnnotation && tool.inProgressAnnotation.value;
+      if (!st) return false;
+      const src = st.annotationLayer.source; const ref = src.getReference(st.reference.id);
+      src.delete(ref); ref.dispose(); return true;
+    });
+    await page.waitForTimeout(300);
+    check('the trash icon on an unfinished polyline frees the tool: no hint', trashed && (await hint()) === null, { trashed, hint: await hint() });
+    await ctrlClick(at(0.2, 0.75));
+    check('after the trash icon, the next Ctrl+click starts a new polyline', /1 point\b/.test(String(await hint())), await hint());
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    info = await layerInfo();
+    check('and Esc leaves the one polyline made before', info && info.anns.length === 1, info && info.anns.length);
 
     // ── 3. Picking, with a point and a line beside the polyline ──────────
     pk = await hover(mid(P1, P2));

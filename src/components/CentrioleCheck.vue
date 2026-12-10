@@ -96,7 +96,9 @@ function jump(i: number) {
 /** After an answer: on to the next point, or to the cilium. */
 function onward(v: string) {
   stopFlight();
-  if (cur.value !== undefined) { if (flight.auto) flyToCentriole(cur.value); return; }
+  // With Autopilot off, a plain jump to the next point (wolfryder101, report 738: C2 was
+  // picked, but the crosshair stayed at C1).
+  if (cur.value !== undefined) { if (flight.auto) flyToCentriole(cur.value); else goToPrediction(props.row, cur.value); return; }
   // A centriole to mark by hand: its layer is made ready, when it is clear which.
   const roles = made.value.map(chosen);
   const missing = roles.includes('bb') && !roles.includes('dc') ? 'daughter' : roles.includes('dc') && !roles.includes('bb') ? 'basal' : '';

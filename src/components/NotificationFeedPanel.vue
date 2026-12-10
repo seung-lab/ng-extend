@@ -2447,7 +2447,9 @@ span.nge-notif-reply-part { cursor: default; }
   inset: 0;
   z-index: 9500;
   background: radial-gradient(circle at 50% 38%, rgba(0, 14, 34, 0.82) 0%, rgba(0, 0, 0, 0.92) 100%);
-  backdrop-filter: blur(7px) saturate(1.25);
+  /* No backdrop blur here or on the card: while a long note scrolled, the blur could drop for a
+     frame and the 2D and 3D views flashed through (synapse123, report 731). Both are nearly
+     opaque, so the blur did not show anyway. */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2475,7 +2477,6 @@ span.nge-notif-reply-part { cursor: default; }
     0 0 60px rgb(var(--nd-accent) / 0.10),
     inset 0 1px 0 rgb(var(--nd-line) / 0.10),
     inset 0 0 60px rgba(0, 120, 255, 0.05);
-  backdrop-filter: blur(10px) saturate(1.2);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2631,6 +2632,8 @@ span.nge-notif-reply-part { cursor: default; }
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* A solid floor under the scrolling text, so nothing behind can show through it (report 731). */
+  background: rgb(6 11 23);
   padding: 20px 26px 26px;
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--nd-accent) / 0.2) transparent;
