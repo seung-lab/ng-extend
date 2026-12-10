@@ -11,7 +11,7 @@
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { FOREST_FIRST, FOREST_LAST, forestAll, forestCells, forestFocus, forestNotYet, forestToday } from '../util/forest';
-import { forestFly, forestLightsOn, toggleForestLights } from '../util/neuron_lights';
+import { forestFly, forestIsWhole, forestLightsOn, toggleForestLights } from '../util/neuron_lights';
 import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
 
 const arrived = ref(false);
@@ -127,7 +127,7 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
                   :class="{ 'nge-forest-on': forestFocus?.day === d.day, 'nge-forest-later': !d.cell }"
                   :disabled="!d.cell" :title="d.cell ? `December ${d.day}: ${d.cell.name}` : `December ${d.day}: not yet`"
                   :aria-label="d.cell ? `December ${d.day}: ${d.cell.name}` : `December ${d.day}: not yet`"
-                  @click="d.cell && forestFly(d.cell)">{{ d.day }}</button>
+                  @click="d.cell && forestFly(d.cell, forestIsWhole())">{{ d.day }}</button>
         </div>
       </template>
      </div>

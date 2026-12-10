@@ -663,6 +663,8 @@ let forestKept = false;
 /** The last move only glided: nothing was drawn again (the card comes straight up, TreeInfoBox.vue). */
 let forestGlided = false;
 export const forestStays = () => forestGlided;
+/** Every cell of the forest is on screen now: the whole forest, or a cell picked in it. */
+export const forestIsWhole = () => !forestFocus.value || forestKept;
 /** keep: the whole forest stays on screen as it is, nothing fades or is drawn again; the view centers on the cell
  *  and its card comes up (Ames 2026-12-08: "When I click a cell, I don't need all the other cells to fade away and
  *  to reload the cell and redraw it ... update the UI box with information about that cell and ... center the view
