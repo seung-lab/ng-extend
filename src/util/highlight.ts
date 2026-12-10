@@ -5,7 +5,7 @@
  * "Checked" style layer (stroke_shape.ts keeps them small). The strokes are ordinary annotations, so they save
  * with the view (Save view, autosave, shared links) and survive edits.
  */
-import { meshPath, meshTraceOn } from './mesh_path';
+import { meshPath, meshDistance, meshBeyond, meshTraceOn } from './mesh_path';
 import { ref } from 'vue';
 import { makeLayer } from 'neuroglancer/layer';
 import { SegmentationUserLayer } from 'neuroglancer/segmentation_user_layer';
@@ -250,6 +250,13 @@ export function traceOffReason(): string {
   } catch { return ''; }
 }
 function refuseTrace() { const why = traceOffReason(); if (why) throw new Error(why); }
+// Find Path where the server can't trace (MEC): along the cell's loaded 3D
+// mesh, as Highlight's Two points does (Ames 2026-12-08). Null: ask the server.
+(window as any).ngeMeshFindPath = (aNm: number[], bNm: number[], aRoot: string, bRoot: string): number[][] | null => {
+  if (!traceOffReason() || !meshTraceOn()) return null;
+  if (aRoot !== bRoot) throw new Error('The two points are on different cells. Put both on the same cell.');
+  return meshPath(aRoot, aNm, bNm);
+};
 
 export interface Pick { selection: SegmentSelection; root: string; /** Viewer (global) coordinates of the click. */ global: number[]; }
 
@@ -441,6 +448,26 @@ export function removeChainGuide(id: string): void {
   } catch { /* already gone */ }
 }
 
+/** How far apart the points of a mesh path go when it is drawn in a lab
+ *  layer: well inside the smallest color reach's width, so they join up. */
+const MESH_DOT_NM = 1500;
+/** Points every stepNm along a path (nanometres), both ends included. */
+export function dotsAlong(pts: number[][], stepNm: number): number[][] {
+  if (pts.length < 2) return pts.map(p => p.slice());
+  const out: number[][] = [pts[0].slice()];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    let t = stepNm - carry;
+    while (t < len) { out.push([0, 1, 2].map(d => a[d] + (b[d] - a[d]) * t / len)); t += stepNm; }
+    carry = len - (t - stepNm);
+  }
+  const last = pts[pts.length - 1], prev = out[out.length - 1];
+  if (Math.hypot(last[0] - prev[0], last[1] - prev[1], last[2] - prev[2]) > stepNm / 4) out.push(last.slice());
+  return out;
+}
+
 /** Mark the stretch between two picks. Returns how many path points it has. */
 export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stillWanted: () => boolean = () => true): Promise<number> {
   const viewer = viewerOf();
@@ -457,6 +484,17 @@ export async function addHighlight(a: Pick, b: Pick, style: HighlightStyle, stil
     if (!stillWanted()) return 0;
     const src = await strokeSource(style);
     const mark = newMarkId();
+    // A color that paints into one of the lab's layers (Checked on MEC) is
+    // drawn there as points: the lab's layers hold points only, and a line
+    // in one was neither drawn nor counted (Ames 2026-12-08). Close enough
+    // apart that their glows run together into one stretch.
+    if (mecKindOfLayer(style.layer)) {
+      const dots = dotsAlong(ptsNm, MESH_DOT_NM);
+      dots.forEach((p, k) => src.add({ id: `${mark}_${k}`, type: POINT, point: Float32Array.from([0, 1, 2].map(i => p[i] / (scalesNm[i] || 1))),
+        properties: [], description: `${style.label}: cell ${a.root}` }, true).dispose());
+      setLatestMark(mark);
+      return dots.length;
+    }
     addStroke(src, mark, ptsNm.slice(1).map((q, i) => [ptsNm[i], q] as [number[], number[]]), scalesNm, `${style.label}: cell ${a.root}`);
     setLatestMark(mark);
     return ptsNm.length;
@@ -669,8 +707,13 @@ export async function addBranchHighlight(a: Pick, way: BranchWay, style: Highlig
   const viewer = viewerOf();
   const layer = currentSegLayer()?.layer;
   if (!(layer instanceof SegmentationUserLayer)) throw new Error('No segmentation layer is open.');
-  refuseTrace();
   if (somaSide && somaSide.root !== a.root) throw new Error('Those two points are on different cells. Pick both on the same cell.');
+  // Where the server can't trace (MEC): To soma and Beyond follow the 3D
+  // mesh from the cell's soma mark, found here (Ames 2026-12-08).
+  if (traceOffReason()) {
+    if (label !== undefined || !meshTraceOn()) refuseTrace();
+    return way === 'toward' ? meshToSoma(a, style, somaSide, stillWanted) : meshBeyondMark(a, style, somaSide, stillWanted);
+  }
   const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
   const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
 
@@ -730,6 +773,77 @@ export async function addBranchHighlight(a: Pick, way: BranchWay, style: Highlig
   if (somaSide && label === undefined) rememberSoma(somaSide, scalesNm);
   return pieces;
 }
+
+/** To soma along the cell's 3D mesh, where the server can't trace (MEC).
+ *  The way from the click to the soma, then the soma itself as one block
+ *  around the soma point, sized by how far its surface lies from that point
+ *  (the soma mark is the nucleus, in the middle). Returns the path's points. */
+/** The soma a mesh To soma or Beyond works from, in nanometres, and how far
+ *  it lies from the cell's mesh: the click on the soma, else the soma on
+ *  record nearest this cell's mesh. */
+function meshSomaOf(a: Pick, somaSide: Pick | undefined, toNm: (g: ArrayLike<number>) => number[]): { soma: number[]; somaDist: number } {
+  const somas = somaSide ? [toNm(somaSide.global)] : knownSomas(a.root).map(toNm);
+  if (!somas.length) throw new NeedsSomaSide();
+  let soma: number[] | undefined, somaDist = Infinity;
+  for (const p of somas) { const d = meshDistance(a.root, p); if (d < somaDist) { somaDist = d; soma = p; } }
+  if (!soma || somaDist > MESH_SOMA_NM) {
+    if (somaSide) throw new Error("That click isn't on this cell's soma. Ctrl + click the soma itself.");
+    throw new NeedsSomaSide();
+  }
+  return { soma, somaDist };
+}
+
+/** Beyond along the cell's 3D mesh, where the server can't trace (MEC):
+ *  everything past the click, away from the soma. Returns its line pieces. */
+async function meshBeyondMark(a: Pick, style: HighlightStyle, somaSide: Pick | undefined, stillWanted: () => boolean): Promise<number> {
+  const viewer = viewerOf();
+  const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
+  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+  const { soma } = meshSomaOf(a, somaSide, toNm);
+  const segments = meshBeyond(a.root, toNm(a.global), soma, MESH_SOMA_NM);
+  if (!stillWanted()) return 0;
+  const src = await strokeSource(style);
+  const mark = newMarkId();
+  const what = `${style.label}, beyond: cell ${a.root}`;
+  if (mecKindOfLayer(style.layer)) {
+    let k = 0;
+    for (const [p, q] of segments) for (const d of dotsAlong([p, q], MESH_DOT_NM)) {
+      src.add({ id: `${mark}_${k++}`, type: POINT, point: Float32Array.from([0, 1, 2].map(i => d[i] / (scalesNm[i] || 1))), properties: [], description: what }, true).dispose();
+    }
+  } else addStroke(src, mark, segments, scalesNm, what);
+  setLatestMark(mark);
+  if (somaSide) rememberSoma(somaSide, scalesNm);
+  return segments.length;
+}
+
+async function meshToSoma(a: Pick, style: HighlightStyle, somaSide: Pick | undefined, stillWanted: () => boolean): Promise<number> {
+  const viewer = viewerOf();
+  const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
+  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+  const { soma, somaDist } = meshSomaOf(a, somaSide, toNm);
+  const ptsNm = meshPath(a.root, toNm(a.global), soma, MESH_SOMA_NM);
+  if (!stillWanted()) return 0;
+  const src = await strokeSource(style);
+  const mark = newMarkId();
+  const what = `${style.label}, to soma: cell ${a.root}`;
+  if (mecKindOfLayer(style.layer)) {
+    dotsAlong(ptsNm, MESH_DOT_NM).forEach((p, k) => src.add({ id: `${mark}_${k}`, type: POINT,
+      point: Float32Array.from([0, 1, 2].map(i => p[i] / (scalesNm[i] || 1))), properties: [], description: what }, true).dispose());
+  } else {
+    addStroke(src, mark, ptsNm.slice(1).map((q, i) => [ptsNm[i], q] as [number[], number[]]), scalesNm, what);
+    const r = Math.min(MESH_SOMA_FILL_MAX_NM, Math.max(MESH_SOMA_FILL_MIN_NM, somaDist + 2500));
+    addSomaBlocks(src, mark, [[soma[0] - r, soma[1] - r, soma[2] - r, soma[0] + r, soma[1] + r, soma[2] + r]], scalesNm);
+  }
+  setLatestMark(mark);
+  if (somaSide) rememberSoma(somaSide, scalesNm);
+  return ptsNm.length;
+}
+/** A soma point may lie this far inside the soma from its surface mesh. */
+const MESH_SOMA_NM = 15000;
+/** The soma block's half width: the soma surface's distance from the soma
+ *  point plus a little, within these. */
+const MESH_SOMA_FILL_MIN_NM = 5000;
+const MESH_SOMA_FILL_MAX_NM = 12000;
 
 // ── The lab's MEC marks (Ames 2026-10-24) ────────────────────────────────
 // On an MEC cell the lab asks for an AIS, and a True End, Can't Fix or Hits
@@ -924,7 +1038,10 @@ export async function addAxonHighlight(root: string, stillWanted: () => boolean 
   const layer = currentSegLayer()?.layer;
   if (!(layer instanceof SegmentationUserLayer)) throw new Error('No segmentation layer is open.');
   const scalesNm: number[] = Array.from(viewer.coordinateSpace.value.scales as Float64Array).map(x => x / 1e-9);
-  refuseTrace();
+  if (traceOffReason()) {
+    if (!meshTraceOn()) refuseTrace();
+    return meshAxon(root, scalesNm, stillWanted);
+  }
   const graph = await branchGraphOf(layer, root);
   if (!stillWanted()) return 0;
   const { from, ref, aisNm } = axonOf(root, graph, scalesNm);
@@ -936,6 +1053,35 @@ export async function addAxonHighlight(root: string, stillWanted: () => boolean 
   setLatestMark(mark);
   return pieces;
 }
+
+/** The axon along the cell's 3D mesh, where the server can't trace (MEC):
+ *  everything beyond the AIS mark, away from the soma. */
+async function meshAxon(root: string, scalesNm: number[], stillWanted: () => boolean): Promise<number> {
+  const toNm = (g: ArrayLike<number>) => [0, 1, 2].map(i => g[i] * (scalesNm[i] || 1));
+  const ais = aisPointNm(scalesNm);
+  if (!ais) throw new Error('Mark the AIS first: the axon is everything beyond it.');
+  let soma: number[] | undefined, somaDist = Infinity;
+  for (const p of knownSomas(root).map(toNm)) { const d = meshDistance(root, p); if (d < somaDist) { somaDist = d; soma = p; } }
+  if (!soma || somaDist > MESH_SOMA_NM) {
+    throw new Error("Pyr doesn't know where this cell's soma is. Open the cell from the Cell Library, or mark the soma first.");
+  }
+  if (meshDistance(root, ais) > AIS_MESH_NM) throw new Error("The AIS mark isn't on this cell's loaded 3D mesh. Mark the AIS on the cell you are working on, or show the whole cell in 3D and try again.");
+  let segments: [number[], number[]][];
+  // The AIS sits just off the soma, so only a mark inside the soma itself is refused.
+  try { segments = meshBeyond(root, ais, soma, MESH_SOMA_NM, 0); }
+  catch (e: any) {
+    if (/on the soma/.test(String(e?.message))) throw new Error('The AIS mark is on the soma itself. Put it where the axon leaves the cell.');
+    if (/touches another part/.test(String(e?.message))) throw new Error("Near the AIS mark the axon touches another part of the cell, so Pyr can't tell which way is away from the soma. Move the AIS a little farther along the axon.");
+    throw e;
+  }
+  if (!stillWanted()) return 0;
+  const src = await strokeSource({ key: 'axon', label: AXON_LAYER, layer: AXON_LAYER, color: MEC_AIS.color });
+  const mark = newMarkId();
+  addStroke(src, mark, segments, scalesNm, `Axon, beyond the AIS: cell ${root}`);
+  setLatestMark(mark);
+  return segments.length;
+}
+const AIS_MESH_NM = 4000;
 
 /**
  * Hits Edge, found for the player: the branch ends that run into the edge of
@@ -1274,7 +1420,10 @@ export function clearHighlights() {
 // colors each way. A color never changed uses the settings from before this,
 // which were one for all. In this browser.
 export type HighlightClickMode = 'two' | 'chain' | 'one' | 'point';
-interface ColorSettings { mode?: HighlightClickMode; reachNm?: number; spotUm?: number; points?: boolean }
+/** What One click does (Ames 2026-12-08: To soma and Beyond "under one click
+ *  with a toggle"): color around the click, back to the soma, or beyond it. */
+export type OneClickWay = 'around' | 'toward' | 'away';
+interface ColorSettings { mode?: HighlightClickMode; oneWay?: OneClickWay; reachNm?: number; spotUm?: number; points?: boolean }
 const BY_COLOR_KEY = 'nge_highlight_by_color';
 let byColor: Record<string, ColorSettings> | null = null;
 /** Set while a tutorial teaches Highlight: every color starts plain, so the
@@ -1310,10 +1459,16 @@ export function highlightPointOn(): boolean {
 export function clickModeOf(key: string): HighlightClickMode {
   const m = colorSettings()[key]?.mode;
   if (m === 'two' || m === 'chain' || m === 'one' || m === 'point') return m;
+  if ((m as string) === 'soma' || (m as string) === 'beyond') return 'one';   // a test build's Click choices
   if (lesson) return 'two';
   return oneClickHighlight() ? 'one' : chainHighlight() ? 'chain' : 'two';
 }
 export function setClickModeOf(key: string, mode: HighlightClickMode) { saveColorSetting(key, { mode }); }
+export function oneWayOf(key: string): OneClickWay {
+  const w = colorSettings()[key]?.oneWay;
+  return w === 'toward' || w === 'away' ? w : 'around';
+}
+export function setOneWayOf(key: string, oneWay: OneClickWay) { saveColorSetting(key, { oneWay }); }
 /** How far from the path this color's tint reaches, in nanometres. */
 export function reachNmOf(key: string): number {
   const v = Number(colorSettings()[key]?.reachNm);

@@ -152,6 +152,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
     await page.waitForFunction(() => /G2278/.test((document.querySelector('.nge-aq') || {}).innerText || ''), null, { timeout: 10000 });
     check('the second quest lists its cells under its own name', (await page.textContent('.nge-aq-title')) === 'Cilia Quest 2');
     await shot('1-list');
+    check('the tab says the first 10 quests are sent for expert review', await page.locator('[data-nge-first-ten]').first().innerText().then(t => /first 10 quests are sent for expert review/.test(t) && /only your first 10 are reviewed/.test(t)).catch(() => false));
     await page.click('.nge-aq-info:has-text("Instructions")'); await page.waitForSelector('.nge-qi');
     check('the Instructions are this quest\'s own', /How to do a Cilia Quest 2/i.test(await page.textContent('.nge-qi')) && /Predicted centrioles/.test(await page.textContent('.nge-qi')));
     {

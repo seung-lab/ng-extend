@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import QuestInstructions from './QuestInstructions.vue';
+import { fragmentFocus, setFragmentFocus, BK_TITLE, type FragmentFocus } from '../util/fragment_focus';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
 import { inProgress, activityVersion } from '../util/cell_activity';
@@ -69,7 +70,7 @@ import { mecKindOfLayer } from '../util/mec_marks';
 import { buildState } from '../hunt_build';
 import { openInNewTab } from '../util/new_tab';
 import { cellLinkHref as cellHref, spotLinkHref as spotHref } from '../util/cell_link';
-import { datasetLocked, findDatasetBySegName, findDatasetByCanonical, switchToDataset, canonicalDataset, segLayerName, currentSegLayerName, currentSegLayer, currentCellTypes, currentDatasetTag, cellTypeLabel, datasetDisplayName, datasetAbbrev, DATASETS, DATASET_GROUPS, SPECIES_ICONS, type DatasetEntry } from '../datasets';
+import { datasetLocked, findDatasetBySegName, findDatasetByCanonical, switchToDataset, canonicalDataset, segLayerName, currentSegLayerName, currentSegLayer, onTrainingCopy, currentCellTypes, currentDatasetTag, cellTypeLabel, datasetDisplayName, datasetAbbrev, DATASETS, DATASET_GROUPS, SPECIES_ICONS, type DatasetEntry } from '../datasets';
 import { CONNECTOME_QUEST_RESOURCES } from '../data/connectome-quest';
 import scytheIcon from '../../static/tags/scythe-icon.png';
 import { scoutPinSvg } from '../data/toolbar-icons';
@@ -940,7 +941,7 @@ async function saveClaimView(cell: CellRow) {
   if (!cell.taskId || savingView.value) return;
   // Only the cell's own dataset is saved as its view: a save made while
   // another dataset was on screen (during a switch) sent Play there later.
-  if (cell.dataset && canonicalDataset(cell.dataset) !== canonicalDataset(currentDatasetTag())) {
+  if (cell.dataset && (canonicalDataset(cell.dataset) !== canonicalDataset(currentDatasetTag()) || (onTrainingCopy() && canonicalDataset(cell.dataset) === 'pinky_nf_v2'))) {
     console.warn('[cell library] not saving claim', cell.taskId, 'view: on', currentDatasetTag(), 'not', cell.dataset);
     return;
   }
@@ -1005,6 +1006,9 @@ onBeforeUnmount(() => { if (firstSaveTimer) clearTimeout(firstSaveTimer); });
 
 /** Is any of this cell's IDs showing? */
 function claimInView(cell: CellRow): boolean {
+  // The Tutorial's training copy of the Sandbox never shows a Sandbox claim:
+  // its IDs only look like the Sandbox's (Ames 2026-12-08).
+  if (onTrainingCopy() && canonicalDataset(cell.dataset) === 'pinky_nf_v2') return false;
   try {
     const shown = new Set<string>();
     for (const id of currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments ?? []) shown.add(String(id));
@@ -1084,8 +1088,10 @@ async function checkSavedViewShowsClaim(cell: CellRow) {
   try { await backend.refreshLaterRoots(); } catch { /* lookup failed */ }
   if (!stillHere() || (currentSegLayer()?.layer && claimInView(cell))) return;
   const here = canonicalDataset(currentSegLayerName());
-  const wrongDataset = !!cell.dataset && !!here && here !== canonicalDataset(cell.dataset)
-    && DATASETS.some(ds => canonicalDataset(segLayerName(ds)) === here);
+  // A view saved on the Tutorial's training copy is not the Sandbox either.
+  const wrongDataset = (onTrainingCopy() && canonicalDataset(cell.dataset) === 'pinky_nf_v2')
+    || (!!cell.dataset && !!here && here !== canonicalDataset(cell.dataset)
+    && DATASETS.some(ds => canonicalDataset(segLayerName(ds)) === here));
   console.warn('[cell-library] the saved view of claim', cell.taskId, wrongDataset ? `is of ${here}` : 'does not show it', '- opening the cell');
   const link = taskById.value.get(cell.taskId as number)?.working_link;
   if (wrongDataset) {
@@ -2470,7 +2476,8 @@ function datasetHeading(raw: string | undefined | null): string {
  */
 async function ensureDataset(raw: string | undefined | null, forJump = true): Promise<boolean> {
   activeDataset.value = getCurrentDatasetName() || activeDataset.value;
-  if (!raw || canonicalDataset(raw) === canonicalDataset(activeDataset.value)) return true;
+  // The Tutorial's training copy is "Sandbox" by name only: switch to the real one.
+  if (!raw || (canonicalDataset(raw) === canonicalDataset(activeDataset.value) && !(onTrainingCopy() && canonicalDataset(raw) === 'pinky_nf_v2'))) return true;
   const target = datasetEntryFor(raw);
   if (!target) return false;
   const ok = await switchToDataset(target, {forJump});
@@ -2664,6 +2671,8 @@ watch(() => orphansHere.value && filter.value === 'mine', on => { if (on) void r
 // Off Retina (or the live game) there is no Lost Fragments tab to stay on.
 watch(orphansHere, here => { if (!here && filter.value === 'orphans') filter.value = 'mine'; });
 const orphanTitle = orphanName().title;
+/** Lost Fragments or B/K Dendrites in front (util/fragment_focus.ts). */
+function openFragmentsTab(g: FragmentFocus) { setFragmentFocus(g); filter.value = 'orphans'; }
 /** The lab's fragments still to do (toknow #610: it showed the first sample
  *  list's 151). Asked once when the tab is here; the tab keeps it current. */
 const orphanCount = computed(() => fragmentsToDo.value == null ? '' : fragmentsToDo.value.toLocaleString());
@@ -3894,7 +3903,7 @@ const slimMinWidth = computed(() => SLIM_MIN_WIDTH + (play.on ? 60 : 0));
 /** The tab you are on, by the name its button shows: the folded header. */
 const currentTabName = computed(() => {
   const f = filter.value;
-  if (f === 'orphans') return orphanTitle;
+  if (f === 'orphans') return fragmentFocus.group === 'bk' ? BK_TITLE : orphanTitle;
   if (f === 'available') return availableLabel.value;
   if (f === 'hunt') return 'Hunt';
   if (f === 'giants') return 'Super Quests';
@@ -4125,9 +4134,14 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                       title="One example cell of each retinal type, to turn in 3D, alone or all together">
                 Meet the cells <b>{{ CAST.length }}</b>
               </button>
-              <button v-if="orphansHere" :class="{ active: filter === 'orphans', 'nge-cl-orphans-tab': true }" @click="filter = 'orphans'"
+              <button v-if="orphansHere" :class="{ active: filter === 'orphans' && fragmentFocus.group !== 'bk', 'nge-cl-orphans-tab': true }" @click="openFragmentsTab('')"
                       title="Lost Fragments: pieces of the retina nobody has traced yet. Tidy one up and record what it is (test site preview)">
                 {{ orphanTitle }} <b v-if="orphanCount" title="Still to do">{{ orphanCount }}</b>
+              </button>
+              <!-- B/K Dendrites (Ames 2026-12-09): its own tab, the Lost Fragments tab with B/K in front. -->
+              <button v-if="orphansHere" :class="{ active: filter === 'orphans' && fragmentFocus.group === 'bk', 'nge-cl-orphans-tab': true, 'nge-cl-bk-tab': true }" @click="openFragmentsTab('bk')"
+                      title="B/K Dendrites: Lost Fragments a researcher picked because they may be pieces of giant amacrine cells">
+                {{ BK_TITLE }} <b v-if="fragmentFocus.bkOpen" title="Still to do">{{ fragmentFocus.bkOpen }}</b>
               </button>
               <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->
               <button v-if="castHere && raceShown" class="nge-cl-race-tab" @click="openRace"

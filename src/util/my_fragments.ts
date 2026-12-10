@@ -24,7 +24,10 @@ export interface FragmentDraft {
   /** The split cells box open, even with none added yet (report 639). */
   piecesOpen?: boolean;
   nucId?: string; noNucleus?: boolean;
+  /** B/K Dendrites: "Does it look like a long, straight dendrite?" */
+  bkStraight?: BkStraight;
 }
+export type BkStraight = '' | 'yes' | 'no' | 'unsure';
 export interface FragmentPiece { root: string; pt: [number, number, number]; cellType: string; cellTypeCustom: string }
 /** Like a claimed cell (Ames 2026-11-21): anchor is a supervoxel inside the
  *  fragment where the lab listed it, root its current ID. */

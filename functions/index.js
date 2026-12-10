@@ -3068,7 +3068,7 @@ async function mirrorQuestRows(sb,quest,rows) {
   } catch(e) { console.warn("[ewSheetSync] quest copy not saved",String(e&&e.message||e).slice(0,200)); }
 }
 exports.ewSheetSync = onRequest(
- {region:"us-central1",serviceAccount:`eyewire-sheet-sync@${process.env.GCLOUD_PROJECT || JSON.parse(process.env.FIREBASE_CONFIG || "{}").projectId || "eyewire-ii-e4d52"}.iam.gserviceaccount.com`,secrets:[ewServiceKey],cors:EW_ORIGINS,invoker:"public",maxInstances:1,concurrency:1,timeoutSeconds:90},
+ {region:"us-central1",serviceAccount:`eyewire-sheet-sync@${process.env.GCLOUD_PROJECT || JSON.parse(process.env.FIREBASE_CONFIG || "{}").projectId || "eyewire-ii-e4d52"}.iam.gserviceaccount.com`,secrets:[ewServiceKey,slackBotToken],cors:EW_ORIGINS,invoker:"public",maxInstances:1,concurrency:1,timeoutSeconds:90},
  async(req,res)=>{
   res.set("Cache-Control","no-store");
   if(req.method!=="POST") return res.status(405).json({error:"POST only"});
@@ -3166,8 +3166,16 @@ exports.ewSheetSync = onRequest(
     // The sheet knows a row's owner by name alone, so the name has to be this
     // player's and nobody else's (name-owner.js; security review 2026-11-13).
     { const {ownsName,SHARED_NAME}=require('./name-owner'); if(!(await ownsName(sb,me))) throw ewErr(409,SHARED_NAME); }
-    const done=await syncQuest(input,me,admin.applicationDefault());
+    const {newPlayer,...done}=await syncQuest(input,me,admin.applicationDefault());
     questMirrorAt[input.quest]=0;  // the next list copies this write
+    // A new player's Cilia Quest 2 goes to Celia's bell at once (Ames
+    // 2026-12-08: "so they don't have to wait a day"). Never fails the submit.
+    if(newPlayer && input.action==='quest_submit' && input.quest==='retina_cilia_v2') {
+      // Slack too, in the team's feedback channel, with Celia tagged.
+      const slack=async text=>{ const r=await slackPost(slackBotToken.value().trim(),"chat.postMessage",{channel:REVIEW_CHANNEL_ID,text,unfurl_links:false}); if(!r||!r.ok) throw new Error('Slack: '+(r&&r.error||'no answer')); };
+      try { await require('./quest-review').notifyNewSubmit({sb,input,me,slack}); }
+      catch(e) { console.warn("[ewSheetSync] new player note",String(e&&e.message||e).slice(0,200)); }
+    }
     // A submit is what moves the Quests leaderboard, which reads only the
     // copy (Ames 2026-11-06), so the copy takes it now, not at the next list.
     if(input.action==='quest_submit') {
@@ -3353,7 +3361,9 @@ exports.ewQuestReview = onRequest(
       if (!(await rateLimit({ ip: who.email }, true, action === "get" || action === "canEdit" ? "read:quests" : "write:sheets")).ok) throw ewErr(429, "Please wait a moment, then try again.");
       if (action === "check") {
         if (!isAdmin) throw ewErr(403, "Admins only");
-        const out = await review.check({ api, sb, only: args.segmentId ? String(args.segmentId) : "", dryRun: !!args.dryRun });
+        // `quest` names one quest; without it, the first Cilia Quest (as before).
+        if (args.quest != null && !review.REVIEW_QUESTS.includes(String(args.quest))) throw ewErr(400, "There is no such quest.");
+        const out = await review.check({ api, sb, only: args.segmentId ? String(args.segmentId) : "", dryRun: !!args.dryRun, ...(args.quest ? { questKey: String(args.quest) } : {}) });
         console.info("[ewQuestReview] check by", who.email, JSON.stringify(out.results.map(r => ({ row: r.row, sent: r.sent, why: r.why }))));
         return res.json({ ok: true, ...out });
       }
@@ -3371,7 +3381,8 @@ exports.ewQuestReview = onRequest(
       }
       if (action === "digest") {
         if (!isAdmin) throw ewErr(403, "Admins only");
-        const out = await review.digest({ api, sb, dryRun: !!args.dryRun, ...(args.toMe ? { to: [{ id: me.id, name: me.display_name || "you" }] } : {}) });
+        if (args.quest != null && !review.REVIEW_QUESTS.includes(String(args.quest))) throw ewErr(400, "There is no such quest.");
+        const out = await review.digest({ api, sb, dryRun: !!args.dryRun, ...(args.quest ? { questKey: String(args.quest) } : {}), ...(args.toMe ? { to: [{ id: me.id, name: me.display_name || "you" }] } : {}) });
         return res.json({ ok: true, ...out });
       }
       // A review is found by the row's Annotator Name: see name-owner.js.
@@ -3464,8 +3475,15 @@ exports.ewUsersSheet = onSchedule(
 exports.ewQuestReviewCheck = onSchedule(
   { schedule: "0 8-21 * * *", timeZone: "America/New_York", region: "us-central1", serviceAccount: EW_SHEET_IDENTITY, secrets: [ewServiceKey], timeoutSeconds: 300, retryCount: 0 },
   async () => {
-    const out = await require("./quest-review").check({ api: ewSheetsApi(), sb: ewSb(ewServiceKey.value().trim()) });
-    console.info("[ewQuestReviewCheck]", JSON.stringify({ checked: out.checked, results: out.results.map(r => ({ row: r.row, index: r.index, sent: r.sent, why: r.why })) }));
+    // Each Cilia Quest's sheet in turn (Cilia Quest 2 since 2026-12-08); one
+    // sheet that cannot be read does not stop the other.
+    const qr = require("./quest-review"), io = { api: ewSheetsApi(), sb: ewSb(ewServiceKey.value().trim()) };
+    for (const questKey of qr.REVIEW_QUESTS) {
+      try {
+        const out = await qr.check({ ...io, questKey });
+        console.info("[ewQuestReviewCheck]", questKey, JSON.stringify({ checked: out.checked, results: out.results.map(r => ({ row: r.row, index: r.index, sent: r.sent, why: r.why })) }));
+      } catch (e) { console.warn("[ewQuestReviewCheck]", questKey, String(e && e.message || e).slice(0, 200)); }
+    }
   }
 );
 // The reviewers' morning note (Celia 2026-11-06): once a day at 8 Eastern,
@@ -3476,8 +3494,10 @@ exports.ewQuestReviewDigest = onSchedule(
   { schedule: "0 8 * * *", timeZone: "America/New_York", region: "us-central1", serviceAccount: EW_SHEET_IDENTITY, secrets: [ewServiceKey], timeoutSeconds: 120, retryCount: 0 },
   async () => {
     const qr = require("./quest-review"), io = { api: ewSheetsApi(), sb: ewSb(ewServiceKey.value().trim()) };
-    const out = await qr.digest(io);
-    console.info("[ewQuestReviewDigest]", JSON.stringify(out));
+    for (const questKey of qr.REVIEW_QUESTS) {
+      try { console.info("[ewQuestReviewDigest]", questKey, JSON.stringify(await qr.digest({ ...io, questKey }))); }
+      catch (e) { console.warn("[ewQuestReviewDigest]", questKey, String(e && e.message || e).slice(0, 200)); }
+    }
     // And Ames, once, when the sheet's worked rows near what Pyr reads.
     try { console.info("[ewQuestReviewDigest] rows", JSON.stringify(await qr.rowsReminder(io))); }
     catch (e) { console.warn("[ewQuestReviewDigest] rows check failed", String(e && e.message || e).slice(0, 200)); }

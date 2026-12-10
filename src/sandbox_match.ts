@@ -21,7 +21,7 @@ import { fullViewUrl } from './util/local_view';
 import { exitGrapheneTool, activeGrapheneToolKind, activateGrapheneTool } from './widgets/graphene_tool_utils';
 import { highlightStyles, saveHighlightStyles, MAX_HIGHLIGHT_STYLES } from './util/highlight';
 import { secureWrite } from './secure_write';
-import { canonicalDataset, currentDatasetTag, currentSegLayer } from './datasets';
+import { canonicalDataset, currentDatasetTag, currentSegLayer, onTrainingCopy } from './datasets';
 import { Uint64 } from 'neuroglancer/util/uint64';
 import { makeLayer } from 'neuroglancer/layer';
 import { reactive, createApp, type App as VueApp } from 'vue';
@@ -90,7 +90,7 @@ function isPlaying(): boolean {
 function onSandbox(): boolean {
   // Only while playing (Ames 2026-11-13: "it should appear after I'm already
   // playing"): before that the Play button is the way in.
-  return !!deps && deps.signedIn() && isPlaying() && canonicalDataset(currentDatasetTag()) === 'pinky_nf_v2';
+  return !!deps && deps.signedIn() && isPlaying() && canonicalDataset(currentDatasetTag()) === 'pinky_nf_v2' && !onTrainingCopy();
 }
 /** The Standby line and its button: Play when not playing, else back to the
  *  cell in hand. Both press the game's own Play controls. */
@@ -277,7 +277,8 @@ function noteResult(taskId: number, r: MatchResult) {
 /** The Sandbox claim whose cell is on screen now, or null. */
 function claimOnScreen(): number | null {
   if (!deps || !deps.signedIn()) return null;
-  if (canonicalDataset(currentDatasetTag()) !== 'pinky_nf_v2') return null;
+  // Not on the Tutorial's training copy: its IDs are not the Sandbox's.
+  if (canonicalDataset(currentDatasetTag()) !== 'pinky_nf_v2' || onTrainingCopy()) return null;
   const mine = deps.claims().filter(c => canonicalDataset(c.dataset) === 'pinky_nf_v2');
   if (!mine.length) return null;
   const ml = currentSegLayer();
@@ -1655,6 +1656,7 @@ function showHintPiece(p: HintPiece) {
         if (colors) setStatedColor(colors, seg, GOLD_PACKED);
         group.visibleSegments.add(seg);
         hintShown = { root: p.root, wasVisible: was };
+        keepLeftovers();
       }
     } catch (e) { console.debug('[cell-match] hint piece', e); }
   }
@@ -2130,7 +2132,7 @@ export function sandboxAccuracy(userId?: string | null): Promise<Mine | null> {
 }
 /** The Sandbox is the dataset on screen. */
 export function sandboxOnScreen(): boolean {
-  try { return canonicalDataset(currentDatasetTag()) === 'pinky_nf_v2'; } catch { return false; }
+  try { return canonicalDataset(currentDatasetTag()) === 'pinky_nf_v2' && !onTrainingCopy(); } catch { return false; }
 }
 let mineInfo: Mine | null = null;
 let mineAt = 0;
@@ -2358,11 +2360,13 @@ function tintCellBlue(root: string | undefined | null) {
     const had = !!colors.get(seg, prev);
     setStatedColor(colors, seg, CELL_BLUE_PACKED);
     cellTint = { root, had, prev };
+    keepLeftovers();
   } catch (e) { console.debug('[cell-match] cell tint', e); }
 }
 function untintCell() {
   const t = cellTint;
   cellTint = null;
+  keepLeftovers();
   if (!t) return;
   try {
     const colors = segColors();
@@ -2373,6 +2377,36 @@ function untintCell() {
   } catch (e) { console.debug('[cell-match] cell untint', e); }
 }
 let hintShown: { root: string; wasVisible: boolean } | null = null;
+/** The gold piece and the blue tint live in the player's own layer, which the
+ *  address keeps: after a reload in the middle of a hint they stayed for good,
+ *  with the Hint spot pin (Ames 2026-12-08: extra segments in the Training Sim).
+ *  So this tab remembers them, and the next page takes them away. */
+const HINT_LEFT_KEY = 'nge-cm-hint-left';
+function keepLeftovers() {
+  try {
+    if (!hintShown && !cellTint) { sessionStorage.removeItem(HINT_LEFT_KEY); return; }
+    sessionStorage.setItem(HINT_LEFT_KEY, JSON.stringify({ hint: hintShown, tint: cellTint ? { root: cellTint.root, had: cellTint.had, prev: cellTint.prev.toString() } : null }));
+  } catch { /* private window */ }
+}
+function clearLeftovers() {
+  let left: any = null;
+  try { left = JSON.parse(sessionStorage.getItem(HINT_LEFT_KEY) || 'null'); } catch { /* none */ }
+  const v = (window as any).viewer;
+  const hasPin = (v?.layerManager?.managedLayers ?? []).some((ml: any) => ml.name === HINT_PIN_LAYER || ml.name === HINT_SEG_LAYER);
+  if (!left && !hasPin) return true;
+  if (!segColors()) return false;
+  try {
+    if (left?.hint && !hintShown) hintShown = left.hint;
+    if (left?.tint && !cellTint) cellTint = { root: left.tint.root, had: left.tint.had, prev: Uint64.parseString(left.tint.prev) };
+  } catch { /* a bad record */ }
+  removeHintLayers();
+  untintCell();
+  return true;
+}
+{
+  let tries = 0;
+  const t = window.setInterval(() => { if (clearLeftovers() || ++tries > 40) window.clearInterval(t); }, 500);
+}
 function removeHintLayers() {
   if (!reviewing) untintCell();
   // The gold piece leaves the player's layer again, unless it was there before
@@ -2386,6 +2420,7 @@ function removeHintLayers() {
       if (!hintShown.wasVisible) layer?.displayState?.segmentationGroupState?.value?.visibleSegments.delete(seg);
     } catch { /* gone */ }
     hintShown = null;
+    keepLeftovers();
   }
   const v = (window as any).viewer;
   for (const ml of [...(v?.layerManager?.managedLayers ?? [])]) {

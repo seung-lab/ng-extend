@@ -16,7 +16,7 @@ import type { BranchWay } from '../util/branch_tree';
 import { runPanelTrace, runParticleBurst, runPanelLap } from '../util/holo_trace';
 import { pointParticlesOn } from '../util/point_particles';
 import HighlightHelp from './HighlightHelp.vue';
-import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, clickPointsOf, setClickPointsOf, addClickPoints, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, teamHighlightOn, highlightPointOn, type Pick, type HighlightStyle } from '../util/highlight';
+import { highlightStyles, saveHighlightStyles, applyStyleColor, highlightNameTaken, MAX_HIGHLIGHT_STYLES, pickUnderMouse, addHighlight, addBranchHighlight, NeedsSomaSide, listHighlights, undoHighlight, handPointsToUndo, clearHighlights, clickModeOf, setClickModeOf, oneWayOf, setOneWayOf, type OneClickWay, reachNmOf, setReachNmOf, spotUmOf, setSpotUmOf, isDimmed, setDimmedOf, addPlainPoint, clickPointsOf, setClickPointsOf, addClickPoints, type HighlightClickMode, highlightsShown, setHighlightsShown, onLayersChanged, showStartMarker, showEndMarker, clearStartMarker, clearLatestHighlight, mecStyles, traceOffReason, addLabMark, addHighlightSpot, addHighlightAround, showChainPoint, showChainLine, removeChainGuide, latestHighlightMark, removeHighlightMark, sharedLabPick, confirmSomaAtStart, goToStart, addAxonHighlight, addEdgeMarks, workingRoot, teamHighlightOn, highlightPointOn, type Pick, type HighlightStyle } from '../util/highlight';
 import { meshTraceOn } from '../util/mesh_path';
 import { MEC_KINDS, isMec, mecCounts, somaXyz, startXyz, mecKindOfLayer, layerKey } from '../util/mec_marks';
 
@@ -113,8 +113,10 @@ const labCounts = ref<Record<string, number>>(mecCounts());
 const hintOf = (key: string) => MEC_KINDS.find(k => k.key === key)?.hint ?? '';
 /** The cell clicked last: the one Color the axon and Find ends work on. */
 const lastRoot = ref<string | null>(null);
-if (mec.value) styleKey.value = sharedLabPick.value
-  || (!labCounts.value['mec:soma'] ? 'mec:soma' : !labCounts.value['mec:ais'] ? 'mec:ais' : 'mec:end');
+// On MEC the box opens on a highlight color, picked and in sight (Ames
+// 2026-12-08: "When highlight opens, it should automatically have a color
+// selected"), unless a lab mark was picked in the Cell Library.
+if (mec.value && sharedLabPick.value) styleKey.value = sharedLabPick.value;
 /** Where the soma mark is, for the hint under the chips. */
 const somaAt = ref<number[] | null>(somaXyz());
 /** The cell's starting point (the nucleus), when the Cell Library knows it. */
@@ -233,6 +235,8 @@ const slimStep = computed(() => {
   if (labOn.value && !pointOn.value && !messageBad.value && !message.value) return `${isTouchRef.value ? 'Tap' : 'Ctrl + click'}: ${styleOf().label}`;
   if (pointOn.value && !message.value) return `${clickWord.value}: a point`;
   if (first.value && chainOn.value) return chainPending.value ? `Next point (${chainPending.value} tracing)` : 'Next point, or Done';
+  if (somaMode.value && !first.value && !chainPending.value && !message.value) return `${clickWord.value}: to soma`;
+  if (beyondMode.value && !first.value && !chainPending.value && !message.value) return `${clickWord.value}: beyond`;
   if (first.value) return 'Now the end';
   if (chainPending.value) return `${chainPending.value} tracing`;
   if (message.value === 'Highlight complete') return stat.value ? `Done, ${stat.value}` : 'Done';
@@ -345,9 +349,25 @@ function useClickMode(m: ClickMode) {
   if (clickMode.value === 'chain' && chainPts.value.length) endChain();
   clickMode.value = m;
   if (first.value && !busy.value) { first.value = null; branchWay.value = null; clearStartMarker(); }
+  // A message about the old way to click goes with it ("Start placed" stayed
+  // on under To soma, Ames 2026-12-08).
+  if (!busy.value && !messageBad.value) say('');
 }
 const CLICK_MODES: ClickMode[] = ['two', 'chain', 'one', 'point'];
 const CLICK_NAMES: Record<ClickMode, string> = { two: 'Two points', chain: 'Chain', one: 'One click', point: 'Point' };
+// What One click does (Ames 2026-12-08: "under one click with a toggle"):
+// the branch around the click, the way back to the soma, or all beyond it.
+const oneWay = ref<OneClickWay>(oneWayOf(styleKey.value));
+function setOneWay(w: OneClickWay) { oneWay.value = w; setOneWayOf(styleKey.value, w); if (!busy.value && !messageBad.value) say(''); }
+const ONE_WAYS: OneClickWay[] = ['around', 'toward', 'away'];
+const ONE_WAY_NAMES: Record<OneClickWay, string> = { around: 'Around', toward: 'To soma', away: 'Beyond' };
+function oneWayTip(w: OneClickWay): string {
+  const c = clickWord.value;
+  if (w === 'around') return meshTrace.value && mecClicks.value ? `${c} to mark a spot in the color.` : `${c} once: the branch around it is colored, as far as Spread each way.`;
+  if (w === 'toward') return `${c} once: the cell is colored from there back to the soma, and the soma too.${meshTrace.value && mecClicks.value ? ' Worked out from the 3D mesh.' : ''}`;
+  return `${c} once: everything past that spot, away from the soma, is colored.${meshTrace.value && mecClicks.value ? ' Worked out from the 3D mesh.' : ''}`;
+}
+function stepOneWay(d: number) { const i = ONE_WAYS.indexOf(oneWay.value); setOneWay(ONE_WAYS[Math.max(0, Math.min(2, i + d))]); }
 function stepClickMode(d: number) {
   const modes = clickModes.value, i = modes.indexOf(shownMode.value);
   setClickMode(modes[Math.max(0, Math.min(modes.length - 1, i + d))]);
@@ -366,6 +386,7 @@ function useColorSettings() {
   spotUm.value = spotUmOf(k);
   dimmed.value = isDimmed(k);
   withPoints.value = clickPointsOf(k);
+  oneWay.value = oneWayOf(k);
 }
 watch(styleKey, useColorSettings);
 // A tutorial on Highlight starting or ending (setHighlightLesson).
@@ -437,15 +458,23 @@ const shownMode = computed<ClickMode>(() => (clickModes.value.includes(clickMode
 const pointOn = computed(() => clickMode.value === 'point' && clickModes.value.includes('point') && (!labOn.value || mecClicks.value) && !picked().lab);
 /** On MEC with the mesh path, One click is still a spot: spreading along the
  *  branch needs the server. */
-const meshSpot = computed(() => meshTrace.value && mecClicks.value && shownMode.value === 'one');
+const meshSpot = computed(() => meshTrace.value && mecClicks.value && shownMode.value === 'one' && oneWay.value === 'around');
+/** One click's switch shows: not for lab marks, nor where nothing can trace. */
+const oneWayShown = computed(() => shownMode.value === 'one' && !labOn.value && !picked().lab && (!noTrace.value || meshTrace.value));
+/** To soma is the Click: one click colors back to the soma. */
+const somaMode = computed(() => oneWayShown.value && oneWay.value === 'toward');
+/** One click, Beyond: everything past the click, away from the soma. */
+const beyondMode = computed(() => oneWayShown.value && oneWay.value === 'away');
+const clickGrid = computed(() => (mecClicks.value ? { gridTemplateColumns: 'repeat(2, 1fr)' } : undefined));
 const clickWord = computed(() => (isTouchRef.value ? 'Tap' : 'Ctrl + click'));
 /** Each Click button says what it does (toknow, report 677). */
 function clickTip(m: ClickMode): string {
   const w = clickWord.value;
-  if (m === 'two') return `${w} where a stretch starts, then where it ends. The branch between them is colored.`;
-  if (m === 'chain') return `${w} point after point. Each one colors the branch back to the one before. Done or Esc ends it.`;
   if (m === 'two' && meshTrace.value) return `${w} where a stretch starts, then where it ends. Pyr follows the cell's 3D mesh between them, so show the cell in 3D first.`;
   if (m === 'chain' && meshTrace.value) return `${w} point after point, each colored back along the 3D mesh to the one before. Done or Esc ends it.`;
+  if (m === 'two') return `${w} where a stretch starts, then where it ends. The branch between them is colored.`;
+  if (m === 'chain') return `${w} point after point. Each one colors the branch back to the one before. Done or Esc ends it.`;
+  if (m === 'one' && meshTrace.value && mecClicks.value) return `${w} once. The switch below picks what it colors: a spot, the way to the soma, or all beyond.`;
   if (m === 'one' && mecClicks.value) return `${w} to mark a spot in the color. MEC can't trace along a cell yet, so it is a spot, not a stretch.`;
   if (m === 'one') return `${w} once: the branch around it is colored, as far as Spread each way.`;
   return `${w} to drop a plain point. The cell is not colored.`;
@@ -628,7 +657,7 @@ async function place(x: number, y: number) {
     catch (e: any) { say(e?.message || 'Could not place that point.', true); }
     return;
   }
-  if (!style.lab && oneClick.value && !first.value) {
+  if (!style.lab && oneClick.value && !first.value && !somaMode.value && !beyondMode.value) {
     const before = latestHighlightMark();
     if (await trace(wanted => addHighlightAround(pick, style, spotUm.value * 1000).then(n => (wanted() ? n : 0)), 'pieces')) addClickPoints(style, before, [pick]);
     return;
@@ -649,6 +678,13 @@ async function place(x: number, y: number) {
     return;
   }
   if (chainOn.value && !branchWay.value) { placeChain(pick); return; }
+  // To soma in one click: the click is the start, and To soma runs at once.
+  if ((somaMode.value || beyondMode.value) && !branchWay.value) {
+    first.value = pick;
+    try { showStartMarker(pick, style); } catch (e) { console.warn('[highlight] start marker failed:', e); }
+    await markBranch(somaMode.value ? 'toward' : 'away');
+    return;
+  }
   if (!first.value) {
     first.value = pick;
     try { showStartMarker(pick, styleOf()); } catch (e) { console.warn('[highlight] start marker failed:', e); }
@@ -797,7 +833,7 @@ function onKeyDown(e: KeyboardEvent) {
     hHeld.value = true;
   } else if (e.key === 'Escape' && first.value) {
     if (chainOn.value) endChain(); else cancelPick();
-  } else if ((e.key === 's' || e.key === 'S' || e.key === 'b' || e.key === 'B') && first.value && !busy.value && !branchWay.value && !labOn.value && !chainOn.value && !noTrace.value) {
+  } else if ((e.key === 's' || e.key === 'S' || e.key === 'b' || e.key === 'B') && first.value && !busy.value && !branchWay.value && !labOn.value && !chainOn.value && (!noTrace.value || meshTrace.value)) {
     // S for To soma, B for Beyond, while their buttons show (Ames 2026-11-13).
     // Only then: S and B keep their usual jobs the rest of the time.
     e.stopImmediatePropagation();
@@ -908,6 +944,11 @@ function onSelectedLayer() {
   if (!mec.value) return;
   const name = (window as any).viewer?.selectedLayer?.layer?.name;
   if (!name) return;
+  // Your Checked paints into the lab's Checked layer: that layer coming up
+  // (a chain's first click selects it) keeps your color, never swaps it for
+  // the lab's one click mark (Ames 2026-12-08: Chain went back to one point).
+  const mine = styles.value.find(x => x.key === styleKey.value);
+  if (mine && layerKey(mine.layer) === layerKey(name)) return;
   const lab = mecKindOfLayer(name);
   const s = lab ? allStyles.value.find(x => x.key === lab.key) : styles.value.find(x => x.layer === name);
   if (s && s.key !== styleKey.value) styleKey.value = s.key;
@@ -988,7 +1029,7 @@ onBeforeUnmount(() => {
                 title="Drop the start point you placed. Finished marks stay. (Esc)">Cancel</button>
         <button v-else-if="busy" class="nge-hl-btn nge-hl-btn--sm" type="button" @click="stopTracing"
                 title="Stop waiting for this path. Nothing is marked.">Stop</button>
-        <template v-if="first && !busy && !branchWay && !labOn && !chainOn && !noTrace">
+        <template v-if="first && !busy && !branchWay && !labOn && !chainOn && (!noTrace || meshTrace)">
           <button class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark the way from this point back to the soma. (S)" @click="markBranch('toward')">To soma</button>
           <button class="nge-hl-btn nge-hl-btn--sm" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
         </template>
@@ -1009,12 +1050,9 @@ onBeforeUnmount(() => {
         <HighlightHelp v-if="helpOpen" :touch="isTouchRef" :color="styleOf().color" @hide="helpOpen = false" />
         <button class="nge-hl-close" aria-label="Close" @click="emit('hide')">×</button>
       </div>
-      <p v-if="mec" class="nge-hl-how">
-        Pick a lab mark, then {{ isTouchRef ? 'tap' : 'Ctrl + click' }} the cell to drop it.
-        <template v-if="meshTrace">Or pick a highlight color and mark a stretch along the 3D mesh.</template>
-        <template v-else-if="noTrace">Or pick a highlight color to mark a spot.<br><span class="nge-hl-dim">{{ noTrace }}</span></template>
-        <template v-else>Or pick a highlight color and mark a checked stretch.</template>
-      </p>
+      <!-- One line (Ames 2026-12-08: "just be one line that says Control-click
+           to add points"), to keep the box small. -->
+      <p v-if="mec" class="nge-hl-how">{{ isTouchRef ? 'Tap' : 'Ctrl + click' }} to add points.</p>
       <div v-if="mec" class="nge-hl-mec">
         <div class="nge-hl-mec-head">
           <button type="button" class="nge-hl-colors-head nge-hl-lab-head" :aria-expanded="labShut ? 'false' : 'true'" aria-controls="nge-hl-lab"
@@ -1038,14 +1076,14 @@ onBeforeUnmount(() => {
             <span class="nge-hl-mec-n" :aria-label="`${labCounts[s.key] ?? 0} placed`">{{ labCounts[s.key] ?? 0 }}</span>
           </span>
         </div>
-        <p class="nge-hl-mec-hint">{{ noTrace && !picked().lab && (spotsOnly || meshSpot) ? (pointOn ? 'A highlight color is picked: one click drops a plain point.' : 'A highlight color is picked: one click marks a spot.') : labOn && styleKey === 'mec:soma' && somaAt ? `Soma at ${somaAt.join(', ')}. Click again to move it.` : labOn ? hintOf(styleKey) : stretchKind() ? `${hintOf(styleKey)} Click where the stretch starts, then its end: the end gets the mark.` : 'A highlight color is picked: clicks mark a stretch.' }}</p>
+        <p v-if="!labShut" class="nge-hl-mec-hint">{{ noTrace && !picked().lab && (spotsOnly || meshSpot) ? (pointOn ? 'A highlight color is picked: one click drops a plain point.' : 'A highlight color is picked: one click marks a spot.') : labOn && styleKey === 'mec:soma' && somaAt ? `Soma at ${somaAt.join(', ')}. Click again to move it.` : labOn ? hintOf(styleKey) : stretchKind() ? `${hintOf(styleKey)} Click where the stretch starts, then its end: the end gets the mark.` : 'A highlight color is picked: clicks mark a stretch.' }}</p>
         <div v-if="!labShut && styleKey === 'mec:soma' && startAt" class="nge-hl-mec-actions">
           <button class="nge-hl-btn" type="button" title="Move the view to the cell's starting point, to see it is in the soma." @click="lookAtStart">Go to the starting point</button>
           <button class="nge-hl-btn nge-hl-btn--ok" type="button" :disabled="busy" title="Put the Soma mark where the crosshairs are. Go to the starting point first to use the nucleus." @click="confirmSoma">{{ somaAt ? 'Move soma here' : 'Confirm soma here' }}</button>
         </div>
         <div v-else-if="!labShut" class="nge-hl-mec-actions">
-          <button v-if="!noTrace" class="nge-hl-btn" type="button" :disabled="busy || !labCounts['mec:ais']" @click="colourAxon"
-                  :title="labCounts['mec:ais'] ? 'Color everything beyond the AIS, away from the soma: the axon.' : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
+          <button v-if="!noTrace || meshTrace" class="nge-hl-btn" type="button" :disabled="busy || !labCounts['mec:ais']" @click="colourAxon"
+                  :title="labCounts['mec:ais'] ? (meshTrace ? 'Color everything beyond the AIS, away from the soma: the axon. Worked out from the 3D mesh, so show the whole cell in 3D first.' : 'Color everything beyond the AIS, away from the soma: the axon.') : 'Mark the AIS first: the axon is everything beyond it.'">Color the axon</button>
         </div>
       </div>
       <div v-if="onTeam" class="nge-hl-team" title="Your race team shares these two. Everyone on the team sees what anyone marks, live.">Team highlight, shared with your team</div>
@@ -1093,7 +1131,7 @@ onBeforeUnmount(() => {
                 title="Drop the start point you placed. Finished marks stay. (Esc)">Cancel this mark</button>
         <button v-else-if="busy" class="nge-hl-btn nge-hl-btn--main" @click="stopTracing"
                 title="Stop waiting for this path. Nothing is marked.">Stop tracing</button>
-        <span v-else class="nge-hl-step">{{ pointOn ? `${clickWord} to drop a point` : labOn ? `${isTouchRef ? 'Tap' : 'Ctrl + click'} to mark ${styleOf().label}` : oneClick ? (isTouchRef ? 'Tap the branch' : 'Ctrl + click the branch') : chainOn ? `${clickWord} the first point` : isTouchRef ? 'Tap the start' : 'Ctrl + click the start' }}</span>
+        <span v-else class="nge-hl-step">{{ pointOn ? `${clickWord} to drop a point` : labOn ? `${isTouchRef ? 'Tap' : 'Ctrl + click'} to mark ${styleOf().label}` : somaMode ? `${clickWord} a spot to color to the soma` : beyondMode ? `${clickWord} a spot to color all beyond it` : oneClick ? (isTouchRef ? 'Tap the branch' : 'Ctrl + click the branch') : chainOn ? `${clickWord} the first point` : isTouchRef ? 'Tap the start' : 'Ctrl + click the start' }}</span>
         <button class="nge-hl-btn" :disabled="busy || (!markCount && !handCount && !first)" :title="chainPts.length ? 'Remove the last point of the chain, and its stretch.' : 'Remove the last mark.'" @click="undo">Undo</button>
         <button class="nge-hl-btn nge-hl-btn--danger" :disabled="busy || !markCount" @click="clearAll"
                 title="Remove every highlight mark in this view. Asks first. Your segments and lab marks stay.">Clear all</button>
@@ -1107,15 +1145,22 @@ onBeforeUnmount(() => {
         <span class="nge-hl-width-val">{{ tintUm }} <span class="nge-hl-unit">µm</span></span>
       </label>
       <div v-if="!labOn || mecClicks" class="nge-hl-show3d nge-hl-show3d--wrap">
-        <div class="nge-hl-switch nge-hl-switch--3" :class="{ 'nge-hl-switch--4': clickModes.length === 4 }" role="radiogroup" aria-label="Click" :data-on="oneClick ? 'hide' : 'show'" :style="mecClicks ? { gridTemplateColumns: 'repeat(2, 1fr)' } : undefined">
+        <div class="nge-hl-switch nge-hl-switch--3" :class="{ 'nge-hl-switch--4': clickModes.length === 4 }" role="radiogroup" aria-label="Click" :data-on="oneClick ? 'hide' : 'show'" :style="clickGrid">
           <button v-for="m in clickModes" :key="m" type="button" role="radio" :aria-checked="shownMode === m ? 'true' : 'false'" :tabindex="shownMode === m ? 0 : -1"
                   class="nge-hl-switch-opt" :title="clickTip(m)" @click="setClickMode(m)"
                   @keydown.right.prevent.stop="stepClickMode(1)" @keydown.left.prevent.stop="stepClickMode(-1)">{{ CLICK_NAMES[m] }}</button>
         </div>
-        <p v-if="mecClicks && meshTrace" class="nge-hl-notrace">Two points and Chain follow the cell's 3D mesh, worked out on your computer. To soma and Beyond still need the server.</p>
-        <p v-else-if="mecClicks" class="nge-hl-notrace">Two points, Chain, To soma and Beyond trace along the cell, which MEC can't do yet.</p>
+        <div v-if="oneWayShown" class="nge-hl-oneway">
+          <span id="nge-hl-oneway-label">One click</span>
+          <div class="nge-hl-switch nge-hl-switch--3" role="radiogroup" aria-labelledby="nge-hl-oneway-label">
+            <button v-for="w in ONE_WAYS" :key="w" type="button" role="radio" :aria-checked="oneWay === w ? 'true' : 'false'" :tabindex="oneWay === w ? 0 : -1"
+                    class="nge-hl-switch-opt" :title="oneWayTip(w)" @click="setOneWay(w)"
+                    @keydown.right.prevent.stop="stepOneWay(1)" @keydown.left.prevent.stop="stepOneWay(-1)">{{ ONE_WAY_NAMES[w] }}</button>
+          </div>
+        </div>
+        <p v-if="mecClicks && !meshTrace" class="nge-hl-notrace">Two points, Chain, To soma and Beyond trace along the cell, which MEC can't do yet.</p>
       </div>
-      <label v-if="oneClick && !labOn && !meshSpot" class="nge-hl-width" title="How far along the branch one click colors, each way from the click.">
+      <label v-if="oneClick && !labOn && !meshSpot && !somaMode && !beyondMode" class="nge-hl-width" title="How far along the branch one click colors, each way from the click.">
         <span>Spread</span>
         <input type="range" min="1" max="15" step="1" :value="spotUm" @input="onSpotInput" />
         <span class="nge-hl-width-val">{{ spotUm }} <span class="nge-hl-unit">µm</span></span>
@@ -1175,18 +1220,29 @@ onBeforeUnmount(() => {
       </div>
       <!-- With one point placed: the way back to the soma, or everything
            beyond the point (Krzysztof Kruk's idea, 2026-10-09). -->
-      <div v-if="first && !busy && !branchWay && !labOn && !chainOn && !noTrace" class="nge-hl-branch">
+      <div v-if="first && !busy && !branchWay && !labOn && !chainOn && (!noTrace || meshTrace)" class="nge-hl-branch">
         <span class="nge-hl-branch-label">From here</span>
-        <button class="nge-hl-btn" type="button" title="Mark the way from this point back to the soma. (S)" @click="markBranch('toward')">To soma</button>
+        <button class="nge-hl-btn" type="button" :title="noTrace ? 'Mark the way from this point back to the soma, along the 3D mesh to the Soma mark. (S)' : 'Mark the way from this point back to the soma. (S)'" @click="markBranch('toward')">To soma</button>
         <button class="nge-hl-btn" type="button" title="Mark every branch beyond this point, away from the soma. Where two cells are wrongly joined, the other cell can be marked too. (B)" @click="markBranch('away')">Beyond</button>
       </div>
       <!-- The soma is not on record: one clear ask, lit as it arrives so the
            eye goes to it (Ames 2026-10-10). -->
-      <div v-if="first && !busy && branchWay" ref="askEl" class="nge-hl-ask" role="status"
+      <div v-if="first && !busy && branchWay" class="nge-hl-ask" role="status"
            title="This cell's soma is not on record yet. Your click is kept as a point in a Soma layer, so you are asked once per cell.">
         <span class="nge-hl-ask-gem" aria-hidden="true"></span>
         <span><kbd>Ctrl</kbd> + click the soma</span>
       </div>
+    </div>
+  </Teleport>
+  <!-- The soma ask, also at the top middle of the screen, where it is seen
+       (Ames 2026-12-08: "pop up at the top ... to make it more obvious"). -->
+  <Teleport to="body">
+    <div v-if="first && !busy && branchWay" ref="askEl" class="nge-hl-ask nge-hl-ask--top" role="alert">
+      <span class="nge-hl-ask-gem" aria-hidden="true"></span>
+      <span class="nge-hl-ask-text">
+        <span><kbd>Ctrl</kbd> + click the soma</span>
+        <span class="nge-hl-ask-sub">{{ branchWay === 'toward' ? 'To soma' : 'Beyond' }} needs to know where this cell's soma is. Pyr remembers it for the cell. Esc to cancel.</span>
+      </span>
     </div>
   </Teleport>
 </template>
@@ -1339,6 +1395,13 @@ onBeforeUnmount(() => {
   background: rgba(255, 210, 77, 0.09); border: 1px solid rgba(255, 210, 77, 0.45);
   animation: nge-hl-ask-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
 }
+.nge-hl-ask--top {
+  position: fixed; top: 64px; left: 50%; z-index: 2147483000; margin: 0; max-width: min(520px, calc(100vw - 24px));
+  translate: -50% 0; padding: 12px 18px; font-size: 16px; pointer-events: none;
+  background: rgba(30, 24, 8, 0.92); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.nge-hl-ask-text { display: flex; flex-direction: column; gap: 3px; }
+.nge-hl-ask-sub { font-size: 12px; font-weight: 500; color: rgba(255, 233, 168, 0.75); }
 .nge-hl-ask kbd { padding: 0 5px; border-radius: 4px; border: 1px solid rgba(255, 233, 168, 0.4); background: rgba(255, 210, 77, 0.14); font: 600 12px 'JetBrains Mono', 'Consolas', monospace; color: #fff; }
 /* A small gem, the soma marker's shape, that settles after one pulse. */
 .nge-hl-ask-gem {
@@ -1434,6 +1497,8 @@ onBeforeUnmount(() => {
 .nge-hl-onoff-word { min-width: 4.6em; text-align: left; }
 /* Four ways to click: a row of their own, big enough to read. */
 .nge-hl-switch--4 { grid-template-columns: repeat(4, auto); flex: 1 1 100%; }
+.nge-hl-oneway { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: rgba(200, 222, 245, 0.8); }
+.nge-hl-oneway .nge-hl-switch--3 { grid-template-columns: repeat(3, auto); }
 .nge-hl-notrace { flex: 1 1 100%; margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: rgba(190, 210, 232, 0.7); }
 .nge-hl-switch--4 .nge-hl-switch-opt { padding: 5px 4px 6px; font-size: 10.5px; letter-spacing: 0.06em; white-space: nowrap; }
 .nge-hl-switch-opt {

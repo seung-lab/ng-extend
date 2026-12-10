@@ -493,7 +493,12 @@ const knownRank = computed(() => {
   for (const m of chatMessages.value) if (m.type === 'message' && (m.rank === 'eyewirer' || m.rank === 'explorer')) by[m.name] = m.rank;
   return by;
 });
-function nameColor(msg: { name: string; rank: string }): string {
+/** Your own name, on your screen only: coral, so your lines stand apart from replies to you (Nseraf 2026-12-08,
+ *  report 729; Ames 2026-12-09: "coral (but I want admins to stay gold even for self)"). Others see your rank color. */
+const MINE_COLOR = '#ff9f80';
+function nameColor(msg: { name: string; rank: string; userId?: string | null }): string {
+  const goldRank = msg.rank === 'admin' || msg.rank === 'researcher';
+  if (!goldRank && isMine(msg as ChatMessage)) return MINE_COLOR;
   return rankColor(msg.rank === 'admin' || msg.rank === 'researcher' ? msg.rank : knownRank.value[msg.name] || msg.rank);
 }
 
@@ -2526,7 +2531,8 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
 .nge-chat-pin-menu button:hover:not(:disabled) { color: #fff6d6; }
 /* Your own messages: a bar on the left edge, drawn inside the row so nothing
    moves (Krzysztof 2026-10-09). */
-.nge-chat-msg--mine { box-shadow: inset 2px 0 0 rgba(124, 200, 255, 0.85); }
+/* Coral, a little wider, to go with your coral name (report 729). */
+.nge-chat-msg--mine { box-shadow: inset 3px 0 0 #ff9f80; }
 /* A help request: a notice from the game, with the player named in it. */
 .nge-chat-help-lead { margin-right: 4px; font-weight: 600; color: #ffc98a; }
 .nge-chat-msg--help { background: rgba(255, 180, 90, 0.06); border-radius: 4px; }

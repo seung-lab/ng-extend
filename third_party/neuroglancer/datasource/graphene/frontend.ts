@@ -1163,6 +1163,11 @@ class GraphConnection extends SegmentationGraphSourceConnection {
 
     const findPathGroup = makeColoredAnnotationState(layer, loadedSubsource, "findpath", WHITE_COLOR, false);
     this.findPathAnnotationState = findPathGroup;
+    // nge: Find Path's two points as Pyr gems in 3D, bigger, and drawn over
+    // the cell with its route, so they are easy to find (Ames 2026-12-08).
+    findPathGroup.displayState.ngeMarker.value = 'pyr';
+    findPathGroup.displayState.ngeSize.value = 1.8;
+    findPathGroup.displayState.ngeOnTop.value = true;
     findPathGroup.source.childDeleted.add(annotationId => {
       if (findPathState.source.value?.annotationReference?.id === annotationId) {
         findPathState.source.value = undefined;
@@ -1305,6 +1310,27 @@ class GraphConnection extends SegmentationGraphSourceConnection {
     const {state: {findPathState}} = this;
     const {source, target} = findPathState;
     if (!source.value || !target.value) return false;
+    // nge: where the server can't trace (MEC), Pyr follows the cell's loaded
+    // 3D mesh instead (window.ngeMeshFindPath, set in src/util/highlight.ts;
+    // Ames 2026-12-08). It returns null where the server should be asked.
+    const meshFind = (window as any).ngeMeshFindPath as undefined |
+        ((aNm: number[], bNm: number[], aRoot: string, bRoot: string) => number[][] | null);
+    if (meshFind) {
+      const toNm = (p: ArrayLike<number>) => Array.from(p).slice(0, 3).map((v, i) => v * annotationToNanometers[i]);
+      let pts: number[][] | null;
+      try {
+        pts = meshFind(toNm(source.value.position), toNm(target.value.position), String(source.value.rootId), String(target.value.rootId));
+      } catch (e: any) {
+        StatusMessage.showTemporaryMessage(`Path finding failed: ${e?.message || e}`, 10000);
+        return false;
+      }
+      if (pts) {
+        ngeFindPathRun?.cancel();
+        StatusMessage.showTemporaryMessage('Path found!', 5000);
+        findPathState.centroids.value = pts.map(p => p.map((v, i) => v / annotationToNanometers[i]));
+        return true;
+      }
+    }
     // nge: one search at a time; closing Find Path stops it (ngeStopFindPath),
     // and a search that runs too long gives up and says why (Ames
     // 2026-10-24: stuck at 3 minutes on MEC with Precision mode, still going

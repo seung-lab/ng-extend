@@ -71,8 +71,13 @@ export function answered(tag, personName, thing, slackId) {
   }
   if (['done', 'dismissed'].includes(thing.status)) return true;
   if ((thing.admin_notes || []).some(n => mine(n.by) && after(n.at))) return true;
-  // A reply in the report's Slack thread (the bridge keeps them in feedback_log).
-  return !!slackId && (thing.feedback_log || []).some(m => m && m.user === slackId && Number(m.ts) * 1000 > tag.at);
+  // A reply in the report's Slack thread (the bridge keeps them in feedback_log),
+  // or a reply to the reporter sent from the Admin Hub, which is logged there
+  // with the sender's name and an ISO time (Celia 2026-12-09: Amy replied on
+  // Dec 4 and the pings kept coming).
+  return (thing.feedback_log || []).some(m => m && (
+    (!!slackId && m.user === slackId && Number(m.ts) * 1000 > tag.at)
+    || (!m.user && mine(m.by) && Date.parse(m.at || m.ts) > tag.at)));
 }
 
 const dayWords = ms => new Date(ms).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'short', day: 'numeric' });

@@ -14,7 +14,7 @@
  *  - Today's door and The Magical Forest (once the forest is open), The
  *    Neuron Menorah, The Fly Tree: each a share link in a new tab (Ames
  *    2026-12-06: the popup with a tile for each place).
- *  - The Big Tree: off to the decked MEC cell (util/holiday_trees.ts).
+ *  - The Big Tree: its share link (?tree) in a new tab, the decked MEC cell (util/holiday_trees.ts).
  *  - The Sandbox neuron: off to the lit cell there.
  *  - Send it to friends and family: copies a link (?tree) that opens anyone
  *    straight on the tree, with no account; the one public way in to Pyr.
@@ -140,10 +140,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
             <i class="nge-glow-new">New</i>
             <b>The Magical Forest</b><span>Every holiday neuron</span>
           </a>
-          <button ref="goEl" class="nge-glow-tile" @click="emit('tree')">
+          <!-- A new tab like the other tiles, so the player's own cells stay where they were (annkri 2026-12-08:
+               "not opening as a popup", no way back to normal play; Ames: "Yes, new tab"). -->
+          <a ref="goEl" class="nge-glow-tile" href="/?tree" target="_blank" rel="noopener" @click="emit('close')">
             <img class="nge-glow-thumb" :src="thumbMec" alt="">
             <b>The Big Tree</b><span>A mouse pyramidal cell</span>
-          </button>
+          </a>
           <a class="nge-glow-tile" href="/?tree=fly" target="_blank" rel="noopener" @click="emit('close')">
             <img class="nge-glow-thumb" :src="thumbFlywire" alt="">
             <b>The Fly Tree</b><span>CT1 from FlyWire</span>

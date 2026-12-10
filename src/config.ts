@@ -579,6 +579,7 @@ export const RETINAL_CELL_TYPES: string[] = [
   'Retinal Ganglion Cell (RGC)',
   'Amacrine Cell',
   'Starburst Amacrine Cell (SAC)',
+  'Widefield Amacrine Cell (WAC)',
   'Bipolar Cell',
   'ON Bipolar Cell',
   'OFF Bipolar Cell',

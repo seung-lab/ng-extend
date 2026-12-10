@@ -16,6 +16,7 @@
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, type PlayKind } from '../util/play';
+import { fragmentFocus, setFragmentFocus } from '../util/fragment_focus';
 import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tour';
 import { startLoader, type Live } from '../find_path_status';
 import { useProofreadingBackendStore, useUserPreferencesStore } from '../store';
@@ -28,7 +29,7 @@ const signedIn = computed(() => !!backend.userId);
 /** The Retina hub (test sites, Ames 2026-11-19) adds Lost Fragments and
  *  Glia Quest beside BC Challenge and Cilia Quest. Those two open their Cell
  *  Library tab; Play's next task loop covers the first two only for now. */
-type HubPick = PlayKind | 'glia' | 'quests2';
+type HubPick = PlayKind | 'glia' | 'quests2' | 'bk';
 const picked = ref<HubPick>('cells');
 /** Which Cilia Quest its card is set to. */
 const cilia = ref<'quests' | 'quests2'>('quests');
@@ -91,6 +92,10 @@ const FRAG_LINES = [
   '<b>You</b> tidy up a missing cell.',
   '<b>Finish</b> by marking its soma, then Submit.',
 ];
+const BK_LINES = [
+  '<b>You</b> rescue a piece of a giant cell whose long, straight dendrites sense lines.',
+  '<b>Good for</b> players who like a mystery: a researcher picked these.',
+];
 const GLIA_LINES = [
   '<b>Stage 1</b> Is it a Muller glia? Yes or no.',
   '<b>Stage 2</b> Two glia stuck together: Cut them apart.',
@@ -129,6 +134,7 @@ watch(() => play.choosing, async open => {
   const k = savedKind();
   cilia.value = hub.value && questPicked.key === QUEST_V2 ? 'quests2' : 'quests';
   picked.value = k === 'quests' && questsOk.value ? cilia.value
+    : k === 'fragments' && questsOk.value && fragmentFocus.group === 'bk' ? 'bk'
     : k && k !== 'cells' && questsOk.value ? k : 'cells';
   ensureIntroStyle();
   await nextTick();
@@ -148,8 +154,10 @@ async function go() {
   }
   // The two Cilia Quests share Play's loop; which one is the Quests tab's pick.
   if (k === 'quests' || k === 'quests2') pickQuest(k === 'quests2' ? QUEST_V2 : 'retina_cilia');
+  // B/K Dendrites plays the Lost Fragments loop with its own group in front.
+  if (k === 'bk' || k === 'fragments') setFragmentFocus(k === 'bk' ? 'bk' : '');
   busy.value = true;
-  try { await startPlay(k === 'quests2' ? 'quests' : k); } finally { busy.value = false; }
+  try { await startPlay(k === 'quests2' ? 'quests' : k === 'bk' ? 'fragments' : k); } finally { busy.value = false; }
 }
 // Pressing Play (Ames 2026-11-17: "a very cool animation that plays when you
 // hit it" and a loading one): a launch burst, the key flashing, rings and
@@ -284,6 +292,16 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-name">Lost Fragments</span>
             <span class="nge-play-opt-where">Untraced pieces of Retina</span>
             <EditableText text-key="play.fragments" :original="FRAG_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Lost Fragments" />
+            <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
+          </div>
+          <!-- B/K Dendrites (Ames 2026-12-09): its own card, the Lost Fragments loop with B/K in front. -->
+          <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--map nge-play-opt--bk" style="grid-column: 1; grid-row: 4"
+               :class="{ 'nge-play-opt--on': picked === 'bk', 'nge-play-opt--off': !questsOk }"
+               :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'bk' ? 'true' : 'false'"
+               @click="pick('bk')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('bk')">
+            <span class="nge-play-opt-name">B/K Dendrites <i class="nge-play-opt-new">New</i></span>
+            <span class="nge-play-opt-where">Giant amacrine cells on Retina</span>
+            <EditableText text-key="play.bk" :original="BK_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: B/K Dendrites" />
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 2"
@@ -512,6 +530,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-card .nge-play-two button { display: inline-flex; align-items: center; min-width: 0; height: 26px; margin: 0; padding: 0 12px; border: none; border-radius: 0; background: transparent; color: #a9c8e4; font: 600 13px 'Inter', sans-serif; line-height: 26px; cursor: pointer; }
 .nge-play-card .nge-play-two button:hover:not(:disabled) { background: rgba(126, 202, 255, 0.14); color: #fff; }
 .nge-play-card .nge-play-two button.on { background: rgba(126, 202, 255, 0.3); color: #fff; }
+.nge-play-opt-new { margin-left: 6px; vertical-align: 3px; font-style: normal; font: 600 10px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #9fd6ff; }
 .nge-play-two i { margin-left: 5px; font-style: normal !important; font: 600 10px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #9fd6ff; }
 .nge-play-opt-note { margin-top: 6px; font-size: 13.5px; color: #9fd6ff; }
 .nge-play-card .nge-edtext-btn { font-size: 12px; }

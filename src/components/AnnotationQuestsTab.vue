@@ -45,7 +45,7 @@ const sendingReviews = ref(false);
 async function sendReviews() {
   sendingReviews.value = true; error.value = ''; message.value = '';
   try {
-    const out = await sendWaitingReviews();
+    const out = await sendWaitingReviews(props.quest);
     const sent = out.results.filter(r => r.sent);
     const left = out.results.filter(r => !r.sent).map(r => `${r.index || 'row ' + r.row} (${r.why})`);
     message.value = !out.checked ? 'No reviews are marked Send Review.'
@@ -103,6 +103,14 @@ const atLimit = computed(() => mine.value.length >= QUEST_CLAIM_LIMIT);
 // update (Celia 2026-11-06), as on the leaderboard and profile.
 const mineDone = computed(() => rows.value.filter(r => isMine(r) && isDone(r) && !r.held).length);
 const mineHeld = computed(() => rows.value.filter(r => isMine(r) && isDone(r) && r.held).length);
+// A player's first quests go to the lab's reviewers (the server marks them
+// "New Player", functions/sheet-policy.js NEW_PLAYER_QUESTS), and it is said
+// plainly (Ames 2026-12-08: "something that clearly states that your first 10
+// quests are sent for expert review and you'll get a note with feedback and
+// tips").
+const FIRST_QUESTS = 10;
+const sentSoFar = computed(() => mineDone.value + mineHeld.value);
+const firstTen = computed(() => hasCells.value && sentSoFar.value < FIRST_QUESTS);
 // Needs your update (toknow #483, 2026-11-12: "Players can open and update
 // annotations more conveniently than open cell from the notification msg"):
 // the cells a reviewer sent back sit in their own group at the top, with the
@@ -750,7 +758,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         <span v-if="hasCells" class="nge-aq-tally" title="Cells you have submitted on this quest">Submitted by you: <b>{{ mineDone }}</b></span>
         <span v-if="mineHeld" class="nge-aq-tally nge-aq-tally--held" title="A reviewer sent these back. Send your update from Needs your update below, and they count again.">Waiting on your update: <b>{{ mineHeld }}</b></span>
         <span v-if="hasCells" class="nge-aq-tally" :class="{ 'nge-aq-tally--full': atLimit }" :title="`You can hold ${QUEST_CLAIM_LIMIT} cells at a time`">Holding <b>{{ mine.length }}</b> of {{ QUEST_CLAIM_LIMIT }}</span>
-        <button v-if="backend.showAdminUi && !isV2" class="nge-aq-btn" :disabled="sendingReviews" @click="sendReviews"
+        <button v-if="backend.showAdminUi" class="nge-aq-btn" :disabled="sendingReviews" @click="sendReviews"
                 title="Admins: send every review marked Send Review in the sheet now. Pyr also does this at 8 am and 4 pm Eastern.">{{ sendingReviews ? 'Sending…' : 'Send waiting reviews now' }}</button>
       </div>
     </div>
@@ -761,6 +769,10 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       <div v-if="loading && !hasCells" class="nge-aq-empty">Reading the quest sheet…</div>
       <template v-else-if="hasCells">
         <div v-if="noneLeft && !slim" class="nge-aq-noneleft"><span aria-hidden="true">✦</span>{{ noneLeftLine }}</div>
+        <div v-if="firstTen && !slim" class="nge-aq-review-note" data-nge-first-ten>
+          <b>Your first {{ FIRST_QUESTS }} quests are sent for expert review.</b>
+          You'll get a note with feedback and tips. Sent so far: <b>{{ sentSoFar }}</b> of {{ FIRST_QUESTS }}. You can do as many quests as you like: only your first {{ FIRST_QUESTS }} are reviewed.
+        </div>
         <!-- Needs your update: cells a reviewer sent back (toknow #483) -->
         <template v-if="needsUpdate.length">
           <div class="nge-aq-section nge-aq-section--update">Needs your update <span class="nge-aq-count">{{ needsUpdate.length }}</span></div>
@@ -886,6 +898,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <span>Annotation points: {{ points }}</span>
               </div>
               <div v-if="form.status && checkProblem(r)" class="nge-aq-form-msg nge-aq-form-todo">{{ checkProblem(r) }}</div>
+              <div v-if="firstTen" class="nge-aq-form-msg nge-aq-review-line">Quest {{ sentSoFar + 1 }} of your first {{ FIRST_QUESTS }}: it goes to an expert for review, and you'll get a note with feedback and tips.</div>
               <div class="nge-aq-form-actions">
                 <button class="nge-aq-btn" @click="open = ''">Not now</button>
                 <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : play.on === 'quests' ? 'Submit and next' : 'Submit' }}</button>
@@ -968,6 +981,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <span>Annotation points: {{ points }}</span>
               </div>
               <div v-if="form.status && checkProblem(r)" class="nge-aq-form-msg nge-aq-form-todo">{{ checkProblem(r) }}</div>
+              <div v-if="firstTen" class="nge-aq-form-msg nge-aq-review-line">Quest {{ sentSoFar + 1 }} of your first {{ FIRST_QUESTS }}: it goes to an expert for review, and you'll get a note with feedback and tips.</div>
               <div class="nge-aq-form-actions">
                 <button class="nge-aq-btn" @click="open = ''">Not now</button>
                 <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : 'Submit' }}</button>
@@ -1109,6 +1123,9 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-update-link { display: flex; gap: 6px; align-items: center; }
 .nge-aq-update-input { flex: 1; min-width: 0; resize: none; }
 .nge-aq-tally--held b { color: #ffd27a; }
+.nge-aq-review-note { margin: 8px 0 10px; padding: 9px 12px; border: 1px solid rgba(110, 190, 255, 0.45); border-radius: 10px; background: rgba(40, 110, 190, 0.18); color: #d6ebff; font-size: 13.5px; line-height: 1.45; }
+.nge-aq-review-note b { color: #fff; }
+.nge-aq-review-line { color: #a9d6ff; }
 .nge-aq-row-meta { font-size: 13px; color: #93a0b6; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nge-aq-row-actions { display: flex; gap: 4px; flex-shrink: 0; margin-left: 8px; align-items: center; }
 .nge-aq-steps-slot { display: inline-flex; align-items: center; flex: 1 0 auto; margin: 0 8px; }
