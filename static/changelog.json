@@ -2,6 +2,13 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-10T14:08:00Z",
+      "title": "RGB LEDs",
+      "items": [
+        "The LEDs Achievement at 65,000 edits now glows red, green and blue."
+      ]
+    },
+    {
       "at": "2026-12-10T13:24:00Z",
       "title": "Ornaments that always hang down",
       "items": [
