@@ -2,6 +2,18 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-10T14:49:29Z",
+      "title": "B/K Dendrites keeps your fragment, and more fixes",
+      "items": [
+        "In B/K Dendrites, closing and opening the Cell Library, or refreshing, keeps the fragment you had open, and Play takes you back to a B/K fragment instead of Easy, Medium or Hard.",
+        "Merge and Cut keep working after Complete and Next in Lost Fragments.",
+        "Your claimed cell keeps counting active time and saving its view while you hide it to look at the pieces around it.",
+        "In Cilia Quest 2 with Autopilot off, the view now moves to C2 after you answer C1.",
+        "Deleting a polyline before you finish it lets you start a new one right away.",
+        "Scrolling a long notification no longer flashes the views through it."
+      ]
+    },
+    {
       "at": "2026-12-10T14:37:00Z",
       "title": "B/K Dendrites count",
       "items": [
