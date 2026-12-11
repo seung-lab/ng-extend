@@ -29,7 +29,7 @@ import { flyNurroAcross } from '../util/nurro_fly';
 import { fragmentsDone, setFragmentsDone } from '../util/fragment_milestones';
 import {
   celebration, communityCounts, loadCommunityCounts, loadCommunityMilestones, markSeen, milestoneParts,
-  nextMilestoneAfter, reopen, summaryStats, isTrack, type Track,
+  nextMilestoneAfter, reopen, summaryStats, isTrack, BK_SET_AWARD, type Track,
 } from '../util/community_milestones';
 
 const backend = useProofreadingBackendStore();
@@ -59,7 +59,9 @@ const done = computed(() => {
   const n = Math.max(communityCounts.value[c.track] ?? 0, c.track === 'fragments' ? fragmentsDone.value ?? 0 : 0);
   return Math.max(n, c.value);
 });
-const next = computed(() => shown.value && known.value && !isSummary.value ? nextMilestoneAfter(shown.value.track, done.value) : 0);
+const next = computed(() => shown.value && known.value && !isSummary.value && shown.value.track !== 'bk' ? nextMilestoneAfter(shown.value.track, done.value) : 0);
+/** A finished B/K set names its Achievement under the line. */
+const bkAward = computed(() => (shown.value?.track === 'bk' ? BK_SET_AWARD[shown.value.value] || '' : ''));
 const toGo = computed(() => Math.max(0, next.value - done.value));
 /** How far along to the next milestone. */
 const progress = computed(() => next.value > 0 ? Math.min(1, done.value / next.value) : 0);
@@ -212,6 +214,7 @@ onUnmounted(() => {
         <div class="nge-cm-next nge-cm-note"><span><b>Test Celebration.</b> More confetti is coming as we reach new community milestones!</span></div>
       </template>
       <div v-else class="nge-cm-sub">{{ parts[0] }}<b>{{ parts[1] }}</b>{{ parts[2] }}</div>
+      <div v-if="bkAward" class="nge-cm-next nge-cm-note"><span>Everyone who helped gets the <b>{{ bkAward }}</b> Achievement.</span></div>
       <div v-if="!isSummary && next > 0" class="nge-cm-next">
         <span>{{ fmt(toGo) }} to go until {{ fmt(next) }}.</span>
         <div class="nge-cm-bar" aria-hidden="true"><div class="nge-cm-fill" :style="{ '--w': (progress * 100).toFixed(1) + '%' }" /></div>

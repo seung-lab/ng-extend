@@ -10,7 +10,7 @@ const ME = { id: 'u-1', display_name: 'Test Player' };
 
 /** A tiny Supabase in memory, answering the REST paths the module uses. */
 function fakeDb() {
-  const tables = { ew_lost_fragments: [], ew_lost_fragment_claims: [], ew_lost_fragment_stash: [], muller_glia_cells: [], muller_glia_answers: [], ew_lost_fragment_pool: [], special_badges: [], special_badge_awards: [] }; let next = 1;
+  const tables = { ew_lost_fragments: [], ew_lost_fragment_claims: [], ew_lost_fragment_stash: [], muller_glia_cells: [], muller_glia_answers: [], ew_lost_fragment_pool: [], special_badges: [], special_badge_awards: [], notifications: [], community_milestones: [] }; let next = 1;
   const sb = async (path, init = {}) => {
     const [table, q = ''] = path.split('?');
     if (table === 'rpc/lost_fragment_next') {
@@ -467,6 +467,13 @@ test('B/K Dendrites second set: its own group, Next goes on from set 1, tiers, a
   assert.deepEqual(tables.special_badge_awards.filter(a => a.badge_id === 8).map(a => a.user_id).sort(), ['146a3fec-ee5c-46f9-b1ac-b1ea57501f81', 'u-1', 'u-4']);
   assert.equal(await awardSetIfDone(sb, 'bk2'), 3);
   assert.equal(tables.special_badge_awards.length, 5);
+  // Each finished set is celebrated once: a banner for everyone and a notification that plays it again.
+  assert.deepEqual(tables.community_milestones.map(m => [m.track, m.value, m.banner]), [['bk', 1, true], ['bk', 2, true]]);
+  assert.equal(tables.notifications.length, 2);
+  assert.match(tables.notifications[0].title, /Together we finished the first B\/K Dendrites set$/);
+  assert.match(tables.notifications[0].body, /Walk the Line Achievement\.[\s\S]*#nge-milestone=bk:1\)$/);
+  assert.match(tables.notifications[1].body, /every B\/K Dendrite in the second set\. Everyone who helped gets the Whack a WAC Achievement/);
+  assert.ok(!/[\u2013\u2014]/.test(tables.notifications.map(n => n.title + n.body).join('')), 'no dashes');
 });
 
 test('B/K second set answers reach their own tab of the shared sheet', async () => {

@@ -116,7 +116,29 @@ async function awardSetIfDone(sb, key) {
   const users = [...new Set([...done.map(r => String(r.user_id)), AMES])];
   await sb('special_badge_awards?on_conflict=badge_id,user_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
     body: JSON.stringify(users.map(user_id => ({ badge_id: badge.id, user_id, reason: `${GROUPS[key]}: every fragment done` }))) });
+  await celebrateSet(sb, key).catch(e => console.warn('[fragments] B/K celebration:', e && e.message));
   return users.length;
+}
+/** The game's celebration for a finished B/K set (Ames 2026-12-10: "we have a
+ *  game celebration when set 1 is finished"): the community banner with
+ *  confetti (track 'bk', value = the set) and a notification for everyone that
+ *  plays it again. Once per set: the milestone row is the record. */
+const SET_WORDS = { [BK]: { n: 1, word: 'first', award: 'Walk the Line' }, [BK2]: { n: 2, word: 'second', award: 'Whack a WAC' } };
+const MILESTONE_ART = 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/champions/pyr-community-milestone.png';
+async function celebrateSet(sb, key) {
+  const w = SET_WORDS[key];
+  if (!w) return false;
+  if ((await sb(`community_milestones?track=eq.bk&value=eq.${w.n}&select=value&limit=1`)).length) return false;
+  const line = `Together we finished every B/K Dendrite in the ${w.word} set.`;
+  const note = (await sb('notifications', { method: 'POST', body: JSON.stringify({
+    title: `🎊 Together we finished the ${w.word} B/K Dendrites set`,
+    body: `Congrats! ${line} Everyone who helped gets the ${w.award} Achievement.\n\n[See the celebration again](#nge-milestone=bk:${w.n})`,
+    image_url: MILESTONE_ART, thumbnail_url: MILESTONE_ART, target_type: 'all', target_id: null, send_at: new Date().toISOString(), post_to_chat: false,
+  }) }))[0];
+  // A banner every time: this is rarer than the weekly community milestones.
+  await sb('community_milestones?on_conflict=track,value', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+    body: JSON.stringify({ track: 'bk', value: w.n, reached_at: new Date().toISOString(), banner: true, notification_id: note ? note.id : null }) });
+  return true;
 }
 /** Which of these IDs are still current, by the player's own CAVE sign in;
  *  null when the graph can't say (they are all played then). */
@@ -691,4 +713,4 @@ async function syncSheet({ sb, sheets }) {
   return { waiting: rows.length, written, failed, wac };
 }
 
-module.exports = { wacCells, poolRow, awardSetIfDone, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, OTHER, KEEP_LIMIT };
+module.exports = { wacCells, poolRow, awardSetIfDone, celebrateSet, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, OTHER, KEEP_LIMIT };
