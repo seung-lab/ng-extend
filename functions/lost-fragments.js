@@ -111,11 +111,23 @@ async function awardSetIfDone(sb, key) {
   }
   const doneIds = new Set(done.map(r => r.fragment_id));
   if (rows.some(r => !r.stale && !doneIds.has(r.fragment_id))) return 0;
-  const badge = (await sb(`special_badges?slug=eq.${slug}&select=id&limit=1`))[0];
+  const badge = (await sb(`special_badges?slug=eq.${slug}&select=id,name,description,image_url,thumbnail_url&limit=1`))[0];
   if (!badge) return 0;
   const users = [...new Set([...done.map(r => String(r.user_id)), AMES])];
+  const had = new Set((await sb(`special_badge_awards?badge_id=eq.${badge.id}&select=user_id&limit=5000`)).map(a => String(a.user_id)));
   await sb('special_badge_awards?on_conflict=badge_id,user_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
     body: JSON.stringify(users.map(user_id => ({ badge_id: badge.id, user_id, reason: `${GROUPS[key]}: every fragment done` }))) });
+  // Each new holder hears about it, as when the game gives one (Ames 2026-12-11:
+  // "why didn't I get it or see it!": the award alone was silent).
+  const fresh = users.filter(u => !had.has(u));
+  if (fresh.length) {
+    const art = badge.image_url || badge.thumbnail_url || null;
+    await sb('notifications', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(fresh.map(target_id => ({
+      title: `🏆 New Achievement: ${badge.name}`,
+      body: `You helped finish the ${SET_WORDS[key].word} B/K Dendrites set and earned the "${badge.name}" achievement.${badge.description ? ' ' + String(badge.description).split('. For everyone')[0].replace(/\.?$/, '.') : ''}`,
+      image_url: art, thumbnail_url: badge.thumbnail_url || art, target_type: 'user', target_id, send_at: new Date().toISOString(), post_to_chat: false,
+    }))) }).catch(e => console.warn('[fragments] B/K award notes:', e && e.message));
+  }
   await celebrateSet(sb, key).catch(e => console.warn('[fragments] B/K celebration:', e && e.message));
   return users.length;
 }

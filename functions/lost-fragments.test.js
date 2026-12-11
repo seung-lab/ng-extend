@@ -72,6 +72,7 @@ function fakeDb() {
         if (rows.some(r => r.fragment_id === body.fragment_id)) throw new Error('409 duplicate');
         const r = { claimed_at: new Date().toISOString(), kept: false, ...body }; rows.push(r); return [{ ...r }];
       }
+      if (Array.isArray(body)) { const out = body.map(b => ({ id: next++, ...b })); rows.push(...out); return out.map(r => ({ ...r })); }
       const r = { id: next++, sheet_row: null, ...body }; rows.push(r); return [{ ...r }];
     }
     if (init.method === 'PATCH') { const hit = rows.filter(match); hit.forEach(r => Object.assign(r, JSON.parse(init.body))); return hit.map(r => ({ ...r })); }
@@ -442,7 +443,8 @@ test('B/K Dendrites second set: its own group, Next goes on from set 1, tiers, a
   tables.ew_lost_fragment_pool.push(mk('720575940500000301', 1, 'hard', true), mk('720575940500000302', 2, 'hard', true, { stale: true }),
     mk('720575940500000311', 20001, 'bk2', false, { bk_tier: 'high' }), mk('720575940500000312', 20002, 'bk2', false, { bk_tier: 'low' }),
     mk('720575940500000320', 5, 'easy', false));
-  tables.special_badges.push({ id: 7, slug: 'bk-walk-the-line' }, { id: 8, slug: 'bk-whack-a-wac' });
+  tables.special_badges.push({ id: 7, slug: 'bk-walk-the-line', name: 'Walk the Line', description: '152 dendrites, not one detour. For everyone who finished a fragment in the first B/K Dendrites set.', image_url: 'x.png' },
+    { id: 8, slug: 'bk-whack-a-wac', name: 'Whack a WAC', description: 'They kept popping up. You kept tidying them. For everyone who finished a fragment in the second B/K Dendrites set.', image_url: 'y.png' });
   const io = { sb, me: ME, isAdmin: false };
   // Set 2 lists only its own rows, with the tier, and plays as B/K.
   const page = await fragmentsAction('fragments.pool', { difficulty: 'bk2' }, io);
@@ -469,6 +471,12 @@ test('B/K Dendrites second set: its own group, Next goes on from set 1, tiers, a
   assert.equal(tables.special_badge_awards.length, 5);
   // Each finished set is celebrated once: a banner for everyone and a notification that plays it again.
   assert.deepEqual(tables.community_milestones.map(m => [m.track, m.value, m.banner]), [['bk', 1, true], ['bk', 2, true]]);
+  // Each new holder gets their own notice, once (2 for set 1, 3 for set 2), beside the two community ones.
+  const mine = tables.notifications.filter(n => n.target_type === 'user');
+  assert.equal(mine.length, 5);
+  assert.equal(mine[0].title, '🏆 New Achievement: Walk the Line');
+  assert.equal(mine[0].body, 'You helped finish the first B/K Dendrites set and earned the "Walk the Line" achievement. 152 dendrites, not one detour.');
+  tables.notifications.splice(0, tables.notifications.length, ...tables.notifications.filter(n => n.target_type !== 'user'));
   assert.equal(tables.notifications.length, 2);
   assert.equal(tables.notifications[0].title, '🎊 Congrats! The first B/K Dendrites set is done');
   assert.match(tables.notifications[0].body, /Walk the Line Achievement\. A second set is now live: 243 more pieces[\s\S]*#nge-milestone=bk:1\)$/);
