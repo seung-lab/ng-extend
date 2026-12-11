@@ -124,16 +124,27 @@ async function awardSetIfDone(sb, key) {
  *  confetti (track 'bk', value = the set) and a notification for everyone that
  *  plays it again. Once per set: the milestone row is the record. */
 const SET_WORDS = { [BK]: { n: 1, word: 'first', award: 'Walk the Line' }, [BK2]: { n: 2, word: 'second', award: 'Whack a WAC' } };
+/** The first set's notification also launches the second set, with the WAC
+ *  render (Ames 2026-12-11, "Send B when done"): one notification, not two. */
+const SET_NOTES = {
+  [BK]: {
+    title: '🎊 Congrats! The first B/K Dendrites set is done',
+    text: 'Together we finished every B/K Dendrite in the first set, and everyone who helped gets the Walk the Line Achievement. A second set is now live: 243 more pieces a B/K researcher found by the cells they connect to. Open Cell Library > B/K Dendrites > Second set.',
+    image: 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/notifications/bk-wac-render.jpg',
+  },
+};
 const MILESTONE_ART = 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/champions/pyr-community-milestone.png';
 async function celebrateSet(sb, key) {
   const w = SET_WORDS[key];
   if (!w) return false;
   if ((await sb(`community_milestones?track=eq.bk&value=eq.${w.n}&select=value&limit=1`)).length) return false;
   const line = `Together we finished every B/K Dendrite in the ${w.word} set.`;
+  const own = SET_NOTES[key];
+  const art = own ? own.image : MILESTONE_ART;
   const note = (await sb('notifications', { method: 'POST', body: JSON.stringify({
-    title: `🎊 Together we finished the ${w.word} B/K Dendrites set`,
-    body: `Congrats! ${line} Everyone who helped gets the ${w.award} Achievement.\n\n[See the celebration again](#nge-milestone=bk:${w.n})`,
-    image_url: MILESTONE_ART, thumbnail_url: MILESTONE_ART, target_type: 'all', target_id: null, send_at: new Date().toISOString(), post_to_chat: false,
+    title: own ? own.title : `🎊 Together we finished the ${w.word} B/K Dendrites set`,
+    body: `${own ? own.text : `Congrats! ${line} Everyone who helped gets the ${w.award} Achievement.`}\n\n[See the celebration again](#nge-milestone=bk:${w.n})`,
+    image_url: art, thumbnail_url: art, target_type: 'all', target_id: null, send_at: new Date().toISOString(), post_to_chat: false,
   }) }))[0];
   // A banner every time: this is rarer than the weekly community milestones.
   await sb('community_milestones?on_conflict=track,value', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },

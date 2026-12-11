@@ -470,8 +470,9 @@ test('B/K Dendrites second set: its own group, Next goes on from set 1, tiers, a
   // Each finished set is celebrated once: a banner for everyone and a notification that plays it again.
   assert.deepEqual(tables.community_milestones.map(m => [m.track, m.value, m.banner]), [['bk', 1, true], ['bk', 2, true]]);
   assert.equal(tables.notifications.length, 2);
-  assert.match(tables.notifications[0].title, /Together we finished the first B\/K Dendrites set$/);
-  assert.match(tables.notifications[0].body, /Walk the Line Achievement\.[\s\S]*#nge-milestone=bk:1\)$/);
+  assert.equal(tables.notifications[0].title, '🎊 Congrats! The first B/K Dendrites set is done');
+  assert.match(tables.notifications[0].body, /Walk the Line Achievement\. A second set is now live: 243 more pieces[\s\S]*#nge-milestone=bk:1\)$/);
+  assert.match(tables.notifications[0].image_url, /notifications\/bk-wac-render\.jpg$/);
   assert.match(tables.notifications[1].body, /every B\/K Dendrite in the second set\. Everyone who helped gets the Whack a WAC Achievement/);
   assert.ok(!/[\u2013\u2014]/.test(tables.notifications.map(n => n.title + n.body).join('')), 'no dashes');
 });
