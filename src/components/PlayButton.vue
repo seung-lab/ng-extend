@@ -59,8 +59,8 @@ const toggleHow = (k: HubPick) => { how.value = how.value === k ? null : k; };
 const statOf = (k: HubPick) => k === 'cells' ? (mapDs.value ? playStats[cellsKey(mapDs.value)] : undefined) : k === 'glia' ? undefined : playStats[k];
 /** Nothing left to take: the tile says so and cannot be started. */
 function emptyNow(k: HubPick): boolean { return statOf(k)?.open === 0; }
-const openText = (k: HubPick) => { const s = statOf(k); return s?.open ? `${s.open.toLocaleString('en-US')} open` : ''; };
-const spotOpen = (s: PlaySpot) => { const n = playStats[cellsKey(s.ds)]?.open; return s.ds.section === 'sandbox' ? 'always open' : n ? `${n.toLocaleString('en-US')} open` : ''; };
+const openText = (k: HubPick) => { const s = statOf(k); return s?.always ? 'Always open' : s?.open ? `${s.open.toLocaleString('en-US')} open` : ''; };
+const spotOpen = (s: PlaySpot) => { const n = playStats[cellsKey(s.ds)]?.open; return s.ds.section === 'sandbox' ? 'Always open' : n ? `${n.toLocaleString('en-US')} open` : ''; };
 function readMenu() {
   onRetina.value = onQuestDataset();
   mapDs.value = mappingDataset();

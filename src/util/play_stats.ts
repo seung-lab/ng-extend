@@ -28,6 +28,10 @@ export interface ModeStats {
   mineNow: number | null;
   /** "step 1 of 3" for a fragment in hand. */
   mineStep?: string;
+  /** Practice with no finish line (the Training Sim): no count, no bar. */
+  always?: boolean;
+  /** The player's line, whole, where done and in progress do not say it. */
+  mineLine?: string;
 }
 export type StatKey = string;  // 'cells:<dataset id>', 'fragments', 'bk', 'quests', 'quests2'
 export const playStats = reactive<Record<StatKey, ModeStats | undefined>>({});
@@ -53,6 +57,20 @@ const uid = () => { try { return String(useProofreadingBackendStore().userId || 
 export function loadCellStats(ds: DatasetEntry, withMine = true): Promise<void> {
   const key = cellsKey(ds);
   return once(key + (withMine ? '' : ':lite'), FRESH_MS, async () => {
+    // The Training Sim is practice: its cells are played again and again, so
+    // "83 of 160 done" means nothing there (Ames 2026-12-11: "what happens
+    // when sim is 200% done?"). It is always open, and the line is the
+    // player's own accuracy.
+    if (ds.section === 'sandbox') {
+      let mineLine = '';
+      if (withMine && uid()) {
+        const m = await import('../sandbox_match').then(x => x.sandboxAccuracy()).catch(() => null);
+        if (m && m.cells && m.accuracy != null) mineLine = `Your accuracy: ${m.accuracy}% over ${m.cells.toLocaleString('en-US')} sim ${m.cells === 1 ? 'cell' : 'cells'}`;
+        else if (m) mineLine = "You haven't tried this yet";
+      }
+      playStats[key] = { open: null, done: null, total: null, mineDone: null, mineNow: null, always: true, mineLine: mineLine || playStats[key]?.mineLine };
+      return;
+    }
     const { supabase } = await import('../supabase');
     const tag = canonicalDataset(segLayerName(ds));
     const count = async (statuses: string[], mine = false) => {

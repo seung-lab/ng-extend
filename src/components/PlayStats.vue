@@ -16,6 +16,7 @@ const pct = computed(() => props.s?.total ? Math.min(100, Math.round(((props.s.d
 const hasBar = computed(() => !!props.s && !!props.s.total && props.s.done != null);
 const you = computed(() => {
   const s = props.s;
+  if (s?.mineLine) return s.mineLine;
   if (!s || (s.mineDone == null && s.mineNow == null)) return '';
   const parts: string[] = [];
   if (s.mineDone) parts.push(`${n(s.mineDone)} done`);
