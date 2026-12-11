@@ -174,6 +174,8 @@ const shownGroups = computed(() => bkOnly.value ? GROUPS.filter(g => isBkKey(g.k
   : GROUPS.filter(g => !isBkKey(g.key) && (g.key !== 'stashed' || STASHED.length > 0)));
 /** Fragments still to play in a B/K set, or null before the server has said. */
 const bkOpenIn = (k: PoolKey): number | null => (pool.counts[k] ? Math.max(0, pool.counts[k].total - pool.counts[k].done) : null);
+/** Still to do in the group in front, by the server's count, when Play has none to give: held by other players. */
+const heldLeft = computed(() => { const k = isPool(group.value) ? group.value : null; return k && pool.counts[k] ? Math.max(0, pool.counts[k].total - pool.counts[k].done) : 0; });
 /** The B/K set in front on the B/K tab. */
 const bkKey = computed<PoolKey>(() => (group.value === 'bk2' ? 'bk2' : 'bk'));
 const FLAG_WORDS: Record<OrphanFlag, string> = { n: 'no flag', s: 'soma', sg: 'soma, glia', g: 'glia' };
@@ -1554,7 +1556,10 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
     </div>
     <div v-if="slim && !active" class="nge-orph-note nge-orph-slim-empty">No fragment open. Open the full view to pick one.</div>
 
-    <div v-if="playing && allDone" class="nge-orph-note nge-orph-note--ok">You have answered every fragment here. Thank you!</div>
+    <!-- Nothing left to hand out is not the same as nothing left (Nseraf 2026-12-11:
+         B/K said "answered every fragment" with some still to go, held by other players). -->
+    <div v-if="playing && allDone && heldLeft > 0" class="nge-orph-note nge-orph-note--ok">The {{ fmt(heldLeft) }} left here {{ heldLeft === 1 ? 'is' : 'are' }} being worked on by other players. Thank you!</div>
+    <div v-else-if="playing && allDone" class="nge-orph-note nge-orph-note--ok">You have answered every fragment here. Thank you!</div>
     <!-- The slim bar's header (Ames 2026-11-19: "needs a header"). -->
     <!-- Slim: one row, like the BC Challenge slim row (Ames 2026-11-19: "make
          it styled ACTUALLY slim"); Complete opens the checklist under it. -->
