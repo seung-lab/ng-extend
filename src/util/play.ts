@@ -21,12 +21,12 @@
  * Cell Library takes once its cells are in: go to (or claim) a task now.
  */
 import { reactive } from 'vue';
-import { fragmentFocus, BK_TITLE } from './fragment_focus';
+import { fragmentFocus, setFragmentFocus, BK_TITLE } from './fragment_focus';
 import { DATASETS, findDatasetBySegName, findDatasetByCanonical, currentSegLayerName, onTrainingCopy, canonicalDataset, segLayerName, switchToDataset, type DatasetEntry } from '../datasets';
 import { datasetAccess, loadDatasetPermissions, refreshDatasetPermissions } from './dataset_access';
 import { startDatasetTransition, transitionDone } from './dataset_transition';
 import { skipNextViewRestoreOffer } from './view_autosave';
-import { QUEST_DATASET, QUEST_V2, QUEST_TITLE, QUEST_V2_TITLE, questPicked } from '../annotation_quests';
+import { QUEST_DATASET, QUEST_V2, QUEST_TITLE, QUEST_V2_TITLE, questPicked, pickQuest } from '../annotation_quests';
 import { useProofreadingBackendStore } from '../store';
 import { trainingLeft, openTraining } from './play_training';
 import { ON_TEST_SITE } from '../hunt';
@@ -221,14 +221,77 @@ export async function startPlay(k: PlayKind, on?: DatasetEntry, justOpen = false
  *  Play does, without playing (Ames 2026-11-12). */
 export function openMyCell(ds: DatasetEntry): Promise<boolean> { return startPlay('cells', ds, true); }
 
-/** What is being played, for the top bar: "BC Challenge", "Cilia Quest". */
-export function playLabel(): string {
-  if (play.on === 'quests') return questPicked.key === QUEST_V2 ? QUEST_V2_TITLE : QUEST_TITLE;
-  if (play.on === 'fragments') return fragmentFocus.group === 'bk' ? BK_TITLE : 'Lost Fragments';
-  const ds = mappingDataset();
+/** The name of mapping on a dataset: "BC Challenge", "Training Sim", "MEC mapping". */
+export function mappingName(ds: DatasetEntry | undefined): string {
   if (ds?.id === 'stroeh_mouse_retina') return 'BC Challenge';
   if (ds?.id === 'pinky_sandbox') return 'Training Sim';
   return ds ? `${ds.shortLabel || ds.label} mapping` : 'Mapping';
+}
+function labelFor(k: PlayKind | null): string {
+  if (k === 'quests') return questPicked.key === QUEST_V2 ? QUEST_V2_TITLE : QUEST_TITLE;
+  if (k === 'fragments') return fragmentFocus.group === 'bk' ? BK_TITLE : 'Lost Fragments';
+  return mappingName(mappingDataset());
+}
+/** What is being played, for the top bar: "BC Challenge", "Cilia Quest". */
+export function playLabel(): string { return labelFor(play.on); }
+
+/** What the Play button would start, for its label: the kind last chosen
+ *  where it can be played, else mapping here. Empty when Play would open the
+ *  menu instead (Retina, nothing chosen yet). */
+export function nextPlayLabel(): string {
+  if (!offersChoice()) return mappingName(mappingDataset());
+  const k = savedKind();
+  if (k && canQuest() && (k !== 'fragments' || retinaHub())) return labelFor(k);
+  if (k === 'cells' && !retinaHub()) return labelFor('cells');
+  return '';
+}
+
+/** The Play menu (the choice card), from the small arrows beside the Play
+ *  button and the top bar's pill: on every dataset, and it starts nothing. */
+export function openPlayMenu() { play.choosing = true; }
+/** Is the dataset on screen the one with the quests (Retina)? */
+export function onQuestDataset(): boolean { return isQuestDataset(datasetHere()); }
+
+/** Everything Play can start. The two Cilia Quests share the quests loop and
+ *  B/K Dendrites the Lost Fragments one; which is the pick each keeps. */
+export type PlayMode = PlayKind | 'quests2' | 'bk';
+export function startMode(m: PlayMode, on?: DatasetEntry): Promise<boolean> {
+  if (m === 'quests' || m === 'quests2') pickQuest(m === 'quests2' ? QUEST_V2 : 'retina_cilia');
+  if (m === 'bk' || m === 'fragments') setFragmentFocus(m === 'bk' ? 'bk' : '');
+  return startPlay(m === 'quests2' ? 'quests' : m === 'bk' ? 'fragments' : m, on);
+}
+
+/** The datasets with cells to map, for the Play menu's "On other datasets"
+ *  rows: where the player may play, and why not where they may not. */
+export interface PlaySpot { ds: DatasetEntry; name: string; here: boolean; ok: boolean; view: boolean; why: string }
+export function playSpots(): PlaySpot[] {
+  const here = datasetHere();
+  const out: PlaySpot[] = [];
+  for (const ds of DATASETS) {
+    if (!ds.cellTasks || ds.section === 'viewonly') continue;
+    const sandbox = ds.section === 'sandbox';
+    const a = datasetAccess(ds.caveDataset);
+    const ok = sandbox || canClaimOn(ds);
+    out.push({
+      ds, name: mappingName(ds), here: !!here && here.id === ds.id, ok,
+      view: sandbox || ok || a === 'view',
+      why: ok ? '' : ds.id === 'stroeh_mouse_retina' ? 'Unlocks with edit access on Retina'
+        : ds.level && ds.level > 1 ? `Level ${ds.level}: opens after Retina` : 'Unlocks with edit access',
+    });
+  }
+  return out;
+}
+
+/** "View dataset": go there to look around, without playing or claiming
+ *  anything. Play stops; the cell in hand stays the player's. */
+export async function viewDataset(ds: DatasetEntry): Promise<boolean> {
+  play.choosing = false;
+  if (play.on) stopPlay();
+  if (datasetHere()?.id === ds.id) return true;
+  document.dispatchEvent(new CustomEvent('nge:close-cell-library'));
+  startDatasetTransition(ds);
+  await new Promise(r => setTimeout(r, 60));
+  return switchToDataset(ds);
 }
 
 /** The choice between mapping and Cilia Quest is only ever offered on Retina,
@@ -257,7 +320,4 @@ export function pressPlay(): Promise<boolean> | null {
 }
 /** Open the choice card to change the kind; off Retina, just play here. */
 let accessSettled = false;
-export function choosePlay() {
-  if (!offersChoice()) { void startPlay('cells'); return; }
-  play.choosing = true;
-}
+export function choosePlay() { play.choosing = true; }

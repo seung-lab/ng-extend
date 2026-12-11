@@ -15,7 +15,8 @@ import { QUEST_DATASET, questState, questOpenCount } from '../annotation_quests'
 import { useProofreadingBackendStore } from '../store';
 import { skipNextViewRestoreOffer } from '../util/view_autosave';
 import { basicsDone } from '../util/start_playing';
-import { startPlay, openMyCell, savedKind, retinaHub, canQuest, settleAccess } from '../util/play';
+import { startPlay, openMyCell, retinaHub, canQuest, startMode, mappingName, type PlayMode } from '../util/play';
+import { playStats, loadCellStats, loadFragmentStats, cellsKey, type ModeStats } from '../util/play_stats';
 import RequestAccessButton from './RequestAccessButton.vue';
 import lockIcon from '../images/lock-icon.png';
 import { needsRetinaFirst } from '../dataset_access_request';
@@ -51,7 +52,14 @@ function detectCurrentDataset() {
 onMounted(detectCurrentDataset);
 
 // ── Access (from CAVE): locked cards are greyed and do not switch ───────────
-onMounted(() => { loadDatasetPermissions(); });
+onMounted(() => {
+  void Promise.resolve(loadDatasetPermissions()).then(() => {
+    // The counts on each card's play rows: small reads, and never the quest
+    // list (it has a daily cap), whose number shows only when the page has it.
+    for (const ds of DATASETS) if (ds.cellTasks && ds.section !== 'sandbox' && canClaim(ds)) void loadCellStats(ds, false);
+    if (canQuest() && retinaHub()) void loadFragmentStats(false);
+  });
+});
 /** After Merge and Cut the Sandbox card's button is "Start playing": a
  *  Sandbox cell of their own to edit (util/start_playing.ts). Before, it is
  *  "Start here", the tutorial they are on. */
@@ -59,12 +67,30 @@ const playing = computed(() => basicsDone());
 /** A card's Start playing: mapping here, or on Retina what was played last,
  *  Cilia Quest or Lost Fragments (Ames 2026-11-21: "Even though I was most
  *  recently playing Lost Fragments, it still keeps defaulting me to BC Challenge"). */
-async function playOn(ds: DatasetEntry) {
+// Each card lists what can be played there now (Ames 2026-12-08: "only show
+// available here"): one row a mode, with its open count. Modes with nothing
+// open, or not launched, are left off; the Play menu explains those.
+interface CardMode { mode: PlayMode; name: string; n: string }
+function cardModes(ds: DatasetEntry): CardMode[] {
+  const out: CardMode[] = [];
+  const add = (mode: PlayMode, name: string, s?: Pick<ModeStats, 'open'>) => {
+    if (s?.open === 0) return;
+    out.push({ mode, name, n: s?.open ? s.open.toLocaleString('en-US') + ' open' : '' });
+  };
+  if (ds.cellTasks) add('cells', mappingName(ds), playStats[cellsKey(ds)]);
+  if (hasQuests(ds) && canQuest()) {
+    if (retinaHub()) {
+      add('fragments', 'Lost Fragments', playStats.fragments);
+      if (playStats.bk) add('bk', 'B/K Dendrites', playStats.bk);
+    }
+    add('quests', 'Cilia Quest 1', playStats.quests ?? (questState.loaded ? { open: questOpenCount() } : undefined));
+    add('quests2', 'Cilia Quest 2', playStats.quests2);
+  }
+  return out;
+}
+function playMode(ds: DatasetEntry, m: CardMode) {
   emit('hide');
-  const k = savedKind();
-  // Access first, or a Lost Fragments player was sent to BC Challenge just after a load (report 702).
-  if (k && k !== 'cells' && !canQuest()) await settleAccess();
-  void startPlay(hasQuests(ds) && (k === 'quests' || (k === 'fragments' && retinaHub())) ? k : 'cells', ds);
+  void startMode(m.mode, m.mode === 'cells' ? ds : undefined);
 }
 function openActive(ds: DatasetEntry) {
   emit('hide');
@@ -345,13 +371,17 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
                             :title="playing ? 'Takes you to a Sandbox cell of your own to proofread' : 'Open the tutorial you are on, or the next one'">
                       {{ playing ? 'Start playing' : 'Start here' }}<span class="nge-ds-task-arrow" aria-hidden="true">›</span>
                     </button>
+                    <button v-if="ds.id !== currentDatasetId" class="nge-ds-task nge-ds-task--view" @click.stop="switchTo(ds)"
+                            title="Go to the Sandbox to look around. Nothing starts.">View dataset</button>
                   </div>
                   <div v-else-if="showTasks(ds)" class="nge-ds-tasks">
                     <!-- Two ways in (Ames 2026-11-12): play, or back to the cell you were on. -->
-                    <button v-if="ds.cellTasks" class="nge-ds-task" @click.stop="playOn(ds)"
-                            :title="'Play: Pyr teleports you to a cell to work on here. After each one, the next.' + (ds.id === currentDatasetId ? '' : ' Switches here first.')">
-                      Start playing<span class="nge-ds-task-arrow" aria-hidden="true">›</span>
-                    </button>
+                    <template v-if="ds.cellTasks">
+                      <button v-for="m in cardModes(ds)" :key="m.mode" class="nge-ds-task nge-ds-task--mode" @click.stop="playMode(ds, m)"
+                              :title="'Play ' + m.name + ': Pyr takes you to one to work on. After each one, the next.' + (ds.id === currentDatasetId ? '' : ' Switches here first.')">
+                        <svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>{{ m.name }}<b v-if="m.n" class="nge-ds-task-n">{{ m.n }}</b>
+                      </button>
+                    </template>
                     <button v-else-if="hasQuests(ds)" class="nge-ds-task" @click.stop="openTask(ds, 'quests')"
                             :title="'Open the Quests: mark the cilia on a starburst amacrine cell' + (ds.id === currentDatasetId ? '' : ', after switching here')">
                       Quests<b v-if="questCount" class="nge-ds-task-n">{{ questCount }} open</b><span class="nge-ds-task-arrow" aria-hidden="true">›</span>
@@ -360,6 +390,9 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
                             :title="'Go to the cell you have claimed here, without playing' + (ds.id === currentDatasetId ? '' : '. Switches here first.')">
                       Open active cell<span class="nge-ds-task-arrow" aria-hidden="true">›</span>
                     </button>
+                    <!-- Look without playing (Ames 2026-12-08). The card itself does the same. -->
+                    <button v-if="ds.id !== currentDatasetId" class="nge-ds-task nge-ds-task--view" @click.stop="switchTo(ds)"
+                            title="Go there to look around. Nothing is claimed and Play stays off.">View dataset</button>
                   </div>
                   </div>
                   <div v-if="ds.id === currentDatasetId" class="nge-ds-badge">Active</div>
@@ -724,6 +757,9 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 .nge-ds-task:hover::before, .nge-ds-task:focus-visible::before { background: linear-gradient(180deg, #1a3a66, #0d1d3a); }
 .nge-ds-task-n { font-family: 'Inter', sans-serif; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #8fd8ff; }
 .nge-ds-task-arrow { display: inline-block; transition: transform 0.18s ease; }
+.nge-ds-task--mode svg { color: #3eecbe; flex: none; }
+.nge-ds-task--mode .nge-ds-task-n { color: #7df0d0; margin-left: 3px; }
+.nge-ds-task--view { color: #8fa9c6; background: rgba(143, 169, 198, 0.4); }
 .nge-ds-task:hover .nge-ds-task-arrow { transform: translateX(2px); }
 /* My cells arrives a moment after the window opens (your claims are read
    then): it fades in rather than popping. */

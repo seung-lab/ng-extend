@@ -15,14 +15,16 @@
  * admins can Edit them, and Ames gets a note when someone else does.
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
-import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, type PlayKind } from '../util/play';
-import { fragmentFocus, setFragmentFocus } from '../util/fragment_focus';
+import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot } from '../util/play';
+import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, cellsKey } from '../util/play_stats';
+import PlayStats from './PlayStats.vue';
+import { fragmentFocus } from '../util/fragment_focus';
 import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tour';
 import { startLoader, type Live } from '../find_path_status';
 import { useProofreadingBackendStore, useUserPreferencesStore } from '../store';
 import EditableText from './EditableText.vue';
-import { QUEST_V2, questPicked, pickQuest } from '../annotation_quests';
-import { canonicalDataset, currentDatasetTag } from '../datasets';
+import { QUEST_V2, questPicked } from '../annotation_quests';
+import { canonicalDataset, currentDatasetTag, type DatasetEntry } from '../datasets';
 
 const backend = useProofreadingBackendStore();
 const signedIn = computed(() => !!backend.userId);
@@ -33,13 +35,46 @@ type HubPick = PlayKind | 'glia' | 'quests2' | 'bk';
 const picked = ref<HubPick>('cells');
 /** Which Cilia Quest its card is set to. */
 const cilia = ref<'quests' | 'quests2'>('quests');
-function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; cilia.value = k; picked.value = k; }
+function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; cilia.value = k; picked.value = k; void loadQuestStats(k); }
 const questsOk = computed(() => canQuest());
 const hub = computed(() => retinaHub());
 const glia1Ok = computed(() => canViewRetina());
 /** Glia Quest is on its own branch (claude/muller-glia-quest) until merged here. */
 const GLIA_HERE = false;
-const okFor = (k: HubPick) => k === 'cells' ? true : k === 'glia' ? glia1Ok.value && GLIA_HERE : questsOk.value;
+const okFor = (k: HubPick) => !emptyNow(k) && (k === 'cells' ? true : k === 'glia' ? glia1Ok.value && GLIA_HERE : questsOk.value);
+// The Play menu (Ames 2026-12-04, 12-10): it opens on every dataset, its
+// tiles carry numbers (util/play_stats.ts) with their words behind "How it
+// works", and below them are the other datasets and a way to just look.
+/** Is the menu on Retina, where the hub's tiles are? Read as it opens. */
+const onRetina = ref(true);
+/** Where mapping is played from here: the first tile off Retina. */
+const mapDs = ref<DatasetEntry | undefined>();
+const spots = ref<PlaySpot[]>([]);
+const otherSpots = computed(() => spots.value.filter(s => !s.here && s.ds.id !== (onRetina.value ? '' : mapDs.value?.id)));
+const viewSpots = computed(() => spots.value.filter(s => !s.here && s.view));
+const hereName = computed(() => spots.value.find(s => s.here)?.ds.shortLabel || '');
+/** The tile whose words are open. */
+const how = ref<HubPick | null>(null);
+const toggleHow = (k: HubPick) => { how.value = how.value === k ? null : k; };
+const statOf = (k: HubPick) => k === 'cells' ? (mapDs.value ? playStats[cellsKey(mapDs.value)] : undefined) : k === 'glia' ? undefined : playStats[k];
+/** Nothing left to take: the tile says so and cannot be started. */
+function emptyNow(k: HubPick): boolean { return statOf(k)?.open === 0; }
+const openText = (k: HubPick) => { const s = statOf(k); return s?.open ? `${s.open.toLocaleString('en-US')} open` : ''; };
+const spotOpen = (s: PlaySpot) => { const n = playStats[cellsKey(s.ds)]?.open; return s.ds.section === 'sandbox' ? 'always open' : n ? `${n.toLocaleString('en-US')} open` : ''; };
+function readMenu() {
+  onRetina.value = onQuestDataset();
+  mapDs.value = mappingDataset();
+  spots.value = playSpots();
+}
+function loadStats() {
+  if (mapDs.value) void loadCellStats(mapDs.value);
+  for (const s of spots.value) if (s.ok && s.ds.id !== mapDs.value?.id && s.ds.section !== 'sandbox') void loadCellStats(s.ds, false);
+  if (onRetina.value && hub.value && questsOk.value) { void loadFragmentStats(); void loadQuestStats(cilia.value); }
+}
+function resume(k: HubPick) { if (!okFor(k)) return; picked.value = k; void go(); }
+function playSpot(s: PlaySpot) { if (!s.ok || busy.value) return; play.choosing = false; void startPlay('cells', s.ds); }
+/** What the Play button would start: "BC Challenge" beside the word Play. */
+const nextLabel = ref('');
 const where = computed(() => mappingWhere());
 const busy = ref(false);
 /** Settings, Screen: "Show the Play button" (Ames 2026-11-12). */
@@ -77,6 +112,7 @@ function readScreen() {
   if (now) tutorialSeenAt = Date.now();
   tutorialOnScreen.value = now || Date.now() - tutorialSeenAt < 4000;
   boxClosed.value = document.body.classList.contains('nge-cm-closed');
+  try { nextLabel.value = signedIn.value && !play.on ? nextPlayLabel() : ''; } catch { nextLabel.value = ''; }
 }
 const showDock = computed(() => signedIn.value && !hidden.value && !tutorialOnScreen.value
   && (!play.on || (onSandbox.value && boxClosed.value)));
@@ -136,6 +172,11 @@ watch(() => play.choosing, async open => {
   picked.value = k === 'quests' && questsOk.value ? cilia.value
     : k === 'fragments' && questsOk.value && fragmentFocus.group === 'bk' ? 'bk'
     : k && k !== 'cells' && questsOk.value ? k : 'cells';
+  how.value = null;
+  readMenu();
+  loadStats();
+  // Access may not be known just after a load: read the rows again once it is.
+  void settleAccess().then(() => { if (play.choosing) { readMenu(); loadStats(); } });
   ensureIntroStyle();
   await nextTick();
   fw = 0; fh = 0;
@@ -152,12 +193,10 @@ async function go() {
     document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'quests' } }));
     return;
   }
-  // The two Cilia Quests share Play's loop; which one is the Quests tab's pick.
-  if (k === 'quests' || k === 'quests2') pickQuest(k === 'quests2' ? QUEST_V2 : 'retina_cilia');
-  // B/K Dendrites plays the Lost Fragments loop with its own group in front.
-  if (k === 'bk' || k === 'fragments') setFragmentFocus(k === 'bk' ? 'bk' : '');
+  // The two Cilia Quests share Play's loop, and B/K Dendrites the Lost
+  // Fragments one: startMode sets which, then plays.
   busy.value = true;
-  try { await startPlay(k === 'quests2' ? 'quests' : k === 'bk' ? 'fragments' : k); } finally { busy.value = false; }
+  try { await startMode(k); } finally { busy.value = false; }
 }
 // Pressing Play (Ames 2026-11-17: "a very cool animation that plays when you
 // hit it" and a loading one): a launch burst, the key flashing, rings and
@@ -230,15 +269,20 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
     <Transition name="nge-play-fade">
     <div v-if="dockShown" class="nge-play-dock" :class="{ 'nge-play-dock--big': onSandbox }">
     <button class="nge-play-btn" :class="{ 'is-launch': launching, 'is-loading': loading && !launching }" @click="onButton" @contextmenu.prevent="hiddenNow = true"
-            :aria-busy="loading" title="Play: Pyr takes you back to the cell you were last working on, or teleports you to a new one. Right-click to hide this button until you reload.">
+            :aria-busy="loading" :title="'Play' + (nextLabel ? ' ' + nextLabel : '') + ': Pyr takes you back to the cell you were last working on, or teleports you to a new one. Right-click to hide this button until you reload.'">
       <span class="nge-play-key" aria-hidden="true"><svg class="nge-play-icon" viewBox="0 0 12 12"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg></span>
-      <span class="nge-play-label" :class="{ 'is-searching': searching }"><span class="nge-play-word">{{ searching ? 'Teleporting' : 'Play' }}</span><canvas v-if="searching" ref="loaderCv" class="nge-play-loader" aria-hidden="true"></canvas></span>
+      <span class="nge-play-label" :class="{ 'is-searching': searching }"><span class="nge-play-word">{{ searching ? 'Teleporting' : 'Play' }}<span v-if="!searching && nextLabel" class="nge-play-what">{{ nextLabel }}</span></span><canvas v-if="searching" ref="loaderCv" class="nge-play-loader" aria-hidden="true"></canvas></span>
       <span class="nge-play-fx" aria-hidden="true">
         <span class="nge-play-arc"></span>
         <span class="nge-play-ring"></span><span class="nge-play-ring nge-play-ring--2"></span>
         <i v-for="(k, i) in SPARKS" :key="i" class="nge-play-spark" :style="{ '--a': k.a, '--d': k.d, '--t': k.t }"></i>
       </span>
       <span class="nge-play-comet" aria-hidden="true"></span>
+    </button>
+    <!-- The second part (Ames 2026-12-04: "Two part play button is good idea"): the Play menu, and it starts nothing. -->
+    <button v-if="!launching && !loading" class="nge-play-swap" type="button" @click="openPlayMenu()"
+            title="See everything you can play. Nothing starts until you choose." aria-label="See everything you can play">
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4h7.5M7.5 2l2 2-2 2M10 8H2.5M4.5 6l-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     </div>
     </Transition>
@@ -251,10 +295,22 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </button>
         </div>
-        <div class="nge-intro-title">What would you like to do?</div>
+        <div class="nge-intro-title">What would you like to play?</div>
 
         <!-- the Race the Lab banner is retired (Ames 2026-12-04: "retire the banner from play mode switcher") -->
-        <div v-if="!hub" class="nge-play-options" role="radiogroup" aria-label="Kind of task">
+        <!-- Off Retina (the Sandbox, MEC): one tile, mapping here. -->
+        <div v-if="!onRetina" class="nge-play-hub nge-play-hub--one" role="radiogroup" aria-label="Kind of task">
+          <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" :class="{ 'nge-play-opt--on': picked === 'cells', 'nge-play-opt--off': emptyNow('cells') }"
+               :aria-checked="picked === 'cells' ? 'true' : 'false'"
+               @click="pick('cells')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('cells')">
+            <span class="nge-play-opt-name nge-play-opt-name--two">{{ mappingName(mapDs) }}<b v-if="openText('cells')" class="nge-play-opt-count">{{ openText('cells') }}</b></span>
+            <span class="nge-play-opt-where">{{ where }}</span>
+            <PlayStats :s="statOf('cells')" :how-open="how === 'cells'" has-how :can-play="okFor('cells')" @how="toggleHow('cells')" @resume="resume('cells')" />
+            <EditableText v-if="how === 'cells'" text-key="play.mapping" :original="MAP_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Mapping" />
+          </div>
+        </div>
+
+        <div v-else-if="!hub" class="nge-play-options" role="radiogroup" aria-label="Kind of task">
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" :class="{ 'nge-play-opt--on': picked === 'cells' }"
                :aria-checked="picked === 'cells' ? 'true' : 'false'"
                @click="pick('cells')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('cells')">
@@ -279,33 +335,36 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
           <div class="nge-play-sec nge-play-sec--map" style="grid-column: 1; grid-row: 1">Map neurons</div>
           <div class="nge-play-sec nge-play-sec--note" style="grid-column: 2; grid-row: 1">Find and label</div>
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" style="grid-column: 1; grid-row: 2"
-               :class="{ 'nge-play-opt--on': picked === 'cells' }" :aria-checked="picked === 'cells' ? 'true' : 'false'"
+               :class="{ 'nge-play-opt--on': picked === 'cells', 'nge-play-opt--off': emptyNow('cells') }" :aria-checked="picked === 'cells' ? 'true' : 'false'"
                @click="pick('cells')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('cells')">
-            <span class="nge-play-opt-name">BC Challenge</span>
+            <span class="nge-play-opt-name nge-play-opt-name--two">BC Challenge<b v-if="openText('cells')" class="nge-play-opt-count">{{ openText('cells') }}</b></span>
             <span class="nge-play-opt-where">{{ where }}</span>
-            <EditableText text-key="play.mapping" :original="MAP_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Mapping" />
+            <PlayStats :s="statOf('cells')" :how-open="how === 'cells'" has-how :can-play="okFor('cells')" @how="toggleHow('cells')" @resume="resume('cells')" />
+            <EditableText v-if="how === 'cells'" text-key="play.mapping" :original="MAP_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Mapping" />
           </div>
           <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--map" style="grid-column: 1; grid-row: 3"
-               :class="{ 'nge-play-opt--on': picked === 'fragments', 'nge-play-opt--off': !questsOk }"
+               :class="{ 'nge-play-opt--on': picked === 'fragments', 'nge-play-opt--off': !questsOk || emptyNow('fragments') }"
                :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'fragments' ? 'true' : 'false'"
                @click="pick('fragments')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('fragments')">
-            <span class="nge-play-opt-name">Lost Fragments</span>
+            <span class="nge-play-opt-name nge-play-opt-name--two">Lost Fragments<b v-if="openText('fragments')" class="nge-play-opt-count">{{ openText('fragments') }}</b></span>
             <span class="nge-play-opt-where">Untraced pieces of Retina</span>
-            <EditableText text-key="play.fragments" :original="FRAG_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Lost Fragments" />
+            <PlayStats :s="statOf('fragments')" :how-open="how === 'fragments'" has-how :can-play="okFor('fragments')" @how="toggleHow('fragments')" @resume="resume('fragments')" />
+            <EditableText v-if="how === 'fragments'" text-key="play.fragments" :original="FRAG_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Lost Fragments" />
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <!-- B/K Dendrites (Ames 2026-12-09): its own card, the Lost Fragments loop with B/K in front. -->
           <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--map nge-play-opt--bk" style="grid-column: 1; grid-row: 4"
-               :class="{ 'nge-play-opt--on': picked === 'bk', 'nge-play-opt--off': !questsOk }"
+               :class="{ 'nge-play-opt--on': picked === 'bk', 'nge-play-opt--off': !questsOk || emptyNow('bk') }"
                :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'bk' ? 'true' : 'false'"
                @click="pick('bk')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('bk')">
-            <span class="nge-play-opt-name">B/K Dendrites <i class="nge-play-opt-new">New</i></span>
+            <span class="nge-play-opt-name nge-play-opt-name--two"><span>B/K Dendrites <i class="nge-play-opt-new">New</i></span><b v-if="openText('bk')" class="nge-play-opt-count">{{ openText('bk') }}</b></span>
             <span class="nge-play-opt-where">Giant amacrine cells on Retina</span>
-            <EditableText text-key="play.bk" :original="BK_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: B/K Dendrites" />
+            <PlayStats :s="statOf('bk')" :how-open="how === 'bk'" has-how :can-play="okFor('bk')" @how="toggleHow('bk')" @resume="resume('bk')" />
+            <EditableText v-if="how === 'bk'" text-key="play.bk" :original="BK_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: B/K Dendrites" />
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 2"
-               :class="{ 'nge-play-opt--on': picked === 'quests' || picked === 'quests2', 'nge-play-opt--off': !questsOk }"
+               :class="{ 'nge-play-opt--on': picked === 'quests' || picked === 'quests2', 'nge-play-opt--off': !questsOk || emptyNow(cilia) }"
                :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'quests' || picked === 'quests2' ? 'true' : 'false'"
                @click="pick(cilia)" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick(cilia)">
             <span class="nge-play-opt-name nge-play-opt-name--two">Cilia Quest
@@ -316,12 +375,14 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
               </span>
             </span>
             <template v-if="cilia === 'quests'">
-              <span class="nge-play-opt-where">Starburst cells on Retina</span>
-              <EditableText text-key="play.quests" :original="QUEST_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest" />
+              <span class="nge-play-opt-where nge-play-opt-where--two">Starburst cells on Retina<b v-if="openText('quests')" class="nge-play-opt-count">{{ openText('quests') }}</b></span>
+              <PlayStats :s="statOf('quests')" :how-open="how === 'quests'" has-how :can-play="okFor('quests')" @how="toggleHow('quests')" @resume="resume('quests')" />
+              <EditableText v-if="how === 'quests'" text-key="play.quests" :original="QUEST_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest" />
             </template>
             <template v-else>
-              <span class="nge-play-opt-where">Amacrine cells on Retina</span>
-              <EditableText text-key="play.quests2" :original="QUEST2_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest 2" />
+              <span class="nge-play-opt-where nge-play-opt-where--two">Amacrine cells on Retina<b v-if="openText('quests2')" class="nge-play-opt-count">{{ openText('quests2') }}</b></span>
+              <PlayStats :s="statOf('quests2')" :how-open="how === 'quests2'" has-how :can-play="okFor('quests2')" @how="toggleHow('quests2')" @resume="resume('quests2')" />
+              <EditableText v-if="how === 'quests2'" text-key="play.quests2" :original="QUEST2_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest 2" />
             </template>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
@@ -332,17 +393,36 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-name">Glia Quest</span>
             <span class="nge-play-opt-where">Muller glia on Retina</span>
             <EditableText text-key="play.glia" :original="GLIA_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Glia Quest" />
-            <span v-if="!GLIA_HERE" class="nge-play-opt-lock">Early December</span>
+            <span v-if="!GLIA_HERE" class="nge-play-opt-lock nge-play-opt-lock--soon">Coming soon</span>
             <span v-else-if="!glia1Ok" class="nge-play-opt-lock">Unlocks with view access on Retina</span>
             <span v-else-if="!questsOk" class="nge-play-opt-note">Stage 1 is open to you. Stage 2 unlocks with edit access.</span>
           </div>
         </div>
 
+        <!-- Everything else there is to play, and a way to just look (Ames 2026-12-04). -->
+        <div v-if="otherSpots.length || viewSpots.length" class="nge-play-rows">
+          <div v-if="otherSpots.length" class="nge-play-sec nge-play-sec--note">On other datasets</div>
+          <div v-for="s in otherSpots" :key="s.ds.id" class="nge-play-row" :class="{ 'nge-play-row--off': !s.ok }">
+            <span class="nge-play-row-ds">{{ s.ds.shortLabel || s.ds.label }}</span>
+            <b class="nge-play-row-name">{{ s.name }}</b>
+            <span v-if="s.ok" class="nge-play-row-n">{{ spotOpen(s) }}</span>
+            <span v-else class="nge-play-row-why">{{ s.why }}</span>
+            <button v-if="s.ok" type="button" class="nge-play-mini" :disabled="busy" @click="playSpot(s)">Switch and play</button>
+          </div>
+          <div v-if="viewSpots.length" class="nge-play-row nge-play-row--view">
+            <span class="nge-play-row-look">Just look around, without playing:</span>
+            <span class="nge-play-row-views">
+              <button v-for="s in viewSpots" :key="s.ds.id" type="button" class="nge-play-mini" @click="viewDataset(s.ds)">View {{ s.ds.shortLabel || s.ds.label }}</button>
+              <button v-if="!play.on && hereName" type="button" class="nge-play-mini" @click="play.choosing = false">Stay on {{ hereName }}</button>
+            </span>
+          </div>
+        </div>
+
         <div class="nge-intro-row nge-play-actions">
-          <span class="nge-play-note">While you play, the top bar shows what you are playing. Click it to change or stop.</span>
+          <span class="nge-play-note">{{ play.on ? 'The cell you have in hand stays yours when you switch.' : 'Nothing starts until you press Start playing.' }}</span>
           <button v-if="play.on" class="nge-go nge-go--alt" type="button" @click="stopPlay(); play.choosing = false"><span class="nge-go-label">Stop playing</span></button>
           <button v-else class="nge-go nge-go--alt" type="button" @click="play.choosing = false"><span class="nge-go-label">Not now</span></button>
-          <button class="nge-go" type="button" :disabled="busy" @click="go"><span class="nge-go-label">{{ busy ? 'Starting…' : play.on ? 'Play this' : 'Start playing' }}</span></button>
+          <button class="nge-go" type="button" :disabled="busy || !okFor(picked)" @click="go"><span class="nge-go-label">{{ busy ? 'Starting…' : play.on ? 'Play this' : 'Start playing' }}</span></button>
         </div>
       </section>
     </div>
@@ -533,6 +613,50 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-opt-new { margin-left: 6px; vertical-align: 3px; font-style: normal; font: 600 10px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #9fd6ff; }
 .nge-play-two i { margin-left: 5px; font-style: normal !important; font: 600 10px 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #9fd6ff; }
 .nge-play-opt-note { margin-top: 6px; font-size: 13.5px; color: #9fd6ff; }
+.nge-play-opt-lock--soon { color: #9fd6ff; }
+/* -- Numbers on the tiles (Ames 2026-12-10), PlayStats.vue -- */
+.nge-play-hub--one { grid-template-columns: 1fr; }
+.nge-play-opt-count { margin-left: auto; white-space: nowrap; font: 700 13.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.04em; color: #3eecbe; text-shadow: 0 0 10px rgba(62, 236, 190, 0.5); }
+.nge-play-opt-where--two { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.nge-play-stats { display: flex; flex-direction: column; }
+.nge-play-bar { display: block; height: 8px; margin: 5px 0 4px; overflow: hidden; background: rgba(126, 202, 255, 0.13);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px); mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px); }
+.nge-play-bar i { display: block; height: 100%; background: linear-gradient(90deg, #7ecaff, #3eecbe); transition: width 0.5s cubic-bezier(.2,.8,.2,1); }
+.nge-play-barlab { display: flex; justify-content: space-between; font-size: 12.5px; color: #8fb4d4; }
+.nge-play-barlab b { color: #e6f3ff; font: 600 12px 'Orbitron', Inter, sans-serif; }
+.nge-play-you { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-top: 4px; font-size: 13.5px; color: #c9bcff; }
+.nge-play-you > span { margin-right: auto; }
+/* the game's general button rule would flatten these */
+.nge-play-card .nge-play-how { display: inline; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: none; color: #7ecaff; font: 400 13px 'Inter', sans-serif; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer; }
+.nge-play-card .nge-play-how:hover { color: #fff; }
+.nge-play-card .nge-play-resume, .nge-play-card .nge-play-mini { display: inline-flex; align-items: center; min-width: 0; height: 28px; margin: 0; padding: 0 12px; border-radius: 2px; white-space: nowrap; cursor: pointer;
+  border: 1px solid rgba(126, 202, 255, 0.45); background: rgba(126, 202, 255, 0.08); color: #dcebff; font: 600 12.5px 'Inter', sans-serif; line-height: 26px; }
+.nge-play-card .nge-play-resume { border-color: rgba(62, 236, 190, 0.7); background: rgba(62, 236, 190, 0.16); color: #dcfff4; }
+.nge-play-card .nge-play-resume:hover, .nge-play-card .nge-play-mini:hover:not(:disabled) { background: rgba(126, 202, 255, 0.2); color: #fff; }
+.nge-play-card .nge-play-mini:disabled { opacity: 0.5; cursor: default; }
+.nge-play-stats + .nge-edtext, .nge-play-stats + .nge-play-opt-lines { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(126, 202, 255, 0.25); }
+/* -- Other datasets, and just looking -- */
+.nge-play-rows { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(126, 202, 255, 0.2); display: flex; flex-direction: column; gap: 6px; }
+.nge-play-row { display: flex; align-items: center; gap: 12px; font-size: 14.5px; }
+.nge-play-row--off { opacity: 0.7; }
+.nge-play-row-ds { width: 84px; color: #8fb4d4; }
+.nge-play-row-name { color: #fff; font-weight: 600; }
+.nge-play-row-n { margin-left: auto; font-size: 13px; color: #3eecbe; }
+.nge-play-row-why { margin-left: auto; font-size: 13px; color: #9fd6ff; }
+.nge-play-row-look { font-size: 13.5px; color: #8fb0cc; }
+.nge-play-row-views { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+@media (max-width: 620px) { .nge-play-row { flex-wrap: wrap; } }
+/* -- The Play button's second part: the menu -- */
+.nge-play-swap { display: grid; place-items: center; width: 30px; height: 38px; margin-left: -2px; padding: 0; border: 0; cursor: pointer; color: #8ff7d8;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+  background: linear-gradient(180deg, rgba(110, 245, 205, 0.22), rgba(20, 120, 110, 0.2)), rgba(4, 16, 22, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(94, 240, 198, 0.55); filter: drop-shadow(0 0 6px rgba(62, 236, 190, 0.3)); transition: color 0.15s, filter 0.2s; }
+.nge-play-swap svg { width: 14px; height: 14px; }
+.nge-play-swap:hover, .nge-play-swap:focus-visible { color: #fff; filter: drop-shadow(0 0 12px rgba(94, 240, 198, 0.7)); outline: none; }
+.nge-play-dock--big .nge-play-swap { width: 38px; height: 52px; }
+.nge-play-dock--big .nge-play-swap svg { width: 17px; height: 17px; }
+.nge-play-what { margin-left: 10px; font: 500 12px 'Inter', sans-serif; letter-spacing: 0.01em; text-transform: none; color: #b8e9dc; }
+.nge-play-dock--big .nge-play-what { font-size: 14px; }
 .nge-play-card .nge-edtext-btn { font-size: 12px; }
 .nge-play-actions { margin-top: 18px; flex-wrap: wrap; row-gap: 10px; }
 /* The note on its own line, the two keys together below it on the right (Ames 2026-11-10: they were split across two lines). */
