@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-11T14:11:00Z",
+      "title": "B/K Dendrites, second set",
+      "items": [
+        "B/K Dendrites now has a second set: 243 more pieces a B/K researcher found by the cells they connect to.",
+        "Each piece in the second set shows how likely the researcher thinks it is a B/K dendrite.",
+        "Finish a set together and everyone who helped gets its Achievement, with a celebration for all of Pyr. The first set's is Walk the Line."
+      ]
+    },
+    {
       "at": "2026-12-10T14:49:29Z",
       "title": "B/K Dendrites keeps your fragment, and more fixes",
       "items": [
