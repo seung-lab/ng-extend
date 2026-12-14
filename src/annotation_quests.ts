@@ -369,13 +369,14 @@ export const questWork = reactive({
   error: '',
 });
 
-/** The quest the Quests tab and Play show: the one being worked on, else the
- *  last picked, in the tab or on the Play card (Ames 2026-12-01). */
-const PICK_KEY = 'nge_quest_pick_v1';
+/** The quest the Quests tab and Play show: Cilia Quest 2, unless the player
+ *  has since picked Quest 1 in the tab or on the Play card (Ames 2026-12-14:
+ *  "we are defaulting everything to Cilia Quest 2 instead of 1"). The key is
+ *  new, so picks made before then do not hold anyone on Quest 1; a Quest 1
+ *  cell in hand stays the player's and is one click away. */
+const PICK_KEY = 'nge_quest_pick_v2';
 export const questPicked = reactive({ key: ((): QuestKey => {
-  const a = readActive();
-  if (a) return a.quest ?? QUEST_KEY;
-  try { return localStorage.getItem(PICK_KEY) === 'cilia2' ? QUEST_V2 : QUEST_KEY; } catch { return QUEST_KEY; }
+  try { return localStorage.getItem(PICK_KEY) === 'cilia' ? QUEST_KEY : QUEST_V2; } catch { return QUEST_V2; }
 })() });
 export function pickQuest(key: QuestKey) {
   questPicked.key = key;
