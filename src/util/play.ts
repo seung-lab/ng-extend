@@ -282,11 +282,24 @@ export function playSpots(): PlaySpot[] {
   return out;
 }
 
-/** "View dataset": go there to look around, without playing or claiming
- *  anything. Play stops; the cell in hand stays the player's. */
+/** Does the player hold a claimed cell on this dataset? One small read. */
+export async function hasClaimOn(ds: DatasetEntry): Promise<boolean> {
+  try {
+    const b = useProofreadingBackendStore();
+    if (!b.userId) return false;
+    const key = canonicalDataset(segLayerName(ds));
+    return (await b.loadMyActiveClaims()).some((t: { dataset: string }) => canonicalDataset(t.dataset) === key);
+  } catch { return false; }
+}
+
+/** "View dataset": go there without playing or claiming anything. Play
+ *  stops; the cell in hand stays the player's. A player with a cell claimed
+ *  there lands on it (Ames 2026-12-14: "Doesn't jump to the dataset load my
+ *  active cell?"), so there is no separate Open active cell. */
 export async function viewDataset(ds: DatasetEntry): Promise<boolean> {
   play.choosing = false;
   if (play.on) stopPlay();
+  if (await hasClaimOn(ds)) return openMyCell(ds);
   if (datasetHere()?.id === ds.id) return true;
   document.dispatchEvent(new CustomEvent('nge:close-cell-library'));
   startDatasetTransition(ds);

@@ -15,7 +15,7 @@
  * admins can Edit them, and Ames gets a note when someone else does.
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
-import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot } from '../util/play';
+import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
 import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, cellsKey } from '../util/play_stats';
 import PlayStats from './PlayStats.vue';
 import { fragmentFocus } from '../util/fragment_focus';
@@ -31,7 +31,7 @@ const signedIn = computed(() => !!backend.userId);
 /** The Retina hub (test sites, Ames 2026-11-19) adds Lost Fragments and
  *  Glia Quest beside BC Challenge and Cilia Quest. Those two open their Cell
  *  Library tab; Play's next task loop covers the first two only for now. */
-type HubPick = PlayKind | 'glia' | 'quests2' | 'bk';
+type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'away';
 const picked = ref<HubPick>('cells');
 /** Which Cilia Quest its card is set to. */
 const cilia = ref<'quests' | 'quests2'>('quests');
@@ -41,7 +41,7 @@ const hub = computed(() => retinaHub());
 const glia1Ok = computed(() => canViewRetina());
 /** Glia Quest is on its own branch (claude/muller-glia-quest) until merged here. */
 const GLIA_HERE = false;
-const okFor = (k: HubPick) => !emptyNow(k) && (k === 'cells' ? true : k === 'glia' ? glia1Ok.value && GLIA_HERE : questsOk.value);
+const okFor = (k: HubPick) => k === 'away' ? !!away.value : !emptyNow(k) && (k === 'cells' ? true : k === 'glia' ? glia1Ok.value && GLIA_HERE : questsOk.value);
 // The Play menu (Ames 2026-12-04, 12-10): it opens on every dataset, its
 // tiles carry numbers (util/play_stats.ts) with their words behind "How it
 // works", and below them are the other datasets and a way to just look.
@@ -50,9 +50,33 @@ const onRetina = ref(true);
 /** Where mapping is played from here: the first tile off Retina. */
 const mapDs = ref<DatasetEntry | undefined>();
 const spots = ref<PlaySpot[]>([]);
-const otherSpots = computed(() => spots.value.filter(s => !s.here && s.ds.id !== (onRetina.value ? '' : mapDs.value?.id)));
-const viewSpots = computed(() => spots.value.filter(s => !s.here && s.view));
-const hereName = computed(() => spots.value.find(s => s.here)?.ds.shortLabel || '');
+// One block a dataset (Ames 2026-12-14: "organize it by data set, like
+// EyeWire II and MEC versus having them in different places"): the dataset
+// on screen first, with its full tiles; the others below with small tiles,
+// each a mode to switch to and play.
+const hereSpot = computed(() => spots.value.find(s => s.here));
+/** The block the full tiles sit in: the dataset on screen when it is played
+ *  on, else where mapping would take the player. */
+const mainSpot = computed(() => hereSpot.value ?? spots.value.find(s => s.ds.id === mapDs.value?.id));
+const awaySpots = computed(() => spots.value.filter(s => s.ds.id !== mainSpot.value?.ds.id));
+interface AwayMode { key: string; ds: DatasetEntry; mode: PlayMode; name: string; n: string }
+/** The small tile picked in another dataset's block. */
+const away = ref<AwayMode | null>(null);
+function awayModes(s: PlaySpot): AwayMode[] {
+  const out: AwayMode[] = [];
+  const add = (mode: PlayMode, name: string, st = playStats[mode]) => {
+    if (st?.open === 0) return;
+    out.push({ key: s.ds.id + ':' + mode, ds: s.ds, mode, name, n: st?.always ? 'Always open' : st?.open ? `${st.open.toLocaleString('en-US')} open` : '' });
+  };
+  add('cells', s.name, playStats[cellsKey(s.ds)]);
+  if (s.ok && s.ds.id === 'stroeh_mouse_retina' && questsOk.value && hub.value) {
+    add('fragments', 'Lost Fragments');
+    if (playStats.bk) add('bk', 'B/K Dendrites');
+    add(questPicked.key === QUEST_V2 ? 'quests2' : 'quests', 'Cilia Quest');
+  }
+  return out;
+}
+function pickAway(s: PlaySpot, m: AwayMode) { if (!s.ok) return; away.value = m; picked.value = 'away'; }
 /** The tile whose words are open. */
 const how = ref<HubPick | null>(null);
 const toggleHow = (k: HubPick) => { how.value = how.value === k ? null : k; };
@@ -60,7 +84,6 @@ const statOf = (k: HubPick) => k === 'cells' ? (mapDs.value ? playStats[cellsKey
 /** Nothing left to take: the tile says so and cannot be started. */
 function emptyNow(k: HubPick): boolean { return statOf(k)?.open === 0; }
 const openText = (k: HubPick) => { const s = statOf(k); return s?.always ? 'Always open' : s?.open ? `${s.open.toLocaleString('en-US')} open` : ''; };
-const spotOpen = (s: PlaySpot) => { const n = playStats[cellsKey(s.ds)]?.open; return s.ds.section === 'sandbox' ? 'Always open' : n ? `${n.toLocaleString('en-US')} open` : ''; };
 function readMenu() {
   onRetina.value = onQuestDataset();
   mapDs.value = mappingDataset();
@@ -68,11 +91,13 @@ function readMenu() {
 }
 function loadStats() {
   if (mapDs.value) void loadCellStats(mapDs.value);
-  for (const s of spots.value) if (s.ok && s.ds.id !== mapDs.value?.id && s.ds.section !== 'sandbox') void loadCellStats(s.ds, false);
+  for (const s of spots.value) if (s.ok && s.ds.id !== mapDs.value?.id) void loadCellStats(s.ds, false);
   if (onRetina.value && hub.value && questsOk.value) { void loadFragmentStats(); void loadQuestStats(cilia.value); }
+  // From another dataset, Retina's small tiles get the fragment counts; the
+  // quest list has a daily read cap, so its tile goes without a number.
+  else if (hub.value && questsOk.value) void loadFragmentStats(false);
 }
 function resume(k: HubPick) { if (!okFor(k)) return; picked.value = k; void go(); }
-function playSpot(s: PlaySpot) { if (!s.ok || busy.value) return; play.choosing = false; void startPlay('cells', s.ds); }
 /** What the Play button would start: "BC Challenge" beside the word Play. */
 const nextLabel = ref('');
 const where = computed(() => mappingWhere());
@@ -173,6 +198,7 @@ watch(() => play.choosing, async open => {
     : k === 'fragments' && questsOk.value && fragmentFocus.group === 'bk' ? 'bk'
     : k && k !== 'cells' && questsOk.value ? k : 'cells';
   how.value = null;
+  away.value = null;
   readMenu();
   loadStats();
   // Access may not be known just after a load: read the rows again once it is.
@@ -184,7 +210,7 @@ watch(() => play.choosing, async open => {
   try { frameObs = new ResizeObserver(drawFrame); if (cardEl.value) frameObs.observe(cardEl.value); } catch { /* drawn once */ }
 });
 
-function pick(k: HubPick) { if (!okFor(k)) return; picked.value = k; }
+function pick(k: HubPick) { if (!okFor(k)) return; picked.value = k; away.value = null; }
 async function go() {
   if (busy.value || !okFor(picked.value)) return;
   const k = picked.value;
@@ -196,7 +222,10 @@ async function go() {
   // The two Cilia Quests share Play's loop, and B/K Dendrites the Lost
   // Fragments one: startMode sets which, then plays.
   busy.value = true;
-  try { await startMode(k); } finally { busy.value = false; }
+  try {
+    if (k === 'away') { const a = away.value; if (a) await startMode(a.mode, a.mode === 'cells' ? a.ds : undefined); }
+    else await startMode(k);
+  } finally { busy.value = false; }
 }
 // Pressing Play (Ames 2026-11-17: "a very cool animation that plays when you
 // hit it" and a loading one): a launch burst, the key flashing, rings and
@@ -298,6 +327,10 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
         <div class="nge-intro-title">What would you like to play?</div>
 
         <!-- the Race the Lab banner is retired (Ames 2026-12-04: "retire the banner from play mode switcher") -->
+        <div v-if="mainSpot" class="nge-play-ds">
+          <b>{{ mainSpot.ds.label }}</b><span v-if="mainSpot.here" class="nge-play-ds-here">You are here</span>
+          <button v-else-if="mainSpot.view" type="button" class="nge-play-how" @click="viewDataset(mainSpot.ds)">View dataset</button>
+        </div>
         <!-- Off Retina (the Sandbox, MEC): one tile, mapping here. -->
         <div v-if="!onRetina" class="nge-play-hub nge-play-hub--one" role="radiogroup" aria-label="Kind of task">
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" :class="{ 'nge-play-opt--on': picked === 'cells', 'nge-play-opt--off': emptyNow('cells') }"
@@ -399,30 +432,27 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
           </div>
         </div>
 
-        <!-- Everything else there is to play, and a way to just look (Ames 2026-12-04). -->
-        <div v-if="otherSpots.length || viewSpots.length" class="nge-play-rows">
-          <div v-if="otherSpots.length" class="nge-play-sec nge-play-sec--note">On other datasets</div>
-          <div v-for="s in otherSpots" :key="s.ds.id" class="nge-play-row" :class="{ 'nge-play-row--off': !s.ok }">
-            <span class="nge-play-row-ds">{{ s.ds.shortLabel || s.ds.label }}</span>
-            <b class="nge-play-row-name">{{ s.name }}</b>
-            <span v-if="s.ok" class="nge-play-row-n">{{ spotOpen(s) }}</span>
-            <span v-else class="nge-play-row-why">{{ s.why }}</span>
-            <button v-if="s.ok" type="button" class="nge-play-mini" :disabled="busy" @click="playSpot(s)">Switch and play</button>
+        <!-- The other datasets, a block each: small tiles to switch to and play, and View dataset to just look (Ames 2026-12-14). -->
+        <div v-for="s in awaySpots" :key="s.ds.id" class="nge-play-block" :class="{ 'nge-play-block--off': !s.ok }">
+          <div class="nge-play-ds">
+            <b>{{ s.ds.label }}</b>
+            <span v-if="!s.ok" class="nge-play-ds-why">{{ s.why }}</span>
+            <button v-if="s.view" type="button" class="nge-play-how" title="Go there without playing. If you have a cell claimed there, you land on it." @click="viewDataset(s.ds)">View dataset</button>
           </div>
-          <div v-if="viewSpots.length" class="nge-play-row nge-play-row--view">
-            <span class="nge-play-row-look">Just look around, without playing:</span>
-            <span class="nge-play-row-views">
-              <button v-for="s in viewSpots" :key="s.ds.id" type="button" class="nge-play-mini" @click="viewDataset(s.ds)">View {{ s.ds.shortLabel || s.ds.label }}</button>
-              <button v-if="!play.on && hereName" type="button" class="nge-play-mini" @click="play.choosing = false">Stay on {{ hereName }}</button>
-            </span>
+          <div class="nge-play-smalls" role="radiogroup" :aria-label="'Play on ' + s.ds.label">
+            <button v-for="m in awayModes(s)" :key="m.key" type="button" role="radio" class="nge-play-small"
+                    :class="{ 'nge-play-small--on': away?.key === m.key }" :aria-checked="away?.key === m.key ? 'true' : 'false'" :disabled="!s.ok"
+                    @click="pickAway(s, m)" @dblclick="go">
+              <span>{{ m.name }}</span><b v-if="m.n">{{ m.n }}</b>
+            </button>
           </div>
         </div>
 
         <div class="nge-intro-row nge-play-actions">
-          <span class="nge-play-note">{{ play.on ? 'The cell you have in hand stays yours when you switch.' : 'Nothing starts until you press Start playing.' }}</span>
+          <span class="nge-play-note">{{ away ? 'Switches to ' + (away.ds.shortLabel || away.ds.label) + ' and starts ' + away.name + '.' : play.on ? 'The cell you have in hand stays yours when you switch.' : 'Nothing starts until you press Start playing.' }}</span>
           <button v-if="play.on" class="nge-go nge-go--alt" type="button" @click="stopPlay(); play.choosing = false"><span class="nge-go-label">Stop playing</span></button>
           <button v-else class="nge-go nge-go--alt" type="button" @click="play.choosing = false"><span class="nge-go-label">Not now</span></button>
-          <button class="nge-go" type="button" :disabled="busy || !okFor(picked)" @click="go"><span class="nge-go-label">{{ busy ? 'Starting…' : play.on ? 'Play this' : 'Start playing' }}</span></button>
+          <button class="nge-go" type="button" :disabled="busy || !okFor(picked)" @click="go"><span class="nge-go-label">{{ busy ? 'Starting…' : away ? 'Switch and play' : play.on ? 'Play this' : 'Start playing' }}</span></button>
         </div>
       </section>
     </div>
@@ -635,17 +665,24 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-card .nge-play-resume:hover, .nge-play-card .nge-play-mini:hover:not(:disabled) { background: rgba(126, 202, 255, 0.2); color: #fff; }
 .nge-play-card .nge-play-mini:disabled { opacity: 0.5; cursor: default; }
 .nge-play-stats + .nge-edtext, .nge-play-stats + .nge-play-opt-lines { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(126, 202, 255, 0.25); }
-/* -- Other datasets, and just looking -- */
-.nge-play-rows { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(126, 202, 255, 0.2); display: flex; flex-direction: column; gap: 6px; }
-.nge-play-row { display: flex; align-items: center; gap: 12px; font-size: 14.5px; }
-.nge-play-row--off { opacity: 0.7; }
-.nge-play-row-ds { width: 84px; color: #8fb4d4; }
-.nge-play-row-name { color: #fff; font-weight: 600; }
-.nge-play-row-n { margin-left: auto; font-size: 13px; color: #3eecbe; }
-.nge-play-row-why { margin-left: auto; font-size: 13px; color: #9fd6ff; }
-.nge-play-row-look { font-size: 13.5px; color: #8fb0cc; }
-.nge-play-row-views { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-@media (max-width: 620px) { .nge-play-row { flex-wrap: wrap; } }
+/* -- One block a dataset -- */
+.nge-play-ds { display: flex; align-items: baseline; gap: 12px; margin: 2px 0 8px; font: 600 13px 'Orbitron', Inter, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #cfe6ff; }
+.nge-play-ds-here { font: 600 11px 'Inter', sans-serif; letter-spacing: 0.04em; text-transform: none; color: #3eecbe; border: 1px solid rgba(62, 236, 190, 0.5); border-radius: 999px; padding: 1px 8px; }
+.nge-play-ds-why { font: 400 13px 'Inter', sans-serif; letter-spacing: 0; text-transform: none; color: #9fd6ff; }
+.nge-play-ds .nge-play-how { margin-left: auto; letter-spacing: 0; text-transform: none; }
+.nge-play-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(126, 202, 255, 0.2); }
+.nge-play-block--off { opacity: 0.75; }
+.nge-play-smalls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 760px) { .nge-play-smalls { grid-template-columns: 1fr 1fr; } }
+/* the game's general button rule would flatten these */
+.nge-play-card .nge-play-small { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; height: 50px; margin: 0; padding: 0 12px; border: 0; border-radius: 0; text-align: left; cursor: pointer;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  background: rgba(126, 224, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.22); color: #fff; transition: background 0.15s, box-shadow 0.15s; }
+.nge-play-card .nge-play-small span { font: 600 13.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.nge-play-card .nge-play-small b { font: 600 12px 'Inter', sans-serif; color: #3eecbe; }
+.nge-play-card .nge-play-small:hover:not(:disabled) { box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.55); }
+.nge-play-card .nge-play-small--on { background: rgba(62, 236, 190, 0.09); box-shadow: inset 0 0 0 1.5px #3eecbe, inset 0 0 18px rgba(62, 236, 190, 0.15); }
+.nge-play-card .nge-play-small:disabled { cursor: not-allowed; opacity: 0.6; }
 /* -- The Play button's second part: the menu -- */
 .nge-play-swap { display: grid; place-items: center; width: 30px; height: 38px; margin-left: -2px; padding: 0; border: 0; cursor: pointer; color: #8ff7d8;
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
