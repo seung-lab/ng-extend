@@ -24,7 +24,7 @@ import { myQuests, refreshMyQuests } from '../util/my_quests';
 import { fragmentFocus } from '../util/fragment_focus';
 import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tour';
 import { startLoader, type Live } from '../find_path_status';
-import { useProofreadingBackendStore, useUserPreferencesStore, useUserStatsStore } from '../store';
+import { useProofreadingBackendStore, useUserPreferencesStore } from '../store';
 import EditableText from './EditableText.vue';
 import { canonicalDataset, currentDatasetTag, type DatasetEntry } from '../datasets';
 
@@ -83,7 +83,6 @@ function pickAway(s: PlaySpot, m: AwayMode) { if (!s.ok) return; away.value = m;
 // The player's own tier beside each heading (Ames 2026-12-14: "Should we use
 // icons here? Cell Completion tier and Quest Tier?"): the Achievement they
 // hold in that track, or the first one, dimmed, before they have any.
-const userStats = useUserStatsStore();
 function tierOf(track: BadgeTrack, n: number | null | undefined) {
   const list = badgesForTrack(track).slice().sort((a, b) => a.threshold - b.threshold);
   if (!list.length) return null;
@@ -94,7 +93,8 @@ function tierOf(track: BadgeTrack, n: number | null | undefined) {
   const what = track === 'quests' ? 'Quest' : 'Cell Completion';
   return { img, held: !!held, tip: held ? `Your ${what} tier: ${b.name}` : `Your first ${what} Achievement will be ${b.name}` };
 }
-const mapTier = computed(() => tierOf('exploration', userStats.cellsSubmitted));
+/** Map neurons carries the Globe (Ames 2026-12-14: "Let's use this icon for map neurons"), the same for everyone. */
+const mapTier = computed(() => { const img = BADGE_IMAGE_MAP['exploration/globe']; return img ? { img, held: true, tip: 'Map neurons' } : null; });
 const questTier = computed(() => tierOf('quests', myQuests.value));
 /** The tile whose words are open. */
 const how = ref<HubPick | null>(null);
