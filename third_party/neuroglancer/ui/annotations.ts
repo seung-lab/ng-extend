@@ -1484,13 +1484,19 @@ abstract class MultiStepAnnotationTool extends PlaceAnnotationTool {
         return finished;
       };
 
+      // nge: a polyline deleted with the trash icon before it was finished: the tool lets
+      // it go, and this click starts a new one (wolfryder101, report 739).
+      this.dropDeleted();
       if (inProgressAnnotation.value === undefined) {
         const reference = annotationLayer.source.add(
             this.getInitialAnnotation(mouseState, annotationLayer), /*commit=*/ false);
         this.layer.selectAnnotation(annotationLayer, reference.id, true);
         const mouseDisposer = mouseState.changed.add(() => { updateNextPoint(false); });
+        // And at once, so Enter, Backspace and the hint are free again.
+        const refDisposer = reference.changed.add(() => { if (reference.value == null) this.dropDeleted(); });
         const disposer = () => {
           mouseDisposer();
+          refDisposer();
           reference.dispose();
         };
         inProgressAnnotation.value = {
@@ -1509,6 +1515,15 @@ abstract class MultiStepAnnotationTool extends PlaceAnnotationTool {
   disposed() {
     this.deactivate();
     super.disposed();
+  }
+
+  /** The polyline in progress was deleted elsewhere (the trash icon): forget it. */
+  private dropDeleted() {
+    const state = this.inProgressAnnotation.value;
+    if (state === undefined || state.reference.value != null) return;
+    state.disposer();
+    this.inProgressAnnotation.value = undefined;
+    this.placingChanged(false);
   }
 
   /** Give up the annotation in progress. */

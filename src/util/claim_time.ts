@@ -213,7 +213,10 @@ function claimOnScreen(): number | null {
   if (!mine.length) return null;
   const ml = currentSegLayer();
   if (!ml || ml.visible === false || ml.archived) return null;
-  const vis = ml.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
+  // Listed counts, shown or hidden: hiding your own cell to look at the pieces around it is
+  // still work on it (synapse123, report 732: "if it's hidden, the active time counter stops").
+  const g = ml.layer?.displayState?.segmentationGroupState?.value;
+  const vis = g?.selectedSegments ?? g?.visibleSegments;
   if (!vis) return null;
   const now = Date.now();
   const shown = (c: TimedClaim) => {
