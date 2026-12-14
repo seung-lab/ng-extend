@@ -1085,9 +1085,20 @@ class GraphConnection extends SegmentationGraphSourceConnection {
       // initialize source changes
       this.registerDisposer(mergeAnnotationState.source.childAdded.add((x) => {
         const annotation = x as Line;
-        const relatedSegments = annotation.relatedSegments![0];
+        const relatedSegments = annotation.relatedSegments?.[0] ?? [];
         const visibles = relatedSegments.map(x => visibleSegments.has(x));
-        if (visibles[0] === false) {
+        // nge: a first point with no cell under it has no IDs; reading them
+        // threw "Cannot read properties of undefined (reading 'clone')" in
+        // the middle of a merge (Nseraf, report 742).
+        if (relatedSegments.length < 2 || !relatedSegments[0] || !relatedSegments[1]) {
+          setTimeout(() => {
+            const {tool} = layer;
+            if (tool.value instanceof MergeSegmentsPlaceLineTool) {
+              tool.value.deactivate();
+            }
+          }, 0);
+          StatusMessage.showTemporaryMessage(`Start a merge on a cell.`);
+        } else if (visibles[0] === false) {
           setTimeout(() => {
             const {tool} = layer;
             if (tool.value instanceof MergeSegmentsPlaceLineTool) {
@@ -1114,15 +1125,20 @@ class GraphConnection extends SegmentationGraphSourceConnection {
         if (annotation) {
           const relatedSegments = annotation.relatedSegments![0];
           const visibles = relatedSegments.map(x => visibleSegments.has(x));
-          if (relatedSegments.length < 4) {
+          // nge: a refused line stops here. It went on to read the source's
+          // IDs, which a line on one cell does not have: "reading 'clone'"
+          // (report 742).
+          let refused = false;
+          if (relatedSegments.length < 4 || relatedSegments.slice(0, 4).some(x => !x)) {
             mergeAnnotationState.source.delete(ref);
             StatusMessage.showTemporaryMessage(`Cannot merge segment with itself.`);
-          }
-          if (visibles[2] === false) {
+            refused = true;
+          } else if (visibles[2] === false) {
             mergeAnnotationState.source.delete(ref);
             StatusMessage.showTemporaryMessage(`Cannot merge a hidden segment.`);
+            refused = true;
           }
-          const existingSubmission = merges.value.find(x => x.id === ref.id);
+          const existingSubmission = refused ? undefined : merges.value.find(x => x.id === ref.id);
           if (existingSubmission && !existingSubmission?.locked) { //  how would it be locked?
             const newSubmission = lineToSubmission(annotation, false);
             existingSubmission.sink = newSubmission.sink;
