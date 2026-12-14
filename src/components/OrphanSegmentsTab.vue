@@ -643,21 +643,42 @@ async function anchorAt(row: OrphanSeg): Promise<string | null> {
   }
   return null;
 }
+/** The fragment's old IDs leave the segment list and its new one shows, as
+ *  neuroglancer's own merge does. Taking an old ID out of the visible set
+ *  alone left it listed with its eye off: after a merge in B/K Dendrites the
+ *  old version stayed in the list, hidden, for the player to delete by hand
+ *  (Nseraf, report 742). Out of the list (selectedSegments) takes it out of
+ *  the visible set too. */
+function swapShown(olds: (string | null | undefined)[], root: string) {
+  try {
+    const group = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value;
+    if (!group?.visibleSegments) return;
+    for (const old of olds) {
+      if (!old || old === root) continue;
+      const u = Uint64.parseString(old);
+      group.visibleSegments.delete(u);
+      group.selectedSegments?.delete(u);
+    }
+    group.visibleSegments.add(Uint64.parseString(root));
+  } catch { /* layer went away */ }
+}
 function showRoot(row: OrphanSeg, root: string) {
   if (active.value?.id !== row.id || root === shownRoot.value) return;
-  try {
-    const visible = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
-    for (const old of [shownRoot.value, row.id]) if (old && old !== root) visible?.delete(Uint64.parseString(old));
-    visible?.add(Uint64.parseString(root));
-  } catch { /* layer went away */ }
+  swapShown([shownRoot.value, row.id], root);
   shownRoot.value = root;
 }
+/** Each followRoot call in turn: an earlier one answering late (the ID of a
+ *  merge halfway through a queue) must not show over a newer one (report 742). */
+let followSeq = 0;
 /** Find the fragment's current ID and show it. Returns it, or null. */
 async function followRoot(row: OrphanSeg): Promise<string | null> {
+  const seq = ++followSeq;
   const h = heldOf(row.id), loc = localDrafts()[row.id];
   let anchor = anchors[row.id] || h?.anchor || loc?.anchor || null;
-  // The ID saved on the claim, at once, while the anchor is looked up.
-  if (h?.root || loc?.root) showRoot(row, (h?.root || loc?.root)!);
+  // The ID saved on the claim, at once, while the anchor is looked up. Only
+  // while nothing newer shows: after an edit the saved ID is the old one, and
+  // showing it again put it back in the list (report 742).
+  if ((h?.root || loc?.root) && (!shownRoot.value || shownRoot.value === row.id)) showRoot(row, (h?.root || loc?.root)!);
   let root: string | null = null;
   if (anchor) root = await getRootFromSupervoxel(anchor).catch(() => null);
   if (!root) {
@@ -670,6 +691,7 @@ async function followRoot(row: OrphanSeg): Promise<string | null> {
     if (ours) anchor = sv;
   }
   if (active.value?.id !== row.id) return root;
+  if (seq !== followSeq) return root;
   if (anchor) anchors[row.id] = anchor;
   showRoot(row, root);
   const known = h?.root || loc?.root || row.id;
@@ -1119,10 +1141,7 @@ async function usePoint() {
       const from = await ancestorAmong(at.root, [shownRoot.value, row.id].filter(Boolean) as string[]).catch(() => undefined);
       if (from && active.value?.id === row.id) {
         inShown = true;
-        try {
-          if (shownRoot.value && shownRoot.value !== at.root) visible?.delete(Uint64.parseString(shownRoot.value));
-          visible?.add(Uint64.parseString(at.root));
-        } catch { /* layer went away */ }
+        swapShown([shownRoot.value], at.root);
         shownRoot.value = at.root;
       }
     }
@@ -1131,10 +1150,7 @@ async function usePoint() {
       const now = sv && sv !== '0' ? await getRootFromSupervoxel(sv).catch(() => null) : null;
       if (now && now === at.root && active.value?.id === row.id) {
         inShown = true;
-        try {
-          if (shownRoot.value && shownRoot.value !== now) visible?.delete(Uint64.parseString(shownRoot.value));
-          visible?.add(Uint64.parseString(now));
-        } catch { /* layer went away */ }
+        swapShown([shownRoot.value], now);
         shownRoot.value = now;
       }
     }
