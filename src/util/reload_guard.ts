@@ -81,6 +81,8 @@ const isBlank = (hash: string) => !hash || hash === '#' || hash === '#!';
  *  Returns the address set aside, or null when the address is to be used. */
 export function setAsideStaleAddress(): string | null {
   try {
+    // not on a holiday link (?tree): it opens on what the link asks for (Ames 2026-12-14)
+    if (new URLSearchParams(location.search).has('tree')) return null;
     if (sessionStorage.getItem(STALE_KEY) !== '1') return null;
     const kept = sessionStorage.getItem(ADDRESS_KEY);
     const sameAddress = kept !== null && kept === addressPrint(location.hash);
