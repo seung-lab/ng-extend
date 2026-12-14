@@ -1122,6 +1122,13 @@ function clientIp(req) {
   return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
+// Secure function actions that only read (Nseraf, report 764): counted on
+// "read:secure", not the write allowance. fragments.next only reads too,
+// apart from marking an edited fragment stale.
+const EW_READ_ACTIONS = new Set(["pilot.status", "fragments.list", "fragments.pool", "fragments.get", "fragments.next",
+  "outbox.mine", "outbox.summary", "nicknames.list", "test.status", "test.tries", "test.try"]);
+const ewLimitKey = action => (EW_READ_ACTIONS.has(action) ? "read:secure" : "write:secure");
+
 // Atomically check+increment the per-IP windows. Returns {ok} or {ok:false,scope}.
 async function rateLimit(req, loggedIn, prefix = "a", admin = false) {
   // Browser login flags do not establish identity. Keep the anonymous tier.
@@ -1133,11 +1140,18 @@ async function rateLimit(req, loggedIn, prefix = "a", admin = false) {
   // Beta access from connectome.quest (Ames 2026-10-26): a person asks once.
   // and the symposium RSVP (visitor:rsvp, 2026-10-29) shares the same small allowance.
   const VISITOR = prefix.startsWith("visitor:");
+  // Signed in reads through the secure functions (Nseraf, report 764,
+  // 2026-12-14): fragments.list, outbox.mine, test.status and the like fire
+  // in bursts on load and on reopening the Cell Library. They shared the
+  // write allowance, so a burst was refused as "Please wait before sending
+  // another change" and Lost Fragments showed 0/0 and no Complete. Reads
+  // now have their own, larger allowance, per person.
+  const SECURE_READS = prefix === "read:secure";
   // Players: 60 a minute, 5,000 a day (Ames 2026-10-24: "players don't need
   // that high of a limit"). Admins get the bigger allowance below.
   // Admins get far more room (Ames 2026-10-24: "you can give me a higher
   // allowance than regular users"): triage, the To do board and tests add up.
-  const tier = prefix.startsWith("write:") && admin ? {perMin:600,perDay:200000} : prefix.startsWith("write:") ? {perMin:60,perDay:5000} : QUEST_READS ? {perMin:30,perDay:2000} : VISITOR ? {perMin:2,perDay:5} : RL_TIERS.anon;
+  const tier = prefix.startsWith("write:") && admin ? {perMin:600,perDay:200000} : prefix.startsWith("write:") ? {perMin:60,perDay:5000} : SECURE_READS ? {perMin:300,perDay:50000} : QUEST_READS ? {perMin:30,perDay:2000} : VISITOR ? {perMin:2,perDay:5} : RL_TIERS.anon;
   const id = crypto.createHash("sha256").update(clientIp(req)).digest("hex");
   // Signed in writes count per person only (Ames 2026-10-24: "Please wait
   // before sending another change" on the triage board and the Cell
@@ -1145,7 +1159,7 @@ async function rateLimit(req, loggedIn, prefix = "a", admin = false) {
   // too, in the same transaction: one Firestore document written by every
   // player's every save, far past the one write a second a document takes,
   // so busy moments made transactions fail, and a failure read as "slow down".
-  const perPersonOnly = loggedIn && prefix.startsWith("write:");
+  const perPersonOnly = loggedIn && (prefix.startsWith("write:") || SECURE_READS);
   const refs = perPersonOnly ? [db.collection("guide_ratelimit").doc(prefix+":"+id)]
     : [db.collection("guide_ratelimit").doc(prefix+":"+id), db.collection("guide_ratelimit").doc(prefix+":global")];
   try {
@@ -1828,7 +1842,7 @@ exports.ewSecureWrite = onRequest(
       const ctx = await pilotContext(sb,who);
       const {me,isAdmin} = ctx;
       // Checked once we know whether this is an admin, who gets a bigger allowance.
-      if (!(await rateLimit({ip:who.email}, true, "write:secure", !!isAdmin)).ok) return res.status(429).json({error:"Please wait before sending another change."});
+      if (!(await rateLimit({ip:who.email}, true, ewLimitKey(action), !!isAdmin)).ok) return res.status(429).json({error:"Please wait before sending another change."});
       if(action === "pilot.status") return res.json({ok:true,data:{invited:!!(isAdmin||ctx.isPilot),admin:isAdmin}});
       requirePilot(ctx);
       const needAdmin = () => { if (!isAdmin) throw ewErr(403, "Admins only"); };
@@ -2259,7 +2273,7 @@ exports.ewProofreadingTest = onRequest(
     try {
       const { me, isAdmin: limitAdmin } = await pilotContext(sb, who);
       // After we know who it is: admins get the bigger allowance (2026-10-24).
-      if (!(await rateLimit({ ip: who.email }, true, "write:secure", !!limitAdmin)).ok) return res.status(429).json({ error: "Please wait before sending another change." });
+      if (!(await rateLimit({ ip: who.email }, true, ewLimitKey(action), !!limitAdmin)).ok) return res.status(429).json({ error: "Please wait before sending another change." });
       const { handle: testHandle } = require("./proofreading-test");
       const data = await testHandle({ action, args, who, me, io: {
         fetch, caveToken: ewCaveToken.value().trim(), sb,
