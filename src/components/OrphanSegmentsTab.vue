@@ -1632,7 +1632,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <div v-if="!form.saved" class="nge-orph-row nge-orph-gliaswitch">
         <span class="nge-orph-seg">
           <button :class="{ on: !glia.on }" @click="glia.on = false" title="Proofread the fragment">Proofread it</button>
-          <button :class="{ on: glia.on }" @click="glia.on = true" title="A glia is not proofread here: label it, and it is stashed away for the Glia Quest, launching in early December">It's a glia</button>
+          <button :class="{ on: glia.on }" @click="glia.on = true" title="A glia is not proofread here: label it, and it is stashed away for the Glia Quest, launching in early December">Glia</button>
         </span>
       </div>
       <div v-if="glia.on && !form.saved" class="nge-orph-glia">
