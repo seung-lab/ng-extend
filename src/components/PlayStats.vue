@@ -8,7 +8,7 @@
 import { computed } from 'vue';
 import type { ModeStats } from '../util/play_stats';
 
-const props = defineProps<{ s?: ModeStats; howOpen?: boolean; canPlay?: boolean; hasHow?: boolean }>();
+const props = defineProps<{ s?: ModeStats; howOpen?: boolean; canPlay?: boolean; hasHow?: boolean; picked?: boolean }>();
 defineEmits<{ (e: 'resume'): void; (e: 'how'): void }>();
 
 const n = (v: number | null | undefined) => (v ?? 0).toLocaleString('en-US');
@@ -28,14 +28,11 @@ const you = computed(() => {
 
 <template>
   <span class="nge-play-stats">
-    <template v-if="hasBar">
-      <span class="nge-play-bar" role="img" :aria-label="pct + ' percent done'"><i :style="{ width: pct + '%' }"></i></span>
-      <span class="nge-play-barlab"><span><b>{{ n(s?.done) }}</b> done</span><span>{{ pct }}%</span><span><b>{{ n(s?.total) }}</b> total</span></span>
-    </template>
-    <span v-if="you || hasHow" class="nge-play-you">
+    <!-- The row in hand shows its words link and Resume; the others stay quiet (Soft Console, Ames 2026-12-14). -->
+    <span v-if="you || (hasHow && picked)" class="nge-play-you">
       <span>{{ you }}</span>
-      <button v-if="hasHow" type="button" class="nge-play-how" :aria-expanded="howOpen ? 'true' : 'false'" @click.stop="$emit('how')">{{ howOpen ? 'Hide how it works' : 'How it works' }}</button>
-      <button v-if="s?.mineNow && canPlay" type="button" class="nge-play-resume" title="Back to the one you have in hand" @click.stop="$emit('resume')">Resume</button>
+      <button v-if="hasHow && picked" type="button" class="nge-play-how" :aria-expanded="howOpen ? 'true' : 'false'" @click.stop="$emit('how')">{{ howOpen ? 'Hide how it works' : 'How it works' }}</button>
+      <button v-if="s?.mineNow && canPlay && picked" type="button" class="nge-play-resume" title="Back to the one you have in hand" @click.stop="$emit('resume')">Resume</button>
     </span>
     <span v-if="s?.open === 0" class="nge-play-opt-note">All done for now. More cells soon.</span>
   </span>

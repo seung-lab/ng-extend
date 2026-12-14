@@ -103,6 +103,8 @@ const toggleHow = (k: HubPick) => { how.value = how.value === k ? null : k; };
 const statOf = (k: HubPick) => k === 'cells' ? (mapDs.value ? playStats[cellsKey(mapDs.value)] : undefined) : k === 'glia' ? undefined : playStats[k];
 /** Nothing left to take: the tile says so and cannot be started. */
 function emptyNow(k: HubPick): boolean { return statOf(k)?.open === 0; }
+const pctOf = (k: HubPick) => { const s = statOf(k); return s?.total && s.done != null ? Math.min(100, Math.round((s.done / s.total) * 100)) : null; };
+const ringTip = (k: HubPick) => { const s = statOf(k); return s?.total && s.done != null ? `${s.done.toLocaleString('en-US')} of ${s.total.toLocaleString('en-US')} done` : ''; };
 const openText = (k: HubPick) => { const s = statOf(k); return s?.always ? 'Always open' : s?.open ? `${s.open.toLocaleString('en-US')} open` : ''; };
 function readMenu() {
   onRetina.value = onQuestDataset();
@@ -369,7 +371,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                @click="pick('cells')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('cells')">
             <span class="nge-play-opt-name nge-play-opt-name--two">{{ mappingName(mapDs) }}<b v-if="openText('cells')" class="nge-play-opt-count">{{ openText('cells') }}</b></span>
             <span class="nge-play-opt-where">{{ where }}</span>
-            <PlayStats :s="statOf('cells')" :how-open="how === 'cells'" has-how :can-play="okFor('cells')" @how="toggleHow('cells')" @resume="resume('cells')" />
+            <PlayStats :s="statOf('cells')" :how-open="how === 'cells'" has-how :picked="picked === 'cells'" :can-play="okFor('cells')" @how="toggleHow('cells')" @resume="resume('cells')" />
+            <span v-if="pctOf('cells') != null" class="nge-play-pct" :style="{ '--p': pctOf('cells') }" role="img" :title="ringTip('cells')" :aria-label="ringTip('cells')">{{ pctOf('cells') }}</span>
             <EditableText v-if="how === 'cells'" text-key="play.mapping" :original="MAP_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Mapping" />
           </div>
         </div>
@@ -403,7 +406,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                @click="pick('cells')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('cells')">
             <span class="nge-play-opt-name nge-play-opt-name--two">BC Challenge<b v-if="openText('cells')" class="nge-play-opt-count">{{ openText('cells') }}</b></span>
             <span class="nge-play-opt-where">{{ where }}</span>
-            <PlayStats :s="statOf('cells')" :how-open="how === 'cells'" has-how :can-play="okFor('cells')" @how="toggleHow('cells')" @resume="resume('cells')" />
+            <PlayStats :s="statOf('cells')" :how-open="how === 'cells'" has-how :picked="picked === 'cells'" :can-play="okFor('cells')" @how="toggleHow('cells')" @resume="resume('cells')" />
+            <span v-if="pctOf('cells') != null" class="nge-play-pct" :style="{ '--p': pctOf('cells') }" role="img" :title="ringTip('cells')" :aria-label="ringTip('cells')">{{ pctOf('cells') }}</span>
             <EditableText v-if="how === 'cells'" text-key="play.mapping" :original="MAP_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Mapping" />
           </div>
           <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--map" style="grid-column: 1; grid-row: 3"
@@ -412,7 +416,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                @click="pick('fragments')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('fragments')">
             <span class="nge-play-opt-name nge-play-opt-name--two">Lost Fragments<b v-if="openText('fragments')" class="nge-play-opt-count">{{ openText('fragments') }}</b></span>
             <span class="nge-play-opt-where">Untraced pieces of Retina</span>
-            <PlayStats :s="statOf('fragments')" :how-open="how === 'fragments'" has-how :can-play="okFor('fragments')" @how="toggleHow('fragments')" @resume="resume('fragments')" />
+            <PlayStats :s="statOf('fragments')" :how-open="how === 'fragments'" has-how :picked="picked === 'fragments'" :can-play="okFor('fragments')" @how="toggleHow('fragments')" @resume="resume('fragments')" />
+            <span v-if="pctOf('fragments') != null" class="nge-play-pct" :style="{ '--p': pctOf('fragments') }" role="img" :title="ringTip('fragments')" :aria-label="ringTip('fragments')">{{ pctOf('fragments') }}</span>
             <EditableText v-if="how === 'fragments'" text-key="play.fragments" :original="FRAG_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Lost Fragments" />
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
@@ -423,7 +428,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                @click="pick('bk')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('bk')">
             <span class="nge-play-opt-name nge-play-opt-name--two"><span>B/K Dendrites <i class="nge-play-opt-new">New</i></span><b v-if="openText('bk')" class="nge-play-opt-count">{{ openText('bk') }}</b></span>
             <span class="nge-play-opt-where">Giant amacrine cells on Retina</span>
-            <PlayStats :s="statOf('bk')" :how-open="how === 'bk'" has-how :can-play="okFor('bk')" @how="toggleHow('bk')" @resume="resume('bk')" />
+            <PlayStats :s="statOf('bk')" :how-open="how === 'bk'" has-how :picked="picked === 'bk'" :can-play="okFor('bk')" @how="toggleHow('bk')" @resume="resume('bk')" />
+            <span v-if="pctOf('bk') != null" class="nge-play-pct" :style="{ '--p': pctOf('bk') }" role="img" :title="ringTip('bk')" :aria-label="ringTip('bk')">{{ pctOf('bk') }}</span>
             <EditableText v-if="how === 'bk'" text-key="play.bk" :original="BK_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: B/K Dendrites" />
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
@@ -440,12 +446,14 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             </span>
             <template v-if="cilia === 'quests'">
               <span class="nge-play-opt-where nge-play-opt-where--two">Starburst cells on Retina<b v-if="openText('quests')" class="nge-play-opt-count">{{ openText('quests') }}</b></span>
-              <PlayStats :s="statOf('quests')" :how-open="how === 'quests'" has-how :can-play="okFor('quests')" @how="toggleHow('quests')" @resume="resume('quests')" />
+              <PlayStats :s="statOf('quests')" :how-open="how === 'quests'" has-how :picked="picked === 'quests'" :can-play="okFor('quests')" @how="toggleHow('quests')" @resume="resume('quests')" />
+              <span v-if="pctOf('quests') != null" class="nge-play-pct" :style="{ '--p': pctOf('quests') }" role="img" :title="ringTip('quests')" :aria-label="ringTip('quests')">{{ pctOf('quests') }}</span>
               <EditableText v-if="how === 'quests'" text-key="play.quests" :original="QUEST_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest" />
             </template>
             <template v-else>
               <span class="nge-play-opt-where nge-play-opt-where--two">Amacrine cells on Retina<b v-if="openText('quests2')" class="nge-play-opt-count">{{ openText('quests2') }}</b></span>
-              <PlayStats :s="statOf('quests2')" :how-open="how === 'quests2'" has-how :can-play="okFor('quests2')" @how="toggleHow('quests2')" @resume="resume('quests2')" />
+              <PlayStats :s="statOf('quests2')" :how-open="how === 'quests2'" has-how :picked="picked === 'quests2'" :can-play="okFor('quests2')" @how="toggleHow('quests2')" @resume="resume('quests2')" />
+              <span v-if="pctOf('quests2') != null" class="nge-play-pct" :style="{ '--p': pctOf('quests2') }" role="img" :title="ringTip('quests2')" :aria-label="ringTip('quests2')">{{ pctOf('quests2') }}</span>
               <EditableText v-if="how === 'quests2'" text-key="play.quests2" :original="QUEST2_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest 2" />
             </template>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
@@ -466,7 +474,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
         <!-- The other datasets, a block each: small tiles to switch to and play, and View dataset to just look (Ames 2026-12-14). -->
         <div v-for="s in awaySpots" :key="s.ds.id" class="nge-play-block" :class="{ 'nge-play-block--off': !s.ok }">
           <div class="nge-play-ds">
-            <b>{{ s.ds.label }}</b>
+            <b>{{ s.ds.shortLabel || s.ds.label }}</b>
             <span v-if="!s.ok" class="nge-play-ds-why">{{ s.why }}</span>
             <button v-if="s.view" type="button" class="nge-play-how" title="Go there without playing. If you have a cell claimed there, you land on it." @click="viewDataset(s.ds)">View dataset</button>
           </div>
@@ -624,25 +632,30 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-card > .nge-edtext { margin-bottom: 14px; }
 .nge-play-options { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 620px) { .nge-play-options { grid-template-columns: 1fr; } }
-/* Tiles without boxes (Ames 2026-12-14: "too many dots", "I don't like these
-   boxes"): a soft panel with a line of its kind's color down the left edge,
-   blue for mapping and green for quests. Only the picked tile gets an
-   outline. The circuit motif stays on the card's own frame. */
+/* Soft Console (Ames 2026-12-14 chose it from the design study): rows kept
+   apart by fine lines, no boxes. The picked row lights a short marker on its
+   left and gets a soft wash; progress is a small ring at the right with the
+   percent inside. Blue for mapping, green for quests. */
 .nge-play-opt {
   --tint: 126, 202, 255;
-  position: relative; display: flex; flex-direction: column; gap: 4px; text-align: left;
-  padding: 13px 16px 13px 17px; cursor: pointer; outline: none; border-radius: 3px 8px 8px 3px;
-  background: linear-gradient(90deg, rgba(var(--tint), 0.09), rgba(var(--tint), 0.025) 70%);
-  box-shadow: inset 3px 0 0 rgba(var(--tint), 0.5);
-  transition: background 0.18s, box-shadow 0.18s;
+  position: relative; display: flex; flex-direction: column; gap: 3px; text-align: left;
+  padding: 12px 70px 12px 18px; cursor: pointer; outline: none;
+  background: none; transition: background 0.18s;
 }
 .nge-play-opt--note { --tint: 62, 236, 190; }
-.nge-play-opt:hover:not(.nge-play-opt--off) { background: linear-gradient(90deg, rgba(var(--tint), 0.16), rgba(var(--tint), 0.05) 70%); box-shadow: inset 3px 0 0 rgba(var(--tint), 0.9); }
-.nge-play-opt:focus-visible { box-shadow: inset 3px 0 0 rgb(var(--tint)), 0 0 0 2px rgba(var(--tint), 0.7); }
-.nge-play-opt--on, .nge-play-opt--on:hover:not(.nge-play-opt--off) {
-  background: linear-gradient(90deg, rgba(var(--tint), 0.2), rgba(var(--tint), 0.07) 70%);
-  box-shadow: inset 3px 0 0 rgb(var(--tint)), 0 0 0 1px rgba(var(--tint), 0.6), 0 0 18px rgba(var(--tint), 0.16);
-}
+.nge-play-opt::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px;
+  background: rgb(var(--tint)); box-shadow: 0 0 10px rgb(var(--tint)); transform: scaleY(0); transition: transform 0.2s; }
+.nge-play-opt:hover:not(.nge-play-opt--off) { background: linear-gradient(90deg, rgba(var(--tint), 0.07), transparent 75%); }
+.nge-play-opt:focus-visible { background: linear-gradient(90deg, rgba(var(--tint), 0.1), transparent 75%); box-shadow: 0 0 0 2px rgba(var(--tint), 0.7); }
+.nge-play-opt--on, .nge-play-opt--on:hover:not(.nge-play-opt--off) { background: linear-gradient(90deg, rgba(var(--tint), 0.15), transparent 78%); }
+.nge-play-opt--on::before { transform: scaleY(1); }
+/* a fine line between rows of one column: every row but the first */
+.nge-play-hub .nge-play-opt:not([style*="grid-row: 2"]), .nge-play-options .nge-play-opt + .nge-play-opt { box-shadow: 0 -1px 0 rgba(126, 202, 255, 0.14); }
+.nge-play-pct { position: absolute; right: 14px; top: 12px; width: 46px; height: 46px; display: grid; place-items: center; font: 700 12px 'Orbitron', Inter, sans-serif; color: #e6f3ff; }
+.nge-play-pct::before { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(rgb(var(--tint)) calc(var(--p) * 1%), rgba(126, 202, 255, 0.16) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); }
+@media (prefers-reduced-motion: reduce) { .nge-play-opt, .nge-play-opt::before { transition: none; } }
 .nge-play-opt--off { opacity: 0.55; cursor: not-allowed; }
 .nge-play-opt-kind { font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; }
 .nge-play-opt--map .nge-play-opt-kind { color: #7ecaff; }
@@ -654,7 +667,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-opt-lines li b { color: #fff; font-weight: 600; margin-right: 4px; }
 .nge-play-opt-lock { margin-top: 6px; font-size: 14px; color: #ffb38a; }
 /* The Retina hub: Map neurons on the left, Find and label on the right. */
-.nge-play-hub { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.nge-play-hub { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; align-items: start; }
 @media (max-width: 620px) { .nge-play-hub { grid-template-columns: 1fr; } .nge-play-hub > * { grid-column: 1 !important; grid-row: auto !important; } }
 .nge-play-sec { font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; padding-left: 2px; }
 .nge-play-sec--map { color: #7ecaff; }
@@ -662,9 +675,9 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-tier { width: 30px; height: 30px; object-fit: contain; filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.45)); }
 .nge-play-tier--dim { opacity: 0.4; filter: grayscale(0.6); }
 .nge-play-sec--note { color: #3eecbe; }
-.nge-play-hub .nge-play-opt { padding: 11px 14px; gap: 2px; }
+.nge-play-hub .nge-play-opt { gap: 2px; }
 .nge-play-hub .nge-play-opt-name { font-size: 17px; }
-.nge-play-hub .nge-play-opt-where { font-size: 13px; margin-bottom: 4px; }
+.nge-play-hub .nge-play-opt-where { font-size: 13px; margin-bottom: 0; }
 .nge-play-hub .nge-play-opt-lines li { font-size: 14px; line-height: 1.4; }
 .nge-play-opt-name--two { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .nge-play-two { display: inline-flex; border: 1px solid rgba(126, 202, 255, 0.4); border-radius: 999px; overflow: hidden; }
@@ -681,13 +694,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-opt-count { margin-left: auto; white-space: nowrap; font: 700 13.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.04em; color: #3eecbe; text-shadow: 0 0 10px rgba(62, 236, 190, 0.5); }
 .nge-play-opt-where--two { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .nge-play-stats { display: flex; flex-direction: column; }
-/* A fine line of light with a bright tip (Ames 2026-12-14: the segmented bar "looks too vintage"). */
-.nge-play-bar { position: relative; display: block; height: 3px; margin: 9px 0 6px; border-radius: 2px; background: rgba(126, 202, 255, 0.16); }
-.nge-play-bar i { position: relative; display: block; height: 100%; min-width: 3px; border-radius: 2px; background: linear-gradient(90deg, rgba(126, 202, 255, 0.55), #3eecbe);
-  box-shadow: 0 0 8px rgba(62, 236, 190, 0.65); transition: width 0.6s cubic-bezier(.2,.8,.2,1); }
-.nge-play-barlab { display: flex; justify-content: space-between; font-size: 12.5px; color: #8fb4d4; }
-.nge-play-barlab b { color: #e6f3ff; font: 600 12px 'Orbitron', Inter, sans-serif; }
-.nge-play-you { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-top: 4px; font-size: 13.5px; color: #c9bcff; }
+.nge-play-you { display: flex; align-items: center; gap: 10px; min-height: 20px; margin-top: 1px; font-size: 13.5px; color: #c9bcff; }
 .nge-play-you > span { margin-right: auto; }
 /* the game's general button rule would flatten these */
 .nge-play-card .nge-play-how { display: inline; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: none; color: #7ecaff; font: 400 13px 'Inter', sans-serif; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer; }
@@ -699,21 +706,26 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-card .nge-play-mini:disabled { opacity: 0.5; cursor: default; }
 .nge-play-stats + .nge-edtext, .nge-play-stats + .nge-play-opt-lines { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(126, 202, 255, 0.25); }
 /* -- One block a dataset -- */
-.nge-play-ds { display: flex; align-items: baseline; gap: 12px; margin: 2px 0 8px; font: 600 13px 'Orbitron', Inter, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #cfe6ff; }
+.nge-play-ds { display: flex; align-items: baseline; gap: 12px; margin: 2px 0 6px; font: 600 13px 'Orbitron', Inter, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #cfe6ff; }
 .nge-play-ds-here { font: 600 11px 'Inter', sans-serif; letter-spacing: 0.04em; text-transform: none; color: #3eecbe; border: 1px solid rgba(62, 236, 190, 0.5); border-radius: 999px; padding: 1px 8px; }
 .nge-play-ds-why { font: 400 13px 'Inter', sans-serif; letter-spacing: 0; text-transform: none; color: #9fd6ff; }
 .nge-play-ds .nge-play-how { margin-left: auto; letter-spacing: 0; text-transform: none; }
-.nge-play-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(126, 202, 255, 0.2); }
+/* Each other dataset is one line: its name, its modes as pills, View dataset at the end. */
+.nge-play-block { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.nge-play-block:not(.nge-play-block ~ .nge-play-block) { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(126, 202, 255, 0.16); }
 .nge-play-block--off { opacity: 0.75; }
-.nge-play-smalls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 760px) { .nge-play-smalls { grid-template-columns: 1fr 1fr; } }
+.nge-play-block .nge-play-ds { display: contents; }
+.nge-play-block .nge-play-ds > b { min-width: 92px; font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #8fb0cc; }
+.nge-play-block .nge-play-ds-why { order: 2; }
+.nge-play-block .nge-play-how { order: 3; margin-left: auto; }
+.nge-play-smalls { order: 1; display: flex; flex-wrap: wrap; gap: 8px; }
 /* the game's general button rule would flatten these */
-.nge-play-card .nge-play-small { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; height: 50px; margin: 0; padding: 0 12px 0 14px; border: 0; border-radius: 3px 8px 8px 3px; text-align: left; cursor: pointer;
-  position: relative; background: linear-gradient(90deg, rgba(126, 202, 255, 0.09), rgba(126, 202, 255, 0.025) 70%); box-shadow: inset 3px 0 0 rgba(126, 202, 255, 0.5); color: #fff; transition: background 0.18s, box-shadow 0.18s; }
-.nge-play-card .nge-play-small span { font: 600 13.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.nge-play-card .nge-play-small b { font: 600 12px 'Inter', sans-serif; color: #3eecbe; }
-.nge-play-card .nge-play-small:hover:not(:disabled) { background: linear-gradient(90deg, rgba(126, 202, 255, 0.16), rgba(126, 202, 255, 0.05) 70%); box-shadow: inset 3px 0 0 rgba(126, 202, 255, 0.9); }
-.nge-play-card .nge-play-small--on, .nge-play-card .nge-play-small--on:hover:not(:disabled) { background: linear-gradient(90deg, rgba(126, 202, 255, 0.2), rgba(126, 202, 255, 0.07) 70%); box-shadow: inset 3px 0 0 #7ecaff, 0 0 0 1px rgba(126, 202, 255, 0.6), 0 0 16px rgba(126, 202, 255, 0.16); }
+.nge-play-card .nge-play-small { display: inline-flex; flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; height: 34px; margin: 0; padding: 0 15px; border: 0; border-radius: 999px; line-height: 34px; cursor: pointer;
+  background: rgba(126, 202, 255, 0.07); color: #fff; transition: background 0.18s, box-shadow 0.18s; }
+.nge-play-card .nge-play-small span { font: 600 13px 'Inter', sans-serif; white-space: nowrap; }
+.nge-play-card .nge-play-small b { font: 600 12.5px 'Inter', sans-serif; color: #3eecbe; white-space: nowrap; }
+.nge-play-card .nge-play-small:hover:not(:disabled) { background: rgba(126, 202, 255, 0.14); }
+.nge-play-card .nge-play-small--on, .nge-play-card .nge-play-small--on:hover:not(:disabled) { background: rgba(126, 202, 255, 0.22); box-shadow: 0 0 0 1px rgba(126, 202, 255, 0.65), 0 0 14px rgba(126, 202, 255, 0.18); }
 .nge-play-card .nge-play-small:disabled { cursor: not-allowed; opacity: 0.6; }
 /* -- The Play button's second part: the menu -- */
 .nge-play-swap { display: grid; place-items: center; width: 30px; height: 38px; margin-left: -2px; padding: 0; border: 0; cursor: pointer; color: #8ff7d8;
