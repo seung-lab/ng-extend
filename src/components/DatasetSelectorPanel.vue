@@ -11,12 +11,12 @@ import { runPanelTrace } from '../util/holo_trace';
 import { startDatasetTransition, transitionDone } from '../util/dataset_transition';
 import { queueDatasetTour, runPendingDatasetTour } from '../dataset_tour';
 import { loadDatasetPermissions, datasetAccess } from '../util/dataset_access';
-import { QUEST_DATASET, QUEST_V2, questState, questOpenCount, questPicked } from '../annotation_quests';
+import { QUEST_DATASET, questState, questOpenCount } from '../annotation_quests';
 import { useProofreadingBackendStore } from '../store';
 import { skipNextViewRestoreOffer } from '../util/view_autosave';
 import { basicsDone } from '../util/start_playing';
 import { startPlay, openMyCell, retinaHub, canQuest, startMode, mappingName, type PlayMode } from '../util/play';
-import { playStats, loadCellStats, loadFragmentStats, cellsKey, type ModeStats } from '../util/play_stats';
+import { playStats, loadCellStats, loadFragmentStats, cellsKey, ciliaLead, type ModeStats } from '../util/play_stats';
 import RequestAccessButton from './RequestAccessButton.vue';
 import lockIcon from '../images/lock-icon.png';
 import { needsRetinaFirst } from '../dataset_access_request';
@@ -85,7 +85,7 @@ function cardModes(ds: DatasetEntry): CardMode[] {
     // One Cilia Quest button, the quest played last; choosing between 1 and
     // 2, and B/K Dendrites, are in the Play menu (Ames 2026-12-14: "cap it
     // at a grid of 4").
-    if (questPicked.key === QUEST_V2) add('quests2', 'Cilia Quest', playStats.quests2);
+    if (ciliaLead() === 'quests2') add('quests2', 'Cilia Quest', playStats.quests2);
     else add('quests', 'Cilia Quest', playStats.quests ?? (questState.loaded ? { open: questOpenCount() } : undefined));
   }
   return out;
@@ -767,8 +767,9 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 .nge-ds-task--view { color: #8fa9c6; background: rgba(143, 169, 198, 0.4); }
 /* At most four, two by two, each the same width (Ames 2026-12-14). */
 .nge-ds-tasks--grid { display: grid; grid-template-columns: 1fr 1fr; }
-.nge-ds-tasks--grid .nge-ds-task { justify-content: flex-start; min-width: 0; overflow: hidden; }
-.nge-ds-tasks--grid .nge-ds-task-n { margin-left: auto; }
+/* A narrow card: the name and its count stack inside the button and nothing is cut off (Ames 2026-12-14: "Display issue"). */
+.nge-ds-tasks--grid .nge-ds-task { justify-content: flex-start; flex-wrap: wrap; row-gap: 0; min-width: 0; height: auto; min-height: 30px; padding-top: 5px; padding-bottom: 5px; white-space: normal; text-align: left; line-height: 1.25; }
+.nge-ds-tasks--grid .nge-ds-task-n { margin-left: auto; white-space: nowrap; }
 .nge-ds-task:hover .nge-ds-task-arrow { transform: translateX(2px); }
 /* My cells arrives a moment after the window opens (your claims are read
    then): it fades in rather than popping. */

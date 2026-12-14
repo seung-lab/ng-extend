@@ -279,6 +279,9 @@ export function playSpots(): PlaySpot[] {
         : ds.level && ds.level > 1 ? `Level ${ds.level}: opens after Retina` : 'Unlocks with edit access',
     });
   }
+  // The Sandbox last (Ames 2026-12-14: "Put MEC above sandbox. Players with
+  // retina access are probably not going to want to go into the sandbox much").
+  out.sort((a, b) => Number(a.ds.section === 'sandbox') - Number(b.ds.section === 'sandbox'));
   return out;
 }
 

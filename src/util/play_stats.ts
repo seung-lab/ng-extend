@@ -17,6 +17,8 @@ import { listQuests, nameKey, QUEST_KEY, QUEST_V2, type QuestKey } from '../anno
 import { heldFragments, refreshHeldFragments, fragmentGroup, draftSteps, bestDraft } from './my_fragments';
 import { BK_TITLE } from './fragment_focus';
 import { useProofreadingBackendStore } from '../store';
+import { questPicked } from '../annotation_quests';
+import { play } from './play';
 
 export interface ModeStats {
   /** Free to take now. */
@@ -142,6 +144,14 @@ export function loadQuestStats(mode: 'quests' | 'quests2'): Promise<void> {
       ? { open: c.open, done: c.done + mineDone, total: c.total, mineDone, mineNow }
       : { open: r.rows.filter(x => !x.annotator && !x.status).length, done: r.rows.filter(x => !!x.status).length, total: r.rows.length, mineDone, mineNow };
   });
+}
+
+/** Which Cilia Quest the Play menu and the dataset cards lead with: Quest 2
+ *  (Ames 2026-12-14: "Default the view to Cilia Quest 2"), unless the player
+ *  is in Quest 1 right now or Quest 2 has nothing open. */
+export function ciliaLead(): 'quests' | 'quests2' {
+  if (play.on === 'quests') return questPicked.key === QUEST_V2 ? 'quests2' : 'quests';
+  return playStats.quests2?.open === 0 ? 'quests' : 'quests2';
 }
 
 /** After a Complete, Submit or claim the numbers are stale: read again next time. */

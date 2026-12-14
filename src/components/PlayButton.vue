@@ -16,14 +16,13 @@
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
-import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, cellsKey } from '../util/play_stats';
+import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, cellsKey, ciliaLead } from '../util/play_stats';
 import PlayStats from './PlayStats.vue';
 import { fragmentFocus } from '../util/fragment_focus';
 import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tour';
 import { startLoader, type Live } from '../find_path_status';
 import { useProofreadingBackendStore, useUserPreferencesStore } from '../store';
 import EditableText from './EditableText.vue';
-import { QUEST_V2, questPicked } from '../annotation_quests';
 import { canonicalDataset, currentDatasetTag, type DatasetEntry } from '../datasets';
 
 const backend = useProofreadingBackendStore();
@@ -35,7 +34,8 @@ type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'away';
 const picked = ref<HubPick>('cells');
 /** Which Cilia Quest its card is set to. */
 const cilia = ref<'quests' | 'quests2'>('quests');
-function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; cilia.value = k; picked.value = k; void loadQuestStats(k); }
+let ciliaTouched = false;
+function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; ciliaTouched = true; cilia.value = k; picked.value = k; void loadQuestStats(k); }
 const questsOk = computed(() => canQuest());
 const hub = computed(() => retinaHub());
 const glia1Ok = computed(() => canViewRetina());
@@ -72,7 +72,7 @@ function awayModes(s: PlaySpot): AwayMode[] {
   if (s.ok && s.ds.id === 'stroeh_mouse_retina' && questsOk.value && hub.value) {
     add('fragments', 'Lost Fragments');
     if (playStats.bk) add('bk', 'B/K Dendrites');
-    add(questPicked.key === QUEST_V2 ? 'quests2' : 'quests', 'Cilia Quest');
+    add(ciliaLead(), 'Cilia Quest');
   }
   return out;
 }
@@ -92,7 +92,16 @@ function readMenu() {
 function loadStats() {
   if (mapDs.value) void loadCellStats(mapDs.value);
   for (const s of spots.value) if (s.ok && s.ds.id !== mapDs.value?.id) void loadCellStats(s.ds, false);
-  if (onRetina.value && hub.value && questsOk.value) { void loadFragmentStats(); void loadQuestStats(cilia.value); }
+  if (onRetina.value && hub.value && questsOk.value) {
+    void loadFragmentStats();
+    // The card leads with Cilia Quest 2; with nothing open there it shows Quest 1.
+    void loadQuestStats(cilia.value).then(() => {
+      if (ciliaTouched || cilia.value !== 'quests2' || playStats.quests2?.open !== 0) return;
+      cilia.value = 'quests';
+      if (picked.value === 'quests2') picked.value = 'quests';
+      void loadQuestStats('quests');
+    });
+  }
   // From another dataset, Retina's small tiles get the fragment counts; the
   // quest list has a daily read cap, so its tile goes without a number.
   else if (hub.value && questsOk.value) void loadFragmentStats(false);
@@ -158,7 +167,7 @@ const BK_LINES = [
   '<b>Good for</b> players who like a mystery: a researcher picked these.',
 ];
 const GLIA_LINES = [
-  '<b>Stage 1</b> Is it a Muller glia? Yes or no.',
+  '<b>Stage 1</b> Is it a Müller glia? Yes or no.',
   '<b>Stage 2</b> Two glia stuck together: Cut them apart.',
 ];
 const QUEST2_LINES = [
@@ -193,7 +202,8 @@ watch(() => play.choosing, async open => {
   frameObs?.disconnect(); frameObs = null;
   if (!open) return;
   const k = savedKind();
-  cilia.value = hub.value && questPicked.key === QUEST_V2 ? 'quests2' : 'quests';
+  cilia.value = hub.value ? ciliaLead() : 'quests';
+  ciliaTouched = false;
   picked.value = k === 'quests' && questsOk.value ? cilia.value
     : k === 'fragments' && questsOk.value && fragmentFocus.group === 'bk' ? 'bk'
     : k && k !== 'cells' && questsOk.value ? k : 'cells';
@@ -424,7 +434,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                :aria-disabled="!okFor('glia') ? 'true' : undefined" :aria-checked="picked === 'glia' ? 'true' : 'false'"
                @click="pick('glia')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('glia')">
             <span class="nge-play-opt-name">Glia Quest</span>
-            <span class="nge-play-opt-where">Muller glia on Retina</span>
+            <span class="nge-play-opt-where">Müller glia on Retina</span>
             <EditableText text-key="play.glia" :original="GLIA_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Glia Quest" />
             <span v-if="!GLIA_HERE" class="nge-play-opt-lock nge-play-opt-lock--soon">Coming soon</span>
             <span v-else-if="!glia1Ok" class="nge-play-opt-lock">Unlocks with view access on Retina</span>
@@ -649,9 +659,11 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-opt-count { margin-left: auto; white-space: nowrap; font: 700 13.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.04em; color: #3eecbe; text-shadow: 0 0 10px rgba(62, 236, 190, 0.5); }
 .nge-play-opt-where--two { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .nge-play-stats { display: flex; flex-direction: column; }
-.nge-play-bar { display: block; height: 8px; margin: 5px 0 4px; overflow: hidden; background: rgba(126, 202, 255, 0.13);
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px); mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px); }
-.nge-play-bar i { display: block; height: 100%; background: linear-gradient(90deg, #7ecaff, #3eecbe); transition: width 0.5s cubic-bezier(.2,.8,.2,1); }
+/* A fine line of light with a bright tip (Ames 2026-12-14: the segmented bar "looks too vintage"). */
+.nge-play-bar { position: relative; display: block; height: 3px; margin: 9px 0 6px; border-radius: 2px; background: rgba(126, 202, 255, 0.16); }
+.nge-play-bar i { position: relative; display: block; height: 100%; min-width: 3px; border-radius: 2px; background: linear-gradient(90deg, rgba(126, 202, 255, 0.55), #3eecbe);
+  box-shadow: 0 0 8px rgba(62, 236, 190, 0.65); transition: width 0.6s cubic-bezier(.2,.8,.2,1); }
+.nge-play-bar i::after { content: ''; position: absolute; right: -3px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #eafff8; box-shadow: 0 0 8px #3eecbe, 0 0 14px rgba(62, 236, 190, 0.7); }
 .nge-play-barlab { display: flex; justify-content: space-between; font-size: 12.5px; color: #8fb4d4; }
 .nge-play-barlab b { color: #e6f3ff; font: 600 12px 'Orbitron', Inter, sans-serif; }
 .nge-play-you { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-top: 4px; font-size: 13.5px; color: #c9bcff; }
