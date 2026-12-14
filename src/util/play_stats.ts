@@ -106,8 +106,10 @@ export function loadFragmentStats(withMine = true): Promise<void> {
     const res = await secureWrite<{ counts?: Record<string, { total: number; done: number }> }>('fragments.pool' as any, { difficulty: 'easy', n: 1 });
     const c = res?.counts || {};
     const sum = (keys: string[]) => keys.reduce((a, k) => ({ total: a.total + (c[k]?.total || 0), done: a.done + (c[k]?.done || 0) }), { total: 0, done: 0 });
-    const lost = sum(Object.keys(c).filter(k => k !== 'bk'));
-    const bk = sum(['bk']);
+    // B/K Dendrites has two sets (bk, bk2): both are its tile, neither is Lost Fragments'.
+    const BK_KEYS = ['bk', 'bk2'];
+    const lost = sum(Object.keys(c).filter(k => !BK_KEYS.includes(k)));
+    const bk = sum(BK_KEYS);
     if (withMine && !heldFragments.loaded) await refreshHeldFragments().catch(() => { /* no "in progress" line */ });
     const held = heldFragments.loaded ? heldFragments.list : null;
     const isBk = (id: string) => fragmentGroup(id) === BK_TITLE || /b\/k/i.test(fragmentGroup(id));
