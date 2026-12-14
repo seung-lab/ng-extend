@@ -1392,7 +1392,13 @@ function observeSplitMergeTools() {
           } else if (lower === 'done') {
             store.showResult('success', 'Merge complete', 1500);
           } else if (latest && lower !== 'trying...' && lower !== 'done') {
-            store.showResult('error', `Merge failed: ${latest}`, 5000);
+            // The server's own words, in plain ones where we know them (synapse123, reports 757 and 762).
+            const plain = /out_of_range|not contained within domain/i.test(latest)
+              ? 'Too close to the edge of the data. Move both merge points a few slices in from the edge and merge again.'
+              : /new roots are inconsistent/i.test(latest)
+                ? 'The server could not make this merge here. Try points a little apart, or ask for help with Report a bug.'
+                : '';
+            store.showResult('error', plain ? `Merge failed: ${plain}` : `Merge failed: ${latest}`, plain ? 8000 : 5000);
           }
         }
       }

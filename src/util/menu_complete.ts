@@ -89,6 +89,7 @@ export async function planMenuCompletion(segId: string): Promise<MenuCompletionP
       && (backend.liveRoots[t.id] === segId || t.final_segment_id === segId));
     if (mine) row = rows.find(r => r.segId === mine.segment_id);
   }
+  let viaAncestry = false;
   if (!row) {
     // Edited since it was listed: the sheet's Start SegID is an ancestor.
     // The lookup can fail for a moment; ask twice before giving up.
@@ -98,7 +99,7 @@ export async function planMenuCompletion(segId: string): Promise<MenuCompletionP
       hit = await ancestorAmong(segId, rows.map(r => r.segId));
     }
     if (hit === undefined) { plan.blocked = cannotTell; return plan; }
-    if (hit) row = rows.find(r => r.segId === hit);
+    if (hit) { row = rows.find(r => r.segId === hit); viaAncestry = !!row; }
   }
   if (!row) return plan;  // truly not a Cell Library cell: CAVE only
   plan.row = row;
@@ -114,6 +115,14 @@ export async function planMenuCompletion(segId: string): Promise<MenuCompletionP
     // it (annkri, report 150).
     await backend.repairListedIds(rows.map(r => r.segId));
     task = backend.tasks.find(t => t.segment_id === row!.segId);
+  }
+  // Found only through the edit history: a listed cell merged into this one long ago (a glia, often)
+  // left its row and task in this cell's past. It is this cell only if the task's own point is in
+  // this cell now (Nseraf, report 759: "someone else has completed this cell" on Müller cells nobody
+  // completed).
+  if (viaAncestry && task?.supervoxel_id) {
+    const now = await getRootFromSupervoxel(task.supervoxel_id).catch(() => null);
+    if (now && now !== segId) { plan.row = undefined; return plan; }
   }
   plan.task = task;
   if (task?.status === 'completed') {
