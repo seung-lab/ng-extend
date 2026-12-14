@@ -1793,7 +1793,7 @@ import nurroCelebrate2 from '../../static/nurro/nurro-celebrate2.png';
 import nurroPopcorn from '../../static/nurro/nurro-popcorn.png';
 import nurroCelebrate3 from '../../static/nurro/nurro-celebrate3.png';
 import nurroExperiment from '../../static/nurro/nurro-experiment.png';
-import { play, takePlayEnter, askEnter, startPlay, stopPlay, choosePlay, datasetHere, fragmentTester, type PlayKind } from '../util/play';
+import { play, takePlayEnter, askEnter, startPlay, stopPlay, choosePlay, datasetHere, fragmentTester, mappingName, canQuest, type PlayKind } from '../util/play';
 import { heldFragments, keptFragmentIds, FRAGMENT_LIMIT, refreshHeldFragments, fragmentGroup, openHeldFragment, releaseHeldFragment, draftSteps, bestDraft, bestRoot, bestLink, activeFragment, autosaveFragmentView } from '../util/my_fragments';
 import { hasReview, startReview, showReview } from '../sandbox_match';
 import OrbitDot from './OrbitDot.vue';
@@ -3698,6 +3698,23 @@ onMounted(() => document.addEventListener('nge:play-landed', onPlayLanded));
 onBeforeUnmount(() => document.removeEventListener('nge:play-landed', onPlayLanded));
 /** "Play here" on the Available and Quests tabs: Play on the dataset on screen. */
 function playHere(k: PlayKind) { void startPlay(k, k === 'cells' ? datasetHere() : undefined); }
+/** The library's one Play bar: what this tab plays, or the Play menu on a
+ *  tab that plays nothing itself. Same button, same place, every tab. */
+const playBar = computed<{ label: string; hint: string; go: () => void } | null>(() => {
+  if (slim.value || !isLoggedIn.value) return null;
+  const f = filter.value;
+  if (f === 'available' && !viewOnlyDataset.value && availableCount.value > 0) {
+    const ds = datasetHere();
+    return { label: ds ? 'Play ' + mappingName(ds) : 'Play here', hint: 'Claims a cell and takes you there. After each Complete, the next one.', go: () => playHere('cells') };
+  }
+  if (f === 'quests' && questsHere.value && canQuest()) {
+    return { label: 'Play ' + (questPicked.key === QUEST_V2 ? 'Cilia Quest 2' : 'Cilia Quest'), hint: 'Opens a quest cell for you. After each Submit, the next one.', go: () => { void startPlay('quests'); } };
+  }
+  if (f === 'orphans' && orphansHere.value) {
+    return { label: 'Play ' + (fragmentFocus.group === 'bk' ? BK_TITLE : 'Lost Fragments'), hint: 'Back to your fragment, or on to the next. After each Complete, the next one.', go: () => { void startPlay('fragments'); } };
+  }
+  return { label: 'Play', hint: 'Choose what to play. Nothing starts until you pick.', go: () => choosePlay() };
+});
 /** Skip: the cell goes back on the Available list and the next one is claimed. */
 const skipping = ref(false);
 async function playSkip(which?: CellRow) {
@@ -4189,6 +4206,14 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
               </button>
             </div>
           </div>
+        </div>
+
+        <!-- Play: one bar, in this one place, on every tab (Ames 2026-12-14: "The play button should be consistently placed and styled"). -->
+        <div v-if="playBar" class="nge-cl-play-here-row nge-cl-play-one">
+          <button class="nge-cl-play-here" @click="playBar.go()" :title="playBar.hint">
+            <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>{{ playBar.label }}
+          </button>
+          <span class="nge-cl-play-here-hint">{{ playBar.hint }}</span>
         </div>
 
         <!-- Search (not shown on Help / Links tabs) -->
@@ -5010,22 +5035,6 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
         <div v-else ref="cellListEl" class="nge-cl-list">
           <!-- Claim error banner -->
           <div v-if="jumpError" class="nge-cl-error-banner" @click="jumpError = ''">{{ jumpError }}</div>
-          <!-- Shown while playing something else too (Ames 2026-12-14: "Everything playable should have a play button in the cell library"): the full library is open, so Play here switches to this. -->
-          <div v-if="filter === 'available' && !slim && isLoggedIn && !viewOnlyDataset && availableCount > 0" class="nge-cl-play-here-row">
-            <button class="nge-cl-play-here" @click="playHere('cells')"
-                    title="Play: claims the next cell for you and takes you there. After Complete, the next one.">
-              <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play here
-            </button>
-            <span class="nge-cl-play-here-hint">Claim a cell and go, then the next one after each Complete.</span>
-          </div>
-          <!-- On the other tabs Play is still one click away (Ames 2026-12-14: "The play button is missing from the cell library"): it opens the Play menu and starts nothing. -->
-          <div v-else-if="!slim && isLoggedIn" class="nge-cl-play-here-row">
-            <button class="nge-cl-play-here" @click="choosePlay()"
-                    title="Open the Play menu: everything you can play. Nothing starts until you choose.">
-              <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play
-            </button>
-            <span class="nge-cl-play-here-hint">Choose what to play. Nothing starts until you pick.</span>
-          </div>
           <div v-if="chooseClaim" class="nge-cl-limit">
             <div class="nge-cl-limit-head">
               Which of your claims did you finish? Click Complete on it below.
@@ -6231,6 +6240,9 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
 .nge-cl-play-gap { flex: 1; }
 .nge-cl-play-skip, .nge-cl-play-stop { padding: 3px 10px; font-size: 12px; }
 .nge-cl-play-here-row { display: flex; align-items: center; gap: 10px; margin: 6px 4px 8px; flex-wrap: wrap; }
+.nge-cl-play-one { margin: 8px 10px 2px; flex-wrap: nowrap; }
+.nge-cl-play-one .nge-cl-play-here { flex: none; white-space: nowrap; }
+.nge-cl-play-one .nge-cl-play-here-hint { min-width: 0; line-height: 1.3; }
 .nge-cl-play-here {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 5px 13px; border-radius: 999px; cursor: pointer;

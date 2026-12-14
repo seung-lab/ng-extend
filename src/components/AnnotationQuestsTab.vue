@@ -750,10 +750,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       <EditableText :text-key="textKey('lead')" :original="lead" text-class="nge-aq-lead" @action="onQuestTextAction" />
       <QuestInstructions v-if="showHelp" v-bind="helpProps" @close="showHelp = false" @action="onQuestTextAction" />
       <div v-if="backend.userId" class="nge-aq-headrow">
-        <button v-if="!slim && available.length" class="nge-aq-play" @click="startPlay('quests')"
-                title="Play: claims a quest cell for you and opens it. After Submit, the next one.">
-          <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play here
-        </button>
+        <!-- Play is the Cell Library's one Play bar now (Ames 2026-12-14). -->
         <button class="nge-aq-btn nge-aq-refresh" :disabled="loading" @click="load" title="Read the quest sheet again">{{ loading ? 'Reading…' : 'Refresh' }}</button>
         <span v-if="hasCells" class="nge-aq-tally" title="Cells you have submitted on this quest">Submitted by you: <b>{{ mineDone }}</b></span>
         <span v-if="mineHeld" class="nge-aq-tally nge-aq-tally--held" title="A reviewer sent these back. Send your update from Needs your update below, and they count again.">Waiting on your update: <b>{{ mineHeld }}</b></span>
