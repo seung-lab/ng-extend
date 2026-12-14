@@ -750,7 +750,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       <EditableText :text-key="textKey('lead')" :original="lead" text-class="nge-aq-lead" @action="onQuestTextAction" />
       <QuestInstructions v-if="showHelp" v-bind="helpProps" @close="showHelp = false" @action="onQuestTextAction" />
       <div v-if="backend.userId" class="nge-aq-headrow">
-        <button v-if="!play.on && available.length" class="nge-aq-play" @click="startPlay('quests')"
+        <button v-if="!slim && available.length" class="nge-aq-play" @click="startPlay('quests')"
                 title="Play: claims a quest cell for you and opens it. After Submit, the next one.">
           <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play here
         </button>

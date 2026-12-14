@@ -5010,7 +5010,8 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
         <div v-else ref="cellListEl" class="nge-cl-list">
           <!-- Claim error banner -->
           <div v-if="jumpError" class="nge-cl-error-banner" @click="jumpError = ''">{{ jumpError }}</div>
-          <div v-if="filter === 'available' && !slim && !play.on && isLoggedIn && !viewOnlyDataset && availableCount > 0" class="nge-cl-play-here-row">
+          <!-- Shown while playing something else too (Ames 2026-12-14: "Everything playable should have a play button in the cell library"): the full library is open, so Play here switches to this. -->
+          <div v-if="filter === 'available' && !slim && isLoggedIn && !viewOnlyDataset && availableCount > 0" class="nge-cl-play-here-row">
             <button class="nge-cl-play-here" @click="playHere('cells')"
                     title="Play: claims the next cell for you and takes you there. After Complete, the next one.">
               <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play here
@@ -5018,7 +5019,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
             <span class="nge-cl-play-here-hint">Claim a cell and go, then the next one after each Complete.</span>
           </div>
           <!-- On the other tabs Play is still one click away (Ames 2026-12-14: "The play button is missing from the cell library"): it opens the Play menu and starts nothing. -->
-          <div v-else-if="!slim && !play.on && isLoggedIn" class="nge-cl-play-here-row">
+          <div v-else-if="!slim && isLoggedIn" class="nge-cl-play-here-row">
             <button class="nge-cl-play-here" @click="choosePlay()"
                     title="Open the Play menu: everything you can play. Nothing starts until you choose.">
               <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play
