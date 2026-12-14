@@ -15,11 +15,15 @@
 import { ref } from 'vue';
 import { takeTurn } from './popup_queue';
 
-export type Track = 'cells' | 'edits' | 'players' | 'fragments' | 'summary' | 'quests';
+export type Track = 'cells' | 'edits' | 'players' | 'fragments' | 'summary' | 'quests' | 'bk';
 /** The tracks the server counts that the banner knows. 'quests' is every
  *  Cilia Quest and Glia Quest answer, at every 2,500 (Ames 2026-12-04, reports
  *  680 and 681: the server sent 2,500 Quests before the game knew the track). */
-export const TRACKS: Track[] = ['cells', 'edits', 'players', 'fragments', 'summary', 'quests'];
+export const TRACKS: Track[] = ['cells', 'edits', 'players', 'fragments', 'summary', 'quests', 'bk'];
+/** B/K Dendrites (Ames 2026-12-10, "a game celebration when set 1 is finished"):
+ *  value 1 or 2 is the set, sent once by the server (functions/lost-fragments.js
+ *  awardSetIfDone) when nothing playable is left in it. Not a ladder: no countdown. */
+export const BK_SET_AWARD: Record<number, string> = { 1: 'Walk the Line', 2: 'Whack a WAC' };
 export const isTrack = (t: unknown): t is Track => TRACKS.includes(t as Track);
 /** Tracks read from community_progress (Lost Fragments counts on Firebase). */
 const COUNTED = ['cells', 'edits', 'players', 'quests'] as const;
@@ -62,6 +66,7 @@ export function milestoneLine(track: Track, m: number): string {
   if (track === 'players') return `Together we are now ${fmt(m)} players strong.`;
   if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   if (track === 'summary') return 'Everything Pyr has done so far, together.';
+  if (track === 'bk') return `Together we finished every B/K Dendrite in the ${m === 2 ? 'second' : 'first'} set.`;
   if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   return `Together we just completed ${fmt(m)} Lost Fragments.`;
 }
@@ -71,7 +76,7 @@ export function milestoneParts(track: Track, m: number, own?: string): [string, 
   if (track === 'summary' || at < 0) return [line, '', ''];
   return [line.slice(0, at), num, line.slice(at + num.length)];
 }
-export const TRACK_NAME: Record<Track, string> = { cells: 'cells', edits: 'edits', players: 'players', fragments: 'Lost Fragments', summary: 'Pyr so far', quests: 'Quests' };
+export const TRACK_NAME: Record<Track, string> = { cells: 'cells', edits: 'edits', players: 'players', fragments: 'Lost Fragments', summary: 'Pyr so far', quests: 'Quests', bk: 'B/K Dendrites' };
 
 /** Counts per track, once read. */
 export const communityCounts = ref<Partial<Record<Track, number>>>({});
