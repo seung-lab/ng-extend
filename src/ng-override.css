@@ -1316,6 +1316,21 @@ body.nge-seg-show-id .neuroglancer-segment-list-entry.nge-seg-labelled .nge-labe
 #statusContainer li:not(.neuroglancer-tool-status):not(.nge-fp-status):has(~ li:not(.neuroglancer-tool-status):not(.nge-fp-status):not([style*="display: none"])) {
   display: none !important;
 }
+/* With a tool bar open (Cut, Merge, Find Path), a plain message such as "Share link copied to clipboard"
+   or the copied coordinates came in under the bar, at the very bottom, and was missed (Nseraf, reports 755
+   and 756: "need to get their popup and not be under the merge/cut bars"). It floats as a small notice
+   just above the bars instead. */
+#statusContainer:has(> li.neuroglancer-tool-status, > li.nge-fp-status) > li:not(.neuroglancer-tool-status):not(.nge-fp-status) {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(640px, 90vw);
+  border: 1px solid rgba(79, 207, 255, 0.45);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
 #statusContainer li:not(.neuroglancer-tool-status):not(.nge-fp-status)::before {
   content: '';
   position: absolute; left: 16px; top: 13px;
