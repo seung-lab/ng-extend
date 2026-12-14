@@ -18,10 +18,13 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
 import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, cellsKey, ciliaLead } from '../util/play_stats';
 import PlayStats from './PlayStats.vue';
+import { badgesForTrack, type BadgeTrack } from '../widgets/badge_definitions';
+import { BADGE_IMAGE_MAP } from '../widgets/badge_images';
+import { myQuests, refreshMyQuests } from '../util/my_quests';
 import { fragmentFocus } from '../util/fragment_focus';
 import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tour';
 import { startLoader, type Live } from '../find_path_status';
-import { useProofreadingBackendStore, useUserPreferencesStore } from '../store';
+import { useProofreadingBackendStore, useUserPreferencesStore, useUserStatsStore } from '../store';
 import EditableText from './EditableText.vue';
 import { canonicalDataset, currentDatasetTag, type DatasetEntry } from '../datasets';
 
@@ -77,6 +80,22 @@ function awayModes(s: PlaySpot): AwayMode[] {
   return out;
 }
 function pickAway(s: PlaySpot, m: AwayMode) { if (!s.ok) return; away.value = m; picked.value = 'away'; }
+// The player's own tier beside each heading (Ames 2026-12-14: "Should we use
+// icons here? Cell Completion tier and Quest Tier?"): the Achievement they
+// hold in that track, or the first one, dimmed, before they have any.
+const userStats = useUserStatsStore();
+function tierOf(track: BadgeTrack, n: number | null | undefined) {
+  const list = badgesForTrack(track).slice().sort((a, b) => a.threshold - b.threshold);
+  if (!list.length) return null;
+  const held = list.filter(b => (n ?? 0) >= b.threshold).pop();
+  const b = held ?? list[0];
+  const img = BADGE_IMAGE_MAP[b.imageKey];
+  if (!img) return null;
+  const what = track === 'quests' ? 'Quest' : 'Cell Completion';
+  return { img, held: !!held, tip: held ? `Your ${what} tier: ${b.name}` : `Your first ${what} Achievement will be ${b.name}` };
+}
+const mapTier = computed(() => tierOf('exploration', userStats.cellsSubmitted));
+const questTier = computed(() => tierOf('quests', myQuests.value));
 /** The tile whose words are open. */
 const how = ref<HubPick | null>(null);
 const toggleHow = (k: HubPick) => { how.value = how.value === k ? null : k; };
@@ -209,6 +228,7 @@ watch(() => play.choosing, async open => {
     : k && k !== 'cells' && questsOk.value ? k : 'cells';
   how.value = null;
   away.value = null;
+  void refreshMyQuests(backend.userId);
   readMenu();
   loadStats();
   // Access may not be known just after a load: read the rows again once it is.
@@ -375,8 +395,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
         </div>
 
         <div v-else class="nge-play-hub" role="radiogroup" aria-label="Kind of task">
-          <div class="nge-play-sec nge-play-sec--map" style="grid-column: 1; grid-row: 1">Map neurons</div>
-          <div class="nge-play-sec nge-play-sec--note" style="grid-column: 2; grid-row: 1">Find and label</div>
+          <div class="nge-play-sec nge-play-sec--map" style="grid-column: 1; grid-row: 1"><img v-if="mapTier" class="nge-play-tier" :class="{ 'nge-play-tier--dim': !mapTier.held }" :src="mapTier.img" :title="mapTier.tip" :alt="mapTier.tip" />Map neurons</div>
+          <div class="nge-play-sec nge-play-sec--note" style="grid-column: 2; grid-row: 1"><img v-if="questTier" class="nge-play-tier" :class="{ 'nge-play-tier--dim': !questTier.held }" :src="questTier.img" :title="questTier.tip" :alt="questTier.tip" />Find and label</div>
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" style="grid-column: 1; grid-row: 2"
                :class="{ 'nge-play-opt--on': picked === 'cells', 'nge-play-opt--off': emptyNow('cells') }" :aria-checked="picked === 'cells' ? 'true' : 'false'"
                @click="pick('cells')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('cells')">
@@ -606,15 +626,25 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-opt {
   position: relative; display: flex; flex-direction: column; gap: 4px; text-align: left;
   padding: 14px 16px; cursor: pointer; outline: none;
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  /* Whole corners, and a small open circle on two of them, like a circuit's
+     joints (Ames 2026-12-14: the cut corners "do not connect"). */
+  --node: rgba(126, 224, 255, 0.6);
   background: rgba(126, 224, 255, 0.04);
   box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.22);
   transition: background 0.15s, box-shadow 0.15s;
 }
 .nge-play-opt:hover:not(.nge-play-opt--off) { box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.5); }
 .nge-play-opt:focus-visible { box-shadow: inset 0 0 0 2px #7ecaff; }
+.nge-play-opt::before, .nge-play-card .nge-play-small::before { content: ''; position: absolute; inset: -4px; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, #0a1728 0 2.2px, var(--node) 2.4px 3.8px, transparent 4.2px) top left / 9px 9px no-repeat,
+    radial-gradient(circle at 50% 50%, #0a1728 0 2.2px, var(--node) 2.4px 3.8px, transparent 4.2px) bottom right / 9px 9px no-repeat; }
+.nge-play-opt:hover:not(.nge-play-opt--off) { --node: rgba(201, 246, 255, 0.95); }
+.nge-play-opt--map.nge-play-opt--on, .nge-play-card .nge-play-small--on { --node: #3eecbe; }
+.nge-play-opt--note.nge-play-opt--on { --node: #ffd36e; }
+.nge-play-hub .nge-play-opt--note.nge-play-opt--on { --node: #7ecaff; }
 /* a light sweeps around the border on hover (Ames 2026-12-04) */
-.nge-play-opt::after { content: ''; position: absolute; inset: 0; padding: 1.5px; pointer-events: none; clip-path: inherit; opacity: 0;
+.nge-play-opt::after { content: ''; position: absolute; inset: 0; padding: 1.5px; pointer-events: none; opacity: 0;
   background: linear-gradient(115deg, transparent 38%, rgba(201, 246, 255, 0.95) 50%, transparent 62%) 150% 0 / 250% 100% no-repeat;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
@@ -638,6 +668,9 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 @media (max-width: 620px) { .nge-play-hub { grid-template-columns: 1fr; } .nge-play-hub > * { grid-column: 1 !important; grid-row: auto !important; } }
 .nge-play-sec { font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; padding-left: 2px; }
 .nge-play-sec--map { color: #3eecbe; }
+.nge-play-sec { display: flex; align-items: center; gap: 8px; }
+.nge-play-tier { width: 30px; height: 30px; object-fit: contain; filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.45)); }
+.nge-play-tier--dim { opacity: 0.4; filter: grayscale(0.6); }
 .nge-play-sec--note { color: #7ecaff; }
 .nge-play-hub .nge-play-opt { padding: 11px 14px; gap: 2px; }
 .nge-play-hub .nge-play-opt-name { font-size: 17px; }
@@ -688,7 +721,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 @media (max-width: 760px) { .nge-play-smalls { grid-template-columns: 1fr 1fr; } }
 /* the game's general button rule would flatten these */
 .nge-play-card .nge-play-small { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; height: 50px; margin: 0; padding: 0 12px; border: 0; border-radius: 0; text-align: left; cursor: pointer;
-  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  position: relative; overflow: visible; --node: rgba(126, 224, 255, 0.6);
   background: rgba(126, 224, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.22); color: #fff; transition: background 0.15s, box-shadow 0.15s; }
 .nge-play-card .nge-play-small span { font: 600 13.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .nge-play-card .nge-play-small b { font: 600 12px 'Inter', sans-serif; color: #3eecbe; }

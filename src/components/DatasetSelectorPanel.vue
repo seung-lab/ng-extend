@@ -167,7 +167,17 @@ const SECTIONS: Record<DatasetSection, { title: string; kicker: string; help: st
     help: 'Datasets actively undergoing proofreading. Every split, merge and completed cell goes into the real connectome. Claim a cell in the Cell Library, work carefully, and ask for a second opinion when unsure. Play carefully: this is really for science!',
   },
 };
-const COLUMNS: DatasetSection[][] = [['sandbox', 'viewonly'], ['production']];
+// View Only sits below the other two as one folded strip (Ames 2026-12-14:
+// "tuck away view only datasets in a smaller section so we can dedicate more
+// space to active datasets"). It opens by itself when you are in one of them.
+const COLUMNS: DatasetSection[][] = [['sandbox'], ['production'], ['viewonly']];
+const viewOpen = ref(false);
+const folded = (s: DatasetSection) => s === 'viewonly' && !viewOpen.value;
+onMounted(() => {
+  const here = DATASETS.find(d => d.id === currentDatasetId.value);
+  const sec = here && (here.section ?? (here.group ? DATASET_GROUPS[here.group]?.section : undefined));
+  if (sec === 'viewonly') viewOpen.value = true;
+});
 const cardsIn = (s: DatasetSection) => cards.value.filter(c => sectionOf(c) === s);
 const helpOpen = ref<DatasetSection | null>(null);
 /** The dataset's numbers live in DatasetStatsPanel; ExtensionBar listens,
@@ -292,22 +302,28 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
           <button class="nge-ds-close" aria-label="Close" @click="emit('hide')">×</button>
         </div>
         <div class="nge-ds-columns">
-          <div v-for="(col, ci) in COLUMNS" :key="ci" class="nge-ds-col" :class="{ 'nge-ds-col--prod': ci === 1 }">
-            <section v-for="sec in col" :key="sec" class="nge-ds-section" :class="'nge-ds-section--' + sec">
-              <header class="nge-ds-section-head">
+          <div v-for="(col, ci) in COLUMNS" :key="ci" class="nge-ds-col" :class="{ 'nge-ds-col--prod': ci === 1, 'nge-ds-col--wide': ci === 2 }">
+            <section v-for="sec in col" :key="sec" class="nge-ds-section" :class="['nge-ds-section--' + sec, { 'nge-ds-section--folded': folded(sec) }]">
+              <header class="nge-ds-section-head" :class="{ 'nge-ds-section-head--fold': sec === 'viewonly' }"
+                      :role="sec === 'viewonly' ? 'button' : undefined" :tabindex="sec === 'viewonly' ? 0 : undefined"
+                      :aria-expanded="sec === 'viewonly' ? (viewOpen ? 'true' : 'false') : undefined"
+                      @click="sec === 'viewonly' && (viewOpen = !viewOpen)" @keydown.enter.self="sec === 'viewonly' && (viewOpen = !viewOpen)">
                 <span class="nge-ds-section-dot" aria-hidden="true"></span>
                 <span class="nge-ds-section-title">{{ SECTIONS[sec].title }}</span>
                 <span class="nge-ds-section-kicker">{{ SECTIONS[sec].kicker }}</span>
+                <span v-if="sec === 'viewonly'" class="nge-ds-fold">{{ viewOpen ? 'Hide' : 'Show ' + cardsIn(sec).length }}
+                  <svg class="nge-ds-chevron" :class="{ 'nge-ds-chevron--up': viewOpen }" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
                 <button
                   class="nge-ds-help"
                   :class="{ 'nge-ds-help--on': helpOpen === sec }"
                   :aria-expanded="helpOpen === sec ? 'true' : 'false'"
                   :aria-label="'What is ' + SECTIONS[sec].title + '?'"
-                  @click="toggleHelp(sec)"
+                  @click.stop="toggleHelp(sec)"
                 >?</button>
               </header>
               <p v-if="helpOpen === sec" class="nge-ds-help-text">{{ SECTIONS[sec].help }}</p>
-              <div class="nge-ds-list">
+              <div v-show="!folded(sec)" class="nge-ds-list">
                 <template v-for="c in cardsIn(sec)" :key="c.kind === 'group' ? 'g:' + c.key : c.ds.id">
                 <div v-if="c.kind === 'group'" class="nge-ds-group" :class="{ 'nge-ds-group--open': openGroup === c.key }">
                   <div
@@ -388,7 +404,7 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
                     <template v-if="ds.cellTasks">
                       <button v-for="m in cardModes(ds)" :key="m.mode" class="nge-ds-task nge-ds-task--mode" @click.stop="playMode(ds, m)"
                               :title="'Play ' + m.name + ': Pyr takes you to one to work on. After each one, the next.' + (ds.id === currentDatasetId ? '' : ' Switches here first.')">
-                        <svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>{{ m.name }}<b v-if="m.n" class="nge-ds-task-n">{{ m.n }}</b>
+                        <svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg><span class="nge-ds-task-name">{{ m.name }}</span><b v-if="m.n" class="nge-ds-task-n">{{ m.n }}</b>
                       </button>
                     </template>
                     <button v-else-if="hasQuests(ds)" class="nge-ds-task" @click.stop="openTask(ds, 'quests')"
@@ -470,8 +486,8 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 .nge-ds-sub { font-size: 12px; color: rgba(190, 215, 245, 0.6); }
 .nge-ds-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-  gap: 22px;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.7fr);
+  gap: 18px 22px;
   padding: 18px 22px 22px;
   overflow-y: auto;
   min-height: 0;
@@ -494,7 +510,16 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
   background: linear-gradient(180deg, rgba(var(--sec), 0.06), rgba(var(--sec), 0.015));
 }
 .nge-ds-section--sandbox { --sec: 61, 220, 151; }
-.nge-ds-section--viewonly { --sec: 232, 196, 106; flex: 1; }
+.nge-ds-section--viewonly { --sec: 232, 196, 106; }
+/* View Only: one folded strip across the foot; open, small cards side by side. */
+.nge-ds-col--wide { grid-column: 1 / -1; }
+.nge-ds-section-head--fold { cursor: pointer; }
+.nge-ds-section--folded { padding-top: 9px; padding-bottom: 9px; }
+.nge-ds-section--folded .nge-ds-section-head { margin-bottom: 0; }
+.nge-ds-fold { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font: 600 11px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(var(--sec)); }
+.nge-ds-section-head--fold .nge-ds-help { margin-left: 8px; }
+.nge-ds-chevron--up { transform: rotate(180deg); }
+.nge-ds-section--viewonly .nge-ds-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; align-items: start; }
 .nge-ds-section--production { --sec: 79, 207, 255; flex: 1; box-shadow: 0 0 22px rgba(79, 207, 255, 0.08); }
 .nge-ds-section-head { display: flex; align-items: center; gap: 9px; margin: 0 2px 10px; }
 .nge-ds-section-dot {
@@ -767,9 +792,12 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 .nge-ds-task--view { color: #8fa9c6; background: rgba(143, 169, 198, 0.4); }
 /* At most four, two by two, each the same width (Ames 2026-12-14). */
 .nge-ds-tasks--grid { display: grid; grid-template-columns: 1fr 1fr; }
-/* A narrow card: the name and its count stack inside the button and nothing is cut off (Ames 2026-12-14: "Display issue"). */
-.nge-ds-tasks--grid .nge-ds-task { justify-content: flex-start; flex-wrap: wrap; row-gap: 0; min-width: 0; height: auto; min-height: 30px; padding-top: 5px; padding-bottom: 5px; white-space: normal; text-align: left; line-height: 1.25; }
-.nge-ds-tasks--grid .nge-ds-task-n { margin-left: auto; white-space: nowrap; }
+/* Each button the same size; a mode's count sits under its name, on the
+   name's own left edge (Ames 2026-12-14: "This stats placement is not great"). */
+.nge-ds-tasks--grid .nge-ds-task { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-content: start; column-gap: 6px; row-gap: 2px; min-width: 0; height: 44px; text-align: left; }
+.nge-ds-tasks--grid .nge-ds-task-name { overflow: hidden; text-overflow: ellipsis; }
+.nge-ds-tasks--grid .nge-ds-task-n { grid-column: 2; margin: 0; font-size: 11.5px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.nge-ds-tasks--grid .nge-ds-task--view { display: flex; align-items: center; }
 .nge-ds-task:hover .nge-ds-task-arrow { transform: translateX(2px); }
 /* My cells arrives a moment after the window opens (your claims are read
    then): it fades in rather than popping. */

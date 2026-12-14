@@ -5017,6 +5017,14 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
             </button>
             <span class="nge-cl-play-here-hint">Claim a cell and go, then the next one after each Complete.</span>
           </div>
+          <!-- On the other tabs Play is still one click away (Ames 2026-12-14: "The play button is missing from the cell library"): it opens the Play menu and starts nothing. -->
+          <div v-else-if="!slim && !play.on && isLoggedIn" class="nge-cl-play-here-row">
+            <button class="nge-cl-play-here" @click="choosePlay()"
+                    title="Open the Play menu: everything you can play. Nothing starts until you choose.">
+              <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play
+            </button>
+            <span class="nge-cl-play-here-hint">Choose what to play. Nothing starts until you pick.</span>
+          </div>
           <div v-if="chooseClaim" class="nge-cl-limit">
             <div class="nge-cl-limit-head">
               Which of your claims did you finish? Click Complete on it below.
