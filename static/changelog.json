@@ -2,6 +2,21 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-14T14:46:11Z",
+      "title": "Your best days, and Lost Fragments loads reliably",
+      "items": [
+        "Dataset Stats has Your best days: your biggest single day for cells, edits and annotations, on this dataset and on all datasets together.",
+        "Lost Fragments no longer shows 0 of 0, says every fragment is taken or done, or turns Complete off when the server is only busy. It keeps your list and tries again.",
+        "A B/K merge no longer leaves the old pieces hidden in your segment list.",
+        "Some cells, mostly Müller glia, can be completed again: they no longer say someone else completed them.",
+        "Refreshing the page no longer loses the cells layer.",
+        "Merge errors on MEC now say what to do, such as moving the points in from the edge of the data.",
+        "Messages like Share link copied now show just above the Cut, Merge and Find Path bars.",
+        "In Cilia Quests, Split or Merged shows only when there is a cilium, and then you pick Split, Merged or Neither. The 1 to 4 keys stay the game's own keys.",
+        "In Lost Fragments, the glia button now says Glia."
+      ]
+    },
+    {
       "at": "2026-12-14T14:39:00Z",
       "title": "The advent door opens on today's cell",
       "items": [
