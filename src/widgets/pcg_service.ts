@@ -310,11 +310,16 @@ export async function getRootsFromSupervoxels(
   const result = new Map<string, string>();
   if (supervoxelIds.length === 0) return result;
 
-  const promises = supervoxelIds.map(async (svId) => {
-    const rootId = await getRootFromSupervoxel(svId);
-    if (rootId) result.set(svId, rootId);
-  });
-  await Promise.all(promises);
+  // Six at a time, not all at once: a burst of one request per claim met "Failed to fetch" from
+  // the MEC server (synapse123, reports 751, 757, 762).
+  const queue = [...supervoxelIds];
+  const worker = async () => {
+    for (let svId = queue.shift(); svId !== undefined; svId = queue.shift()) {
+      const rootId = await getRootFromSupervoxel(svId);
+      if (rootId) result.set(svId, rootId);
+    }
+  };
+  await Promise.all(Array.from({length: Math.min(6, queue.length)}, worker));
   return result;
 }
 
