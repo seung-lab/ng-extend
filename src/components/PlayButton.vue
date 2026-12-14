@@ -21,6 +21,7 @@ import PlayStats from './PlayStats.vue';
 import { badgesForTrack, type BadgeTrack } from '../widgets/badge_definitions';
 import { BADGE_IMAGE_MAP } from '../widgets/badge_images';
 import { myQuests, refreshMyQuests } from '../util/my_quests';
+import advancedOperator from '../images/badge-clearance-level-2.png';
 import { fragmentFocus } from '../util/fragment_focus';
 import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tour';
 import { startLoader, type Live } from '../find_path_status';
@@ -93,8 +94,8 @@ function tierOf(track: BadgeTrack, n: number | null | undefined) {
   const what = track === 'quests' ? 'Quest' : 'Cell Completion';
   return { img, held: !!held, tip: held ? `Your ${what} tier: ${b.name}` : `Your first ${what} Achievement will be ${b.name}` };
 }
-/** Map neurons carries the Globe (Ames 2026-12-14: "Let's use this icon for map neurons"), the same for everyone. */
-const mapTier = computed(() => { const img = BADGE_IMAGE_MAP['exploration/globe']; return img ? { img, held: true, tip: 'Map neurons' } : null; });
+/** Map neurons carries the Advanced Operator crystal (Ames 2026-12-14; the Globe did not shrink well), the same for everyone. */
+const mapTier = computed(() => ({ img: advancedOperator, held: true, tip: 'Map neurons' }));
 const questTier = computed(() => tierOf('quests', myQuests.value));
 /** The tile whose words are open. */
 const how = ref<HubPick | null>(null);
@@ -640,9 +641,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
     radial-gradient(circle at 50% 50%, #0a1728 0 2.2px, var(--node) 2.4px 3.8px, transparent 4.2px) top left / 9px 9px no-repeat,
     radial-gradient(circle at 50% 50%, #0a1728 0 2.2px, var(--node) 2.4px 3.8px, transparent 4.2px) bottom right / 9px 9px no-repeat; }
 .nge-play-opt:hover:not(.nge-play-opt--off) { --node: rgba(201, 246, 255, 0.95); }
-.nge-play-opt--map.nge-play-opt--on, .nge-play-card .nge-play-small--on { --node: #3eecbe; }
-.nge-play-opt--note.nge-play-opt--on { --node: #ffd36e; }
-.nge-play-hub .nge-play-opt--note.nge-play-opt--on { --node: #7ecaff; }
+.nge-play-opt--map.nge-play-opt--on { --node: #7ecaff; }
+.nge-play-opt--note.nge-play-opt--on, .nge-play-card .nge-play-small--on { --node: #3eecbe; }
 /* a light sweeps around the border on hover (Ames 2026-12-04) */
 .nge-play-opt::after { content: ''; position: absolute; inset: 0; padding: 1.5px; pointer-events: none; opacity: 0;
   background: linear-gradient(115deg, transparent 38%, rgba(201, 246, 255, 0.95) 50%, transparent 62%) 150% 0 / 250% 100% no-repeat;
@@ -651,12 +651,13 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-opt:hover:not(.nge-play-opt--off)::after { animation: nge-play-opt-sweep 1.1s cubic-bezier(.4, 0, .2, 1) 1; }
 @keyframes nge-play-opt-sweep { 0% { opacity: 1; background-position: 150% 0; } 85% { opacity: 1; } 100% { opacity: 0; background-position: -60% 0; } }
 @media (prefers-reduced-motion: reduce) { .nge-play-opt:hover::after { animation: none; } }
-.nge-play-opt--map.nge-play-opt--on { background: rgba(62, 236, 190, 0.09); box-shadow: inset 0 0 0 1.5px #3eecbe, inset 0 0 24px rgba(62, 236, 190, 0.15); }
-.nge-play-opt--note.nge-play-opt--on { background: rgba(255, 211, 110, 0.09); box-shadow: inset 0 0 0 1.5px #ffd36e, inset 0 0 24px rgba(255, 211, 110, 0.15); }
+/* Mapping is blue and quests are green, as the Achievements in the profile are (Ames 2026-12-14). */
+.nge-play-opt--map.nge-play-opt--on { background: rgba(126, 202, 255, 0.09); box-shadow: inset 0 0 0 1.5px #7ecaff, inset 0 0 24px rgba(126, 202, 255, 0.15); }
+.nge-play-opt--note.nge-play-opt--on { background: rgba(62, 236, 190, 0.09); box-shadow: inset 0 0 0 1.5px #3eecbe, inset 0 0 24px rgba(62, 236, 190, 0.15); }
 .nge-play-opt--off { opacity: 0.55; cursor: not-allowed; }
 .nge-play-opt-kind { font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; }
-.nge-play-opt--map .nge-play-opt-kind { color: #3eecbe; }
-.nge-play-opt--note .nge-play-opt-kind { color: #ffd36e; }
+.nge-play-opt--map .nge-play-opt-kind { color: #7ecaff; }
+.nge-play-opt--note .nge-play-opt-kind { color: #3eecbe; }
 .nge-play-opt-name { font: 700 19px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; color: #fff; }
 .nge-play-opt-where { font-size: 14px; color: #8fb4d4; margin-bottom: 6px; }
 .nge-play-opt-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -667,16 +668,15 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-hub { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
 @media (max-width: 620px) { .nge-play-hub { grid-template-columns: 1fr; } .nge-play-hub > * { grid-column: 1 !important; grid-row: auto !important; } }
 .nge-play-sec { font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; padding-left: 2px; }
-.nge-play-sec--map { color: #3eecbe; }
+.nge-play-sec--map { color: #7ecaff; }
 .nge-play-sec { display: flex; align-items: center; gap: 8px; }
 .nge-play-tier { width: 30px; height: 30px; object-fit: contain; filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.45)); }
 .nge-play-tier--dim { opacity: 0.4; filter: grayscale(0.6); }
-.nge-play-sec--note { color: #7ecaff; }
+.nge-play-sec--note { color: #3eecbe; }
 .nge-play-hub .nge-play-opt { padding: 11px 14px; gap: 2px; }
 .nge-play-hub .nge-play-opt-name { font-size: 17px; }
 .nge-play-hub .nge-play-opt-where { font-size: 13px; margin-bottom: 4px; }
 .nge-play-hub .nge-play-opt-lines li { font-size: 14px; line-height: 1.4; }
-.nge-play-hub .nge-play-opt--note.nge-play-opt--on { background: rgba(126, 202, 255, 0.09); box-shadow: inset 0 0 0 1.5px #7ecaff, inset 0 0 24px rgba(126, 202, 255, 0.15); }
 .nge-play-opt-name--two { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .nge-play-two { display: inline-flex; border: 1px solid rgba(126, 202, 255, 0.4); border-radius: 999px; overflow: hidden; }
 /* the game's general button rule would flatten these */
