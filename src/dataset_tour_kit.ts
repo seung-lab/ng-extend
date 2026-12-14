@@ -44,6 +44,8 @@ export interface TourCell {
   /** A picture at the top of the card (the superclass render, FlyWire). */
   image?: string;
   imageAlt?: string;
+  /** Let a tall picture (a whole Müller cell standing up) show bigger. */
+  imageTall?: boolean;
   /** A colour per id, where one step shows cells that must tell apart (CA3's
    *  synapse step: the fiber and the cell it contacts). Else `color`. */
   colors?: Record<string, string>;
@@ -262,7 +264,7 @@ export function makeCellTour(spec: CellTourSpec): Step[] {
   function cellHtml(c: TourCell, ci: number): string {
     const img = c.embed
       ? `<div class="nge-tour-cell-embed" data-no-drag><iframe src="${esc(c.embed.src)}" title="${esc(c.embed.title)}" loading="lazy" allow="fullscreen"></iframe></div>`
-      : c.image ? `<div class="nge-tour-cell-img"><img src="${c.image}" alt="${esc(c.imageAlt || '')}" /></div>` : '';
+      : c.image ? `<div class="nge-tour-cell-img${c.imageTall ? ' nge-tour-cell-img--tall' : ''}"><img src="${c.image}" alt="${esc(c.imageAlt || '')}" /></div>` : '';
     const body = marked.parse(c.text, { async: false }) as string;
     const more = (c.more || []).map((m, mi) => `
 <div class="nge-tour-more">
