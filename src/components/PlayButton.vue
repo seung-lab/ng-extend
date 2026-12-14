@@ -456,7 +456,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                @click="pick('glia')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('glia')">
             <span class="nge-play-opt-name">Glia Quest</span>
             <span class="nge-play-opt-where">Müller glia on Retina</span>
-            <EditableText text-key="play.glia" :original="GLIA_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Glia Quest" />
+            <EditableText v-if="GLIA_HERE" text-key="play.glia" :original="GLIA_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Glia Quest" />
             <span v-if="!GLIA_HERE" class="nge-play-opt-lock nge-play-opt-lock--soon">Coming soon</span>
             <span v-else-if="!glia1Ok" class="nge-play-opt-lock">Unlocks with view access on Retina</span>
             <span v-else-if="!questsOk" class="nge-play-opt-note">Stage 1 is open to you. Stage 2 unlocks with edit access.</span>
@@ -606,7 +606,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 /* The card: the transmission box (intro_tour.ts styles), placed in the
    middle and tall enough for its words, so it never scrolls (Ames). */
 .nge-play-screen {
-  position: fixed; inset: 0; z-index: 1000;
+  position: fixed; inset: 0; z-index: 10020; /* above the Cell Library (10010), whose Play button opens this */
   background: rgba(2, 6, 14, 0.55);
   display: flex; align-items: center; justify-content: center;
   padding: 16px;
@@ -624,36 +624,25 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-card > .nge-edtext { margin-bottom: 14px; }
 .nge-play-options { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 620px) { .nge-play-options { grid-template-columns: 1fr; } }
+/* Tiles without boxes (Ames 2026-12-14: "too many dots", "I don't like these
+   boxes"): a soft panel with a line of its kind's color down the left edge,
+   blue for mapping and green for quests. Only the picked tile gets an
+   outline. The circuit motif stays on the card's own frame. */
 .nge-play-opt {
+  --tint: 126, 202, 255;
   position: relative; display: flex; flex-direction: column; gap: 4px; text-align: left;
-  padding: 14px 16px; cursor: pointer; outline: none;
-  /* Whole corners, and a small open circle on two of them, like a circuit's
-     joints (Ames 2026-12-14: the cut corners "do not connect"). */
-  --node: rgba(126, 224, 255, 0.6);
-  background: rgba(126, 224, 255, 0.04);
-  box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.22);
-  transition: background 0.15s, box-shadow 0.15s;
+  padding: 13px 16px 13px 17px; cursor: pointer; outline: none; border-radius: 3px 8px 8px 3px;
+  background: linear-gradient(90deg, rgba(var(--tint), 0.09), rgba(var(--tint), 0.025) 70%);
+  box-shadow: inset 3px 0 0 rgba(var(--tint), 0.5);
+  transition: background 0.18s, box-shadow 0.18s;
 }
-.nge-play-opt:hover:not(.nge-play-opt--off) { box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.5); }
-.nge-play-opt:focus-visible { box-shadow: inset 0 0 0 2px #7ecaff; }
-.nge-play-opt::before, .nge-play-card .nge-play-small::before { content: ''; position: absolute; inset: -4px; pointer-events: none;
-  background:
-    radial-gradient(circle at 50% 50%, #0a1728 0 2.2px, var(--node) 2.4px 3.8px, transparent 4.2px) top left / 9px 9px no-repeat,
-    radial-gradient(circle at 50% 50%, #0a1728 0 2.2px, var(--node) 2.4px 3.8px, transparent 4.2px) bottom right / 9px 9px no-repeat; }
-.nge-play-opt:hover:not(.nge-play-opt--off) { --node: rgba(201, 246, 255, 0.95); }
-.nge-play-opt--map.nge-play-opt--on { --node: #7ecaff; }
-.nge-play-opt--note.nge-play-opt--on, .nge-play-card .nge-play-small--on { --node: #3eecbe; }
-/* a light sweeps around the border on hover (Ames 2026-12-04) */
-.nge-play-opt::after { content: ''; position: absolute; inset: 0; padding: 1.5px; pointer-events: none; opacity: 0;
-  background: linear-gradient(115deg, transparent 38%, rgba(201, 246, 255, 0.95) 50%, transparent 62%) 150% 0 / 250% 100% no-repeat;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-.nge-play-opt:hover:not(.nge-play-opt--off)::after { animation: nge-play-opt-sweep 1.1s cubic-bezier(.4, 0, .2, 1) 1; }
-@keyframes nge-play-opt-sweep { 0% { opacity: 1; background-position: 150% 0; } 85% { opacity: 1; } 100% { opacity: 0; background-position: -60% 0; } }
-@media (prefers-reduced-motion: reduce) { .nge-play-opt:hover::after { animation: none; } }
-/* Mapping is blue and quests are green, as the Achievements in the profile are (Ames 2026-12-14). */
-.nge-play-opt--map.nge-play-opt--on { background: rgba(126, 202, 255, 0.09); box-shadow: inset 0 0 0 1.5px #7ecaff, inset 0 0 24px rgba(126, 202, 255, 0.15); }
-.nge-play-opt--note.nge-play-opt--on { background: rgba(62, 236, 190, 0.09); box-shadow: inset 0 0 0 1.5px #3eecbe, inset 0 0 24px rgba(62, 236, 190, 0.15); }
+.nge-play-opt--note { --tint: 62, 236, 190; }
+.nge-play-opt:hover:not(.nge-play-opt--off) { background: linear-gradient(90deg, rgba(var(--tint), 0.16), rgba(var(--tint), 0.05) 70%); box-shadow: inset 3px 0 0 rgba(var(--tint), 0.9); }
+.nge-play-opt:focus-visible { box-shadow: inset 3px 0 0 rgb(var(--tint)), 0 0 0 2px rgba(var(--tint), 0.7); }
+.nge-play-opt--on, .nge-play-opt--on:hover:not(.nge-play-opt--off) {
+  background: linear-gradient(90deg, rgba(var(--tint), 0.2), rgba(var(--tint), 0.07) 70%);
+  box-shadow: inset 3px 0 0 rgb(var(--tint)), 0 0 0 1px rgba(var(--tint), 0.6), 0 0 18px rgba(var(--tint), 0.16);
+}
 .nge-play-opt--off { opacity: 0.55; cursor: not-allowed; }
 .nge-play-opt-kind { font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; }
 .nge-play-opt--map .nge-play-opt-kind { color: #7ecaff; }
@@ -696,7 +685,6 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-bar { position: relative; display: block; height: 3px; margin: 9px 0 6px; border-radius: 2px; background: rgba(126, 202, 255, 0.16); }
 .nge-play-bar i { position: relative; display: block; height: 100%; min-width: 3px; border-radius: 2px; background: linear-gradient(90deg, rgba(126, 202, 255, 0.55), #3eecbe);
   box-shadow: 0 0 8px rgba(62, 236, 190, 0.65); transition: width 0.6s cubic-bezier(.2,.8,.2,1); }
-.nge-play-bar i::after { content: ''; position: absolute; right: -3px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #eafff8; box-shadow: 0 0 8px #3eecbe, 0 0 14px rgba(62, 236, 190, 0.7); }
 .nge-play-barlab { display: flex; justify-content: space-between; font-size: 12.5px; color: #8fb4d4; }
 .nge-play-barlab b { color: #e6f3ff; font: 600 12px 'Orbitron', Inter, sans-serif; }
 .nge-play-you { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-top: 4px; font-size: 13.5px; color: #c9bcff; }
@@ -720,13 +708,12 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-smalls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 760px) { .nge-play-smalls { grid-template-columns: 1fr 1fr; } }
 /* the game's general button rule would flatten these */
-.nge-play-card .nge-play-small { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; height: 50px; margin: 0; padding: 0 12px; border: 0; border-radius: 0; text-align: left; cursor: pointer;
-  position: relative; overflow: visible; --node: rgba(126, 224, 255, 0.6);
-  background: rgba(126, 224, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.22); color: #fff; transition: background 0.15s, box-shadow 0.15s; }
+.nge-play-card .nge-play-small { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; height: 50px; margin: 0; padding: 0 12px 0 14px; border: 0; border-radius: 3px 8px 8px 3px; text-align: left; cursor: pointer;
+  position: relative; background: linear-gradient(90deg, rgba(126, 202, 255, 0.09), rgba(126, 202, 255, 0.025) 70%); box-shadow: inset 3px 0 0 rgba(126, 202, 255, 0.5); color: #fff; transition: background 0.18s, box-shadow 0.18s; }
 .nge-play-card .nge-play-small span { font: 600 13.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .nge-play-card .nge-play-small b { font: 600 12px 'Inter', sans-serif; color: #3eecbe; }
-.nge-play-card .nge-play-small:hover:not(:disabled) { box-shadow: inset 0 0 0 1px rgba(126, 224, 255, 0.55); }
-.nge-play-card .nge-play-small--on { background: rgba(62, 236, 190, 0.09); box-shadow: inset 0 0 0 1.5px #3eecbe, inset 0 0 18px rgba(62, 236, 190, 0.15); }
+.nge-play-card .nge-play-small:hover:not(:disabled) { background: linear-gradient(90deg, rgba(126, 202, 255, 0.16), rgba(126, 202, 255, 0.05) 70%); box-shadow: inset 3px 0 0 rgba(126, 202, 255, 0.9); }
+.nge-play-card .nge-play-small--on, .nge-play-card .nge-play-small--on:hover:not(:disabled) { background: linear-gradient(90deg, rgba(126, 202, 255, 0.2), rgba(126, 202, 255, 0.07) 70%); box-shadow: inset 3px 0 0 #7ecaff, 0 0 0 1px rgba(126, 202, 255, 0.6), 0 0 16px rgba(126, 202, 255, 0.16); }
 .nge-play-card .nge-play-small:disabled { cursor: not-allowed; opacity: 0.6; }
 /* -- The Play button's second part: the menu -- */
 .nge-play-swap { display: grid; place-items: center; width: 30px; height: 38px; margin-left: -2px; padding: 0; border: 0; cursor: pointer; color: #8ff7d8;
