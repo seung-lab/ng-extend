@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-14T14:39:00Z",
+      "title": "The advent door opens on today's cell",
+      "items": [
+        "A link to a day of the Magical Neuron Forest could show the forest as you last left it, under that day's card. It now always shows that day's cell.",
+        "With the whole forest on screen, picking a day in the bar glides straight to that cell. Nothing is drawn again."
+      ]
+    },
+    {
       "at": "2026-12-11T14:25:00Z",
       "title": "B/K Dendrites: clearer when the last pieces are taken",
       "items": [
