@@ -22,7 +22,7 @@ function fakeSheet(rows,gid=0){
   const api=async(path,init)=>{
     if(path.includes('?fields=sheets.properties')) return {sheets:[{properties:{sheetId:gid,title:'All Cells (Updated June 15th)'}}]};
     if(path.includes('values:batchUpdate')){
-      for(const w of JSON.parse(init.body).data){writes.push(w);const m=w.range.split('!')[1].match(/^([A-Z]+)(\d+)$/);rows[+m[2]-1][letterIdx(m[1])]=w.values[0][0];}
+      const body=JSON.parse(init.body);for(const w of body.data){writes.push({...w,option:body.valueInputOption});const m=w.range.split('!')[1].match(/^([A-Z]+)(\d+)$/);rows[+m[2]-1][letterIdx(m[1])]=w.values[0][0];}
       return {};
     }
     if(path.includes('values:batchGet')){
@@ -66,6 +66,8 @@ test('check sends a waiting review to its annotator and marks the row Review Sen
   assert.equal(review.segmentOfNotice(notes[0].body),'720575940572159335');
   assert.ok(!/[–—]/.test(notes[0].body),'no en or em dashes');
   assert.deepEqual(sheet.writes.map(w=>[w.range.split('!')[1],w.values[0][0]]),[['U3','Review Sent']]);
+  // Report 747: the status goes in as typed, so the dropdown chips keep their colors.
+  assert.deepEqual(sheet.writes.map(w=>w.option),['USER_ENTERED']);
   // Efficient: header, the status column, and the one waiting row.
   assert.deepEqual(sheet.reads.map(r=>r.split('!')[1]),['A1:AZ10','U2:U','A3:AZ3']);
   // A second run finds nothing waiting.
@@ -118,6 +120,7 @@ test('the player replies: link and notes in their own columns, status Reviewed',
   assert.equal(out.status,'Reviewed');
   assert.deepEqual(sheet.writes.map(w=>[w.range.split('!')[1],w.values[0][0]]),
     [['V2','https://pyr.example/#!new'],['W2','Moved the basal body.\nThanks!'],['U2','Reviewed']]);
+  assert.deepEqual(sheet.writes.map(w=>w.option),['RAW','RAW','USER_ENTERED'],'the player\'s words RAW, only the status as typed');
   await assert.rejects(review.reply({segmentId:'720575940572159335',notes:'again'},{api:sheet.api,me}),/already with the reviewer/);
 });
 
