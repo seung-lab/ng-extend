@@ -62,7 +62,7 @@ const TESTERS = new Set(['5bb0310a-b42d-4d13-937f-eab620794949']);  // Jan Lause
 /** Open to every signed in player (Ames 2026-11-20: "let's get the Lost
  *  Fragments deployed!"). Play still asks for edit access on Retina. */
 const OPEN = true;
-const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrites', bk2: 'B/K Dendrites, second set', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
+const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrites', bk2: 'B/K Dendrites, second set', bk3: 'B/K Dendrites, third set', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
 /** The lab's hand-out list (Ames 2026-11-21: "This replaces the old list"),
  *  in ew_lost_fragment_pool (scripts/lost-fragments-import.py): played from
  *  the centre of the volume outward ("You want to work from the center of the
@@ -79,11 +79,16 @@ const BK = 'bk';
  *  bk false, so code that knows only 'bk' never lists them); bk_tier holds the
  *  collaborator's tier. Same dendrite question as the first set. */
 const BK2 = 'bk2';
-const POOL_GROUPS = [...DIFFICULTIES, BK, BK2];
+/** The third B/K set (Ames 2026-12-14, "last batch of cells!"): the rest of
+ *  the collaborator's WAC collection, new to Pyr, difficulty 'bk3' (bk false),
+ *  played largest first. No tiers. */
+const BK3 = 'bk3';
+const BK_SETS = [BK, BK2, BK3];
+const POOL_GROUPS = [...DIFFICULTIES, BK, BK2, BK3];
 /** Each B/K set's Achievement (special_badges slug), given to everyone who
  *  completed a fragment in it, and Ames, once nothing playable is left
  *  (Ames 2026-12-10, names "B": Walk the Line, Whack a WAC). */
-const SET_AWARDS = { [BK]: 'bk-walk-the-line', [BK2]: 'bk-whack-a-wac' };
+const SET_AWARDS = { [BK]: 'bk-walk-the-line', [BK2]: 'bk-whack-a-wac', [BK3]: 'bk-third-set' };
 const AMES = '146a3fec-ee5c-46f9-b1ac-b1ea57501f81';
 /** The player's answer to "Does it look like a long, straight dendrite?" */
 const BK_STRAIGHT = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
@@ -91,17 +96,17 @@ const POOL_COLS = 'fragment_id,rank,difficulty,cls,split_from,sheet_index,likely
 function poolRow(p) {
   return { id: p.fragment_id, rank: p.rank, difficulty: p.difficulty, cls: p.cls, splitFrom: p.split_from || '', sheetIndex: p.sheet_index || '',
     soma: !!p.likely_soma, um3: Number(p.vol_total_um3) || 0, iplUm3: Number(p.vol_ipl_um3) || 0, distUm: Number(p.dist_um) || 0, pt: p.anchor,
-    bk: !!p.bk || p.difficulty === BK2, bkSet: p.difficulty === BK2 ? 2 : p.bk ? 1 : 0, tier: p.bk_tier || '' };
+    bk: !!p.bk || p.difficulty === BK2 || p.difficulty === BK3, bkSet: p.difficulty === BK3 ? 3 : p.difficulty === BK2 ? 2 : p.bk ? 1 : 0, tier: p.bk_tier || '' };
 }
 /** Which B/K set a pool row is in: 'bk', 'bk2', or '' for none. */
-const bkSetOf = p => (p && p.difficulty === BK2 ? BK2 : p && p.bk ? BK : '');
+const bkSetOf = p => (p && (p.difficulty === BK2 || p.difficulty === BK3) ? p.difficulty : p && p.bk ? BK : '');
 /** Gives a B/K set's Achievement once nothing playable is left in it: every
  *  fragment done, or edited outside Pyr since it was listed (stale, never
  *  served). Safe to call again: awards are unique per player. */
 async function awardSetIfDone(sb, key) {
   const slug = SET_AWARDS[key];
   if (!slug) return 0;
-  const which = key === BK2 ? `difficulty=eq.${BK2}` : 'bk=is.true';
+  const which = key === BK ? 'bk=is.true' : `difficulty=eq.${key}`;
   const rows = await sb(`ew_lost_fragment_pool?${which}&select=fragment_id,stale&limit=2000`);
   if (!rows.length) return 0;
   const ids = rows.map(r => r.fragment_id);
@@ -135,7 +140,7 @@ async function awardSetIfDone(sb, key) {
  *  game celebration when set 1 is finished"): the community banner with
  *  confetti (track 'bk', value = the set) and a notification for everyone that
  *  plays it again. Once per set: the milestone row is the record. */
-const SET_WORDS = { [BK]: { n: 1, word: 'first', award: 'Walk the Line' }, [BK2]: { n: 2, word: 'second', award: 'Whack a WAC' } };
+const SET_WORDS = { [BK]: { n: 1, word: 'first', award: 'Walk the Line' }, [BK2]: { n: 2, word: 'second', award: 'Whack a WAC' }, [BK3]: { n: 3, word: 'third', award: '' } };
 /** The first set's notification also launches the second set, with the WAC
  *  render (Ames 2026-12-11, "Send B when done"): one notification, not two. */
 const SET_NOTES = {
@@ -450,7 +455,8 @@ async function fragmentsAction(action, args, io) {
     // started on it, so it is marked and passed over, HANDOVER-GAME.md).
     const order = (Array.isArray(args && args.difficulties) ? args.difficulties : []).filter(d => POOL_GROUPS.includes(d));
     // B/K Dendrites stays in its own group: when it runs out, Next says so.
-    const ds = order[0] === BK ? [BK, BK2] : order[0] === BK2 ? [BK2] : order.length ? [...new Set([...order, ...DIFFICULTIES])] : DIFFICULTIES;
+    // B/K sets go on into the next set, never back into Easy, Medium and Hard.
+    const ds = BK_SETS.includes(order[0]) ? BK_SETS.slice(BK_SETS.indexOf(order[0])) : order.length ? [...new Set([...order, ...DIFFICULTIES])] : DIFFICULTIES;
     const after = Math.max(0, parseInt(args && args.after, 10) || 0);
     const skip = new Set((Array.isArray(args && args.skip) ? args.skip : []).map(String));
     for (const [k, d] of ds.entries()) {
@@ -714,14 +720,14 @@ async function syncSheet({ sb, sheets }) {
   const rows = await sb('ew_lost_fragments?sheet_dirty=eq.true&select=*&order=submitted_at.asc&limit=200');
   let written = 0, failed = 0, wac = 0;
   const bk = rows.length ? new Set((await sb('ew_lost_fragment_pool?bk=is.true&select=fragment_id&limit=2000').catch(() => [])).map(p => p.fragment_id)) : new Set();
-  const bk2 = rows.length ? new Set((await sb(`ew_lost_fragment_pool?difficulty=eq.${BK2}&select=fragment_id&limit=2000`).catch(() => [])).map(p => p.fragment_id)) : new Set();
+  const bk2 = rows.length ? new Set((await sb(`ew_lost_fragment_pool?difficulty=in.(${BK2},${BK3})&select=fragment_id&limit=5000`).catch(() => [])).map(p => p.fragment_id)) : new Set();
   const cache = {}, tierCache = {};
   for (const row of rows) {
     try {
       if (bk.has(row.fragment_id) || row.group_key === BK) {
         try { wac += await writeWacSheet(sheets, cache, row); } catch (e) { console.warn('[fragments] B/K sheet:', e && e.message); }
       }
-      if (bk2.has(row.fragment_id) || row.group_key === BK2) {
+      if (bk2.has(row.fragment_id) || row.group_key === BK2 || row.group_key === BK3) {
         try { wac += await writeTiersSheet(sheets, tierCache, row); } catch (e) { console.warn('[fragments] B/K tiers sheet:', e && e.message); }
       }
       const at = await writeSheet(sheets, row, row.player_name || 'Player');

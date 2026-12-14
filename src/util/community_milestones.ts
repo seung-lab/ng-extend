@@ -23,7 +23,7 @@ export const TRACKS: Track[] = ['cells', 'edits', 'players', 'fragments', 'summa
 /** B/K Dendrites (Ames 2026-12-10, "a game celebration when set 1 is finished"):
  *  value 1 or 2 is the set, sent once by the server (functions/lost-fragments.js
  *  awardSetIfDone) when nothing playable is left in it. Not a ladder: no countdown. */
-export const BK_SET_AWARD: Record<number, string> = { 1: 'Walk the Line', 2: 'Whack a WAC' };
+export const BK_SET_AWARD: Record<number, string> = { 1: 'Walk the Line', 2: 'Whack a WAC', 3: '' };
 export const isTrack = (t: unknown): t is Track => TRACKS.includes(t as Track);
 /** Tracks read from community_progress (Lost Fragments counts on Firebase). */
 const COUNTED = ['cells', 'edits', 'players', 'quests'] as const;
@@ -66,7 +66,7 @@ export function milestoneLine(track: Track, m: number): string {
   if (track === 'players') return `Together we are now ${fmt(m)} players strong.`;
   if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   if (track === 'summary') return 'Everything Pyr has done so far, together.';
-  if (track === 'bk') return `Together we finished every B/K Dendrite in the ${m === 2 ? 'second' : 'first'} set.`;
+  if (track === 'bk') return `Together we finished every B/K Dendrite in the ${m === 3 ? 'third' : m === 2 ? 'second' : 'first'} set.`;
   if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   return `Together we just completed ${fmt(m)} Lost Fragments.`;
 }

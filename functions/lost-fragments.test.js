@@ -501,3 +501,19 @@ test('B/K second set answers reach their own tab of the shared sheet', async () 
   assert.equal(out.wac, 1);
   assert.ok(calls.some(c => c.includes('WAC tiers x Pyr!E3:H3')), calls.join('\n'));
 });
+
+test('B/K third set: its own group, Next goes on from the second set into it, and never back to Easy (Ames 2026-12-14)', async () => {
+  const { tables, sb } = fakeDb();
+  const mk = (id, rank, difficulty, bk) => ({ fragment_id: id, rank, difficulty, cls: 'orphan', split_from: '', sheet_index: '', likely_soma: false,
+    vol_ipl_um3: 100, vol_total_um3: 100, dist_um: 0, anchor: [1, 2, rank], stale: false, bk });
+  tables.ew_lost_fragment_pool.push(mk('720575940500000411', 20001, 'bk2', false), mk('720575940500000421', 30001, 'bk3', false), mk('720575940500000431', 1, 'easy', false));
+  const io = { sb, me: ME, isAdmin: false };
+  const page = await fragmentsAction('fragments.pool', { difficulty: 'bk3' }, io);
+  assert.deepEqual(page.rows.map(r => [r.id, r.bk, r.bkSet]), [['720575940500000421', true, 3]]);
+  assert.deepEqual((await fragmentsAction('fragments.pool', { difficulty: 'bk2' }, io)).rows.map(r => r.id), ['720575940500000411']);
+  tables.ew_lost_fragments.push({ fragment_id: '720575940500000411', user_id: 'u-3' });
+  assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk2'] }, io)).row.id, '720575940500000421');
+  tables.ew_lost_fragments.push({ fragment_id: '720575940500000421', user_id: 'u-3' });
+  assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk'] }, io)).row, null);
+  assert.equal(cleanAnswer({ ...ANSWER, group: 'bk3', bkStraight: 'yes' }).bk_straight, 'yes');
+});
