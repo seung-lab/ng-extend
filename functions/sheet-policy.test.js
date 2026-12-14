@@ -351,6 +351,7 @@ test('quests: a new player\'s first ten submits are marked New Player, only into
  const input={action:'quest_submit',segmentId:'720575940561794892',status:'Cilium annotated',link};
  const flagged=planQuestUpdate([RH,rrow()],'s',quest,input,qme,'11/6/2026',{newPlayer:true});
  assert.equal(cols(flagged)['Review status'],'New Player');
+ assert.ok(flagged.userEnteredData.some(x=>x.values[0][0]==='New Player') && !flagged.data.some(x=>x.values[0][0]==='New Player'),'New Player goes in as typed (report 747)');
  assert.equal(cols(planQuestUpdate([RH,rrow()],'s',quest,input,qme,'11/6/2026'))['Review status'],undefined);
  assert.equal(cols(planQuestUpdate([RH,rrow({'Annotator Name':'Amy Sterling','Review status':'Review Sent'})],'s',quest,input,qme,'11/6/2026',{newPlayer:true}))['Review status'],undefined,'a review under way is kept');
  // A sheet without the column still takes the submit.

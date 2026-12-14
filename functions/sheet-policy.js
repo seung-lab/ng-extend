@@ -470,7 +470,9 @@ function planQuestUpdate(grid, title, quest, input, me, today, opts = {}) {
     // One of the player's first quests (opts.newPlayer, counted by the
     // caller from the whole tab): flagged for the reviewers, only into an
     // empty Review status, so a review already under way is never touched.
-    if(opts.newPlayer && cols.reviewStatus>=0 && !existing('reviewStatus')) put('reviewStatus',NEW_PLAYER_STATUS);
+    // As typed (USER_ENTERED, quest-review.js): a RAW write turned the
+    // reviewers' colored dropdown chips into plain text (report 747).
+    if(opts.newPlayer && cols.reviewStatus>=0 && !existing('reviewStatus')) put('reviewStatus',NEW_PLAYER_STATUS,true);
   }
   return {valueInputOption:'RAW',data,userEnteredData};
 }
