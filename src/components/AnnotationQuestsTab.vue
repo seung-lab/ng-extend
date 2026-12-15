@@ -248,11 +248,12 @@ let playWanted = false;
 /** What the two buttons mean, on hover; the (i) beside them opens SplitMergedHelp, with real pictures (tiikerikani, report 688: had to rerun the tutorial to check; Ames 2026-12-06: an (i) rather than a written line). */
 const showSplitMerged = ref(false);
 const showDiff = ref(false);
-const SPLIT_MERGED_HINT: Record<string, string> = { Split: 'Split: part of the cilium is cut off into another segment', Merged: 'Merged: the cilium is joined to something that is not this cell', Neither: 'Neither: the cilium is whole and only this cell' };
-/** Split or Merged is asked only when there is a cilium, and then one must be picked; Neither goes to the sheet as an
- *  empty cell, as before (Celia, report 750; toknow, report 754; Ames 2026-12-14: "Have Split/Merged options only
+const SPLIT_MERGED_HINT: Record<string, string> = { Split: 'Split: part or all of the cilium is detached from the cell', Merged: 'Merged: all of the cilium is attached to the cell' };
+/** Split or Merged is asked only when there is a cilium, and then one must be picked (the
+ *  sheet takes only those two; Celia, report 750; toknow, report 754; Ames 2026-12-14: "Have Split/Merged options only
  *  appear if there is a cilium present. Require selection of Split/Merged before submit when cilium is present"). */
-const SPLIT_MERGED_CHOICES = [...QUEST_SPLIT_MERGED, 'Neither'];
+/** Only Split or Merged, in the lab's words (Celia D, report 769, 2026-12-15): no Neither. */
+const SPLIT_MERGED_CHOICES = [...QUEST_SPLIT_MERGED];
 const hasCilium = computed(() => /^\s*cilium annotated/i.test(form.value.status));
 const splitMergedMissing = computed(() => hasCilium.value && !form.value.splitMerged);
 watch(() => form.value.status, () => { if (!hasCilium.value) form.value.splitMerged = ''; });
@@ -647,7 +648,7 @@ async function send(r: QuestRow, e?: Event) {
     // The crosshairs may have moved since the check: check once more.
     await runCheck(r);
     if (!canSubmit.value) throw new Error(check.value.message);
-    if (splitMergedMissing.value) throw new Error('Choose Split, Merged or Neither for the cilium.');
+    if (splitMergedMissing.value) throw new Error('Choose Split or Merged for the cilium.');
     // The work is kept with the cell too, should it be needed again.
     if (questOnScreen(wid(r))) await saveQuestWork(wid(r));
     // The share link is the view as it is now, with the annotation layers.
@@ -655,7 +656,7 @@ async function send(r: QuestRow, e?: Event) {
     if (!link) throw new Error('A share link of this view could not be made. Sign in and try again.');
     const at = mine.value.findIndex(m => m.segmentId === r.segmentId);
     const afterThis = [...mine.value.slice(at + 1), ...mine.value.slice(0, Math.max(at, 0))];
-    await submitQuest(r, { status: form.value.status, splitMerged: form.value.splitMerged === 'Neither' ? '' : form.value.splitMerged, link, notes: form.value.notes,
+    await submitQuest(r, { status: form.value.status, splitMerged: form.value.splitMerged, link, notes: form.value.notes,
       ...(isV2.value ? { checks: checksFor(r), ...ownMarks(r) } : {}) }, props.quest);
     open.value = '';
     delete drafts[wid(r)];
@@ -859,7 +860,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                   <button v-for="s in SPLIT_MERGED_CHOICES" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
                   <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
                 </div>
-                <div class="nge-aq-status-hint">Split: part of the cilium is cut off into another segment. Merged: the cilium is joined to something that is not this cell. Neither: the cilium is whole and only this cell.</div>
+                <div class="nge-aq-status-hint">Split: part or all of the cilium is detached from the cell. Merged: all of the cilium is attached to the cell.</div>
               </template>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
@@ -945,7 +946,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                   <button v-for="s in SPLIT_MERGED_CHOICES" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
                   <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
                 </div>
-                <div class="nge-aq-status-hint">Split: part of the cilium is cut off into another segment. Merged: the cilium is joined to something that is not this cell. Neither: the cilium is whole and only this cell.</div>
+                <div class="nge-aq-status-hint">Split: part or all of the cilium is detached from the cell. Merged: all of the cilium is attached to the cell.</div>
               </template>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>

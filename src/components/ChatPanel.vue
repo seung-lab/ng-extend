@@ -1863,7 +1863,7 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
                      role="button" tabindex="0" :title="'See the datasets ' + msg.name + ' has unlocked'"
                      @click="openUnlocked(msg)" @keydown.enter="openUnlocked(msg)">
                   <img class="nge-chat-ach-art" :src="accessLineArt(msg)" alt="" />
-                  <span><b>{{ shortName(msg.name) }}</b> {{ msg.parts.map(p => p.text || '').join('') }}</span>
+                  <span><b>{{ shortName(msg.name) }}</b> {{ msg.parts.filter(p => p.type !== 'sender').map(p => p.text || '').join('') }}</span>
                 </div>
 
                 <!-- /me: "Nseraf claps hands", a quiet grey line. -->

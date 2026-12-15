@@ -55,7 +55,7 @@ const pic = (i: number) => ({ backgroundImage: `url(${splitImg})`, backgroundSiz
         <div class="nge-sm-body">
           <div class="nge-sm-card">
             <div class="nge-sm-name">Split</div>
-            <p class="nge-sm-text">Part of the cilium is cut off into another segment. Click the cell and the cilium, or its tip, stays out: missing in 3D, gray in EM.</p>
+            <p class="nge-sm-text">Part or all of the cilium is detached from the cell. Click the cell and the cilium, or part of it, stays out: missing in 3D, gray in EM.</p>
             <div class="nge-sm-pics">
               <figure class="nge-sm-fig">
                 <div class="nge-sm-pic" :style="pic(0)" role="img" aria-label="3D: a blue cell with its cilium in purple, a separate segment lying on it"><span class="nge-sm-tag">3D</span></div>
@@ -72,10 +72,9 @@ const pic = (i: number) => ({ backgroundImage: `url(${splitImg})`, backgroundSiz
           </div>
           <div class="nge-sm-card">
             <div class="nge-sm-name">Merged</div>
-            <p class="nge-sm-text">The cilium is joined to something that is not this cell. Click the cell and extra pieces come with the cilium, in 3D and in EM.</p>
+            <p class="nge-sm-text">All of the cilium is attached to the cell. Click the cell and the whole cilium comes with it, in 3D and in EM.</p>
           </div>
         </div>
-        <footer class="nge-sm-foot">Neither? Leave both off.</footer>
       </section>
     </div>
   </Teleport>
@@ -101,5 +100,4 @@ const pic = (i: number) => ({ backgroundImage: `url(${splitImg})`, backgroundSiz
 .nge-sm-key i { width: 10px; height: 10px; border-radius: 50%; }
 .nge-sm-3d { margin-top: 10px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(126, 202, 255, 0.5); background: rgba(126, 202, 255, 0.1); color: #cfe8ff; font: 600 13px 'Inter', sans-serif; cursor: pointer; }
 .nge-sm-3d:hover { background: rgba(126, 202, 255, 0.24); color: #fff; }
-.nge-sm-foot { padding: 4px 16px 14px; font-size: 13.5px; color: #cfe3f5; }
 </style>
