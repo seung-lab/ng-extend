@@ -58,7 +58,9 @@ const QUESTS = Object.freeze({
     splitMerged:['Split','Merged'],
     claimLimit:3,
     keyBy:'index',
-    predictions:{correct:['Yes','No','unsure'], role:['The basal body','The daughter centriole','unsure']},
+    // "Unspecified Centriole": a real centriole whose role can't be told (Celia, report 769, 2026-12-15, after a
+    // talk with Jan: "change 'Unsure' to 'Unspecified Centriole'"; written in Centriole 1 is / Centriole 2 is).
+    predictions:{correct:['Yes','No','unsure'], role:['The basal body','The daughter centriole','unsure','Unspecified Centriole']},
     columns:{
       segment:['segidused'], latest:['latestsegid'], index:['index'], soma:['somacoords'],
       cellClass:['cellclass'], cellType:['celltype'], startLink:['neuroglancerpredictionslink'],
@@ -489,7 +491,7 @@ function putChecks(quest, input, existing, put, has=()=>true) {
     const correct=made ? c.correct : '', is=made && correct==='Yes' ? c.is : '';
     if(made && !(typeof correct==='string' && quest.predictions.correct.includes(correct))) fail(400,`Say if centriole ${n} is right: Yes, No or Unsure.`);
     if(correct==='Yes' && !(typeof is==='string' && quest.predictions.role.includes(is))) fail(400,`Say which one centriole ${n} is.`);
-    if(is && is!=='unsure') roles.push(is);
+    if(is && is!=='unsure' && is!=='Unspecified Centriole') roles.push(is);
     if(correct || existing('ok'+n)) put('ok'+n,correct);
     if(is || existing('is'+n)) put('is'+n,is);
   }

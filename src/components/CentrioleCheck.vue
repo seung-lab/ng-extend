@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
  * Cilia Quest 2 (Ames 2026-12-01): the model's centrioles on this cell, each
- * with Jump and one choice of four: Basal body, Daughter, Unsure, or Not a
+ * with Jump and one choice of four: Basal body, Daughter, Unspecified centriole, or Not a
  * centriole (one step, not two: a researcher's idea, report 668). The
  * answers go to the sheet with Submit; a confirmed point goes into its layer
  * at once (src/annotation_quests.ts placeConfirmed).
  */
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import CentrioleDifference from './CentrioleDifference.vue';
-import { CHECK_YES, CHECK_NO, CHECK_UNSURE, ROLE_BASAL, ROLE_DAUGHTER, checksFor, setCheck, sameRole, pointOf, predictionCount, goToPrediction, type QuestRow } from '../annotation_quests';
+import { CHECK_YES, CHECK_NO, ROLE_BASAL, ROLE_DAUGHTER, ROLE_UNSPECIFIED, isUnspecified, checksFor, setCheck, sameRole, pointOf, predictionCount, goToPrediction, type QuestRow } from '../annotation_quests';
 import { flight, setFlight, answerNote, stepNote, finishNotes, flyTo, flipbook, stopFlight, watchHands, hasLayer, readyLayer, basalPoint, ciliumNow, pulse } from '../util/quest_flight';
 
 /** live: this is the cell on screen, so Pyr flies and measures the cilium
@@ -32,14 +32,15 @@ const note = computed(() => {
 const CHOICES = [
   { v: 'bb', t: 'Basal body', c: 'gold' },
   { v: 'dc', t: 'Daughter', c: 'red' },
-  { v: 'unsure', t: 'Unsure', c: '' },
+  // Was Unsure (Celia, report 769, 2026-12-15): a real centriole whose role can't be told, in orange.
+  { v: 'unsure', t: 'Unspecified centriole', c: 'orange' },
   { v: 'no', t: 'Not a centriole', c: '' },
 ];
 function chosen(i: number): string {
   const k = checks.value[i];
   if (k.correct === CHECK_NO) return 'no';
-  if (k.correct === CHECK_UNSURE) return 'unsure';
-  if (k.correct === CHECK_YES) return k.is === ROLE_BASAL ? 'bb' : k.is === ROLE_DAUGHTER ? 'dc' : k.is === CHECK_UNSURE ? 'unsure' : '';
+  if (isUnspecified(k)) return 'unsure';
+  if (k.correct === CHECK_YES) return k.is === ROLE_BASAL ? 'bb' : k.is === ROLE_DAUGHTER ? 'dc' : '';
   return '';
 }
 function choose(i: number, v: string) {
@@ -47,7 +48,7 @@ function choose(i: number, v: string) {
   answerNote(off ? '' : v);
   if (off) setCheck(props.row, i, { correct: '', is: '' });
   else if (v === 'no') setCheck(props.row, i, { correct: CHECK_NO });
-  else if (v === 'unsure') setCheck(props.row, i, { correct: CHECK_UNSURE });
+  else if (v === 'unsure') setCheck(props.row, i, { correct: CHECK_YES, is: ROLE_UNSPECIFIED });
   else {
     const is = v === 'bb' ? ROLE_BASAL : ROLE_DAUGHTER;
     setCheck(props.row, i, { correct: CHECK_YES, is });
@@ -319,6 +320,7 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 .nge-cc-dot { width: 8px; height: 8px; border-radius: 50%; }
 .nge-cc-dot--gold { background: #f5d142; }
 .nge-cc-dot--red { background: #e06060; }
+.nge-cc-dot--orange { background: #ff9a3c; }
 .nge-cc-note { font-size: 13px; color: #9fc4e6; }
 .nge-cc-note--bad { color: #ff9a9a; }
 </style>

@@ -10,10 +10,12 @@
  * second color. 3D is the two real meshes; EM is the real images cut along
  * the cilium with the two segments tinted. Nothing in them is drawn.
  *
- * Merged has no picture yet: the cells players marked Merged in that batch
- * all have a cilium that ends free, so none of them shows one (2026-12-06).
+ * Merged has no picture yet. Since Celia's report 769 (2026-12-15) the two
+ * are only Split (part or all of the cilium detached from the cell) and
+ * Merged (all of it attached); there is no Neither.
  */
 import { onMounted, onUnmounted } from 'vue';
+import EditableText from './EditableText.vue';
 import { findDatasetByCanonical } from '../datasets';
 import splitImg from '../images/cilium-split.jpg';
 
@@ -55,7 +57,8 @@ const pic = (i: number) => ({ backgroundImage: `url(${splitImg})`, backgroundSiz
         <div class="nge-sm-body">
           <div class="nge-sm-card">
             <div class="nge-sm-name">Split</div>
-            <p class="nge-sm-text">Part of the cilium is cut off into another segment. Click the cell and the cilium, or its tip, stays out: missing in 3D, gray in EM.</p>
+            <!-- Celia's words (report 769, 2026-12-15); admins can change them here. -->
+            <EditableText text-key="quest.split_merged.split" original="Part or all of the cilium is detached from the cell. Click the cell and the cilium, or part of it, stays out: missing in 3D, gray in EM." text-class="nge-sm-text" notify label="Split or Merged box: Split" />
             <div class="nge-sm-pics">
               <figure class="nge-sm-fig">
                 <div class="nge-sm-pic" :style="pic(0)" role="img" aria-label="3D: a blue cell with its cilium in purple, a separate segment lying on it"><span class="nge-sm-tag">3D</span></div>
@@ -72,10 +75,10 @@ const pic = (i: number) => ({ backgroundImage: `url(${splitImg})`, backgroundSiz
           </div>
           <div class="nge-sm-card">
             <div class="nge-sm-name">Merged</div>
-            <p class="nge-sm-text">The cilium is joined to something that is not this cell. Click the cell and extra pieces come with the cilium, in 3D and in EM.</p>
+            <EditableText text-key="quest.split_merged.merged" original="All of the cilium is attached to the cell. Click the cell and the whole cilium comes with it, in 3D and in EM." text-class="nge-sm-text" notify label="Split or Merged box: Merged" />
           </div>
         </div>
-        <footer class="nge-sm-foot">Neither? Leave both off.</footer>
+        <footer class="nge-sm-foot">When there is a cilium, choose one of the two.</footer>
       </section>
     </div>
   </Teleport>

@@ -225,9 +225,13 @@ export const QUEST_LAYER_COLORS: { match: RegExp; color: string }[] = [
   { match: /cent(er|re)line|cilium/i, color: '#7CFFB2' }, // green
   // Not "Predicted centrioles", Cilia Quest 2's own layer: the swap and the
   // marks would take the model's points for the player's.
-  { match: /^(?!.*predict).*centriole/i, color: '#e06060' }, // red
+  { match: /^(?!.*(predict|unspecified)).*centriole/i, color: '#e06060' }, // red
   { match: /basal/i, color: '#f5d142' },                 // gold
+  // Made when a centriole is answered Unspecified (report 769): orange, apart from gold and red.
+  { match: /unspecified/i, color: '#ff9a3c' },          // orange
 ];
+export const UNSPECIFIED_LAYER = 'Unspecified centriole';
+export const UNSPECIFIED_COLOR = '#ff9a3c';
 /** The model's points (Cilia Quest 2), in the game's light blue. */
 export const PREDICTED_LAYER = /predicted centriole/i;
 export const PREDICTED_COLOR = '#7ecaff';
@@ -547,13 +551,25 @@ export function startQuestWorkWatch(viewer: any, userId: () => string | null) {
  * (toknow's idea, report 622: a wrong guess at which centriole is which
  * meant deleting both points and placing them again).
  */
-function centrioleSources(): { basal: any; daughter: any } | null {
+function centrioleSources(): { basal: any; daughter: any; unspecified: any } | null {
   const viewer: any = (window as any)['viewer'];
   const layers: any[] = viewer?.layerManager?.managedLayers ?? [];
   const find = (re: RegExp) => layers.find(ml => !ml.archived && re.test(ml.name) && ml.layer?.localAnnotations)?.layer?.localAnnotations;
   const basal = find(/basal/i);
-  const daughter = find(/^(?!.*predict).*centriole/i);
-  return basal && daughter ? { basal, daughter } : null;
+  const daughter = find(/^(?!.*(predict|unspecified)).*centriole/i);
+  return basal && daughter ? { basal, daughter, unspecified: find(/unspecified/i) ?? null } : null;
+}
+/** The orange layer for Unspecified centrioles, made the first time one is answered (report 769). */
+function unspecifiedSource(): any {
+  const viewer: any = (window as any)['viewer'];
+  const have = centrioleSources()?.unspecified;
+  if (have || !viewer?.layerSpecification) return have ?? null;
+  try {
+    viewer.layerSpecification.add(makeLayer(viewer.layerSpecification, UNSPECIFIED_LAYER, {
+      type: 'annotation', source: 'local://annotations', annotations: [], annotationColor: UNSPECIFIED_COLOR, tool: 'annotatePoint',
+    }));
+  } catch (e) { console.warn('[quests] could not add the Unspecified centriole layer:', e); }
+  return centrioleSources()?.unspecified ?? null;
 }
 function annotationsOf(src: any): any[] {
   const out: any[] = [];
@@ -598,6 +614,11 @@ export function swapCentrioles(): number {
 // in this browser until the quest is submitted.
 export const CHECK_YES = 'Yes', CHECK_NO = 'No', CHECK_UNSURE = 'unsure';
 export const ROLE_BASAL = 'The basal body', ROLE_DAUGHTER = 'The daughter centriole';
+/** A real centriole whose role can't be told (Celia, report 769, 2026-12-15: "change 'Unsure' to 'Unspecified
+ *  Centriole'"). Answered Yes, and this in the sheet's Centriole N is column. A cell answered "unsure" before
+ *  it counts as this too. */
+export const ROLE_UNSPECIFIED = 'Unspecified Centriole';
+export const isUnspecified = (k: CentrioleCheck) => k.correct === CHECK_UNSURE || (k.correct === CHECK_YES && (k.is === ROLE_UNSPECIFIED || k.is === CHECK_UNSURE));
 const CHECKS_KEY = 'nge-quest-checks-v1';
 const readChecks = (): Record<string, CentrioleCheck[]> => {
   try { const v = JSON.parse(localStorage.getItem(CHECKS_KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
@@ -629,7 +650,7 @@ export const predictionCount = (r: QuestRow) => (r.predictions ?? []).filter(p =
 /** Two Yeses given the same role. */
 export function sameRole(r: QuestRow): boolean {
   const [a, b] = checksFor(r);
-  return !!a.is && a.is === b.is && a.is !== CHECK_UNSURE;
+  return !!a.is && a.is === b.is && a.is !== CHECK_UNSURE && a.is !== ROLE_UNSPECIFIED;
 }
 /** What is still to answer before this cell can be submitted, or ''. */
 export function checksProblem(r: QuestRow): string {
@@ -650,15 +671,21 @@ export function goToPrediction(r: QuestRow, i: number) {
 /** Put each confirmed prediction in its layer, and take out any that no longer
  *  belongs there. False when the layers are not in yet. One the player moved
  *  stays where they put it. */
-export function placeConfirmed(r: QuestRow): boolean {
+let placeAgain: ReturnType<typeof setTimeout> | undefined;
+export function placeConfirmed(r: QuestRow, tries = 0): boolean {
   const s = centrioleSources();
   if (!s) return false;
   const all = checksFor(r);
   for (let i = 0; i < 2; i++) {
     const p = pointOf(r.predictions?.[i]), id = confirmedId(i);
-    const home = !p || all[i].correct !== CHECK_YES ? null : all[i].is === ROLE_BASAL ? s.basal : all[i].is === ROLE_DAUGHTER ? s.daughter : null;
-    for (const src of [s.basal, s.daughter]) {
-      if (src === home || !src.get(id)) continue;
+    const home = !p || all[i].correct !== CHECK_YES ? null : all[i].is === ROLE_BASAL ? s.basal : all[i].is === ROLE_DAUGHTER ? s.daughter
+      : all[i].is === ROLE_UNSPECIFIED ? unspecifiedSource() : null;
+    // The orange layer, just made, takes a moment before it holds points: try again shortly.
+    if (p && all[i].correct === CHECK_YES && all[i].is === ROLE_UNSPECIFIED && !home && tries < 10) {
+      clearTimeout(placeAgain); placeAgain = setTimeout(() => placeConfirmed(r, tries + 1), 200);
+    }
+    for (const src of [s.basal, s.daughter, s.unspecified]) {
+      if (!src || src === home || !src.get(id)) continue;
       const ref = src.getReference(id);
       try { src.delete(ref); } finally { ref.dispose(); }
     }

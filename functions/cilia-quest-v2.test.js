@@ -42,6 +42,9 @@ test('a submit writes the answers, the player\'s own coordinates and the date',(
  const both=c=>({...submit,checks:[{correct:'Yes',is:c},{correct:'Yes',is:c}]});
  assert.throws(()=>plan(row(),both('The basal body')),/cannot be the same/);
  assert.doesNotThrow(()=>plan(row(),both('unsure')));
+ // Unspecified Centriole (Celia, report 769): a Yes, written as is; two of them are allowed.
+ const un=cols(plan(row(),both('Unspecified Centriole')));
+ assert.deepEqual([un['Centriole 1 correct'],un['Centriole 1 is...'],un['Centriole 2 is...']],['Yes','Unspecified Centriole','Unspecified Centriole']);
  for(const bad of [{checks:undefined},{checks:[{correct:'yes'},{correct:'No'}]},{checks:[{correct:'Yes',is:''},{correct:'No'}]},{checks:[{correct:'Yes',is:'=1'},{correct:'No'}]},{checks:[{correct:['Yes']},{correct:'No'}]},{basal:'=1'},{daughter:'1, 2'},{status:'Done'}])
   assert.throws(()=>plan(row(),{...submit,...bad}),undefined,JSON.stringify(bad));
  const none=cols(plan(row({'Centriole 1':'','Centriole 2':'','Flag':'0 prediction(s)'}),{...submit,basal:'1, 2, 3'}));

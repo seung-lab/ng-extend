@@ -591,7 +591,7 @@ ${quiz('unclear')}`,
 <ul>
 <li>Put the crosshairs inside the cell and press <strong>Submit</strong> on its row in the Quests tab.</li>
 <li>Choose the <strong>cilium status</strong>. The list explains each one as you pick it.</li>
-<li>Say whether the cilium is <strong>Split</strong> (cut off into another segment) or <strong>Merged</strong> (joined to something that isn't this cell), if either.</li>
+<li>Say whether the cilium is <strong>Split</strong> (part or all of it detached from the cell) or <strong>Merged</strong> (all of it attached to the cell).</li>
 <li>Add <strong>Notes</strong> for the reviewers if anything was unusual.</li>
 </ul>
 <p>Can't find a cilium or the centrioles at all? Choose <strong>Need help</strong> and say what you saw. You can hold three cells at a time, and <strong>Release</strong> sends one back for someone else.</p>
