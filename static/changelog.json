@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-15T21:37:00Z",
+      "title": "Get Started: clearer split screen steps",
+      "items": [
+        "The Get Started step now says to press Space once for the split screen; pressing it again goes back to one view.",
+        "On the slice, zoom and recenter steps the tutorial box sits over the 3D side, so scrolling and right-clicking on the images reach the images."
+      ]
+    },
+    {
       "at": "2026-12-15T17:40:00Z",
       "title": "A new Play window",
       "items": [
