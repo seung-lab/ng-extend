@@ -717,8 +717,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-sec--other { color: #9fd6ff; margin-top: 14px; padding-top: 18px; border-top: 1px solid rgba(126, 202, 255, 0.16); }
 /* heading icons at a size that reads (Ames 2026-12-15) */
 .nge-play-tier { width: 44px; height: 44px; margin: -8px 0; object-fit: contain; filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.45)); }
-/* the neuron sits small in its Achievement's dark circle, so it is cropped in */
-.nge-play-tier--crop { width: 60px; height: 60px; margin: -14px -2px -14px -6px; border-radius: 50%; object-fit: cover; transform: scale(1.5); filter: drop-shadow(0 0 8px rgba(126, 202, 255, 0.7)) brightness(1.25); }
+.nge-play-tier--crop { filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.6)) brightness(1.2); } /* the same box as Find and label's icon (Ames 2026-12-15: the zoomed one spilled over) */
 .nge-play-tier--dim { opacity: 0.4; filter: grayscale(0.6); }
 .nge-play-sec--note { color: #3eecbe; }
 /* (row spacing comes from the row grid) */
