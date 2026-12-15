@@ -225,12 +225,20 @@ export const QUEST_LAYER_COLORS: { match: RegExp; color: string }[] = [
   { match: /cent(er|re)line|cilium/i, color: '#7CFFB2' }, // green
   // Not "Predicted centrioles", Cilia Quest 2's own layer: the swap and the
   // marks would take the model's points for the player's.
-  { match: /^(?!.*predict).*centriole/i, color: '#e06060' }, // red
+  { match: /^(?!.*(predict|unspecified)).*centriole/i, color: '#e06060' }, // red
   { match: /basal/i, color: '#f5d142' },                 // gold
 ];
 /** The model's points (Cilia Quest 2), in the game's light blue. */
 export const PREDICTED_LAYER = /predicted centriole/i;
 export const PREDICTED_COLOR = '#7ecaff';
+/** A prediction the player called an Unspecified Centriole: a centriole, but not
+ *  clear which one (Celia D, report 769, from the lab's talk with Jan). Its own
+ *  orange layer, made when one is first chosen, so the reviewers see it. */
+export const UNSPECIFIED_LAYER_NAME = 'Unspecified centriole';
+export const UNSPECIFIED_LAYER = /unspecified/i;
+export const UNSPECIFIED_COLOR = '#ff9a3c';
+/** What the sheet's Centriole N is... column says for one (Celia D, report 769). */
+export const UNSPECIFIED_WORDS = 'Unspecified Centriole';
 /** Spelled as the lab's own views spell it ("Cilium centerline", read from
  *  its example views 2026-10-13), so whatever of the lab's reads a share link
  *  by layer name finds the centerline where it expects it. */
@@ -267,7 +275,7 @@ export async function dressQuestLayers(before?: Set<any>): Promise<{ colored: st
     if (DAUGHTER_TYPO.test(ml.name) && !layers().some(o => o !== ml && o.name === DAUGHTER_LAYER)) {
       try { ml.name = DAUGHTER_LAYER; } catch (e) { console.warn('[quests] could not rename layer', ml.name, e); }
     }
-    const rule = PREDICTED_LAYER.test(ml.name) ? { color: PREDICTED_COLOR } : QUEST_LAYER_COLORS.find(q => q.match.test(ml.name));
+    const rule = PREDICTED_LAYER.test(ml.name) ? { color: PREDICTED_COLOR } : UNSPECIFIED_LAYER.test(ml.name) ? { color: UNSPECIFIED_COLOR } : QUEST_LAYER_COLORS.find(q => q.match.test(ml.name));
     if (!rule) continue;
     try { ml.layer.annotationDisplayState.color.value = parseRGBColorSpecification(rule.color); out.colored.push(ml.name); }
     catch (e) { console.warn('[quests] could not colour layer', ml.name, e); }
@@ -552,8 +560,21 @@ function centrioleSources(): { basal: any; daughter: any } | null {
   const layers: any[] = viewer?.layerManager?.managedLayers ?? [];
   const find = (re: RegExp) => layers.find(ml => !ml.archived && re.test(ml.name) && ml.layer?.localAnnotations)?.layer?.localAnnotations;
   const basal = find(/basal/i);
-  const daughter = find(/^(?!.*predict).*centriole/i);
+  const daughter = find(/^(?!.*(predict|unspecified)).*centriole/i);
   return basal && daughter ? { basal, daughter } : null;
+}
+/** The orange Unspecified centriole layer's annotations, made if `make` and not there yet. */
+function unspecifiedSource(make: boolean): any {
+  const viewer: any = (window as any)['viewer'];
+  const layers: any[] = viewer?.layerManager?.managedLayers ?? [];
+  const ml = layers.find(l => !l.archived && UNSPECIFIED_LAYER.test(l.name) && l.layer?.localAnnotations);
+  if (ml || !make || !viewer?.layerSpecification) return ml?.layer?.localAnnotations ?? null;
+  try {
+    viewer.layerSpecification.add(makeLayer(viewer.layerSpecification, UNSPECIFIED_LAYER_NAME, {
+      type: 'annotation', source: 'local://annotations', annotations: [], annotationColor: UNSPECIFIED_COLOR, tool: 'annotatePoint',
+    }));
+  } catch (e) { console.warn('[quests] could not add the Unspecified centriole layer:', e); return null; }
+  return (viewer.layerManager.managedLayers as any[]).find(l => UNSPECIFIED_LAYER.test(l.name))?.layer?.localAnnotations ?? null;
 }
 function annotationsOf(src: any): any[] {
   const out: any[] = [];
@@ -592,7 +613,7 @@ export function swapCentrioles(): number {
 }
 
 // ── Cilia Quest 2: the model's centrioles, checked (Ames 2026-12-01) ────────
-// Each prediction is answered Yes, No or Unsure; a Yes says which centriole it
+// Each prediction is answered Yes, No or Unspecified Centriole (kept as "unsure"); a Yes says which centriole it
 // is (one choice of four on screen, CentrioleCheck.vue). A confirmed one is put into its layer for the player, under an id of its
 // own, so changing the answer moves it or takes it out again. Answers are kept
 // in this browser until the quest is submitted.
@@ -656,9 +677,11 @@ export function placeConfirmed(r: QuestRow): boolean {
   const all = checksFor(r);
   for (let i = 0; i < 2; i++) {
     const p = pointOf(r.predictions?.[i]), id = confirmedId(i);
-    const home = !p || all[i].correct !== CHECK_YES ? null : all[i].is === ROLE_BASAL ? s.basal : all[i].is === ROLE_DAUGHTER ? s.daughter : null;
-    for (const src of [s.basal, s.daughter]) {
-      if (src === home || !src.get(id)) continue;
+    const unspec = !!p && all[i].correct === CHECK_UNSURE;
+    const u = unspecifiedSource(unspec);
+    const home = !p ? null : unspec ? u : all[i].correct !== CHECK_YES ? null : all[i].is === ROLE_BASAL ? s.basal : all[i].is === ROLE_DAUGHTER ? s.daughter : null;
+    for (const src of [s.basal, s.daughter, u]) {
+      if (!src || src === home || !src.get(id)) continue;
       const ref = src.getReference(id);
       try { src.delete(ref); } finally { ref.dispose(); }
     }

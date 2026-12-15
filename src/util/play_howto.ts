@@ -15,7 +15,7 @@ import imgFragments from '../images/lost-fragments-banner.jpg';
 /** Cilia Quest 2's steps (shortened, Ames 2026-12-06). */
 export const QUEST_V2_STEPS: string[] = [
   `Press <b>Start Playing</b> and Pyr gives you a cell, with the model's <b>Predicted centrioles</b> in light blue. New here? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first.`,
-  'Pyr flies you to each prediction. Choose <b>Basal body</b>, <b>Daughter</b>, <b>Unsure</b> or <b>Not a centriole</b>, or press <b>1</b> to <b>4</b>.',
+  'Pyr flies you to each prediction. Choose <b>Basal body</b>, <b>Daughter</b>, <b>Unspecified Centriole</b> (a centriole, but not clear which) or <b>Not a centriole</b>.',
   'The <b>basal body</b> is attached to the cilium. The <b>daughter centriole</b> is the other one, deeper in the cell. <a href="#" data-nge-action="difference">See both on a real example</a>.',
   'If the model missed one, mark it yourself in the Basal body or Daughter centriole layer.',
   `Trace the cilium in <b>Cilium centerline</b>: hold <b>Ctrl</b> and click along it, then press <b>Enter</b>. No cilium to see? <a href="#" data-nge-action="examples">Here's a reference</a>.`,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Cilia Quest 2 (Ames 2026-12-01): the model's centrioles on this cell, each
- * with Jump and one choice of four: Basal body, Daughter, Unsure, or Not a
+ * with Jump and one choice of four: Basal body, Daughter, Unspecified Centriole, or Not a
  * centriole (one step, not two: a researcher's idea, report 668). The
  * answers go to the sheet with Submit; a confirmed point goes into its layer
  * at once (src/annotation_quests.ts placeConfirmed).
@@ -32,7 +32,9 @@ const note = computed(() => {
 const CHOICES = [
   { v: 'bb', t: 'Basal body', c: 'gold' },
   { v: 'dc', t: 'Daughter', c: 'red' },
-  { v: 'unsure', t: 'Unsure', c: '' },
+  // Was Unsure: a centriole, but not clear which (Celia D, report 769). Still "unsure" underneath;
+  // the sheet's Centriole N is... column gets "Unspecified Centriole", and the point goes orange.
+  { v: 'unsure', t: 'Unspecified Centriole', c: 'orange' },
   { v: 'no', t: 'Not a centriole', c: '' },
 ];
 function chosen(i: number): string {
@@ -319,6 +321,7 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 .nge-cc-dot { width: 8px; height: 8px; border-radius: 50%; }
 .nge-cc-dot--gold { background: #f5d142; }
 .nge-cc-dot--red { background: #e06060; }
+.nge-cc-dot--orange { background: #ff9a3c; }
 .nge-cc-note { font-size: 13px; color: #9fc4e6; }
 .nge-cc-note--bad { color: #ff9a9a; }
 </style>

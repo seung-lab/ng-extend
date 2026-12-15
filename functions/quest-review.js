@@ -361,12 +361,12 @@ async function digest({api, sb, questKey = 'retina_cilia', to, dryRun = false, n
 // typed is quoted and capped; their link is shown only if it is one https link.
 const NEW_SUBMIT_TO = Object.freeze([REVIEWERS[0]]);
 const NEW_SUBMIT_TITLE = '📝 New player Cilia Quest 2';
-const ROLE_WORDS = {'The basal body': 'Basal body', 'The daughter centriole': 'Daughter centriole', 'unsure': 'Unsure'};
+const ROLE_WORDS = {'The basal body': 'Basal body', 'The daughter centriole': 'Daughter centriole', 'unsure': 'Unspecified Centriole'};
 const plain = (v, n) => cap(String(v ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/[*_`\[\]()<>|\\]/g, '').trim(), n);
 function checkWords(c) {
   if (!c || typeof c !== 'object') return '';
   if (c.correct === 'No') return 'Not a centriole';
-  if (c.correct === 'unsure') return 'Unsure';
+  if (c.correct === 'unsure') return 'Unspecified Centriole';
   return c.correct === 'Yes' ? (ROLE_WORDS[c.is] || 'A centriole') : '';
 }
 function newSubmitNotice(input, me, sheetUrl) {

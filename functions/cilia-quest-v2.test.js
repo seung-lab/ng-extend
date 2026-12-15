@@ -50,6 +50,9 @@ test('a submit writes the answers, the player\'s own coordinates and the date',(
  const again=cols(plan(row({'Checked by':'Pat Player','Cilium status':'Need help','Centriole 1 is...':'The basal body','Daughter centriole coords':'9, 9, 9'}),{...submit,checks:[{correct:'No'},{correct:'unsure'}],daughter:''}));
  assert.equal(again['Centriole 1 is...'],'');
  assert.equal(again['Daughter centriole coords'],'');
+ // Unspecified Centriole (Celia D, report 769): still "unsure" in the correct column, and its Centriole N is... says so.
+ assert.equal(again['Centriole 2 is...'],'Unspecified Centriole');
+ assert.equal(again['Centriole 2 correct'],'unsure');
 });
 // The sheet as it is since 2026-12-04: Main (a Priority column, no columns
 // for the player's marks, most rows with no "SegID used" yet) and the first

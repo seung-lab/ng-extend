@@ -477,19 +477,22 @@ function planQuestUpdate(grid, title, quest, input, me, today, opts = {}) {
   return {valueInputOption:'RAW',data,userEnteredData};
 }
 /** Cilia Quest 2: what the player says of each prediction. One the model made
- *  is answered Yes, No or unsure; only a Yes says which centriole it is, and
+ *  is answered Yes, No or unsure (Unspecified Centriole); a Yes says which centriole it is, an unsure says Unspecified Centriole, and
  *  two Yeses cannot be the same one. One the model did not make stays empty.
  *  The coordinates are the player's own marks, where they are not a confirmed
  *  prediction (Ames 2026-12-01: "new coords"). */
+const UNSPECIFIED_CENTRIOLE='Unspecified Centriole';
 const MARKS=/^\d{1,7}, \d{1,7}, \d{1,7}(?:; \d{1,7}, \d{1,7}, \d{1,7}){0,3}$/;
 function putChecks(quest, input, existing, put, has=()=>true) {
   const checks=Array.isArray(input.checks) ? input.checks : [], roles=[];
   for(const n of [1,2]) {
     const made=!!pointKey(existing('c'+n)), c=checks[n-1]||{};
-    const correct=made ? c.correct : '', is=made && correct==='Yes' ? c.is : '';
+    // "unsure" is shown to players as Unspecified Centriole: a centriole, not clear
+    // which, and its Centriole N is... column says so (Celia D, report 769).
+    const correct=made ? c.correct : '', is=made && correct==='Yes' ? c.is : made && correct==='unsure' ? UNSPECIFIED_CENTRIOLE : '';
     if(made && !(typeof correct==='string' && quest.predictions.correct.includes(correct))) fail(400,`Say if centriole ${n} is right: Yes, No or Unsure.`);
     if(correct==='Yes' && !(typeof is==='string' && quest.predictions.role.includes(is))) fail(400,`Say which one centriole ${n} is.`);
-    if(is && is!=='unsure') roles.push(is);
+    if(is && is!=='unsure' && is!==UNSPECIFIED_CENTRIOLE) roles.push(is);
     if(correct || existing('ok'+n)) put('ok'+n,correct);
     if(is || existing('is'+n)) put('is'+n,is);
   }

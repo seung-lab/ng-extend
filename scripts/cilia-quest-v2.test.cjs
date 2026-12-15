@@ -217,7 +217,7 @@ const STATES = { 111: labState('720575940559865187', [C1, C2]), 222: labState('7
       for (let k = 0; k < 14; k++) { await page.waitForTimeout(120); zs2.add(await page.evaluate(() => window.viewer.navigationState.position.value[2])); }
       check('a click on the C1 mark hops and flips too', zs2.size >= 4, [...zs2].join(','));
     }
-    check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unsure', 'Not a centriole']));
+    check('four choices for each, in one step', JSON.stringify(await one(1).locator('.nge-cc-pill').allTextContents()) === JSON.stringify(['Basal body', 'Daughter', 'Unspecified Centriole', 'Not a centriole']));
     check('the run: autopilot and sound switches, and the keys shown on the centriole in hand', await page.locator('.nge-cc-switch').count() === 2 && await one(1).evaluate(e => e.classList.contains('nge-cc-one--now')));
     await page.keyboard.press('1'); await page.waitForTimeout(250);
     check('key 1 answers the centriole in hand', await page.locator('.nge-cc-step[data-step="1"].done .nge-cc-dot--gold').count() === 1 && !await one(1).count() && await one(2).evaluate(e => e.classList.contains('nge-cc-one--now')) && /not sure/.test(await page.textContent('.nge-cc')));
