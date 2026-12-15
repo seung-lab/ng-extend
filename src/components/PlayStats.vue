@@ -28,11 +28,11 @@ const you = computed(() => {
 
 <template>
   <span class="nge-play-stats">
-    <!-- The row in hand shows its words link and Resume; the others stay quiet (Soft Console, Ames 2026-12-14). -->
-    <span v-if="you || (hasHow && picked)" class="nge-play-you">
-      <span>{{ you }}</span>
-      <button v-if="hasHow && picked" type="button" class="nge-play-how" :aria-expanded="howOpen ? 'true' : 'false'" @click.stop="$emit('how')">{{ howOpen ? 'Hide how it works' : 'How it works' }}</button>
-      <button v-if="s?.mineNow && canPlay && picked" type="button" class="nge-play-resume" title="Back to the one you have in hand" @click.stop="$emit('resume')">Resume</button>
+    <span v-if="you" class="nge-play-you">{{ you }}</span>
+    <!-- The row in hand gets its buttons on a line of their own, never squeezed beside the words (Ames 2026-12-15). -->
+    <span v-if="picked && (hasHow || (s?.mineNow && canPlay))" class="nge-play-acts">
+      <button v-if="hasHow" type="button" class="nge-play-how" @click.stop="$emit('how')">How it works</button>
+      <button v-if="s?.mineNow && canPlay" type="button" class="nge-play-resume" title="Back to the one you have in hand" @click.stop="$emit('resume')">Resume</button>
     </span>
     <span v-if="s?.open === 0" class="nge-play-opt-note">All done for now. More cells soon.</span>
   </span>
