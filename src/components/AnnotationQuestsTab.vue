@@ -248,7 +248,14 @@ let playWanted = false;
 /** What the two buttons mean, on hover; the (i) beside them opens SplitMergedHelp, with real pictures (tiikerikani, report 688: had to rerun the tutorial to check; Ames 2026-12-06: an (i) rather than a written line). */
 const showSplitMerged = ref(false);
 const showDiff = ref(false);
-const SPLIT_MERGED_HINT: Record<string, string> = { Split: 'Split: part of the cilium is cut off into another segment', Merged: 'Merged: the cilium is joined to something that is not this cell' };
+const SPLIT_MERGED_HINT: Record<string, string> = { Split: 'Split: part of the cilium is cut off into another segment', Merged: 'Merged: the cilium is joined to something that is not this cell', Neither: 'Neither: the cilium is whole and only this cell' };
+/** Split or Merged is asked only when there is a cilium, and then one must be picked; Neither goes to the sheet as an
+ *  empty cell, as before (Celia, report 750; toknow, report 754; Ames 2026-12-14: "Have Split/Merged options only
+ *  appear if there is a cilium present. Require selection of Split/Merged before submit when cilium is present"). */
+const SPLIT_MERGED_CHOICES = [...QUEST_SPLIT_MERGED, 'Neither'];
+const hasCilium = computed(() => /^\s*cilium annotated/i.test(form.value.status));
+const splitMergedMissing = computed(() => hasCilium.value && !form.value.splitMerged);
+watch(() => form.value.status, () => { if (!hasCilium.value) form.value.splitMerged = ''; });
 const skippedHere = new Set<string>();
 watch(() => props.playEnter, n => { if (n) { playWanted = true; void playNow(); } }, { immediate: true });
 const nextOpen = () => available.value.find(r => !skippedHere.has(r.segmentId));
@@ -640,6 +647,7 @@ async function send(r: QuestRow, e?: Event) {
     // The crosshairs may have moved since the check: check once more.
     await runCheck(r);
     if (!canSubmit.value) throw new Error(check.value.message);
+    if (splitMergedMissing.value) throw new Error('Choose Split, Merged or Neither for the cilium.');
     // The work is kept with the cell too, should it be needed again.
     if (questOnScreen(wid(r))) await saveQuestWork(wid(r));
     // The share link is the view as it is now, with the annotation layers.
@@ -647,7 +655,7 @@ async function send(r: QuestRow, e?: Event) {
     if (!link) throw new Error('A share link of this view could not be made. Sign in and try again.');
     const at = mine.value.findIndex(m => m.segmentId === r.segmentId);
     const afterThis = [...mine.value.slice(at + 1), ...mine.value.slice(0, Math.max(at, 0))];
-    await submitQuest(r, { status: form.value.status, splitMerged: form.value.splitMerged, link, notes: form.value.notes,
+    await submitQuest(r, { status: form.value.status, splitMerged: form.value.splitMerged === 'Neither' ? '' : form.value.splitMerged, link, notes: form.value.notes,
       ...(isV2.value ? { checks: checksFor(r), ...ownMarks(r) } : {}) }, props.quest);
     open.value = '';
     delete drafts[wid(r)];
@@ -845,11 +853,14 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <option v-for="s in QUEST_STATUSES" :key="s" :value="s">{{ s }}</option>
               </select>
               <div v-if="statusHint" class="nge-aq-status-hint">{{ statusHint }}</div>
-              <div class="nge-aq-form-label">Cilium split or merged?</div>
-              <div class="nge-aq-pills">
-                <button v-for="s in QUEST_SPLIT_MERGED" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = form.splitMerged === s ? '' : s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
-                <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
-              </div>
+              <template v-if="hasCilium">
+                <div class="nge-aq-form-label">Cilium split or merged? <span :class="{ 'nge-aq-need': splitMergedMissing }">Choose one</span></div>
+                <div class="nge-aq-pills">
+                  <button v-for="s in SPLIT_MERGED_CHOICES" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
+                  <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
+                </div>
+                <div class="nge-aq-status-hint">Split: part of the cilium is cut off into another segment. Merged: the cilium is joined to something that is not this cell. Neither: the cilium is whole and only this cell.</div>
+              </template>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
               <div class="nge-aq-form-msg" :class="{ 'nge-aq-form-msg--bad': !canSubmit && !check.busy, 'nge-aq-form-msg--ok': canSubmit }">
@@ -864,7 +875,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div v-if="firstTen" class="nge-aq-form-msg nge-aq-review-line">Quest {{ sentSoFar + 1 }} of your first {{ FIRST_QUESTS }}: it goes to an expert for review, and you'll get a note with feedback and tips.</div>
               <div class="nge-aq-form-actions">
                 <button class="nge-aq-btn" @click="open = ''">Not now</button>
-                <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : play.on === 'quests' ? 'Submit and next' : 'Submit' }}</button>
+                <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || splitMergedMissing || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : play.on === 'quests' ? 'Submit and next' : 'Submit' }}</button>
               </div>
             </div>
           </template>
@@ -928,11 +939,14 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                 <option v-for="s in QUEST_STATUSES" :key="s" :value="s">{{ s }}</option>
               </select>
               <div v-if="statusHint" class="nge-aq-status-hint">{{ statusHint }}</div>
-              <div class="nge-aq-form-label">Cilium split or merged?</div>
-              <div class="nge-aq-pills">
-                <button v-for="s in QUEST_SPLIT_MERGED" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = form.splitMerged === s ? '' : s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
-                <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
-              </div>
+              <template v-if="hasCilium">
+                <div class="nge-aq-form-label">Cilium split or merged? <span :class="{ 'nge-aq-need': splitMergedMissing }">Choose one</span></div>
+                <div class="nge-aq-pills">
+                  <button v-for="s in SPLIT_MERGED_CHOICES" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
+                  <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
+                </div>
+                <div class="nge-aq-status-hint">Split: part of the cilium is cut off into another segment. Merged: the cilium is joined to something that is not this cell. Neither: the cilium is whole and only this cell.</div>
+              </template>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
               <div class="nge-aq-form-msg" :class="{ 'nge-aq-form-msg--bad': !canSubmit && !check.busy, 'nge-aq-form-msg--ok': canSubmit }">
@@ -947,7 +961,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
               <div v-if="firstTen" class="nge-aq-form-msg nge-aq-review-line">Quest {{ sentSoFar + 1 }} of your first {{ FIRST_QUESTS }}: it goes to an expert for review, and you'll get a note with feedback and tips.</div>
               <div class="nge-aq-form-actions">
                 <button class="nge-aq-btn" @click="open = ''">Not now</button>
-                <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : 'Submit' }}</button>
+                <button class="nge-aq-btn nge-aq-btn--send" :disabled="!form.status || splitMergedMissing || !canSubmit || !!checkProblem(r) || busy === r.segmentId" @click="send(r, $event)">{{ busy === r.segmentId ? 'Submitting…' : 'Submit' }}</button>
               </div>
             </div>
           </template>
@@ -1156,6 +1170,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-select option { background: #0c1020; color: #cfdcef; }
 /* when to use the status chosen, in the lab's words */
 .nge-aq-status-hint { font-size: 13px; line-height: 1.45; color: #a9c4dd; padding: 2px 2px 0; }
+.nge-aq-need { color: #ffc98a; font-weight: 600; }
 .nge-aq-select:hover { border-color: rgba(74, 158, 255, 0.35); }
 .nge-aq-select:focus { outline: none; border-color: rgba(68, 170, 255, 0.5); }
 .nge-aq-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

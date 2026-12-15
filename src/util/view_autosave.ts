@@ -168,6 +168,10 @@ const CSS = `
 
 /** Call once the viewer exists. userId() returns the signed in player's id. */
 export function startViewAutosave(viewer: any, userId: () => string | null) {
+  // A holiday link (?tree) opens on what the link asks for: the view kept on the account is neither brought back
+  // over it nor replaced by it. It came back over December 14's cell for Ames (2026-12-14: "this isn't a T4": the
+  // card said T4, the view was the stellate cell as she had last left the forest).
+  try { if (new URLSearchParams(window.location.search).has('tree')) return; } catch { /* as any other page */ }
   userIdOf = userId;
   const hashAtLoad = bootHash();
   // The bar comes once per browser, the first time a switch picks up where
