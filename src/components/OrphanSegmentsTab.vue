@@ -35,6 +35,7 @@ import { NURRO_IMAGES } from '../widgets/lightbulb_service';
 import { getToolbarIconDef } from '../data/toolbar-icons';
 import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
+import { FRAGMENT_HOWTO_LINES } from '../util/play_howto';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
 import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView, type BkStraight } from '../util/my_fragments';
@@ -59,13 +60,7 @@ const VETERAN_AT = 5;
 // Short (Ames 2026-12-09: "let's make instructions more concise"; "we are not
 // asking them to proofread the other cell"; "remove the one about highlights").
 // Her saved in place text (site_texts howto.lost_fragments) matches.
-const HOWTO_LINES = [
-  '<b>Fix splits and merges.</b> Cut off what belongs to other cells and merge in missing pieces.',
-  '<b>Check every end.</b> Follow each branch to its tip and extend any that stop short.',
-  '<b>Crosshairs.</b> Put the crosshairs in the thickest dendrite, or the soma, then press Use crosshairs.',
-  '<b>Part of it belongs to another cell?</b> Cut it off and leave it. You do not need to proofread the other cell. Never delete anything.',
-  'After 5 fragments, Pyr stops asking you to tick 1 and 2.',
-];
+const HOWTO_LINES = FRAGMENT_HOWTO_LINES; // src/util/play_howto.ts, shared with the Play window
 /** The top bar's Highlight can, in place of the word (Ames 2026-11-20). */
 const HIGHLIGHT_ICON = getToolbarIconDef('highlight')?.svg ?? '';
 const name = orphanName();

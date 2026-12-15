@@ -29,7 +29,7 @@ import { QUEST_STATUS_GUIDE, openQuestExamples } from '../annotation_quest_examp
 import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
 import CentrioleDifference from './CentrioleDifference.vue';
-import imgQuest2 from '../images/cilia-quest2-annotated.jpg';
+import { questHowTo } from '../util/play_howto';
 import { sendWaitingReviews, isQuestReview, reviewSegment, reviewLinkIn, replyToReview } from '../quest_review';
 import { startCiliaTutorial } from '../tutorial-cilia';
 import { supabase } from '../supabase';
@@ -308,43 +308,9 @@ function sheetName(r: QuestRow) {
   const kind = cellTypeForPlayers(r.cellType || r.cellClass), index = r.index || r.segmentId;
   return kind ? `Cell type: ${kind} (${index})` : index;
 }
-/** The quest's steps as the code has them (Celia, 2026-10-13). An admin can
- *  change them in the game (EditableText, key quest.retina_cilia.steps). The
- *  sentence on the centerline's keys is ours: the polyline tool is new here. */
-const V2_STEPS: string[] = [
-  // Shortened (Ames 2026-12-06: "shorten the instructions if possible").
-  `Press <b>Start Playing</b> and Pyr gives you a cell, with the model's <b>Predicted centrioles</b> in light blue. New here? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first.`,
-  'Pyr flies you to each prediction. Choose <b>Basal body</b>, <b>Daughter</b>, <b>Unsure</b> or <b>Not a centriole</b>, or press <b>1</b> to <b>4</b>.',
-  'The <b>basal body</b> is attached to the cilium. The <b>daughter centriole</b> is the other one, deeper in the cell. <a href="#" data-nge-action="difference">See both on a real example</a>.',
-  'If the model missed one, mark it yourself in the Basal body or Daughter centriole layer.',
-  `Trace the cilium in <b>Cilium centerline</b>: hold <b>Ctrl</b> and click along it, then press <b>Enter</b>. No cilium to see? <a href="#" data-nge-action="examples">Here's a reference</a>.`,
-  'Press <b>Submit</b> and choose a cilium status. You can hold three cells at a time. <b>Release</b> sends one back.',
-];
-/** Cilia Quest 2's own picture (Ames 2026-12-06: the first quest's had no
- *  blue predictions in it). Real: cell F12041 of the first batch, the model's
- *  two predictions, the basal body and daughter centriole a player confirmed
- *  on them, and the cilium that player traced. */
-const V2_IMAGE_ALT = 'A Cilia Quest 2 cell: two light blue predicted centrioles, one confirmed as the basal body and one as the daughter centriole, and the traced cilium';
-const V2_LEGEND = [
-  { name: 'Predicted centrioles', color: '#7ecaff' },
-  { name: 'Basal body', color: '#f5d142' },
-  { name: 'Daughter centriole', color: '#e06060' },
-  { name: 'Cilium centerline', color: '#7CFFB2' },
-];
-const QUEST_STEPS: string[] = [
-  '<b>Claim</b> a cell. Its view opens with three annotation layers: <b>Basal body, Daughter centriole, and Cilium centerline.</b>',
-  `New to Cilia Quests? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a>: it walks you through a real example and checks your marks. ` +
-    `Use <a href="${QUEST_GUIDE_URL}" target="_blank" rel="noopener">this guide</a> to learn how to locate and annotate cilia.` +
-    (QUEST_VIDEO_URL ? ` Check out this <a href="${QUEST_VIDEO_URL}" target="_blank" rel="noopener">training video</a> as well!` : ''),
-  `Find the cilium, an appendage that projects from the cell's soma. Annotate its centerline, basal body, and daughter centriole in each of their respective layers. For the centerline, hold <b>Ctrl</b> and click along the cilium, then press <b>Enter</b>.`,
-  `Some cells will not have a visible cilium. You may still be able to find their internal basal body and daughter centriole. <a href="#" data-nge-action="examples">Here's a reference</a> for a variety of cilia states you may encounter.`,
-  'Press <b>Submit</b>, and choose a cilium status from the list. The lab will receive your view as a share link.',
-  'You can hold three cells at a time. <b>Release</b> will send your cell back to the queue.',
-];
-/** The Instructions box's words: the first quest's are its own defaults. */
-const helpProps = computed(() => isV2.value
-  ? { lead: QUEST_V2_LEAD, steps: V2_STEPS, kicker: QUEST_V2_TITLE, title: 'How to do a Cilia Quest 2', leadKey: textKey('lead'), stepsKey: textKey('steps'), imageKey: textKey('image'), image: imgQuest2, imageAlt: V2_IMAGE_ALT, legend: V2_LEGEND }
-  : { lead: QUEST_LEAD, steps: QUEST_STEPS });
+/** The Instructions box's words and picture: src/util/play_howto.ts, shared
+ *  with the Play window's How it works (Ames 2026-12-15). Same edit keys. */
+const helpProps = computed(() => questHowTo(props.quest));
 function onQuestTextAction(name: string) {
   if (name === 'examples') void openQuestExamples();
   if (name === 'tutorial') { showHelp.value = false; startTutorial(); }

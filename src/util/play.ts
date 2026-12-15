@@ -158,7 +158,7 @@ export async function settleAccess() {
 export function mappingWhere(): string {
   const ds = mappingDataset();
   if (!ds) return '';
-  if (ds.id === 'pinky_sandbox') return 'Training Sim cells';
+  if (ds.id === 'pinky_sandbox') return 'Practice cells, scored for accuracy'; // not "Training Sim cells" under the Training Sim title (Ames 2026-12-15)
   if (ds.id === 'stroeh_mouse_retina') return 'Bipolar cells on Retina';
   return `Cells on ${ds.shortLabel || ds.label}`;
 }
