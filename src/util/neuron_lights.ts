@@ -571,6 +571,9 @@ function check() {
     const per = nmPerUnit()!;
     buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = `${per.join()}|${whiteLights()}|${hanukkahNight()}`;
     if (cell.tree.flames) stringAt = performance.now();   // a new night: the candles are lit again
+    // Built at full brightness: brought to where the string is now (all lit, or partway through lighting up) before
+    // it is drawn, so a change in the middle of the lighting does not flash the whole string on.
+    else { if (raf) { cancelAnimationFrame(raf); raf = 0; } stringFrame(); }
     aim();
     setNgeGlow(haloGlow, GLOW_GROUP);
     setNgeGlow(bulbsGlow, GROUP);
@@ -584,14 +587,18 @@ function check() {
     shownTree = cell.tree;
     const key = `${per.join()}|${whiteLights()}|${hanukkahNight()}`;
     if (builtFor !== cell.tree || builtPer !== key) { buildGlows(per, cell.tree); builtFor = cell.tree; builtPer = key; }
-    aim();
-    setNgeGlow(haloGlow, GLOW_GROUP);
-    setNgeGlow(bulbsGlow, GROUP);
     stringAt = performance.now();
     // Calm screen and reduced motion: the string is simply lit.
     const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (calm) stringAt -= STRING_IN_MS * 2;
-    if (!raf) raf = requestAnimationFrame(stringFrame);
+    // The bulbs are built at full brightness. They are put out before the view is given them, not on the next frame:
+    // the view drew one frame of the whole string lit first (Ames 2026-12-16: "before the lights animated in, they
+    // flashed on and then off, and then they animated in").
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    stringFrame();
+    aim();
+    setNgeGlow(haloGlow, GLOW_GROUP);
+    setNgeGlow(bulbsGlow, GROUP);
     if (baublesUp() && cell.tree.hooks.length) showOrnaments(viewer, per, STRING_IN_MS + 200, cell.tree);
   } else {
     takeDown();
