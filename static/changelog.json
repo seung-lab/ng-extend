@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-16T18:44:30Z",
+      "title": "B/K Dendrites, third set",
+      "items": [
+        "B/K Dendrites has a third set: 1,242 more pieces from the same researcher, biggest first.",
+        "The B/K tab shows the First, Second and Third set, and opens on the first set with pieces left. When a set runs out, Play goes on to the next.",
+        "A B/K piece you are holding goes back to everyone 48 hours after you last worked on it, so a set is never stuck waiting. Other Lost Fragments still keep 14 days."
+      ]
+    },
+    {
       "at": "2026-12-16T18:26:45Z",
       "title": "Unspecified Centriole, and views load reliably",
       "items": [
