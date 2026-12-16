@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Cilia Quest 2 (Ames 2026-12-01): the model's centrioles on this cell, each
- * with Jump and one choice of four: Basal body, Daughter, Unsure, or Not a
+ * with Jump and one choice of four: Basal body, Daughter, Unspecified Centriole, or Not a
  * centriole (one step, not two: a researcher's idea, report 668). The
  * answers go to the sheet with Submit; a confirmed point goes into its layer
  * at once (src/annotation_quests.ts placeConfirmed).
@@ -11,8 +11,8 @@ import CentrioleDifference from './CentrioleDifference.vue';
 import { CHECK_YES, CHECK_NO, CHECK_UNSURE, ROLE_BASAL, ROLE_DAUGHTER, checksFor, setCheck, sameRole, pointOf, predictionCount, goToPrediction, type QuestRow } from '../annotation_quests';
 import { flight, setFlight, answerNote, stepNote, finishNotes, flyTo, flipbook, stopFlight, watchHands, hasLayer, readyLayer, basalPoint, ciliumNow, pulse } from '../util/quest_flight';
 
-/** live: this is the cell on screen, so Pyr flies, listens for 1 to 4 and
- *  measures the cilium (src/util/quest_flight.ts). */
+/** live: this is the cell on screen, so Pyr flies and measures the cilium
+ *  (src/util/quest_flight.ts). */
 const props = defineProps<{ row: QuestRow; slim?: boolean; live?: boolean }>();
 const emit = defineEmits<{ (e: 'changed'): void; (e: 'cilium', status: string | null): void }>();
 
@@ -32,7 +32,9 @@ const note = computed(() => {
 const CHOICES = [
   { v: 'bb', t: 'Basal body', c: 'gold' },
   { v: 'dc', t: 'Daughter', c: 'red' },
-  { v: 'unsure', t: 'Unsure', c: '' },
+  // Was Unsure: a centriole, but not clear which (Celia D, report 769). Still "unsure" underneath;
+  // the sheet's Centriole N is... column gets "Unspecified Centriole", and the point goes orange.
+  { v: 'unsure', t: 'Unspecified Centriole', c: 'orange' },
   { v: 'no', t: 'Not a centriole', c: '' },
 ];
 function chosen(i: number): string {
@@ -113,17 +115,8 @@ function trace() {
   const b = basalPoint();
   if (b) flyTo(b);
 }
-/** 1 to 4 answer the centriole in hand. */
-function onKey(e: KeyboardEvent) {
-  const i = step.value;
-  if (closed.value || typeof i !== 'number' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-  const t = e.target as HTMLElement | null;
-  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-  const n = ['1', '2', '3', '4'].indexOf(e.key);
-  if (n < 0) return;
-  e.preventDefault(); e.stopPropagation();
-  choose(i, CHOICES[n].v);
-}
+// No 1 to 4 keys for the answers: they belong to the game, which shows and hides the layer tabs
+// with them (Krzysztof, report 760; Ames 2026-12-14: "it shouldn't override global game controls").
 /** The cilium as it is drawn. */
 const cil = reactive({ there: false, drawing: false, points: 0, um: 0, lines: 0 });
 let cilTimer: ReturnType<typeof setInterval> | undefined, cilSeen = false;
@@ -163,13 +156,12 @@ let going = false;
 function start() {
   if (going) return; going = true;
   watchHands();
-  document.addEventListener('keydown', onKey, true);
   cilSeen = false; cilTimer = setInterval(lookAtCilium, 150);
   firstFlight();
 }
 function stop() {
   if (!going) return; going = false;
-  stopFlight(); document.removeEventListener('keydown', onKey, true); clearInterval(cilTimer);
+  stopFlight(); clearInterval(cilTimer);
 }
 watch(() => props.live, on => { if (on) start(); else stop(); }, { immediate: true });
 onUnmounted(stop);
@@ -236,7 +228,7 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
         <span v-if="!live" class="nge-cc-name">Centriole {{ i + 1 }}<svg v-if="chosen(i)" class="nge-cc-tick" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <button class="nge-cc-jump" @click="jump(i)" :title="`Jump to centriole ${i + 1}`" :aria-label="`Jump to centriole ${i + 1}`">↗</button>
         <span class="nge-cc-pills" role="group" :aria-label="`Centriole ${i + 1}: which is it?`">
-          <button v-for="(o, n) in CHOICES" :key="o.v" class="nge-cc-pill" :data-key="n + 1" :class="{ on: chosen(i) === o.v }" :aria-pressed="chosen(i) === o.v" @click="choose(i, o.v)"><span v-if="o.c" class="nge-cc-dot" :class="'nge-cc-dot--' + o.c"></span>{{ o.t }}</button>
+          <button v-for="o in CHOICES" :key="o.v" class="nge-cc-pill" :class="{ on: chosen(i) === o.v }" :aria-pressed="chosen(i) === o.v" @click="choose(i, o.v)"><span v-if="o.c" class="nge-cc-dot" :class="'nge-cc-dot--' + o.c"></span>{{ o.t }}</button>
         </span>
       </div>
       <div v-if="i === 1 && weak && !checks[i].correct" class="nge-cc-note">The model was not sure about this one.</div>
@@ -321,7 +313,6 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 .nge-cc-one--now::before, .nge-cc-cil--now::before { content: ''; position: absolute; left: -9px; top: 6px; bottom: 0; width: 3px; border-radius: 2px; background: #4af; box-shadow: 0 0 10px #4af; animation: nge-cc-here 1.6s ease-in-out infinite; }
 .nge-cc-cil--now::before { background: #7cffb2; box-shadow: 0 0 10px #7cffb2; }
 @keyframes nge-cc-here { 50% { opacity: 0.35; } }
-.nge-cc-one--now .nge-cc-pill::before { content: attr(data-key); margin-right: 1px; font: 600 10.5px 'Inter', sans-serif; color: #7f93ab; }
 .nge-cc-tick { margin-left: 5px; color: #7cffb2; vertical-align: -1px; }
 .nge-cc-cil { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 6px; border-top: 1px solid rgba(126, 202, 255, 0.12); }
 .nge-cc-len { padding: 1px 9px; border-radius: 999px; background: rgba(124, 255, 178, 0.12); color: #7cffb2; font: 700 13.5px 'Inter', sans-serif; font-variant-numeric: tabular-nums; animation: nge-cc-pop 0.28s ease-out; }
@@ -330,6 +321,7 @@ onMounted(() => { if (!props.slim) void nextTick(() => setTimeout(() => el.value
 .nge-cc-dot { width: 8px; height: 8px; border-radius: 50%; }
 .nge-cc-dot--gold { background: #f5d142; }
 .nge-cc-dot--red { background: #e06060; }
+.nge-cc-dot--orange { background: #ff9a3c; }
 .nge-cc-note { font-size: 13px; color: #9fc4e6; }
 .nge-cc-note--bad { color: #ff9a9a; }
 </style>

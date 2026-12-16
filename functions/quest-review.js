@@ -27,8 +27,12 @@
 // The reviewer then sets Review accepted and Complete, or writes new notes
 // and sets "Send Review" again, which starts the loop over.
 //
-// Every value is written RAW. Review status is a strict dropdown, so only its
-// own options are ever written, character for character.
+// Every value is written RAW except Review status. Review status is a strict
+// dropdown, so only its own options are ever written, character for character.
+// It goes in USER_ENTERED, as if typed into the cell: a RAW write of the same
+// words left the reviewers' colored dropdown chips as a plain text dropdown
+// (Celia, report 747, 2026-12-14). Its words are fixed here, never a player's,
+// so nothing in them can be read as a formula, number or date.
 const {QUESTS, QUEST_COLUMNS, nameKey} = require('./sheet-policy');
 
 const STATUS = Object.freeze({send: 'Send Review', sent: 'Review Sent', reviewed: 'Reviewed', complete: 'Complete'});
@@ -171,7 +175,16 @@ async function findRows(api, quest, title, key, want) {
   return {cols, rows: hits.map((n, i) => rowView(lines[i], cols, n))};
 }
 const cellRange = (title, cols, key, row) => `${q(title)}!${letters(cols[key])}${row}`;
-const write = (api, quest, data) => api(quest.id + '/values:batchUpdate', {method: 'POST', body: JSON.stringify({valueInputOption: 'RAW', data})});
+const send = (api, quest, valueInputOption, data) => api(quest.id + '/values:batchUpdate', {method: 'POST', body: JSON.stringify({valueInputOption, data})});
+/** Writes cells. `status` (one of STATUS) goes to the Review status cell
+ *  `statusRange` as typed (USER_ENTERED, see the top); the rest go RAW. */
+async function write(api, quest, data, statusRange = '', status = '') {
+  if (data.length) await send(api, quest, 'RAW', data);
+  if (statusRange) {
+    if (!Object.values(STATUS).includes(status)) fail(500, 'Not a Review status.');
+    await send(api, quest, 'USER_ENTERED', [{range: statusRange, values: [[status]]}]);
+  }
+}
 
 /**
  * Send every waiting review. `only` (a segment ID) limits it to one row, for
@@ -204,7 +217,7 @@ async function check({api, sb, questKey = 'retina_cilia', only = '', dryRun = fa
           target_type: 'user', target_id: user.id, send_at: now(), created_by: null,
         })});
       }
-      await write(api, quest, [{range: cellRange(title, cols, 'reviewStatus', r.row), values: [[STATUS.sent]]}]);
+      await write(api, quest, [], cellRange(title, cols, 'reviewStatus', r.row), STATUS.sent);
       out.push({...done, sent: true, to: user.id});
     } catch (e) {
       out.push({...done, sent: false, why: String(e && e.message || e).slice(0, 200)});
@@ -279,8 +292,7 @@ async function reply(args, {api, me, questKey}) {
   await write(api, quest, [
     {range: cellRange(title, cols, 'playerLink', r.row), values: [[link]]},
     {range: cellRange(title, cols, 'playerNotes', r.row), values: [[notes]]},
-    {range: cellRange(title, cols, 'reviewStatus', r.row), values: [[STATUS.reviewed]]},
-  ]);
+  ], cellRange(title, cols, 'reviewStatus', r.row), STATUS.reviewed);
   return {status: STATUS.reviewed, playerLink: link, playerNotes: notes};
 }
 
@@ -349,12 +361,12 @@ async function digest({api, sb, questKey = 'retina_cilia', to, dryRun = false, n
 // typed is quoted and capped; their link is shown only if it is one https link.
 const NEW_SUBMIT_TO = Object.freeze([REVIEWERS[0]]);
 const NEW_SUBMIT_TITLE = '📝 New player Cilia Quest 2';
-const ROLE_WORDS = {'The basal body': 'Basal body', 'The daughter centriole': 'Daughter centriole', 'unsure': 'Unsure'};
+const ROLE_WORDS = {'The basal body': 'Basal body', 'The daughter centriole': 'Daughter centriole', 'unsure': 'Unspecified Centriole'};
 const plain = (v, n) => cap(String(v ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/[*_`\[\]()<>|\\]/g, '').trim(), n);
 function checkWords(c) {
   if (!c || typeof c !== 'object') return '';
   if (c.correct === 'No') return 'Not a centriole';
-  if (c.correct === 'unsure') return 'Unsure';
+  if (c.correct === 'unsure') return 'Unspecified Centriole';
   return c.correct === 'Yes' ? (ROLE_WORDS[c.is] || 'A centriole') : '';
 }
 function newSubmitNotice(input, me, sheetUrl) {

@@ -1043,7 +1043,7 @@ It missed a branch. Let's see if we can find it.`,
   //11 - this tries to get user to bring up split screen - we need to default to split vs 4 panel view. otherwise need to add anoter box to get them to split view - ng link middleauth+https://global.daf-apis.com/nglstate/api/v1/5325932265996288
 
   {
-    text: `Press **SPACE** to bring up a split screen view: the electron microscope images these neurons were reconstructed from.
+    text: `Press **SPACE** once to bring up a split screen view: the electron microscope images these neurons were reconstructed from. Pressing it again shows one view.
 
 You can also click the **2D EM** tab, glowing at the top left. Then click **Next**.`,
     position: OVER_3D,
@@ -1064,21 +1064,27 @@ You can also click the **2D EM** tab, glowing at the top left. Then click **Next
     text: `Press **COMMA** and **PERIOD**, or **Q** and **W**, to step through the EM slices. You can also hover your mouse over the EM and **SCROLL** through the images.
 
 Don't worry if you lose the neuron. The Next button in this section resets this view.`,
-    position: OVER_2D,
+    // Over the 3D side, so scroll, Ctrl + scroll and right-click reach the EM, not the box
+    // (Chinaza Umeh, report 758: "commands were not working" in these steps).
+    position: OVER_3D,
     state: STATE_EM_SECTION,
     onEnter: flat2D,
   },
   //14 - 2D control + scroll gif
   {
     text: `${mouse('wheel')}Hold your cursor over the black and white EM and press **CTRL + SCROLL** to zoom in and out.`,
-    position: OVER_2D,
+    // Over the 3D side, so scroll, Ctrl + scroll and right-click reach the EM, not the box
+    // (Chinaza Umeh, report 758: "commands were not working" in these steps).
+    position: OVER_3D,
     state: STATE_EM_SECTION,
     onEnter: flat2D,
   },
   //15 - 2D right click center gif
   {
     text: `${mouse('right')}**RIGHT-CLICK** to recenter.`,
-    position: OVER_2D,
+    // Over the 3D side, so scroll, Ctrl + scroll and right-click reach the EM, not the box
+    // (Chinaza Umeh, report 758: "commands were not working" in these steps).
+    position: OVER_3D,
     state: STATE_EM_SECTION,
     onEnter: flat2D,
   },

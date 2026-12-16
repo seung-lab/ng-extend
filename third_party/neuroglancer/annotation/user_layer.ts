@@ -590,7 +590,8 @@ export class AnnotationUserLayer extends Base {
     x[ANNOTATION_PROPERTIES_JSON_KEY] =
         annotationPropertySpecsToJson(this.localAnnotationProperties);
     const {localAnnotationRelationships} = this;
-    x[ANNOTATION_RELATIONSHIPS_JSON_KEY] = (localAnnotationRelationships.length === 1 &&
+    // nge: undefined until restoreState has run (report 768).
+    x[ANNOTATION_RELATIONSHIPS_JSON_KEY] = (localAnnotationRelationships === undefined || localAnnotationRelationships.length === 1 &&
                                             localAnnotationRelationships[0] === 'segments') ?
         undefined :
         localAnnotationRelationships;

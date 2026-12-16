@@ -15,12 +15,13 @@ import { forestFly, forestIsWhole, forestLightsOn, toggleForestLights } from '..
 import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
 
 const arrived = ref(false);
+const embedded = location.pathname === '/forest-embed';
 /** Folded to its title alone (Ames 2026-12-06: "how much screen space it will take up ... a way to collapse to just
  *  title"): the player's own choice once made, kept on this computer; until then, folded on a short screen (a laptop). */
-const KEY = 'nge_forest_bar_folded';
+const KEY = embedded ? 'nge_forest_embed_folded' : 'nge_forest_bar_folded';
 const folded = ref((() => {
   try { const v = localStorage.getItem(KEY); if (v !== null) return v === '1'; } catch { /* as the screen says */ }
-  return window.innerHeight < 800;
+  return !embedded && window.innerHeight < 800;
 })());
 function fold() {
   folded.value = !folded.value;
@@ -93,7 +94,7 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
 
 <template>
   <teleport to="body">
-    <nav v-if="arrived && forestAll.length" class="ng-extend nge-forest-bar" :class="{ 'nge-forest-bar--folded': folded }" aria-label="The forest, day by day">
+    <nav v-if="arrived && forestAll.length" class="ng-extend nge-forest-bar" :class="{ 'nge-forest-bar--folded': folded, 'nge-forest-embed': embedded }" aria-label="The forest, day by day">
      <div ref="plateEl" class="nge-forest-plate nge-intro--in">
       <span class="nge-intro-plate-bg"></span><span ref="frameEl" class="nge-frame-host"></span><span class="nge-intro-scan"></span>
       <div class="nge-forest-head">
@@ -196,4 +197,17 @@ body.nge-forest-view .nge-tree-credit { bottom: auto; top: 60px; }
   body.nge-forest-view .neuroglancer-data-panel-layout-controls { bottom: auto !important; top: 96px !important; }
 }
 @media (prefers-reduced-motion: reduce) { .nge-forest-plate { animation: none; } }
+/* The homepage iframe has less room than the full Pyr window. */
+.nge-forest-bar.nge-forest-embed { font-size: 16px; max-width: min(56rem, calc(100vw - 24px)); }
+.nge-forest-embed .nge-forest-head { flex-wrap: wrap; gap: 8px; }
+.nge-forest-embed .nge-forest-title { font-size: 16px; letter-spacing: .06em; }
+.nge-forest-embed .nge-forest-share, .nge-forest-embed .nge-forest-days button { font-size: 16px; }
+.nge-forest-embed .nge-forest-music { margin-right: 0; }
+.nge-forest-embed .nge-forest-days button.nge-forest-later { opacity: .72; }
+@media (max-width: 1050px) {
+  .nge-forest-embed .nge-forest-days { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding: 3px 2px 8px; }
+  .nge-forest-embed .nge-forest-days button { flex: none; }
+  .nge-forest-embed .nge-forest-title { width: 100%; }
+  .nge-forest-embed .nge-forest-plate { padding: 12px; }
+}
 </style>

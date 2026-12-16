@@ -41,7 +41,7 @@ function coreKind(layer: ManagedUserLayer): 'image' | 'segmentation' | null {
   return null;
 }
 
-function ask(layer: ManagedUserLayer, kind: 'image' | 'segmentation'): Promise<boolean> {
+function ask(layer: ManagedUserLayer, kind: 'image' | 'segmentation', close = false): Promise<boolean> {
   if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); styled = true; }
   return new Promise(resolve => {
     const veil = document.createElement('div');
@@ -51,7 +51,7 @@ function ask(layer: ManagedUserLayer, kind: 'image' | 'segmentation'): Promise<b
     box.setAttribute('role', 'alertdialog');
     box.setAttribute('aria-modal', 'true');
     const el = (cls: string, text: string) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
-    box.appendChild(el('nge-layerdel-ask', `Delete this ${kind} layer?`));
+    box.appendChild(el('nge-layerdel-ask', `${close ? 'Close' : 'Delete'} this ${kind} layer?`));
     box.appendChild(el('nge-layerdel-name', layer.name));
     box.appendChild(el('nge-layerdel-sub', kind === 'image'
       ? 'This is the microscope image. Without it the 2D views are empty. You can get it back by picking the dataset again.'
@@ -61,7 +61,7 @@ function ask(layer: ManagedUserLayer, kind: 'image' | 'segmentation'): Promise<b
     const keep = document.createElement('button');
     keep.className = 'nge-layerdel-btn'; keep.textContent = 'Keep it';
     const del = document.createElement('button');
-    del.className = 'nge-layerdel-btn nge-layerdel-btn--danger'; del.textContent = 'Delete layer';
+    del.className = 'nge-layerdel-btn nge-layerdel-btn--danger'; del.textContent = close ? 'Close layer' : 'Delete layer';
     btns.append(keep, del);
     box.appendChild(btns);
     veil.appendChild(box);
@@ -84,6 +84,15 @@ function ask(layer: ManagedUserLayer, kind: 'image' | 'segmentation'): Promise<b
     veil.addEventListener('mousedown', e => { if (e.target === veil) done(false); });
     requestAnimationFrame(() => { veil.classList.add('nge-layerdel-veil--on'); keep.focus(); });
   });
+}
+
+/** Before the x on a layer's tab closes the image or the segmentation (Nseraf,
+ *  report 765: a stray click lost every selected cell; Ames 2026-12-15: "ok").
+ *  True when it may close: any other layer, or the player said yes. */
+export async function confirmCloseFromUi(layer: ManagedUserLayer): Promise<boolean> {
+  const kind = coreKind(layer);
+  if (!kind) return true;
+  return (await ask(layer, kind, true)) && !layer.wasDisposed;
 }
 
 /** Delete a layer because the user pressed its bin; asks first for the image and the segmentation. */

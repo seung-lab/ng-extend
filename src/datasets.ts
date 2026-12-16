@@ -149,7 +149,7 @@ export const DATASETS: DatasetEntry[] = [
     shortLabel: 'EyeWire II',
     abbrev: 'Retina',
     species: 'mouse',
-    description: 'EyeWire II mouse retinal connectome (16×16×40 nm)',
+    description: 'Mouse retinal connectome (16×16×40 nm)',
     layers: [
       {
         type: 'image',

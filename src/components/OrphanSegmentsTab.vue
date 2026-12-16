@@ -35,6 +35,7 @@ import { NURRO_IMAGES } from '../widgets/lightbulb_service';
 import { getToolbarIconDef } from '../data/toolbar-icons';
 import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
+import { FRAGMENT_HOWTO_LINES } from '../util/play_howto';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
 import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView, type BkStraight } from '../util/my_fragments';
@@ -59,13 +60,7 @@ const VETERAN_AT = 5;
 // Short (Ames 2026-12-09: "let's make instructions more concise"; "we are not
 // asking them to proofread the other cell"; "remove the one about highlights").
 // Her saved in place text (site_texts howto.lost_fragments) matches.
-const HOWTO_LINES = [
-  '<b>Fix splits and merges.</b> Cut off what belongs to other cells and merge in missing pieces.',
-  '<b>Check every end.</b> Follow each branch to its tip and extend any that stop short.',
-  '<b>Crosshairs.</b> Put the crosshairs in the thickest dendrite, or the soma, then press Use crosshairs.',
-  '<b>Part of it belongs to another cell?</b> Cut it off and leave it. You do not need to proofread the other cell. Never delete anything.',
-  'After 5 fragments, Pyr stops asking you to tick 1 and 2.',
-];
+const HOWTO_LINES = FRAGMENT_HOWTO_LINES; // src/util/play_howto.ts, shared with the Play window
 /** The top bar's Highlight can, in place of the word (Ames 2026-11-20). */
 const HIGHLIGHT_ICON = getToolbarIconDef('highlight')?.svg ?? '';
 const name = orphanName();
@@ -135,13 +130,29 @@ function fromPool(p: any): OrphanSeg {
 const poolGroupOf = (p: any): PoolKey => (p && p.difficulty === 'bk2' ? 'bk2' : p && p.bk ? 'bk' : p.difficulty) as PoolKey;
 /** The B/K set a fragment plays in. */
 const bkKeyOf = (row: OrphanSeg): PoolKey => (row.bkSet === 2 || row.difficulty === 'bk2' ? 'bk2' : 'bk');
+/** A refused or failed read (Nseraf, report 764: the server answered "Please
+ *  wait before sending another change" to a burst of reads, and the tab showed
+ *  0/0, "being worked on by other players" and no Complete). The last good
+ *  list stays on screen, and the read is tried again a little later. */
+const RETRY_MS = [2000, 5000, 10000, 20000, 40000, 60000];
+const retryTries: Record<string, number> = {};
+const retryTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+let unmounted = false;
+function retryLater(key: string, fn: () => void) {
+  if (unmounted || retryTimers[key]) return;
+  const n = retryTries[key] || 0;
+  retryTries[key] = n + 1;
+  retryTimers[key] = setTimeout(() => { delete retryTimers[key]; if (!unmounted) fn(); }, RETRY_MS[Math.min(n, RETRY_MS.length - 1)]);
+}
+const retryDone = (key: string) => { retryTries[key] = 0; };
+onUnmounted(() => { unmounted = true; for (const k of Object.keys(retryTimers)) clearTimeout(retryTimers[k]); });
 const pool = reactive({
   counts: {} as Record<string, { total: number; done: number }>,
   more: { easy: true, medium: true, hard: true, bk: true, bk2: true } as Record<PoolKey, boolean>,
   loading: { easy: false, medium: false, hard: false, bk: false, bk2: false } as Record<PoolKey, boolean>,
 });
-async function loadPage(g: PoolKey): Promise<void> {
-  if (pool.loading[g] || !pool.more[g]) return;
+async function loadPage(g: PoolKey): Promise<boolean> {
+  if (pool.loading[g] || !pool.more[g]) return true;
   pool.loading[g] = true;
   try {
     const rows = POOL_ROWS[g];
@@ -151,7 +162,14 @@ async function loadPage(g: PoolKey): Promise<void> {
     const add = (res?.rows || []).map(fromPool).filter(x => !rows.some(y => y.id === x.id));
     for (const row of add) { rows.push(row); remember(g, row); }
     if ((res?.rows || []).length < 50) pool.more[g] = false;
-  } catch { /* the server can't say: the list stays as it is */ }
+    retryDone('pool:' + g);
+    return true;
+  } catch (e: any) {
+    // The server can't say: the list stays as it is. With no list or count
+    // yet, it is read again shortly rather than left at 0/0 (Nseraf, report 764).
+    if ((!POOL_ROWS[g].length || !pool.counts[g]) && e?.status !== 401 && e?.status !== 403) retryLater('pool:' + g, () => void loadPage(g));
+    return false;
+  }
   finally { pool.loading[g] = false; }
 }
 /** A fragment by ID, from this page or the server (My Cells, a reload). */
@@ -176,6 +194,8 @@ const shownGroups = computed(() => bkOnly.value ? GROUPS.filter(g => isBkKey(g.k
 const bkOpenIn = (k: PoolKey): number | null => (pool.counts[k] ? Math.max(0, pool.counts[k].total - pool.counts[k].done) : null);
 /** Still to do in the group in front, by the server's count, when Play has none to give: held by other players. */
 const heldLeft = computed(() => { const k = isPool(group.value) ? group.value : null; return k && pool.counts[k] ? Math.max(0, pool.counts[k].total - pool.counts[k].done) : 0; });
+/** The server has said how many the group in front has (Nseraf, report 764: a refused read showed 0/0). */
+const countsKnown = computed(() => !isPool(group.value) || !!pool.counts[group.value]);
 /** The B/K set in front on the B/K tab. */
 const bkKey = computed<PoolKey>(() => (group.value === 'bk2' ? 'bk2' : 'bk'));
 const FLAG_WORDS: Record<OrphanFlag, string> = { n: 'no flag', s: 'soma', sg: 'soma, glia', g: 'glia' };
@@ -643,21 +663,42 @@ async function anchorAt(row: OrphanSeg): Promise<string | null> {
   }
   return null;
 }
+/** The fragment's old IDs leave the segment list and its new one shows, as
+ *  neuroglancer's own merge does. Taking an old ID out of the visible set
+ *  alone left it listed with its eye off: after a merge in B/K Dendrites the
+ *  old version stayed in the list, hidden, for the player to delete by hand
+ *  (Nseraf, report 742). Out of the list (selectedSegments) takes it out of
+ *  the visible set too. */
+function swapShown(olds: (string | null | undefined)[], root: string) {
+  try {
+    const group = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value;
+    if (!group?.visibleSegments) return;
+    for (const old of olds) {
+      if (!old || old === root) continue;
+      const u = Uint64.parseString(old);
+      group.visibleSegments.delete(u);
+      group.selectedSegments?.delete(u);
+    }
+    group.visibleSegments.add(Uint64.parseString(root));
+  } catch { /* layer went away */ }
+}
 function showRoot(row: OrphanSeg, root: string) {
   if (active.value?.id !== row.id || root === shownRoot.value) return;
-  try {
-    const visible = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
-    for (const old of [shownRoot.value, row.id]) if (old && old !== root) visible?.delete(Uint64.parseString(old));
-    visible?.add(Uint64.parseString(root));
-  } catch { /* layer went away */ }
+  swapShown([shownRoot.value, row.id], root);
   shownRoot.value = root;
 }
+/** Each followRoot call in turn: an earlier one answering late (the ID of a
+ *  merge halfway through a queue) must not show over a newer one (report 742). */
+let followSeq = 0;
 /** Find the fragment's current ID and show it. Returns it, or null. */
 async function followRoot(row: OrphanSeg): Promise<string | null> {
+  const seq = ++followSeq;
   const h = heldOf(row.id), loc = localDrafts()[row.id];
   let anchor = anchors[row.id] || h?.anchor || loc?.anchor || null;
-  // The ID saved on the claim, at once, while the anchor is looked up.
-  if (h?.root || loc?.root) showRoot(row, (h?.root || loc?.root)!);
+  // The ID saved on the claim, at once, while the anchor is looked up. Only
+  // while nothing newer shows: after an edit the saved ID is the old one, and
+  // showing it again put it back in the list (report 742).
+  if ((h?.root || loc?.root) && (!shownRoot.value || shownRoot.value === row.id)) showRoot(row, (h?.root || loc?.root)!);
   let root: string | null = null;
   if (anchor) root = await getRootFromSupervoxel(anchor).catch(() => null);
   if (!root) {
@@ -670,6 +711,7 @@ async function followRoot(row: OrphanSeg): Promise<string | null> {
     if (ours) anchor = sv;
   }
   if (active.value?.id !== row.id) return root;
+  if (seq !== followSeq) return root;
   if (anchor) anchors[row.id] = anchor;
   showRoot(row, root);
   const known = h?.root || loc?.root || row.id;
@@ -785,7 +827,11 @@ async function step(d: number) {
   const from = place.value;
   for (let k = from + 1; ; k++) {
     if (k >= rows.length) {
-      if (isPool(g) && pool.more[g]) { await loadPage(g); if (k < rows.length) { k--; continue; } }
+      if (isPool(g) && pool.more[g]) {
+        // A failed read is not "every one is taken" (Nseraf, report 764).
+        if (!(await loadPage(g))) { claimMsg.value = 'Pyr could not reach the server for more fragments. Try again in a moment.'; return; }
+        if (k < rows.length) { k--; continue; }
+      }
       break;
     }
     if (openForNext(rows[k])) { void open(rows[k]); return; }
@@ -800,7 +846,7 @@ const skippedHere = new Set<string>();
 /** The next fragment: a stashed one first when playing Stashed, else the
  *  server's most central one not done, held or edited, from this difficulty
  *  on (fragments.next). */
-async function nextUndone(): Promise<{ g: GroupKey; row: OrphanSeg } | null> {
+async function nextUndone(): Promise<{ g: GroupKey; row: OrphanSeg } | null | 'error'> {
   const free = (r: OrphanSeg) => !saves[r.id] && !taken.has(r.id) && !held.has(r.id) && !keptFragmentIds.value.includes(r.id) && r.id !== active.value?.id && !skippedHere.has(r.id);
   if (group.value === 'stashed') { const row = STASHED.find(free); if (row) return { g: 'stashed', row }; }
   try {
@@ -816,10 +862,15 @@ async function nextUndone(): Promise<{ g: GroupKey; row: OrphanSeg } | null> {
       remember(g, rows.find(x => x.id === row.id)!);
       return { g, row: rows.find(x => x.id === row.id)! };
     }
-  } catch { /* the server can't say */ }
+  } catch {
+    // The server can't say: that is not "none left" (Nseraf, reports 740, 753, 764).
+    return 'error';
+  }
   return null;
 }
 const allDone = ref(false);
+/** Play could not ask the server for the next one: it asks again shortly. */
+const waitNote = ref('');
 /** Play landed here: hold it for this player. If someone got there first,
  *  move on to the next one. Without the server, play on unclaimed. */
 async function claimHere(row: OrphanSeg) {
@@ -921,7 +972,15 @@ async function playNext() {
     return;
   }
   fullNote.value = '';
+  const at = active.value?.id;
   const n = await nextUndone();
+  if (n === 'error') {
+    allDone.value = false;
+    waitNote.value = 'Pyr could not reach the server for the next fragment. Trying again in a moment…';
+    retryLater('next', () => { if (playing.value && active.value?.id === at) void playNext(); else waitNote.value = ''; });
+    return;
+  }
+  waitNote.value = ''; retryDone('next');
   if (!n) { allDone.value = true; return; }
   allDone.value = false;
   group.value = n.g;
@@ -955,6 +1014,7 @@ async function later() {
     // The view is saved as you leave it (open), and Play hands you the next.
     if (playing.value) { await playNext(); return; }
     const n = await nextUndone();
+    if (n === 'error') { claimMsg.value = 'Kept for later. Pyr could not reach the server for the next one. Try again in a moment.'; return; }
     if (!n) { allDone.value = true; return; }
     group.value = n.g;
     await open(n.row);
@@ -1119,10 +1179,7 @@ async function usePoint() {
       const from = await ancestorAmong(at.root, [shownRoot.value, row.id].filter(Boolean) as string[]).catch(() => undefined);
       if (from && active.value?.id === row.id) {
         inShown = true;
-        try {
-          if (shownRoot.value && shownRoot.value !== at.root) visible?.delete(Uint64.parseString(shownRoot.value));
-          visible?.add(Uint64.parseString(at.root));
-        } catch { /* layer went away */ }
+        swapShown([shownRoot.value], at.root);
         shownRoot.value = at.root;
       }
     }
@@ -1131,10 +1188,7 @@ async function usePoint() {
       const now = sv && sv !== '0' ? await getRootFromSupervoxel(sv).catch(() => null) : null;
       if (now && now === at.root && active.value?.id === row.id) {
         inShown = true;
-        try {
-          if (shownRoot.value && shownRoot.value !== now) visible?.delete(Uint64.parseString(shownRoot.value));
-          visible?.add(Uint64.parseString(now));
-        } catch { /* layer went away */ }
+        swapShown([shownRoot.value], now);
         shownRoot.value = now;
       }
     }
@@ -1393,9 +1447,13 @@ function loadStash(list: any[]) {
 }
 /** The server's answers for this player, and fragments others have done.
  *  Answers whose CAVE point did not go in are sent again here. */
+/** The list has come back at least once: a later failed read keeps it and Complete stays on. */
+let listOk = false;
 async function loadAnswers() {
+  let got = false;
   try {
     const res = await secureWrite<{ mine: any[]; others: string[]; held?: string[]; myClaim?: string | null; stash?: any[] }>('fragments.list');
+    got = true; listOk = true; retryDone('list');
     loadStash(res.stash || []);
     setHeldFragments((res as any).myClaims || []);
     serverOn.value = true;
@@ -1452,7 +1510,12 @@ async function loadAnswers() {
         if (s) { s.caveId = id; persist(); }
       }
     }
-  } catch { serverOn.value = false; }
+  } catch (e: any) {
+    // A refused read (the server's "Please wait", Nseraf, report 764) is not
+    // an unreachable server: the last good list stays, and it is read again.
+    if (!listOk) serverOn.value = false;
+    if (!got && e?.status !== 401 && e?.status !== 403) retryLater('list', () => void loadAnswers());
+  }
 }
 onMounted(() => { listLoad = listLoad || loadAnswers(); });
 
@@ -1535,7 +1598,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <button v-for="g in shownGroups" :key="g.key" class="nge-orph-group" :class="{ 'nge-orph-group--on': group === g.key }"
               :style="{ '--g': g.color }" @click="pickGroup(g.key)" :title="g.about">
         <span class="nge-orph-group-name">{{ bkOnly ? (g.key === 'bk2' ? 'Second set' : 'First set') : g.label }}</span>
-        <span class="nge-orph-group-n">{{ fmt(doneIn(g.key)) }} / {{ fmt(totalIn(g.key)) }}</span>
+        <span class="nge-orph-group-n">{{ isPool(g.key) && !pool.counts[g.key] ? '…' : `${fmt(doneIn(g.key))} / ${fmt(totalIn(g.key))}` }}</span>
       </button>
     </div>
     <div v-if="!slim" class="nge-orph-about">{{ cur.about }}
@@ -1544,22 +1607,15 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
               :title="aboutMore ? 'Less' : 'More about this group'" @click="aboutMore = !aboutMore">i</button>
       <div v-if="cur.more && aboutMore" class="nge-orph-aboutmore">{{ cur.more }}</div>
     </div>
-    <!-- Start playing, always here (Ames 2026-11-21: "we need the start
-         playing button back in lost frags that will launch players back where
-         they were"). -->
-    <div v-if="!slim" class="nge-orph-playhere-row">
-      <button class="nge-orph-playhere" @click="startPlay('fragments')"
-              :title="resumeId ? 'Back to the fragment you were working on, with your progress' : 'Opens the next fragment you have not done. After Complete, the next one.'">
-        <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Start playing
-      </button>
-      <span class="nge-orph-playhere-hint">{{ resumeId ? `Takes you back to ${idNow(resumeId)}, where you left off.` : 'Opens the next fragment, then the next one after each Complete.' }}</span>
-    </div>
+    <!-- Start playing is the Cell Library's one Play bar now, in the same place on every tab (Ames 2026-12-14). -->
     <div v-if="slim && !active" class="nge-orph-note nge-orph-slim-empty">No fragment open. Open the full view to pick one.</div>
 
     <!-- Nothing left to hand out is not the same as nothing left (Nseraf 2026-12-11:
          B/K said "answered every fragment" with some still to go, held by other players). -->
-    <div v-if="playing && allDone && heldLeft > 0" class="nge-orph-note nge-orph-note--ok">The {{ fmt(heldLeft) }} left here {{ heldLeft === 1 ? 'is' : 'are' }} being worked on by other players. Thank you!</div>
-    <div v-else-if="playing && allDone" class="nge-orph-note nge-orph-note--ok">You have answered every fragment here. Thank you!</div>
+    <!-- Only once the server has answered: a refused read is not "all done" (Nseraf, report 764). -->
+    <div v-if="playing && waitNote && !allDone" class="nge-orph-note">{{ waitNote }}</div>
+    <div v-if="playing && allDone && countsKnown && heldLeft > 0" class="nge-orph-note nge-orph-note--ok">The {{ fmt(heldLeft) }} left here {{ heldLeft === 1 ? 'is' : 'are' }} being worked on by other players. Thank you!</div>
+    <div v-else-if="playing && allDone && countsKnown" class="nge-orph-note nge-orph-note--ok">You have answered every fragment here. Thank you!</div>
     <!-- The slim bar's header (Ames 2026-11-19: "needs a header"). -->
     <!-- Slim: one row, like the BC Challenge slim row (Ames 2026-11-19: "make
          it styled ACTUALLY slim"); Complete opens the checklist under it. -->
@@ -1632,7 +1688,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <div v-if="!form.saved" class="nge-orph-row nge-orph-gliaswitch">
         <span class="nge-orph-seg">
           <button :class="{ on: !glia.on }" @click="glia.on = false" title="Proofread the fragment">Proofread it</button>
-          <button :class="{ on: glia.on }" @click="glia.on = true" title="A glia is not proofread here: label it, and it is stashed away for the Glia Quest, launching in early December">It's a glia</button>
+          <button :class="{ on: glia.on }" @click="glia.on = true" title="A glia is not proofread here: label it, and it is stashed away for the Glia Quest, launching in early December">Glia</button>
         </span>
       </div>
       <div v-if="glia.on && !form.saved" class="nge-orph-glia">

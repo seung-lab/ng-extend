@@ -150,8 +150,15 @@ export function viewHasCells(json: string): boolean {
   } catch { return false; }
 }
 
+/** The view has a segmentation layer (the cells), shown or not. */
+function hasSegLayer(json: string): boolean {
+  return /"type"\s*:\s*"segmentation/.test(json);
+}
 /** Keep the view under this tab's code. Returns the code for the address. */
 let lastJson = '';
+let lastHadSeg = false;
+let segGoneSince = 0;
+const SEG_GONE_MS = 20_000;
 export function saveLocalView(json: string): string {
   const code = myViewCode();
   if (frozen) return code;
@@ -159,6 +166,16 @@ export function saveLocalView(json: string): string {
   // (Ames 2026-11-16). The tab's last real view stays under its code.
   if (!json.includes('"layers"')) return code;
   if (json === lastJson) return code;
+  // The cells layer gone for a moment (layers being rebuilt, a switch half done) is not kept
+  // either: a refresh just then came back without the cells (Nseraf, report 741: "3D segments
+  // layer lost after refresh"). Gone for good, 20 s on, the view is kept as it is.
+  if (hasSegLayer(json)) { lastHadSeg = true; segGoneSince = 0; }
+  else if (lastHadSeg) {
+    const now = Date.now();
+    if (!segGoneSince) segGoneSince = now;
+    if (now - segGoneSince < SEG_GONE_MS) return code;
+    lastHadSeg = false;
+  }
   lastJson = json;
   const t = Date.now();
   const ix = readIndex();
@@ -204,6 +221,8 @@ export async function openViewHere(json: string): Promise<void> {
  *  written at once. Only views that fit (a few MB). */
 export function backupForReload(json: string) {
   if (frozen) return;
+  // Not a view caught with its cells layer gone for a moment (report 741): the last kept one stands.
+  if (lastHadSeg && !hasSegLayer(json)) return;
   try { sessionStorage.setItem(BACKUP_KEY, JSON.stringify({code: myViewCode(), t: Date.now(), json})); } catch { /* too big: the database copy stands */ }
 }
 

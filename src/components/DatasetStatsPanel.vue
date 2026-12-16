@@ -21,6 +21,7 @@ import { datasetsWithStats, loadDatasetStats, statsKey, weeklySeries, type Datas
 import { useProofreadingBackendStore } from '../store';
 import { isBugReportClick } from '../util/bug_report_click';
 import { nearestMilestone, TRACK_NAME } from '../util/community_milestones';
+import { loadPersonalBests, localDay, RECORD_KINDS, type BestDay, type PersonalBests, type RecordKind } from '../util/personal_bests';
 
 const emit = defineEmits({ hide: null });
 /** Peek (desktop): no dim, the site stays usable, a click elsewhere puts it away.
@@ -163,6 +164,39 @@ const pctSplits = computed(() => (work.value ? share(work.value.splits, work.val
 const mine = computed(() => stats.value?.mine ?? null);
 const nothingHere = computed(() =>
   !!stats.value && !hasList.value && !!work.value && work.value.edits === 0 && work.value.annotations === 0);
+
+// ── Your best days (Nseraf, report 763): the player's own only ───────────
+// Read once for every dataset; switching tabs picks this dataset's row.
+const bests = ref<PersonalBests | null>(null);
+const bestsPhase = ref<'idle' | 'loading' | 'ready'>('idle');
+async function readBests() {
+  const uid = backend.userId;
+  if (!ownPart.value || !uid) { bests.value = null; bestsPhase.value = 'idle'; return; }
+  bestsPhase.value = 'loading';
+  const b = await loadPersonalBests(uid);
+  if (backend.userId !== uid) return;
+  bests.value = b;
+  bestsPhase.value = 'ready';
+}
+onMounted(() => { void readBests(); });
+watch(() => [ownPart.value, backend.userId], () => { void readBests(); });
+const RECORD_LABEL: Record<RecordKind, string> = { cells: 'Cells', edits: 'Edits', annotations: 'Annotations' };
+const recordRows = computed(() => {
+  const b = bests.value;
+  if (!b || !active.value) return [];
+  const here = b.byDataset.get(statsKey(active.value));
+  return RECORD_KINDS.map(kind => ({
+    kind, label: RECORD_LABEL[kind], read: b.read[kind],
+    here: here?.[kind] ?? null, all: b.all[kind],
+  }));
+});
+const hasAnyRecord = computed(() => recordRows.value.some(r => r.all));
+const thisYear = localDay(Date.now()).slice(0, 4);
+function recordDate(r: BestDay): string {
+  return new Date(r.day + 'T00:00:00Z').toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', timeZone: 'UTC', ...(r.day.startsWith(thisYear) ? {} : { year: 'numeric' }),
+  });
+}
 
 const readAt = computed(() => (stats.value
   ? new Date(stats.value.readAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''));
@@ -414,6 +448,40 @@ onUnmounted(() => {
             <!-- Time on this dataset's Quests and Super Quests (Nseraf, report
                  525): the reader's own, so not in someone else's profile. -->
             <QuestTimeTable v-if="ownPart && active" class="nge-dsp-questtime" :dataset="statsKey(active)" label="Time on Quests here" />
+            <!-- Your best days (Nseraf, report 763): the reader's own, so not
+                 in someone else's profile. -->
+            <div v-if="ownPart && bestsPhase !== 'idle'" class="nge-dsp-bests">
+              <div class="nge-dsp-bests-title">Your best days</div>
+              <div v-if="bestsPhase === 'loading'" class="nge-dsp-mine-na">Reading your records</div>
+              <div v-else-if="!hasAnyRecord && recordRows.some(r => r.read)" class="nge-dsp-mine-na">
+                No records yet. Your best day shows here after your first edit.
+              </div>
+              <template v-else>
+                <div class="nge-dsp-bests-grid" role="table" aria-label="Your best days">
+                  <div class="nge-dsp-bests-row nge-dsp-bests-head" role="row">
+                    <span role="columnheader"></span>
+                    <span role="columnheader">{{ active?.shortLabel || 'Here' }}</span>
+                    <span role="columnheader">All datasets</span>
+                  </div>
+                  <div v-for="r in recordRows" :key="r.kind" class="nge-dsp-bests-row" role="row">
+                    <span class="nge-dsp-mine-key" role="rowheader">{{ r.label }}</span>
+                    <template v-if="!r.read">
+                      <span class="nge-dsp-mine-na" role="cell">not available</span><span role="cell"></span>
+                    </template>
+                    <template v-else>
+                      <span v-for="(b, i) in [r.here, r.all]" :key="i" class="nge-dsp-best" role="cell">
+                        <template v-if="b">
+                          <span class="nge-dsp-mine-num">{{ b.value.toLocaleString('en-US') }}</span>
+                          <span class="nge-dsp-best-day">{{ recordDate(b) }}</span>
+                        </template>
+                        <span v-else class="nge-dsp-best-none">none yet</span>
+                      </span>
+                    </template>
+                  </div>
+                </div>
+                <div class="nge-dsp-foot">Your biggest single day for each, by your own calendar. Only work done in Pyr counts. All datasets adds every dataset's work on the same day.</div>
+              </template>
+            </div>
           </section>
         </template>
       </div>
@@ -639,6 +707,18 @@ onUnmounted(() => {
 .nge-dsp-mine-share { color: #9fb0c6; font-size: 0.92em; }
 .nge-dsp-mine-na { color: #9aa9bd; }
 .nge-dsp-questtime { margin: 12px 0 4px; padding-top: 10px; border-top: 1px solid rgba(255, 195, 110, 0.14); }
+/* ── Your best days ── */
+.nge-dsp-bests { margin: 12px 0 2px; padding-top: 10px; border-top: 1px solid rgba(255, 195, 110, 0.14); }
+.nge-dsp-bests-title { font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255, 195, 110, 0.95); margin-bottom: 6px; }
+.nge-dsp-bests-row {
+  display: grid; grid-template-columns: 92px minmax(0, 1fr) minmax(0, 1fr); gap: 8px;
+  align-items: baseline; padding: 3px 0; font-size: 0.86em;
+}
+.nge-dsp-bests-row .nge-dsp-mine-key { width: auto; }
+.nge-dsp-bests-head { padding: 0 0 2px; font-size: 0.68em; text-transform: uppercase; letter-spacing: 0.06em; color: #8fa0b6; }
+.nge-dsp-best { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+.nge-dsp-best-day { color: #9fb0c6; font-size: 0.86em; overflow: hidden; text-overflow: ellipsis; }
+.nge-dsp-best-none { color: #8a97ad; font-size: 0.9em; }
 
 .nge-dsp-readat {
   flex-shrink: 0; padding: 7px 18px 9px; text-align: right; font-size: 11px; color: #8a97ad;

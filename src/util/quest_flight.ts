@@ -111,7 +111,7 @@ export function watchHands() {
 }
 
 // ── Layers ──────────────────────────────────────────────────────────────────
-const KINDS = { centerline: /cent(er|re)line/i, basal: /basal/i, daughter: /^(?!.*predict).*centriole/i, predicted: /predict/i };
+const KINDS = { centerline: /cent(er|re)line/i, basal: /basal/i, daughter: /^(?!.*(predict|unspecified)).*centriole/i, predicted: /predict/i };
 type Kind = keyof typeof KINDS;
 function managed(kind: Kind): any {
   const layers: any[] = viewer()?.layerManager?.managedLayers ?? [];
