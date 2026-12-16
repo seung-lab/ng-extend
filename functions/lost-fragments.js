@@ -21,7 +21,8 @@
  *   fragments.caveId   the CAVE row for an answer saved while CAVE was down
  *   fragments.claim    Play landed on a fragment: it is this player's until
  *                      they Skip it or Submit it (Ames 2026-11-20). One claim
- *                      per player; a claim left alone for CLAIM_DAYS lapses.
+ *                      per player; a claim left alone for CLAIM_DAYS lapses
+ *                      (a B/K piece: BK_CLAIM_HOURS).
  *   fragments.release  Skip: the fragment goes back to everyone.
  *   fragments.keep     the player edited the fragment: it stays theirs when
  *                      Play hands them the next one (Ames 2026-11-21: her
@@ -187,6 +188,26 @@ const CLAIM_DAYS = 14;
 /** Started fragments a player may hold at once (Ames 2026-11-21: "it should force me to complete or skip them after say 5 fragments"). */
 const KEEP_LIMIT = 5;
 const claimCutoff = () => new Date(Date.now() - CLAIM_DAYS * 864e5).toISOString();  // a fragment past this is not sized (a whole cell merged in)
+/** A B/K piece is small, so its hold lapses sooner (Ames 2026-12-15: "For
+ *  these smaller cells, they should be released after 48 hours"): 48 hours
+ *  after the player last saved work on it. */
+const BK_CLAIM_HOURS = 48;
+const bkClaimCutoff = () => new Date(Date.now() - BK_CLAIM_HOURS * 36e5).toISOString();
+/** The B/K pieces of every set, read at most every 10 minutes. */
+let bkIdCache = null;
+async function bkPieceIds(sb) {
+  if (bkIdCache && Date.now() - bkIdCache.at < 10 * 60e3) return bkIdCache.ids;
+  const [a, b] = await Promise.all([
+    sb('ew_lost_fragment_pool?bk=is.true&select=fragment_id&limit=20000'),
+    sb('ew_lost_fragment_pool?difficulty=in.(bk2,bk3)&select=fragment_id&limit=20000')]);
+  const ids = new Set([...a, ...b].map(p => String(p.fragment_id)));
+  bkIdCache = { at: Date.now(), ids };
+  return ids;
+}
+/** When a claim on this fragment lapses, as an ISO cutoff: claimed_at must be after it. */
+const cutoffFor = (fragmentId, bkIds) => (bkIds.has(String(fragmentId)) ? bkClaimCutoff() : claimCutoff());
+/** Claims that still hold. */
+const holding = (claims, bkIds) => claims.filter(c => c.claimed_at > cutoffFor(c.fragment_id, bkIds));
 
 // ── Points, a beta (Ames 2026-11-20: "we want players to start with larger
 // segs even though small ones would be easier"). Size pays more than in
@@ -410,7 +431,7 @@ async function fragmentsAction(action, args, io) {
     const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points,bk_straight&limit=2000`);
     const all = await sb('ew_lost_fragments?select=fragment_id&limit=20000');
     const others = [...new Set(all.map(r => r.fragment_id))].filter(id => !mine.some(m => m.fragment_id === id));
-    const claims = await sb(`ew_lost_fragment_claims?claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,user_id,kept,claimed_at&order=claimed_at.desc&limit=20000`);
+    const claims = holding(await sb(`ew_lost_fragment_claims?claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,user_id,kept,claimed_at&order=claimed_at.desc&limit=20000`), await bkPieceIds(sb));
     const mineClaims = claims.filter(c => String(c.user_id) === String(me.id));
     const myClaim = (mineClaims[0] || {}).fragment_id || null;
     // The progress columns are read for this player's claims only.
@@ -479,7 +500,7 @@ async function fragmentsAction(action, args, io) {
   if (action === 'fragments.keep') {
     const fragmentId = String(args && args.fragmentId || '');
     if (!ID.test(fragmentId)) throw bad('Not a fragment ID.');
-    const mineNow = await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,kept`);
+    const mineNow = holding(await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,kept,claimed_at`), await bkPieceIds(sb));
     if (mineNow.some(c => c.fragment_id === fragmentId && c.kept)) return { kept: true };
     const kept = mineNow.filter(c => c.kept).map(c => c.fragment_id);
     if (kept.length >= KEEP_LIMIT) return { kept: false, reason: 'full', keptIds: kept };
@@ -509,7 +530,7 @@ async function fragmentsAction(action, args, io) {
       const c = await fragmentsAction('fragments.keep', { fragmentId }, io);
       kept = !!c.kept;
     }
-    // Working on it keeps it yours: the claim lapses CLAIM_DAYS after the last save.
+    // Working on it keeps it yours: the claim lapses CLAIM_DAYS (a B/K piece: BK_CLAIM_HOURS) after the last save.
     await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}`,
       { method: 'PATCH', body: JSON.stringify({ ...fields, claimed_at: new Date().toISOString() }) });
     return { saved: true, kept };
@@ -525,16 +546,18 @@ async function fragmentsAction(action, args, io) {
     const done = await sb(`ew_lost_fragments?fragment_id=${eq(fragmentId)}&user_id=neq.${encodeURIComponent(me.id)}&select=id&limit=1`);
     if (done.length) return { claimed: false, reason: 'done' };
     const holder = (await sb(`ew_lost_fragment_claims?fragment_id=${eq(fragmentId)}&select=user_id,claimed_at&limit=1`))[0];
-    if (holder && String(holder.user_id) !== String(me.id) && holder.claimed_at > claimCutoff()) return { claimed: false, reason: 'held' };
+    const bkIds = await bkPieceIds(sb);
+    const cut = cutoffFor(fragmentId, bkIds);
+    if (holder && String(holder.user_id) !== String(me.id) && holder.claimed_at > cut) return { claimed: false, reason: 'held' };
     // Landing on a new one lets go of the last, unless that one was edited
     // (kept). With KEEP_LIMIT kept, finish or skip one first.
-    const keptIds = (await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&kept=eq.true&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id`))
+    const keptIds = holding(await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&kept=eq.true&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,claimed_at`), bkIds)
       .map(c => c.fragment_id).filter(id => id !== fragmentId);
     const mineAlready = holder && String(holder.user_id) === String(me.id);
     if (!mineAlready && keptIds.length >= KEEP_LIMIT) return { claimed: false, reason: 'full', keptIds };
     await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&kept=eq.false&fragment_id=neq.${encodeURIComponent(fragmentId)}`, { method: 'DELETE' });
     if (mineAlready) return { claimed: true };
-    if (holder && String(holder.user_id) !== String(me.id)) await sb(`ew_lost_fragment_claims?fragment_id=${eq(fragmentId)}&claimed_at=lte.${encodeURIComponent(claimCutoff())}`, { method: 'DELETE' });
+    if (holder && String(holder.user_id) !== String(me.id)) await sb(`ew_lost_fragment_claims?fragment_id=${eq(fragmentId)}&claimed_at=lte.${encodeURIComponent(cut)}`, { method: 'DELETE' });
     try {
       await sb('ew_lost_fragment_claims', { method: 'POST', body: JSON.stringify({ fragment_id: fragmentId, user_id: me.id }) });
     } catch (e) {
@@ -742,4 +765,4 @@ async function syncSheet({ sb, sheets }) {
   return { waiting: rows.length, written, failed, wac };
 }
 
-module.exports = { wacCells, poolRow, awardSetIfDone, celebrateSet, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, OTHER, KEEP_LIMIT };
+module.exports = { wacCells, poolRow, awardSetIfDone, celebrateSet, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, BK_CLAIM_HOURS, OTHER, KEEP_LIMIT, _resetBkIds: () => { bkIdCache = null; } };
