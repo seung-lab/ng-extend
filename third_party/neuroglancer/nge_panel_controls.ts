@@ -8,18 +8,19 @@
 type Decorator = (controls: HTMLElement) => void;
 
 const corners = new Set<HTMLElement>();
-let decorator: Decorator | null = null;
+/** Every part of the app that adds a button (the spin, the Retina layers). */
+const decorators: Decorator[] = [];
 
 /** Called by the layout for each 3D view's corner. Returns the forget call. */
 export function ngeAdd3dControls(controls: HTMLElement): () => void {
   corners.add(controls);
-  try { decorator?.(controls); } catch (e) { console.warn('[nge] 3D corner button:', e); }
+  for (const d of decorators) { try { d(controls); } catch (e) { console.warn('[nge] 3D corner button:', e); } }
   return () => { corners.delete(controls); };
 }
 
 /** The app's buttons, added to every 3D corner now and later. */
 export function setNge3dControlsDecorator(d: Decorator) {
-  decorator = d;
+  decorators.push(d);
   corners.forEach(c => {
     try { d(c); } catch (e) { console.warn('[nge] 3D corner button:', e); }
   });

@@ -39,6 +39,7 @@ import { startTwoDColorKey } from './util/two_d_color_key';
 import { startViewerPerf } from './util/viewer_perf';
 import { startThreeDControls } from './util/three_d_controls';
 import { startViewSpin } from './util/view_spin';
+import { startIplOverlay } from './util/ipl_overlay';
 import { startRightHoldDelta } from './util/right_hold_delta';
 import { startCellActivity } from './util/cell_activity';
 import { startKeepToolAcrossViews } from './util/keep_tool_across_views';
@@ -515,6 +516,7 @@ function setupViewer() {
   // The 3D view turns slowly on load until the first touch, and the spin
   // button in its corner turns it on demand (reports 651, 653).
   startViewSpin();
+  startIplOverlay();
   startRightHoldDelta();
   // Cells someone else is editing right now, from the lab's edit log.
   startCellActivity();

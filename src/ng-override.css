@@ -2251,3 +2251,7 @@ label.perspective-panel-show-slice-views:has(input.nge-slice-opacity:not([style*
 .neuroglancer-data-panel-layout-controls > button.nge-spin-btn { padding: 0; cursor: pointer; }
 .neuroglancer-data-panel-layout-controls > button.nge-spin-btn svg { display: block; }
 .neuroglancer-data-panel-layout-controls > button.nge-spin-btn--on { color: #6ff; border-color: #6ff; background-color: rgba(0, 60, 70, 0.7); }
+/* The Retina layers button beside it (util/ipl_overlay.ts), drawn the same way. */
+.neuroglancer-data-panel-layout-controls > button.nge-rl-btn { padding: 0; cursor: pointer; }
+.neuroglancer-data-panel-layout-controls > button.nge-rl-btn svg { display: block; }
+.neuroglancer-data-panel-layout-controls > button.nge-rl-btn--on { color: #c8e646; border-color: #c8e646; background-color: rgba(40, 60, 10, 0.7); }
