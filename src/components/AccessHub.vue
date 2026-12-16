@@ -461,20 +461,23 @@ const open = computed(() => cards.value.find(c => c.key === openKey.value) || nu
 // selected"): their email first, any of their emails, then the name.
 const wantPerson = (() => { try { return (new URLSearchParams(location.search).get('person') || '').toLowerCase(); } catch { return ''; } })();
 const wantWho = (() => { try { return (new URLSearchParams(location.search).get('who') || '').trim().toLowerCase(); } catch { return ''; } })();
+// A profile's Admin Stats link: "&uid=<account id>" (Celia D, report 778: a name search found "lily" for "illy").
+const wantUid = (() => { try { return (new URLSearchParams(location.search).get('uid') || '').trim().toLowerCase(); } catch { return ''; } })();
 const emailsOf = (c: Card) => [c.key, c.p?.email, c.p?.gave_email, c.p?.ew_email, c.ds?.email, c.rq?.email].map(lc).filter(Boolean);
 const namesOf = (c: Card) => [c.p?.name, c.p?.username, c.ds?.name, c.rq?.player_name, nameOf(c)].map(x => lc(x).trim()).filter(Boolean);
 // Someone waiting on us first, when two cards match.
 const WAIT_FIRST: Stage[] = ['retina', 'dataset', 'asked', 'emailed', 'later'];
 const bestOf = (list: Card[]) => [...list].sort((a, b) => (WAIT_FIRST.indexOf(a.stage) + 1 || 99) - (WAIT_FIRST.indexOf(b.stage) + 1 || 99))[0];
-if (wantPerson || wantWho) {
+if (wantPerson || wantWho || wantUid) {
   let found = false;
   const stop = watch([cards, loading], ([list, busy]) => {
     if (found) return;
-    let c = wantPerson ? bestOf(list.filter(x => emailsOf(x).includes(wantPerson))) : undefined;
+    let c = wantUid ? bestOf(list.filter(x => lc(x.p?.user_id) === wantUid || lc((x.ds as any)?.userId) === wantUid || lc(x.key) === 'user:' + wantUid)) : undefined;
+    if (!c && wantPerson) c = bestOf(list.filter(x => emailsOf(x).includes(wantPerson)));
     if (!c && wantWho && !busy) c = bestOf(list.filter(x => namesOf(x).includes(wantWho)));
     if (!c) return;
     found = true; openKey.value = c.key;
-    try { const u = new URL(location.href); u.searchParams.delete('person'); u.searchParams.delete('who'); history.replaceState(history.state, '', u.toString()); } catch { /* keep going */ }
+    try { const u = new URL(location.href); u.searchParams.delete('person'); u.searchParams.delete('who'); u.searchParams.delete('uid'); history.replaceState(history.state, '', u.toString()); } catch { /* keep going */ }
     queueMicrotask(() => stop());
     // The card in view, where the board scrolls.
     setTimeout(() => { try { document.querySelector('.ah-card--open')?.scrollIntoView({ block: 'nearest' }); } catch { /* fine */ } }, 50);
