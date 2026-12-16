@@ -2,6 +2,18 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-16T18:26:45Z",
+      "title": "Unspecified Centriole, and views load reliably",
+      "items": [
+        "In Cilia Quest 2, Unsure is now Unspecified Centriole: a centriole, but not clear which one. Its point shows in orange, and the sheet says Unspecified Centriole.",
+        "The Cilium split or merged question has two answers, in the lab's words: Split means part or all of the cilium is detached from the cell, Merged means all of it is attached.",
+        "Opening a saved view no longer sometimes loses the cells layer with an error about segment colors.",
+        "Closing the images or cells layer from its tab now asks first, also with the Hide button turned on in Settings.",
+        "The Quests leaderboard's Week now counts this week, Monday to Sunday, not the last 7 days.",
+        "In chat, the line saying a player has new edit access no longer repeats their name."
+      ]
+    },
+    {
       "at": "2026-12-15T21:37:00Z",
       "title": "Get Started: clearer split screen steps",
       "items": [
