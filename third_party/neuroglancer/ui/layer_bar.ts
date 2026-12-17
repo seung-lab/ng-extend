@@ -29,7 +29,7 @@ import {removeFromParent} from 'neuroglancer/util/dom';
 import {preventDrag} from 'neuroglancer/util/drag_and_drop';
 import {makeCloseButton} from 'neuroglancer/widget/close_button';
 import {makeDeleteButton} from 'neuroglancer/widget/delete_button';
-import {deleteLayerFromUi} from 'neuroglancer/ui/layer_delete_confirm';
+import {confirmCloseFromUi, deleteLayerFromUi} from 'neuroglancer/ui/layer_delete_confirm';
 import {makeIcon} from 'neuroglancer/widget/icon';
 import {PositionWidget} from 'neuroglancer/widget/position_widget';
 
@@ -97,6 +97,11 @@ class LayerWidget extends RefCounted {
       // Pyr: some layers may not be removed (the Sandbox's own image and
       // segmentation layers, Ames 2026-10-18). See src/util/locked_layers.ts.
       if (layerLocked(this.layer)) { event.stopPropagation(); return; }
+      event.stopPropagation();
+      // Pyr: the image and the segmentation ask first (report 765).
+      void confirmCloseFromUi(this.layer).then(ok => { if (ok) closeLayerNow(); });
+    });
+    const closeLayerNow = () => {
       if (this.panel.layerManager === this.panel.manager.rootLayers) {
         // The layer bar corresponds to a TopLevelLayerListSpecification.  That means there is just
         // a single layer group, archive the layer unconditionally.
@@ -113,8 +118,7 @@ class LayerWidget extends RefCounted {
           this.layer.setArchived(true);
         }
       }
-      event.stopPropagation();
-    });
+    };
     const deleteElement = makeDeleteButton();
     deleteElement.title = 'Delete this layer';
     deleteElement.addEventListener('click', (event: MouseEvent) => {

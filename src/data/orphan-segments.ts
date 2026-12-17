@@ -18,7 +18,7 @@ export interface OrphanSeg {
   id: string; pt: [number, number, number]; um3: number; flag: OrphanFlag;
   /** The lab's hand-out list (2026-11-21, ew_lost_fragment_pool): rank from
    *  the centre outward, difficulty, kind, and the sheet cell it may be. */
-  rank?: number; difficulty?: 'easy' | 'medium' | 'hard' | 'bk2'; cls?: string;
+  rank?: number; difficulty?: 'easy' | 'medium' | 'hard' | 'bk2' | 'bk3'; cls?: string;
   /** In the B/K Dendrites group (Ames 2026-12-09): a collaborator's wide-field amacrine review cell. */
   bk?: boolean;
   /** Which B/K set (1 or 2) and, in set 2, the collaborator's tier (high, med, low). */

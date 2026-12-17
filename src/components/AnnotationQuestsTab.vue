@@ -29,7 +29,7 @@ import { QUEST_STATUS_GUIDE, openQuestExamples } from '../annotation_quest_examp
 import EditableText from './EditableText.vue';
 import QuestInstructions from './QuestInstructions.vue';
 import CentrioleDifference from './CentrioleDifference.vue';
-import imgQuest2 from '../images/cilia-quest2-annotated.jpg';
+import { questHowTo } from '../util/play_howto';
 import { sendWaitingReviews, isQuestReview, reviewSegment, reviewLinkIn, replyToReview } from '../quest_review';
 import { startCiliaTutorial } from '../tutorial-cilia';
 import { supabase } from '../supabase';
@@ -248,11 +248,12 @@ let playWanted = false;
 /** What the two buttons mean, on hover; the (i) beside them opens SplitMergedHelp, with real pictures (tiikerikani, report 688: had to rerun the tutorial to check; Ames 2026-12-06: an (i) rather than a written line). */
 const showSplitMerged = ref(false);
 const showDiff = ref(false);
-const SPLIT_MERGED_HINT: Record<string, string> = { Split: 'Split: part of the cilium is cut off into another segment', Merged: 'Merged: the cilium is joined to something that is not this cell', Neither: 'Neither: the cilium is whole and only this cell' };
-/** Split or Merged is asked only when there is a cilium, and then one must be picked; Neither goes to the sheet as an
- *  empty cell, as before (Celia, report 750; toknow, report 754; Ames 2026-12-14: "Have Split/Merged options only
+const SPLIT_MERGED_HINT: Record<string, string> = { Split: 'Split: part or all of the cilium is detached from the cell', Merged: 'Merged: all of the cilium is attached to the cell' };
+/** Split or Merged is asked only when there is a cilium, and then one must be picked (the
+ *  sheet takes only those two; Celia, report 750; toknow, report 754; Ames 2026-12-14: "Have Split/Merged options only
  *  appear if there is a cilium present. Require selection of Split/Merged before submit when cilium is present"). */
-const SPLIT_MERGED_CHOICES = [...QUEST_SPLIT_MERGED, 'Neither'];
+/** Only Split or Merged, in the lab's words (Celia D, report 769, 2026-12-15): no Neither. */
+const SPLIT_MERGED_CHOICES = [...QUEST_SPLIT_MERGED];
 const hasCilium = computed(() => /^\s*cilium annotated/i.test(form.value.status));
 const splitMergedMissing = computed(() => hasCilium.value && !form.value.splitMerged);
 watch(() => form.value.status, () => { if (!hasCilium.value) form.value.splitMerged = ''; });
@@ -315,43 +316,9 @@ function sheetName(r: QuestRow) {
   const kind = cellTypeForPlayers(r.cellType || r.cellClass), index = r.index || r.segmentId;
   return kind ? `Cell type: ${kind} (${index})` : index;
 }
-/** The quest's steps as the code has them (Celia, 2026-10-13). An admin can
- *  change them in the game (EditableText, key quest.retina_cilia.steps). The
- *  sentence on the centerline's keys is ours: the polyline tool is new here. */
-const V2_STEPS: string[] = [
-  // Shortened (Ames 2026-12-06: "shorten the instructions if possible").
-  `Press <b>Start Playing</b> and Pyr gives you a cell, with the model's <b>Predicted centrioles</b> in light blue. New here? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a> first.`,
-  'Pyr flies you to each prediction. Choose <b>Basal body</b>, <b>Daughter</b>, <b>Unsure</b> or <b>Not a centriole</b>, or press <b>1</b> to <b>4</b>.',
-  'The <b>basal body</b> is attached to the cilium. The <b>daughter centriole</b> is the other one, deeper in the cell. <a href="#" data-nge-action="difference">See both on a real example</a>.',
-  'If the model missed one, mark it yourself in the Basal body or Daughter centriole layer.',
-  `Trace the cilium in <b>Cilium centerline</b>: hold <b>Ctrl</b> and click along it, then press <b>Enter</b>. No cilium to see? <a href="#" data-nge-action="examples">Here's a reference</a>.`,
-  'Press <b>Submit</b> and choose a cilium status. You can hold three cells at a time. <b>Release</b> sends one back.',
-];
-/** Cilia Quest 2's own picture (Ames 2026-12-06: the first quest's had no
- *  blue predictions in it). Real: cell F12041 of the first batch, the model's
- *  two predictions, the basal body and daughter centriole a player confirmed
- *  on them, and the cilium that player traced. */
-const V2_IMAGE_ALT = 'A Cilia Quest 2 cell: two light blue predicted centrioles, one confirmed as the basal body and one as the daughter centriole, and the traced cilium';
-const V2_LEGEND = [
-  { name: 'Predicted centrioles', color: '#7ecaff' },
-  { name: 'Basal body', color: '#f5d142' },
-  { name: 'Daughter centriole', color: '#e06060' },
-  { name: 'Cilium centerline', color: '#7CFFB2' },
-];
-const QUEST_STEPS: string[] = [
-  '<b>Claim</b> a cell. Its view opens with three annotation layers: <b>Basal body, Daughter centriole, and Cilium centerline.</b>',
-  `New to Cilia Quests? <a href="#" data-nge-action="tutorial">Try Cilia Quest Training</a>: it walks you through a real example and checks your marks. ` +
-    `Use <a href="${QUEST_GUIDE_URL}" target="_blank" rel="noopener">this guide</a> to learn how to locate and annotate cilia.` +
-    (QUEST_VIDEO_URL ? ` Check out this <a href="${QUEST_VIDEO_URL}" target="_blank" rel="noopener">training video</a> as well!` : ''),
-  `Find the cilium, an appendage that projects from the cell's soma. Annotate its centerline, basal body, and daughter centriole in each of their respective layers. For the centerline, hold <b>Ctrl</b> and click along the cilium, then press <b>Enter</b>.`,
-  `Some cells will not have a visible cilium. You may still be able to find their internal basal body and daughter centriole. <a href="#" data-nge-action="examples">Here's a reference</a> for a variety of cilia states you may encounter.`,
-  'Press <b>Submit</b>, and choose a cilium status from the list. The lab will receive your view as a share link.',
-  'You can hold three cells at a time. <b>Release</b> will send your cell back to the queue.',
-];
-/** The Instructions box's words: the first quest's are its own defaults. */
-const helpProps = computed(() => isV2.value
-  ? { lead: QUEST_V2_LEAD, steps: V2_STEPS, kicker: QUEST_V2_TITLE, title: 'How to do a Cilia Quest 2', leadKey: textKey('lead'), stepsKey: textKey('steps'), imageKey: textKey('image'), image: imgQuest2, imageAlt: V2_IMAGE_ALT, legend: V2_LEGEND }
-  : { lead: QUEST_LEAD, steps: QUEST_STEPS });
+/** The Instructions box's words and picture: src/util/play_howto.ts, shared
+ *  with the Play window's How it works (Ames 2026-12-15). Same edit keys. */
+const helpProps = computed(() => questHowTo(props.quest));
 function onQuestTextAction(name: string) {
   if (name === 'examples') void openQuestExamples();
   if (name === 'tutorial') { showHelp.value = false; startTutorial(); }
@@ -681,7 +648,7 @@ async function send(r: QuestRow, e?: Event) {
     // The crosshairs may have moved since the check: check once more.
     await runCheck(r);
     if (!canSubmit.value) throw new Error(check.value.message);
-    if (splitMergedMissing.value) throw new Error('Choose Split, Merged or Neither for the cilium.');
+    if (splitMergedMissing.value) throw new Error('Choose Split or Merged for the cilium.');
     // The work is kept with the cell too, should it be needed again.
     if (questOnScreen(wid(r))) await saveQuestWork(wid(r));
     // The share link is the view as it is now, with the annotation layers.
@@ -689,7 +656,7 @@ async function send(r: QuestRow, e?: Event) {
     if (!link) throw new Error('A share link of this view could not be made. Sign in and try again.');
     const at = mine.value.findIndex(m => m.segmentId === r.segmentId);
     const afterThis = [...mine.value.slice(at + 1), ...mine.value.slice(0, Math.max(at, 0))];
-    await submitQuest(r, { status: form.value.status, splitMerged: form.value.splitMerged === 'Neither' ? '' : form.value.splitMerged, link, notes: form.value.notes,
+    await submitQuest(r, { status: form.value.status, splitMerged: form.value.splitMerged, link, notes: form.value.notes,
       ...(isV2.value ? { checks: checksFor(r), ...ownMarks(r) } : {}) }, props.quest);
     open.value = '';
     delete drafts[wid(r)];
@@ -758,10 +725,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       <EditableText :text-key="textKey('lead')" :original="lead" text-class="nge-aq-lead" @action="onQuestTextAction" />
       <QuestInstructions v-if="showHelp" v-bind="helpProps" @close="showHelp = false" @action="onQuestTextAction" />
       <div v-if="backend.userId" class="nge-aq-headrow">
-        <button v-if="!play.on && available.length" class="nge-aq-play" @click="startPlay('quests')"
-                title="Play: claims a quest cell for you and opens it. After Submit, the next one.">
-          <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>Play here
-        </button>
+        <!-- Play is the Cell Library's one Play bar now (Ames 2026-12-14). -->
         <button class="nge-aq-btn nge-aq-refresh" :disabled="loading" @click="load" title="Read the quest sheet again">{{ loading ? 'Reading…' : 'Refresh' }}</button>
         <span v-if="hasCells" class="nge-aq-tally" title="Cells you have submitted on this quest">Submitted by you: <b>{{ mineDone }}</b></span>
         <span v-if="mineHeld" class="nge-aq-tally nge-aq-tally--held" title="A reviewer sent these back. Send your update from Needs your update below, and they count again.">Waiting on your update: <b>{{ mineHeld }}</b></span>
@@ -896,7 +860,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                   <button v-for="s in SPLIT_MERGED_CHOICES" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
                   <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
                 </div>
-                <div class="nge-aq-status-hint">Split: part of the cilium is cut off into another segment. Merged: the cilium is joined to something that is not this cell. Neither: the cilium is whole and only this cell.</div>
+                <div class="nge-aq-status-hint">Split: part or all of the cilium is detached from the cell. Merged: all of the cilium is attached to the cell.</div>
               </template>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
@@ -982,7 +946,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                   <button v-for="s in SPLIT_MERGED_CHOICES" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
                   <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
                 </div>
-                <div class="nge-aq-status-hint">Split: part of the cilium is cut off into another segment. Merged: the cilium is joined to something that is not this cell. Neither: the cilium is whole and only this cell.</div>
+                <div class="nge-aq-status-hint">Split: part or all of the cilium is detached from the cell. Merged: all of the cilium is attached to the cell.</div>
               </template>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>

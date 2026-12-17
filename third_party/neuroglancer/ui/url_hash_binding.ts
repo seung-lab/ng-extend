@@ -84,13 +84,18 @@ export class UrlHashBinding extends RefCounted {
     const {updateDelayMilliseconds = 200, defaultFragment = '{}'} = options;
     this.registerEventListener(window, 'hashchange', () => this.updateFromUrlHash());
     // nge: a view that keeps changing is still written at least every 5 s.
-    const throttledSetUrlHash = debounce(() => this.setUrlHash(), updateDelayMilliseconds, {maxWait: Math.max(updateDelayMilliseconds, 5000)});
+    // nge: maxWait can run this at once, inside a change signal: halfway through
+    // loading a view, the half-loaded annotation layer threw, and the error dropped
+    // the segmentation layer (Nseraf, report 768: Error parsing "segmentColors").
+    // The write waits until the current task, the whole load, has finished.
+    const throttledSetUrlHash = debounce(() => queueMicrotask(() => this.setUrlHash()), updateDelayMilliseconds, {maxWait: Math.max(updateDelayMilliseconds, 5000)});
     this.registerDisposer(root.changed.add(throttledSetUrlHash));
     this.registerDisposer(() => throttledSetUrlHash.cancel());
     // nge: leaving the page (a reload among it) keeps the latest view, with
     // a copy that is written at once (src/util/local_view.ts).
     const leave = () => {
-      throttledSetUrlHash.flush();
+      throttledSetUrlHash.cancel();
+      this.setUrlHash();
       const hooks = (window as any).__ngeLocalView;
       if (hooks && this.lastLocalJson) hooks.backup(this.lastLocalJson);
     };

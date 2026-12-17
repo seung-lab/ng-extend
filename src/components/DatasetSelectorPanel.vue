@@ -15,7 +15,8 @@ import { QUEST_DATASET, questState, questOpenCount } from '../annotation_quests'
 import { useProofreadingBackendStore } from '../store';
 import { skipNextViewRestoreOffer } from '../util/view_autosave';
 import { basicsDone } from '../util/start_playing';
-import { startPlay, openMyCell, savedKind, retinaHub, canQuest, settleAccess } from '../util/play';
+import { startPlay, openMyCell, retinaHub, canQuest, startMode, mappingName, type PlayMode } from '../util/play';
+import { playStats, loadCellStats, loadFragmentStats, cellsKey, ciliaLead, type ModeStats } from '../util/play_stats';
 import RequestAccessButton from './RequestAccessButton.vue';
 import lockIcon from '../images/lock-icon.png';
 import { needsRetinaFirst } from '../dataset_access_request';
@@ -51,7 +52,14 @@ function detectCurrentDataset() {
 onMounted(detectCurrentDataset);
 
 // ── Access (from CAVE): locked cards are greyed and do not switch ───────────
-onMounted(() => { loadDatasetPermissions(); });
+onMounted(() => {
+  void Promise.resolve(loadDatasetPermissions()).then(() => {
+    // The counts on each card's play rows: small reads, and never the quest
+    // list (it has a daily cap), whose number shows only when the page has it.
+    for (const ds of DATASETS) if (ds.cellTasks && ds.section !== 'sandbox' && canClaim(ds)) void loadCellStats(ds, false);
+    if (canQuest() && retinaHub()) void loadFragmentStats(false);
+  });
+});
 /** After Merge and Cut the Sandbox card's button is "Start playing": a
  *  Sandbox cell of their own to edit (util/start_playing.ts). Before, it is
  *  "Start here", the tutorial they are on. */
@@ -59,12 +67,39 @@ const playing = computed(() => basicsDone());
 /** A card's Start playing: mapping here, or on Retina what was played last,
  *  Cilia Quest or Lost Fragments (Ames 2026-11-21: "Even though I was most
  *  recently playing Lost Fragments, it still keeps defaulting me to BC Challenge"). */
-async function playOn(ds: DatasetEntry) {
+// Each card lists what can be played there now (Ames 2026-12-08: "only show
+// available here"): one row a mode, with its open count. Modes with nothing
+// open, or not launched, are left off; the Play menu explains those.
+interface CardMode { mode: PlayMode; name: string; n: string }
+function cardModes(ds: DatasetEntry): CardMode[] {
+  const out: CardMode[] = [];
+  const add = (mode: PlayMode, name: string, s?: Pick<ModeStats, 'open'>) => {
+    if (s?.open === 0) return;
+    out.push({ mode, name, n: s?.open ? s.open.toLocaleString('en-US') + ' open' : '' });
+  };
+  if (ds.cellTasks) add('cells', mappingName(ds), playStats[cellsKey(ds)]);
+  if (hasQuests(ds) && canQuest()) {
+    if (retinaHub()) {
+      add('fragments', 'Lost Fragments', playStats.fragments);
+    }
+    // One Cilia Quest button, the quest played last; choosing between 1 and
+    // 2, and B/K Dendrites, are in the Play menu (Ames 2026-12-14: "cap it
+    // at a grid of 4").
+    if (ciliaLead() === 'quests2') add('quests2', 'Cilia Quest', playStats.quests2);
+    else add('quests', 'Cilia Quest', playStats.quests ?? (questState.loaded ? { open: questOpenCount() } : undefined));
+  }
+  return out;
+}
+/** The card, and View dataset: go there. With a cell claimed there, land on
+ *  it, as Open active cell did (Ames 2026-12-14). */
+function view(ds: DatasetEntry) {
+  if (accessOf(ds) === 'none') return;
+  if (claimsOn(ds) && ds.id !== currentDatasetId.value) { openActive(ds); return; }
+  void switchTo(ds);
+}
+function playMode(ds: DatasetEntry, m: CardMode) {
   emit('hide');
-  const k = savedKind();
-  // Access first, or a Lost Fragments player was sent to BC Challenge just after a load (report 702).
-  if (k && k !== 'cells' && !canQuest()) await settleAccess();
-  void startPlay(hasQuests(ds) && (k === 'quests' || (k === 'fragments' && retinaHub())) ? k : 'cells', ds);
+  void startMode(m.mode, m.mode === 'cells' ? ds : undefined);
 }
 function openActive(ds: DatasetEntry) {
   emit('hide');
@@ -132,7 +167,17 @@ const SECTIONS: Record<DatasetSection, { title: string; kicker: string; help: st
     help: 'Datasets actively undergoing proofreading. Every split, merge and completed cell goes into the real connectome. Claim a cell in the Cell Library, work carefully, and ask for a second opinion when unsure. Play carefully: this is really for science!',
   },
 };
-const COLUMNS: DatasetSection[][] = [['sandbox', 'viewonly'], ['production']];
+// View Only sits below the other two as one folded strip (Ames 2026-12-14:
+// "tuck away view only datasets in a smaller section so we can dedicate more
+// space to active datasets"). It opens by itself when you are in one of them.
+const COLUMNS: DatasetSection[][] = [['sandbox'], ['production'], ['viewonly']];
+const viewOpen = ref(false);
+const folded = (s: DatasetSection) => s === 'viewonly' && !viewOpen.value;
+onMounted(() => {
+  const here = DATASETS.find(d => d.id === currentDatasetId.value);
+  const sec = here && (here.section ?? (here.group ? DATASET_GROUPS[here.group]?.section : undefined));
+  if (sec === 'viewonly') viewOpen.value = true;
+});
 const cardsIn = (s: DatasetSection) => cards.value.filter(c => sectionOf(c) === s);
 const helpOpen = ref<DatasetSection | null>(null);
 /** The dataset's numbers live in DatasetStatsPanel; ExtensionBar listens,
@@ -257,22 +302,28 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
           <button class="nge-ds-close" aria-label="Close" @click="emit('hide')">×</button>
         </div>
         <div class="nge-ds-columns">
-          <div v-for="(col, ci) in COLUMNS" :key="ci" class="nge-ds-col" :class="{ 'nge-ds-col--prod': ci === 1 }">
-            <section v-for="sec in col" :key="sec" class="nge-ds-section" :class="'nge-ds-section--' + sec">
-              <header class="nge-ds-section-head">
+          <div v-for="(col, ci) in COLUMNS" :key="ci" class="nge-ds-col" :class="{ 'nge-ds-col--prod': ci === 1, 'nge-ds-col--wide': ci === 2 }">
+            <section v-for="sec in col" :key="sec" class="nge-ds-section" :class="['nge-ds-section--' + sec, { 'nge-ds-section--folded': folded(sec) }]">
+              <header class="nge-ds-section-head" :class="{ 'nge-ds-section-head--fold': sec === 'viewonly' }"
+                      :role="sec === 'viewonly' ? 'button' : undefined" :tabindex="sec === 'viewonly' ? 0 : undefined"
+                      :aria-expanded="sec === 'viewonly' ? (viewOpen ? 'true' : 'false') : undefined"
+                      @click="sec === 'viewonly' && (viewOpen = !viewOpen)" @keydown.enter.self="sec === 'viewonly' && (viewOpen = !viewOpen)">
                 <span class="nge-ds-section-dot" aria-hidden="true"></span>
                 <span class="nge-ds-section-title">{{ SECTIONS[sec].title }}</span>
                 <span class="nge-ds-section-kicker">{{ SECTIONS[sec].kicker }}</span>
+                <span v-if="sec === 'viewonly'" class="nge-ds-fold">{{ viewOpen ? 'Hide' : 'Show ' + cardsIn(sec).length }}
+                  <svg class="nge-ds-chevron" :class="{ 'nge-ds-chevron--up': viewOpen }" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
                 <button
                   class="nge-ds-help"
                   :class="{ 'nge-ds-help--on': helpOpen === sec }"
                   :aria-expanded="helpOpen === sec ? 'true' : 'false'"
                   :aria-label="'What is ' + SECTIONS[sec].title + '?'"
-                  @click="toggleHelp(sec)"
+                  @click.stop="toggleHelp(sec)"
                 >?</button>
               </header>
               <p v-if="helpOpen === sec" class="nge-ds-help-text">{{ SECTIONS[sec].help }}</p>
-              <div class="nge-ds-list">
+              <div v-show="!folded(sec)" class="nge-ds-list">
                 <template v-for="c in cardsIn(sec)" :key="c.kind === 'group' ? 'g:' + c.key : c.ds.id">
                 <div v-if="c.kind === 'group'" class="nge-ds-group" :class="{ 'nge-ds-group--open': openGroup === c.key }">
                   <div
@@ -330,7 +381,7 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
                   }"
                   :title="accessOf(ds) === 'none' ? lockedTip : accessOf(ds) === 'view' ? viewTip : undefined"
                   :aria-disabled="accessOf(ds) === 'none' ? 'true' : undefined"
-                  @click="switchTo(ds)"
+                  @click="view(ds)"
                 >
                   <img v-if="ds.thumbnail" :src="ds.thumbnail" class="nge-ds-card-thumb" alt="" loading="lazy" />
                   <div class="nge-ds-card-text">
@@ -345,21 +396,24 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
                             :title="playing ? 'Takes you to a Sandbox cell of your own to proofread' : 'Open the tutorial you are on, or the next one'">
                       {{ playing ? 'Start playing' : 'Start here' }}<span class="nge-ds-task-arrow" aria-hidden="true">›</span>
                     </button>
+                    <button v-if="ds.id !== currentDatasetId" class="nge-ds-task nge-ds-task--view" @click.stop="view(ds)"
+                            title="Go to the Sandbox to look around. Nothing starts.">View dataset</button>
                   </div>
-                  <div v-else-if="showTasks(ds)" class="nge-ds-tasks">
+                  <div v-else-if="showTasks(ds)" class="nge-ds-tasks" :class="{ 'nge-ds-tasks--grid': ds.cellTasks }">
                     <!-- Two ways in (Ames 2026-11-12): play, or back to the cell you were on. -->
-                    <button v-if="ds.cellTasks" class="nge-ds-task" @click.stop="playOn(ds)"
-                            :title="'Play: Pyr teleports you to a cell to work on here. After each one, the next.' + (ds.id === currentDatasetId ? '' : ' Switches here first.')">
-                      Start playing<span class="nge-ds-task-arrow" aria-hidden="true">›</span>
-                    </button>
+                    <template v-if="ds.cellTasks">
+                      <button v-for="m in cardModes(ds)" :key="m.mode" class="nge-ds-task nge-ds-task--mode" @click.stop="playMode(ds, m)"
+                              :title="'Play ' + m.name + ': Pyr takes you to one to work on. After each one, the next.' + (ds.id === currentDatasetId ? '' : ' Switches here first.')">
+                        <svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg><span class="nge-ds-task-name">{{ m.name }}</span><b v-if="m.n" class="nge-ds-task-n">{{ m.n }}</b>
+                      </button>
+                    </template>
                     <button v-else-if="hasQuests(ds)" class="nge-ds-task" @click.stop="openTask(ds, 'quests')"
                             :title="'Open the Quests: mark the cilia on a starburst amacrine cell' + (ds.id === currentDatasetId ? '' : ', after switching here')">
                       Quests<b v-if="questCount" class="nge-ds-task-n">{{ questCount }} open</b><span class="nge-ds-task-arrow" aria-hidden="true">›</span>
                     </button>
-                    <button v-if="ds.cellTasks && claimsOn(ds)" class="nge-ds-task nge-ds-task--in" @click.stop="openActive(ds)"
-                            :title="'Go to the cell you have claimed here, without playing' + (ds.id === currentDatasetId ? '' : '. Switches here first.')">
-                      Open active cell<span class="nge-ds-task-arrow" aria-hidden="true">›</span>
-                    </button>
+                    <!-- Go there without playing (Ames 2026-12-08); with a cell claimed there, straight to it (2026-12-14). The card itself does the same. -->
+                    <button v-if="ds.id !== currentDatasetId" class="nge-ds-task nge-ds-task--view" @click.stop="view(ds)"
+                            :title="claimsOn(ds) ? 'Go there, to the cell you have claimed. Play stays off.' : 'Go there to look around. Nothing is claimed and Play stays off.'">View dataset</button>
                   </div>
                   </div>
                   <div v-if="ds.id === currentDatasetId" class="nge-ds-badge">Active</div>
@@ -432,8 +486,8 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 .nge-ds-sub { font-size: 12px; color: rgba(190, 215, 245, 0.6); }
 .nge-ds-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-  gap: 22px;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.7fr);
+  gap: 18px 22px;
   padding: 18px 22px 22px;
   overflow-y: auto;
   min-height: 0;
@@ -456,7 +510,16 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
   background: linear-gradient(180deg, rgba(var(--sec), 0.06), rgba(var(--sec), 0.015));
 }
 .nge-ds-section--sandbox { --sec: 61, 220, 151; }
-.nge-ds-section--viewonly { --sec: 232, 196, 106; flex: 1; }
+.nge-ds-section--viewonly { --sec: 232, 196, 106; }
+/* View Only: one folded strip across the foot; open, small cards side by side. */
+.nge-ds-col--wide { grid-column: 1 / -1; }
+.nge-ds-section-head--fold { cursor: pointer; }
+.nge-ds-section--folded { padding-top: 9px; padding-bottom: 9px; }
+.nge-ds-section--folded .nge-ds-section-head { margin-bottom: 0; }
+.nge-ds-fold { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font: 600 11px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(var(--sec)); }
+.nge-ds-section-head--fold .nge-ds-help { margin-left: 8px; }
+.nge-ds-chevron--up { transform: rotate(180deg); }
+.nge-ds-section--viewonly .nge-ds-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; align-items: start; }
 .nge-ds-section--production { --sec: 79, 207, 255; flex: 1; box-shadow: 0 0 22px rgba(79, 207, 255, 0.08); }
 .nge-ds-section-head { display: flex; align-items: center; gap: 9px; margin: 0 2px 10px; }
 .nge-ds-section-dot {
@@ -724,6 +787,17 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 .nge-ds-task:hover::before, .nge-ds-task:focus-visible::before { background: linear-gradient(180deg, #1a3a66, #0d1d3a); }
 .nge-ds-task-n { font-family: 'Inter', sans-serif; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #8fd8ff; }
 .nge-ds-task-arrow { display: inline-block; transition: transform 0.18s ease; }
+.nge-ds-task--mode svg { color: #3eecbe; flex: none; }
+.nge-ds-task--mode .nge-ds-task-n { color: #7df0d0; margin-left: 3px; }
+.nge-ds-task--view { color: #8fa9c6; background: rgba(143, 169, 198, 0.4); }
+/* At most four, two by two, each the same width (Ames 2026-12-14). */
+.nge-ds-tasks--grid { display: grid; grid-template-columns: 1fr 1fr; }
+/* Each button the same size; a mode's count sits under its name, on the
+   name's own left edge (Ames 2026-12-14: "This stats placement is not great"). */
+.nge-ds-tasks--grid .nge-ds-task { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-content: start; column-gap: 6px; row-gap: 2px; min-width: 0; height: 44px; text-align: left; }
+.nge-ds-tasks--grid .nge-ds-task-name { overflow: hidden; text-overflow: ellipsis; }
+.nge-ds-tasks--grid .nge-ds-task-n { grid-column: 2; margin: 0; font-size: 11.5px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.nge-ds-tasks--grid .nge-ds-task--view { display: flex; align-items: center; }
 .nge-ds-task:hover .nge-ds-task-arrow { transform: translateX(2px); }
 /* My cells arrives a moment after the window opens (your claims are read
    then): it fades in rather than popping. */

@@ -2,6 +2,49 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-16T18:44:30Z",
+      "title": "B/K Dendrites, third set",
+      "items": [
+        "B/K Dendrites has a third set: 1,242 more pieces from the same researcher, biggest first.",
+        "The B/K tab shows the First, Second and Third set, and opens on the first set with pieces left. When a set runs out, Play goes on to the next.",
+        "A B/K piece you are holding goes back to everyone 48 hours after you last worked on it, so a set is never stuck waiting. Other Lost Fragments still keep 14 days."
+      ]
+    },
+    {
+      "at": "2026-12-16T18:26:45Z",
+      "title": "Unspecified Centriole, and views load reliably",
+      "items": [
+        "In Cilia Quest 2, Unsure is now Unspecified Centriole: a centriole, but not clear which one. Its point shows in orange, and the sheet says Unspecified Centriole.",
+        "The Cilium split or merged question has two answers, in the lab's words: Split means part or all of the cilium is detached from the cell, Merged means all of it is attached.",
+        "Opening a saved view no longer sometimes loses the cells layer with an error about segment colors.",
+        "Closing the images or cells layer from its tab now asks first, also with the Hide button turned on in Settings.",
+        "The Quests leaderboard's Week now counts this week, Monday to Sunday, not the last 7 days.",
+        "In chat, the line saying a player has new edit access no longer repeats their name."
+      ]
+    },
+    {
+      "at": "2026-12-15T21:37:00Z",
+      "title": "Get Started: clearer split screen steps",
+      "items": [
+        "The Get Started step now says to press Space once for the split screen; pressing it again goes back to one view.",
+        "On the slice, zoom and recenter steps the tutorial box sits over the 3D side, so scrolling and right-clicking on the images reach the images."
+      ]
+    },
+    {
+      "at": "2026-12-15T17:40:00Z",
+      "title": "A new Play window",
+      "items": [
+        "The Play window shows every way to play, grouped by dataset: the one you are on at the top, the others below it.",
+        "Each mode shows how many are open, how much of it is done, and how many you have done.",
+        "How it works opens that mode's full instructions, the same ones its Cell Library tab shows.",
+        "The Play button has two parts: press Play to start, or the arrows beside it to choose what to play.",
+        "Each dataset has a View dataset button to go and look without playing. If you hold a cell there, you land on it.",
+        "The Cell Library has one Play button in the same place on every tab.",
+        "Cilia Quest 2 is now the Cilia Quest Pyr starts you on.",
+        "The dataset picker shows View Only datasets folded away at the side, with Show to open them."
+      ]
+    },
+    {
       "at": "2026-12-14T14:46:11Z",
       "title": "Your best days, and Lost Fragments loads reliably",
       "items": [
