@@ -16,7 +16,9 @@
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
-import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, cellsKey, ciliaLead } from '../util/play_stats';
+import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, cellsKey, ciliaLead } from '../util/play_stats';
+import { rogueHere, ROGUE_HOWTO_LINES, openRogueExample } from '../util/rogue_nuclei';
+import { ROGUE_TITLE } from '../util/fragment_focus';
 import PlayStats from './PlayStats.vue';
 import { badgesForTrack, type BadgeTrack } from '../widgets/badge_definitions';
 import { BADGE_IMAGE_MAP } from '../widgets/badge_images';
@@ -40,13 +42,15 @@ const signedIn = computed(() => !!backend.userId);
 /** The Retina hub (test sites, Ames 2026-11-19) adds Lost Fragments and
  *  Glia Quest beside BC Challenge and Cilia Quest. Those two open their Cell
  *  Library tab; Play's next task loop covers the first two only for now. */
-type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'away';
+type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'rogue' | 'away';
 const picked = ref<HubPick>('cells');
 /** Which Cilia Quest its card is set to. */
 const cilia = ref<'quests' | 'quests2'>('quests');
 let ciliaTouched = false;
 function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; ciliaTouched = true; cilia.value = k; picked.value = k; void loadQuestStats(k); }
 const questsOk = computed(() => canQuest());
+/** Rogue Nuclei (Ames 2026-12-18): on test sites until its server code is deployed. */
+const rogueOk = computed(() => rogueHere());
 const hub = computed(() => retinaHub());
 const glia1Ok = computed(() => canViewRetina());
 /** Glia Quest is on its own branch (claude/muller-glia-quest) until merged here. */
@@ -82,6 +86,7 @@ function awayModes(s: PlaySpot): AwayMode[] {
   if (s.ok && s.ds.id === 'stroeh_mouse_retina' && questsOk.value && hub.value) {
     add('fragments', 'Lost Fragments');
     if (playStats.bk) add('bk', 'B/K Dendrites');
+    if (rogueOk.value) add('rogue', ROGUE_TITLE);
     add(ciliaLead(), 'Cilia Quest');
   }
   return out;
@@ -113,6 +118,7 @@ const howProps = computed<HowToProps | null>(() => {
   if (k === 'quests') return questHowTo(QUEST_KEY);
   if (k === 'quests2') return questHowTo(QUEST_V2);
   if (k === 'fragments' || k === 'bk') return fragmentHowTo(k === 'bk');
+  if (k === 'rogue') return { kicker: ROGUE_TITLE, title: 'How to do a Rogue Nucleus', steps: ROGUE_HOWTO_LINES, stepsKey: 'howto.rogue_nuclei', imageKey: 'howto.rogue_nuclei.image', legend: [], banner: true, circuit: true };
   if (k === 'cells') return mappingHowTo(mapDs.value?.id) ?? { kicker: mapDs.value ? mappingName(mapDs.value) : 'Mapping', title: 'How to map a cell', steps: MAP_LINES, stepsKey: 'play.mapping', imageKey: 'play.mapping.image', legend: [] };
   if (k === 'glia') return { kicker: 'Glia Quest', title: 'How to do a Glia Quest', steps: GLIA_LINES, stepsKey: 'play.glia', imageKey: 'play.glia.image', legend: [] };
   return null;
@@ -120,6 +126,8 @@ const howProps = computed<HowToProps | null>(() => {
 /** The centriole demo, from the Cilia Quest 2 steps; the steps come back after. */
 const showDiff = ref(false);
 function onHowAction(name: string) {
+  const ex = /^rogue-example-(\d)$/.exec(name);
+  if (ex) { openRogueExample(Number(ex[1])); return; }
   if (name === 'examples') openQuestExamples();
   if (name === 'difference') { showDiff.value = true; }
   if (name === 'tutorial') { how.value = null; play.choosing = false; startCiliaTutorial(); }
@@ -142,6 +150,7 @@ function loadStats() {
   for (const s of spots.value) if (s.ok && s.ds.id !== mapDs.value?.id) void loadCellStats(s.ds, false);
   if (onRetina.value && hub.value && questsOk.value) {
     void loadFragmentStats();
+    if (rogueOk.value) void loadRogueStats();
     // The card leads with Cilia Quest 2; with nothing open there it shows Quest 1.
     void loadQuestStats(cilia.value).then(() => {
       if (ciliaTouched || cilia.value !== 'quests2' || playStats.quests2?.open !== 0) return;
@@ -254,6 +263,7 @@ watch(() => play.choosing, async open => {
   ciliaTouched = false;
   picked.value = k === 'quests' && questsOk.value ? cilia.value
     : k === 'fragments' && questsOk.value && fragmentFocus.group === 'bk' ? 'bk'
+    : k === 'fragments' && questsOk.value && rogueOk.value && fragmentFocus.group === 'rogue' ? 'rogue'
     : k && k !== 'cells' && questsOk.value ? k : 'cells';
   how.value = null;
   away.value = null;
@@ -426,7 +436,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 
         <div v-else class="nge-play-hub" role="radiogroup" aria-label="Kind of task">
           <div class="nge-play-sec nge-play-sec--map" style="grid-column: 1; grid-row: 1"><img v-if="mapTier" class="nge-play-tier nge-play-tier--crop" :class="{ 'nge-play-tier--dim': !mapTier.held }" :src="mapTier.img" :title="mapTier.tip" :alt="mapTier.tip" />Map neurons</div>
-          <div class="nge-play-sec nge-play-sec--note" style="grid-column: 2; grid-row: 1"><img v-if="questTier" class="nge-play-tier" :class="{ 'nge-play-tier--dim': !questTier.held }" :src="questTier.img" :title="questTier.tip" :alt="questTier.tip" />Find and label</div>
+          <div class="nge-play-sec nge-play-sec--note" style="grid-column: 2; grid-row: 1"><img v-if="questTier" class="nge-play-tier" :class="{ 'nge-play-tier--dim': !questTier.held }" :src="questTier.img" :title="questTier.tip" :alt="questTier.tip" />Quests</div>
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" style="grid-column: 1; grid-row: 2"
                :class="{ 'nge-play-opt--on': picked === 'cells', 'nge-play-opt--off': emptyNow('cells') }" :aria-checked="picked === 'cells' ? 'true' : 'false'"
                @click="pick('cells')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('cells')">
@@ -478,6 +488,17 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                 <button type="button" :class="{ on: cilia === 'quests2' }" :disabled="!questsOk" :aria-pressed="cilia === 'quests2'" @click.stop="choose('quests2')">Quest 2 <i>New</i></button>
               </span>
             </span>
+            <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
+          </div>
+          <!-- Rogue Nuclei (Ames 2026-12-18): the Lost Fragments loop with the lab's nuclei in front. -->
+          <div v-if="rogueOk" role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--map nge-play-opt--rogue" style="grid-column: 1; grid-row: 5"
+               :class="{ 'nge-play-opt--on': picked === 'rogue', 'nge-play-opt--off': !questsOk || emptyNow('rogue') }"
+               :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'rogue' ? 'true' : 'false'"
+               @click="pick('rogue')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('rogue')">
+            <span class="nge-play-opt-name nge-play-opt-name--two"><span>Rogue Nuclei <i class="nge-play-opt-new">New</i></span></span>
+            <span class="nge-play-opt-where">Nuclei with no cell on Retina</span>
+            <PlayStats :s="statOf('rogue')" has-how :picked="picked === 'rogue'" :can-play="okFor('rogue')" @how="toggleHow('rogue')" @resume="resume('rogue')" />
+            <span class="nge-play-gauge"><span v-if="openNum('rogue')" class="nge-play-open"><b>{{ openNum('rogue') }}</b><small>open</small></span><span v-if="pctOf('rogue') != null" class="nge-play-pct" :style="{ '--p': pctOf('rogue') }" role="img" :title="ringTip('rogue')" :aria-label="ringTip('rogue')"><span>{{ pctOf('rogue') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <div role="radio" :tabindex="okFor('glia') ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 3"
@@ -708,7 +729,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-opt-lines li { font-size: 15px; line-height: 1.45; color: #cfe0f2; }
 .nge-play-opt-lines li b { color: #fff; font-weight: 600; margin-right: 4px; }
 .nge-play-opt-lock { margin-top: 6px; font-size: 14px; color: #ffb38a; }
-/* The Retina hub: Map neurons on the left, Find and label on the right. */
+/* The Retina hub: Map neurons on the left, Quests on the right (Ames 2026-12-18, was Find and label). */
 .nge-play-hub { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; align-items: start; }
 @media (max-width: 620px) { .nge-play-hub { grid-template-columns: 1fr; } .nge-play-hub > * { grid-column: 1 !important; grid-row: auto !important; } }
 .nge-play-sec { font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; padding-left: 2px; }
@@ -717,7 +738,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-sec--other { color: #9fd6ff; margin-top: 14px; padding-top: 18px; border-top: 1px solid rgba(126, 202, 255, 0.16); }
 /* heading icons at a size that reads (Ames 2026-12-15) */
 .nge-play-tier { width: 44px; height: 44px; margin: -8px 0; object-fit: contain; filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.45)); }
-.nge-play-tier--crop { filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.6)) brightness(1.2); } /* the same box as Find and label's icon (Ames 2026-12-15: the zoomed one spilled over) */
+.nge-play-tier--crop { filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.6)) brightness(1.2); } /* the same box as Quests' icon (Ames 2026-12-15: the zoomed one spilled over) */
 .nge-play-tier--dim { opacity: 0.4; filter: grayscale(0.6); }
 .nge-play-sec--note { color: #3eecbe; }
 /* (row spacing comes from the row grid) */

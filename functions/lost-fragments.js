@@ -21,7 +21,8 @@
  *   fragments.caveId   the CAVE row for an answer saved while CAVE was down
  *   fragments.claim    Play landed on a fragment: it is this player's until
  *                      they Skip it or Submit it (Ames 2026-11-20). One claim
- *                      per player; a claim left alone for CLAIM_DAYS lapses.
+ *                      per player; a claim left alone for CLAIM_DAYS lapses
+ *                      (a B/K piece: BK_CLAIM_HOURS).
  *   fragments.release  Skip: the fragment goes back to everyone.
  *   fragments.keep     the player edited the fragment: it stays theirs when
  *                      Play hands them the next one (Ames 2026-11-21: her
@@ -62,7 +63,7 @@ const TESTERS = new Set(['5bb0310a-b42d-4d13-937f-eab620794949']);  // Jan Lause
 /** Open to every signed in player (Ames 2026-11-20: "let's get the Lost
  *  Fragments deployed!"). Play still asks for edit access on Retina. */
 const OPEN = true;
-const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrites', bk2: 'B/K Dendrites, second set', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
+const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrites', bk2: 'B/K Dendrites, second set', bk3: 'B/K Dendrites, third set', rogue: 'Rogue Nuclei', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
 /** The lab's hand-out list (Ames 2026-11-21: "This replaces the old list"),
  *  in ew_lost_fragment_pool (scripts/lost-fragments-import.py): played from
  *  the centre of the volume outward ("You want to work from the center of the
@@ -79,29 +80,52 @@ const BK = 'bk';
  *  bk false, so code that knows only 'bk' never lists them); bk_tier holds the
  *  collaborator's tier. Same dendrite question as the first set. */
 const BK2 = 'bk2';
-const POOL_GROUPS = [...DIFFICULTIES, BK, BK2];
+/** The third B/K set (Ames 2026-12-14, "last batch of cells!"): the rest of
+ *  the collaborator's WAC collection, new to Pyr, difficulty 'bk3' (bk false),
+ *  played largest first. No tiers. */
+const BK3 = 'bk3';
+const BK_SETS = [BK, BK2, BK3];
+const POOL_GROUPS = [...DIFFICULTIES, BK, BK2, BK3];
 /** Each B/K set's Achievement (special_badges slug), given to everyone who
  *  completed a fragment in it, and Ames, once nothing playable is left
  *  (Ames 2026-12-10, names "B": Walk the Line, Whack a WAC). */
-const SET_AWARDS = { [BK]: 'bk-walk-the-line', [BK2]: 'bk-whack-a-wac' };
+const SET_AWARDS = { [BK]: 'bk-walk-the-line', [BK2]: 'bk-whack-a-wac', [BK3]: 'bk-third-set' };
 const AMES = '146a3fec-ee5c-46f9-b1ac-b1ea57501f81';
+/** Rogue Nuclei (Ames 2026-12-18): the lab's 100 nuclei in the inner nuclear
+ *  layer with no cell attached, from the sheet "Pyr Christmas INL nuclei"
+ *  (rogue-nuclei.json, made by scripts/make-rogue-nuclei.py). The player starts
+ *  at the nucleus, proofreads its cell, and says whether there is a real
+ *  nucleus, the cell's INL type if they can tell, and whether the cell looks
+ *  normal. A distinct cell fused onto it is cut off and added as one of the
+ *  fragment's other finished cells (pieces), as in Lost Fragments. The list
+ *  lives in the game, not in ew_lost_fragment_pool: the first three rows are
+ *  the lab's own examples and are never played. */
+const ROGUE = 'rogue';
+const ROGUE_LIST = require('./rogue-nuclei.json');
+const ROGUE_IDS = new Set(ROGUE_LIST.filter(r => !r.example).map(r => String(r.id)));
+const ROGUE_SHEET_ID = '1D8Wnaaq4ZEwDMy72LUMTFSOMfnRBi7dDTqBkKpRZ-1w';
+const ROGUE_TAB = 'Sheet1';
+/** The sheet's own dropdowns (H, I, J), character for character. */
+const ROGUE_NUCLEUS = { real: 'Real nucleus', none: 'No nucleus' };
+const ROGUE_LOOK = { normal: 'Normal', abnormal: 'Not normal' };
+const ROGUE_TYPES = ['Amacrine', 'dRGC', 'Bipolar', 'Muller', 'Vessel-related', 'Unknown', 'Glia', 'Horizontal', 'SAC'];
 /** The player's answer to "Does it look like a long, straight dendrite?" */
 const BK_STRAIGHT = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
 const POOL_COLS = 'fragment_id,rank,difficulty,cls,split_from,sheet_index,likely_soma,vol_ipl_um3,vol_total_um3,dist_um,anchor,bk,bk_tier';
 function poolRow(p) {
   return { id: p.fragment_id, rank: p.rank, difficulty: p.difficulty, cls: p.cls, splitFrom: p.split_from || '', sheetIndex: p.sheet_index || '',
     soma: !!p.likely_soma, um3: Number(p.vol_total_um3) || 0, iplUm3: Number(p.vol_ipl_um3) || 0, distUm: Number(p.dist_um) || 0, pt: p.anchor,
-    bk: !!p.bk || p.difficulty === BK2, bkSet: p.difficulty === BK2 ? 2 : p.bk ? 1 : 0, tier: p.bk_tier || '' };
+    bk: !!p.bk || p.difficulty === BK2 || p.difficulty === BK3, bkSet: p.difficulty === BK3 ? 3 : p.difficulty === BK2 ? 2 : p.bk ? 1 : 0, tier: p.bk_tier || '' };
 }
 /** Which B/K set a pool row is in: 'bk', 'bk2', or '' for none. */
-const bkSetOf = p => (p && p.difficulty === BK2 ? BK2 : p && p.bk ? BK : '');
+const bkSetOf = p => (p && (p.difficulty === BK2 || p.difficulty === BK3) ? p.difficulty : p && p.bk ? BK : '');
 /** Gives a B/K set's Achievement once nothing playable is left in it: every
  *  fragment done, or edited outside Pyr since it was listed (stale, never
  *  served). Safe to call again: awards are unique per player. */
 async function awardSetIfDone(sb, key) {
   const slug = SET_AWARDS[key];
   if (!slug) return 0;
-  const which = key === BK2 ? `difficulty=eq.${BK2}` : 'bk=is.true';
+  const which = key === BK ? 'bk=is.true' : `difficulty=eq.${key}`;
   const rows = await sb(`ew_lost_fragment_pool?${which}&select=fragment_id,stale&limit=2000`);
   if (!rows.length) return 0;
   const ids = rows.map(r => r.fragment_id);
@@ -135,7 +159,7 @@ async function awardSetIfDone(sb, key) {
  *  game celebration when set 1 is finished"): the community banner with
  *  confetti (track 'bk', value = the set) and a notification for everyone that
  *  plays it again. Once per set: the milestone row is the record. */
-const SET_WORDS = { [BK]: { n: 1, word: 'first', award: 'Walk the Line' }, [BK2]: { n: 2, word: 'second', award: 'Whack a WAC' } };
+const SET_WORDS = { [BK]: { n: 1, word: 'first', award: 'Walk the Line' }, [BK2]: { n: 2, word: 'second', award: 'Whack a WAC' }, [BK3]: { n: 3, word: 'third', award: '' } };
 /** The first set's notification also launches the second set, with the WAC
  *  render (Ames 2026-12-11, "Send B when done"): one notification, not two. */
 const SET_NOTES = {
@@ -182,6 +206,26 @@ const CLAIM_DAYS = 14;
 /** Started fragments a player may hold at once (Ames 2026-11-21: "it should force me to complete or skip them after say 5 fragments"). */
 const KEEP_LIMIT = 5;
 const claimCutoff = () => new Date(Date.now() - CLAIM_DAYS * 864e5).toISOString();  // a fragment past this is not sized (a whole cell merged in)
+/** A B/K piece is small, so its hold lapses sooner (Ames 2026-12-15: "For
+ *  these smaller cells, they should be released after 48 hours"): 48 hours
+ *  after the player last saved work on it. */
+const BK_CLAIM_HOURS = 48;
+const bkClaimCutoff = () => new Date(Date.now() - BK_CLAIM_HOURS * 36e5).toISOString();
+/** The B/K pieces of every set, read at most every 10 minutes. */
+let bkIdCache = null;
+async function bkPieceIds(sb) {
+  if (bkIdCache && Date.now() - bkIdCache.at < 10 * 60e3) return bkIdCache.ids;
+  const [a, b] = await Promise.all([
+    sb('ew_lost_fragment_pool?bk=is.true&select=fragment_id&limit=20000'),
+    sb('ew_lost_fragment_pool?difficulty=in.(bk2,bk3)&select=fragment_id&limit=20000')]);
+  const ids = new Set([...a, ...b].map(p => String(p.fragment_id)));
+  bkIdCache = { at: Date.now(), ids };
+  return ids;
+}
+/** When a claim on this fragment lapses, as an ISO cutoff: claimed_at must be after it. */
+const cutoffFor = (fragmentId, bkIds) => (bkIds.has(String(fragmentId)) ? bkClaimCutoff() : claimCutoff());
+/** Claims that still hold. */
+const holding = (claims, bkIds) => claims.filter(c => c.claimed_at > cutoffFor(c.fragment_id, bkIds));
 
 // ── Points, a beta (Ames 2026-11-20: "we want players to start with larger
 // segs even though small ones would be easier"). Size pays more than in
@@ -234,9 +278,20 @@ function cleanAnswer(a) {
   const otherStatus = otherRoot && OTHER[a.otherStatus] ? a.otherStatus : null;
   const pieces = cleanPieces(a.pieces, [fragmentId, rootId, otherRoot]);
   const bkStraight = BK_STRAIGHT[a.bkStraight] ? a.bkStraight : null;
+  let rogue = { rogue_nucleus: null, rogue_type: null, rogue_type_other: null, rogue_look: null };
+  if (a.group === ROGUE) {
+    if (!ROGUE_IDS.has(fragmentId)) throw bad('That nucleus is not on the Rogue Nuclei list.');
+    if (!ROGUE_NUCLEUS[a.rogueNucleus]) throw bad('Say whether there is a real nucleus.');
+    if (!ROGUE_LOOK[a.rogueLook]) throw bad('Say whether the cell looks normal.');
+    const t = a.rogueType == null || a.rogueType === '' ? null : String(a.rogueType);
+    if (t !== null && !ROGUE_TYPES.includes(t)) throw bad('Pick a cell type from the list, or leave it empty.');
+    // Other (the sheet's Unknown): what the player says it is (Ames 2026-12-18).
+    const other = t === 'Unknown' ? String(a.rogueTypeOther || '').trim().slice(0, 120) || null : null;
+    rogue = { rogue_nucleus: a.rogueNucleus, rogue_type: t, rogue_type_other: other, rogue_look: a.rogueLook };
+  }
   return { fragment_id: fragmentId, group_key: a.group, root_id: rootId, lab_flag: labFlag, lab_um3: labUm3,
     fixed: true, ends: true, point_in: a.pointIn, pt, nucleus_id: nucleusId, no_nucleus: noNucleus, note, cave_annotation_id: cave,
-    other_root: otherStatus ? otherRoot : null, other_status: otherStatus, pieces: pieces.length ? pieces : null, bk_straight: bkStraight };
+    other_root: otherStatus ? otherRoot : null, other_status: otherStatus, pieces: pieces.length ? pieces : null, bk_straight: bkStraight, ...rogue };
 }
 /** Other finished cells the fragment split into (Nseraf, report 614): each
  *  its own root, point and cell type. They count as the one fragment. */
@@ -310,11 +365,15 @@ function cleanProgress(a) {
     if (/^\d{1,20}$/.test(nuc)) out.draft.nucId = nuc;
     if (d.noNucleus === true) out.draft.noNucleus = true;
     if (BK_STRAIGHT[d.bkStraight]) out.draft.bkStraight = d.bkStraight;
+    if (ROGUE_NUCLEUS[d.rogueNucleus]) out.draft.rogueNucleus = d.rogueNucleus;
+    if (ROGUE_TYPES.includes(d.rogueType)) out.draft.rogueType = d.rogueType;
+    if (d.rogueTypeOther) out.draft.rogueTypeOther = String(d.rogueTypeOther).slice(0, 120);
+    if (ROGUE_LOOK[d.rogueLook]) out.draft.rogueLook = d.rogueLook;
     out.draft_at = new Date().toISOString();
   }
   return out;
 }
-const draftHasWork = d => !!(d && (d.fixed || d.ends || d.point || d.note.trim() || d.cellType || d.cellTypeCustom.trim() || d.nucId || d.noNucleus || (d.pieces && d.pieces.length)));
+const draftHasWork = d => !!(d && (d.fixed || d.ends || d.point || d.note.trim() || d.cellType || d.cellTypeCustom.trim() || d.nucId || d.noNucleus || (d.pieces && d.pieces.length) || d.rogueType || d.rogueLook === 'abnormal' || d.rogueNucleus === 'none'));
 
 // ── Merges, cuts and volume, read with the player's own CAVE sign in ────────
 async function cg(token, path, init = {}) {
@@ -370,7 +429,12 @@ function sheetRow(row, playerName) {
     row.nucleus_id ? "'" + row.nucleus_id : '', yes(row.no_nucleus),
     [row.kind === 'glia' ? (row.glia_fused === 'several' ? `Glia: several cells fused together${row.glia_count ? `, about ${row.glia_count}` : ''}${row.glia_trunk ? ', the point is in one of the trunks' : ''}.` : row.glia_trunk ? 'Glia: one cell, the point is in its main trunk.' : 'Glia: one cell.') : '',
       row.note, row.other_root && OTHER[row.other_status] ? `Part belonged to cell ${row.other_root}, ${OTHER[row.other_status]}.` : '',
-      piecesNote(row.pieces), row.bk_straight && BK_STRAIGHT[row.bk_straight] ? `B/K: looks like a long, straight dendrite: ${BK_STRAIGHT[row.bk_straight]}.` : ''].filter(Boolean).join(' ')];
+      piecesNote(row.pieces), rogueNote(row), row.bk_straight && BK_STRAIGHT[row.bk_straight] ? `B/K: looks like a long, straight dendrite: ${BK_STRAIGHT[row.bk_straight]}.` : ''].filter(Boolean).join(' ')];
+}
+function rogueNote(row) {
+  if (!ROGUE_NUCLEUS[row.rogue_nucleus]) return '';
+  const type = row.rogue_type === 'Unknown' && row.rogue_type_other ? `Other: ${row.rogue_type_other}` : row.rogue_type || 'type not given';
+  return `Rogue Nuclei: ${ROGUE_NUCLEUS[row.rogue_nucleus]}, ${type}, ${ROGUE_LOOK[row.rogue_look] || ''}.`;
 }
 function piecesNote(list) {
   if (!Array.isArray(list) || !list.length) return '';
@@ -402,10 +466,10 @@ async function fragmentsAction(action, args, io) {
   const playerName = String(me.display_name || me.username || 'Player').slice(0, 80);
 
   if (action === 'fragments.list') {
-    const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points,bk_straight&limit=2000`);
+    const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points,bk_straight,rogue_nucleus,rogue_type,rogue_type_other,rogue_look&limit=2000`);
     const all = await sb('ew_lost_fragments?select=fragment_id&limit=20000');
     const others = [...new Set(all.map(r => r.fragment_id))].filter(id => !mine.some(m => m.fragment_id === id));
-    const claims = await sb(`ew_lost_fragment_claims?claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,user_id,kept,claimed_at&order=claimed_at.desc&limit=20000`);
+    const claims = holding(await sb(`ew_lost_fragment_claims?claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,user_id,kept,claimed_at&order=claimed_at.desc&limit=20000`), await bkPieceIds(sb));
     const mineClaims = claims.filter(c => String(c.user_id) === String(me.id));
     const myClaim = (mineClaims[0] || {}).fragment_id || null;
     // The progress columns are read for this player's claims only.
@@ -450,7 +514,8 @@ async function fragmentsAction(action, args, io) {
     // started on it, so it is marked and passed over, HANDOVER-GAME.md).
     const order = (Array.isArray(args && args.difficulties) ? args.difficulties : []).filter(d => POOL_GROUPS.includes(d));
     // B/K Dendrites stays in its own group: when it runs out, Next says so.
-    const ds = order[0] === BK ? [BK, BK2] : order[0] === BK2 ? [BK2] : order.length ? [...new Set([...order, ...DIFFICULTIES])] : DIFFICULTIES;
+    // B/K sets go on into the next set, never back into Easy, Medium and Hard.
+    const ds = BK_SETS.includes(order[0]) ? BK_SETS.slice(BK_SETS.indexOf(order[0])) : order.length ? [...new Set([...order, ...DIFFICULTIES])] : DIFFICULTIES;
     const after = Math.max(0, parseInt(args && args.after, 10) || 0);
     const skip = new Set((Array.isArray(args && args.skip) ? args.skip : []).map(String));
     for (const [k, d] of ds.entries()) {
@@ -473,7 +538,7 @@ async function fragmentsAction(action, args, io) {
   if (action === 'fragments.keep') {
     const fragmentId = String(args && args.fragmentId || '');
     if (!ID.test(fragmentId)) throw bad('Not a fragment ID.');
-    const mineNow = await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,kept`);
+    const mineNow = holding(await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,kept,claimed_at`), await bkPieceIds(sb));
     if (mineNow.some(c => c.fragment_id === fragmentId && c.kept)) return { kept: true };
     const kept = mineNow.filter(c => c.kept).map(c => c.fragment_id);
     if (kept.length >= KEEP_LIMIT) return { kept: false, reason: 'full', keptIds: kept };
@@ -503,7 +568,7 @@ async function fragmentsAction(action, args, io) {
       const c = await fragmentsAction('fragments.keep', { fragmentId }, io);
       kept = !!c.kept;
     }
-    // Working on it keeps it yours: the claim lapses CLAIM_DAYS after the last save.
+    // Working on it keeps it yours: the claim lapses CLAIM_DAYS (a B/K piece: BK_CLAIM_HOURS) after the last save.
     await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}`,
       { method: 'PATCH', body: JSON.stringify({ ...fields, claimed_at: new Date().toISOString() }) });
     return { saved: true, kept };
@@ -519,16 +584,18 @@ async function fragmentsAction(action, args, io) {
     const done = await sb(`ew_lost_fragments?fragment_id=${eq(fragmentId)}&user_id=neq.${encodeURIComponent(me.id)}&select=id&limit=1`);
     if (done.length) return { claimed: false, reason: 'done' };
     const holder = (await sb(`ew_lost_fragment_claims?fragment_id=${eq(fragmentId)}&select=user_id,claimed_at&limit=1`))[0];
-    if (holder && String(holder.user_id) !== String(me.id) && holder.claimed_at > claimCutoff()) return { claimed: false, reason: 'held' };
+    const bkIds = await bkPieceIds(sb);
+    const cut = cutoffFor(fragmentId, bkIds);
+    if (holder && String(holder.user_id) !== String(me.id) && holder.claimed_at > cut) return { claimed: false, reason: 'held' };
     // Landing on a new one lets go of the last, unless that one was edited
     // (kept). With KEEP_LIMIT kept, finish or skip one first.
-    const keptIds = (await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&kept=eq.true&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id`))
+    const keptIds = holding(await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&kept=eq.true&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,claimed_at`), bkIds)
       .map(c => c.fragment_id).filter(id => id !== fragmentId);
     const mineAlready = holder && String(holder.user_id) === String(me.id);
     if (!mineAlready && keptIds.length >= KEEP_LIMIT) return { claimed: false, reason: 'full', keptIds };
     await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&kept=eq.false&fragment_id=neq.${encodeURIComponent(fragmentId)}`, { method: 'DELETE' });
     if (mineAlready) return { claimed: true };
-    if (holder && String(holder.user_id) !== String(me.id)) await sb(`ew_lost_fragment_claims?fragment_id=${eq(fragmentId)}&claimed_at=lte.${encodeURIComponent(claimCutoff())}`, { method: 'DELETE' });
+    if (holder && String(holder.user_id) !== String(me.id)) await sb(`ew_lost_fragment_claims?fragment_id=${eq(fragmentId)}&claimed_at=lte.${encodeURIComponent(cut)}`, { method: 'DELETE' });
     try {
       await sb('ew_lost_fragment_claims', { method: 'POST', body: JSON.stringify({ fragment_id: fragmentId, user_id: me.id }) });
     } catch (e) {
@@ -710,20 +777,64 @@ async function writeTiersSheet(sheets, cache, row) {
   return at.length;
 }
 
+// ── The Rogue Nuclei sheet (Ames 2026-12-18: answers go back to the sheet,
+// as the Cilia Quest's do). One row per nucleus, found by its Nucleus ID in
+// column E. A Complete fills H Is Starting position a real Nucleus?, I
+// Celltype Guess, J Cell looking abnormal?, K Proofreader 1, N Status, O Date
+// Completed, Q Proofread NucID (the nucleus, when it is a real one: Retina
+// keeps each nucleus as its own segment), R Proofread SegID (the cell around
+// it) and S Proofreading Notes. L, M and P, and every lab column after S, are
+// never touched.
+function rogueCells(row) {
+  const day = String(row.updated_at || row.submitted_at || new Date().toISOString()).slice(0, 10);
+  // Column I takes only the sheet's own words: an Other type the player wrote goes in the notes.
+  const typed = row.rogue_type === 'Unknown' && row.rogue_type_other ? `Type: ${row.rogue_type_other}.` : '';
+  const notes = [typed, row.note, piecesNote(row.pieces)].filter(Boolean).join(' ');
+  return {
+    hk: [ROGUE_NUCLEUS[row.rogue_nucleus] || '', row.rogue_type || '', ROGUE_LOOK[row.rogue_look] || '', row.player_name || 'Player'],
+    no: ['Complete', day],
+    qs: [row.rogue_nucleus === 'real' ? "'" + row.fragment_id : '', row.root_id ? "'" + row.root_id : "'" + row.fragment_id, notes],
+  };
+}
+async function rogueRowsFor(sheets, cache, fragmentId) {
+  if (!cache.e) {
+    const r = await sheets(`${ROGUE_SHEET_ID}/values/${encodeURIComponent(`${ROGUE_TAB}!E1:E400`)}`);
+    cache.e = ((r && r.values) || []).map(v => String((v && v[0]) || '').replace(/^'/, '').trim());
+  }
+  const out = [];
+  cache.e.forEach((id, i) => { if (id === String(fragmentId)) out.push(i + 1); });
+  return out;
+}
+async function writeRogueSheet(sheets, cache, row) {
+  const at = await rogueRowsFor(sheets, cache, row.fragment_id);
+  const c = rogueCells(row);
+  for (const n of at) {
+    await sheets(`${ROGUE_SHEET_ID}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: [
+      { range: `${ROGUE_TAB}!H${n}:K${n}`, values: [c.hk] },
+      { range: `${ROGUE_TAB}!N${n}:O${n}`, values: [c.no] },
+      { range: `${ROGUE_TAB}!Q${n}:S${n}`, values: [c.qs] },
+    ] }) });
+  }
+  return at.length;
+}
+
 async function syncSheet({ sb, sheets }) {
   const rows = await sb('ew_lost_fragments?sheet_dirty=eq.true&select=*&order=submitted_at.asc&limit=200');
   let written = 0, failed = 0, wac = 0;
   const bk = rows.length ? new Set((await sb('ew_lost_fragment_pool?bk=is.true&select=fragment_id&limit=2000').catch(() => [])).map(p => p.fragment_id)) : new Set();
-  const bk2 = rows.length ? new Set((await sb(`ew_lost_fragment_pool?difficulty=eq.${BK2}&select=fragment_id&limit=2000`).catch(() => [])).map(p => p.fragment_id)) : new Set();
-  const cache = {}, tierCache = {};
+  const bk2 = rows.length ? new Set((await sb(`ew_lost_fragment_pool?difficulty=in.(${BK2},${BK3})&select=fragment_id&limit=5000`).catch(() => [])).map(p => p.fragment_id)) : new Set();
+  const cache = {}, tierCache = {}, rogueCache = {};
   for (const row of rows) {
     try {
       if (bk.has(row.fragment_id) || row.group_key === BK) {
         try { wac += await writeWacSheet(sheets, cache, row); } catch (e) { console.warn('[fragments] B/K sheet:', e && e.message); }
       }
-      if (bk2.has(row.fragment_id) || row.group_key === BK2) {
+      if (bk2.has(row.fragment_id) || row.group_key === BK2 || row.group_key === BK3) {
         try { wac += await writeTiersSheet(sheets, tierCache, row); } catch (e) { console.warn('[fragments] B/K tiers sheet:', e && e.message); }
       }
+      // A Rogue Nucleus goes to the lab's nuclei sheet; if that write fails the
+      // answer stays waiting, so the sheet is never left behind.
+      if (row.group_key === ROGUE || ROGUE_IDS.has(String(row.fragment_id))) wac += await writeRogueSheet(sheets, rogueCache, row);
       const at = await writeSheet(sheets, row, row.player_name || 'Player');
       if (at && at !== row.sheet_row) await sb(`ew_lost_fragments?id=eq.${row.id}`, { method: 'PATCH', body: JSON.stringify({ sheet_row: at }) });
       await sb(`ew_lost_fragments?id=eq.${row.id}&updated_at=${eq(row.updated_at)}`, { method: 'PATCH', body: JSON.stringify({ sheet_dirty: false }) });
@@ -736,4 +847,4 @@ async function syncSheet({ sb, sheets }) {
   return { waiting: rows.length, written, failed, wac };
 }
 
-module.exports = { wacCells, poolRow, awardSetIfDone, celebrateSet, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, OTHER, KEEP_LIMIT };
+module.exports = { rogueCells, writeRogueSheet, ROGUE_IDS, ROGUE_TYPES, wacCells, poolRow, awardSetIfDone, celebrateSet, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, BK_CLAIM_HOURS, OTHER, KEEP_LIMIT, _resetBkIds: () => { bkIdCache = null; } };

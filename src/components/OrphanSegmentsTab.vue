@@ -47,7 +47,8 @@ import {
   type OrphanSeg, type OrphanFlag,
 } from '../data/orphan-segments';
 import { noteFragmentGroup } from '../util/my_fragments';
-import { fragmentFocus, setFragmentFocus, BK_TITLE } from '../util/fragment_focus';
+import { fragmentFocus, setFragmentFocus, BK_TITLE, ROGUE_TITLE } from '../util/fragment_focus';
+import { ROGUE_ROWS, ROGUE_TYPES, ROGUE_HOWTO_LINES, rogueTypeLabel, openRogueExample, rogueServerOn, ROGUE_PREVIEW_NOTE } from '../util/rogue_nuclei';
 import { rebindToolSoon } from '../util/keep_tool_across_views';
 
 const props = defineProps<{ playTick?: number; slim?: boolean }>();
@@ -65,18 +66,20 @@ const HOWTO_LINES = FRAGMENT_HOWTO_LINES; // src/util/play_howto.ts, shared with
 const HIGHLIGHT_ICON = getToolbarIconDef('highlight')?.svg ?? '';
 const name = orphanName();
 
-type PoolKey = 'easy' | 'medium' | 'hard' | 'bk' | 'bk2';
-type GroupKey = PoolKey | 'large' | 'smaller' | 'glia' | 'soma' | 'stashed';
-const POOL_KEYS: PoolKey[] = ['easy', 'medium', 'hard', 'bk', 'bk2'];
+type PoolKey = 'easy' | 'medium' | 'hard' | 'bk' | 'bk2' | 'bk3';
+type GroupKey = PoolKey | 'large' | 'smaller' | 'glia' | 'soma' | 'stashed' | 'rogue';
+const POOL_KEYS: PoolKey[] = ['easy', 'medium', 'hard', 'bk', 'bk2', 'bk3'];
 /** The lab's list: B/K Dendrites moved out of its difficulty (Ames
  *  2026-12-09), so the totals add all four. The second B/K set is a
  *  collaborator's list, not the lab's: it counts as done, never in "the lab found". */
 const DIFF_KEYS: PoolKey[] = ['easy', 'medium', 'hard', 'bk'];
 /** The two B/K Dendrites sets (Ames 2026-12-10), shown together on the B/K tab. */
-const BK_KEYS: PoolKey[] = ['bk', 'bk2'];
-const isBkKey = (g: GroupKey) => g === 'bk' || g === 'bk2';
+const BK_KEYS: PoolKey[] = ['bk', 'bk2', 'bk3'];
+const isBkKey = (g: GroupKey) => g === 'bk' || g === 'bk2' || g === 'bk3';
+/** The set's name on its button on the B/K tab. */
+const BK_SET_NAME: Record<string, string> = { bk: 'First set', bk2: 'Second set', bk3: 'Third set' };
 /** Each set's Achievement, for the line under its countdown. */
-const BK_AWARD: Record<string, string> = { bk: 'Walk the Line', bk2: 'Whack a WAC' };
+const BK_AWARD: Record<string, string> = { bk: 'Walk the Line', bk2: 'Whack a WAC', bk3: '' };
 /** The collaborator's tier, as a player reads it. */
 const TIER_WORDS: Record<string, string> = { high: 'very likely', med: 'likely', low: 'possibly' };
 const isPool = (g: GroupKey): g is PoolKey => (POOL_KEYS as string[]).includes(g);
@@ -86,7 +89,7 @@ const STASHED = reactive<OrphanSeg[]>([]);
 /** The lab's hand-out list (Ames 2026-11-21: "This replaces the old list";
  *  "You want to work from the center of the volume outward"), in pages from
  *  the server (fragments.pool), most central first. */
-const POOL_ROWS = { easy: reactive<OrphanSeg[]>([]), medium: reactive<OrphanSeg[]>([]), hard: reactive<OrphanSeg[]>([]), bk: reactive<OrphanSeg[]>([]), bk2: reactive<OrphanSeg[]>([]) };
+const POOL_ROWS = { easy: reactive<OrphanSeg[]>([]), medium: reactive<OrphanSeg[]>([]), hard: reactive<OrphanSeg[]>([]), bk: reactive<OrphanSeg[]>([]), bk2: reactive<OrphanSeg[]>([]), bk3: reactive<OrphanSeg[]>([]) };
 const GROUPS: { key: GroupKey; label: string; about: string; more?: string; blog?: string; color: string; rows: OrphanSeg[] }[] = [
   { key: 'easy',   label: 'Easy',   color: '#7ecaff', rows: POOL_ROWS.easy,
     about: 'Each probably has a cell body, which makes the cell easy to recognise and complete.' },
@@ -104,6 +107,14 @@ const GROUPS: { key: GroupKey; label: string; about: string; more?: string; blog
   { key: 'bk2',    label: 'B/K Dendrites, second set', color: '#7fd0ff', rows: POOL_ROWS.bk2,
     about: 'More pieces of giant retina cells, found by the cells they connect to.',
     blog: 'https://connectome.quest/blog/bk-dendrites/' },
+  // The third set (Ames 2026-12-14): the rest of the researcher's collection.
+  { key: 'bk3',    label: 'B/K Dendrites, third set', color: '#9fd8ff', rows: POOL_ROWS.bk3,
+    about: 'The rest of a researcher\'s collection of B/K dendrite pieces, biggest first.',
+    blog: 'https://connectome.quest/blog/bk-dendrites/' },
+  // Rogue Nuclei (Ames 2026-12-18): the lab's nuclei with no cell, its own tab
+  // and Play card. The list is in the game (util/rogue_nuclei.ts), not the pool.
+  { key: 'rogue', label: 'Rogue Nuclei', color: '#c9a7ff', rows: ROGUE_ROWS,
+    about: 'Nuclei in the inner nuclear layer with no cell attached. Find each one\'s cell and tell the lab what it is.' },
   { key: 'stashed', label: 'Stashed', color: '#ffd35a', rows: STASHED,
     about: 'Cells another player found attached to a fragment and saved for later. Proofread the whole cell.' },
 ];
@@ -120,16 +131,17 @@ function remember(g: GroupKey, row: OrphanSeg) {
   if (!isPool(g)) noteFragmentGroup(row.id, GROUPS.find(x => x.key === g)?.label || OLD_GROUPS.find(x => x.key === g)?.label || '');
 }
 for (const og of OLD_GROUPS) for (const row of og.rows) if (!ROWS.has(row.id)) ROWS.set(row.id, { g: og.key, row });
+for (const row of ROGUE_ROWS) { ROWS.set(row.id, { g: 'rogue', row }); noteFragmentGroup(row.id, ROGUE_TITLE); }
 /** The server's row as the tab's. */
 function fromPool(p: any): OrphanSeg {
   return { id: String(p.id), pt: p.pt, um3: Number(p.um3) || 0, flag: p.soma ? 's' : 'n', rank: p.rank, difficulty: p.difficulty,
-    cls: p.cls, splitFrom: p.splitFrom || '', sheetIndex: p.sheetIndex || '', soma: !!p.soma, distUm: Number(p.distUm) || 0, bk: !!p.bk || p.difficulty === 'bk2',
-    bkSet: p.difficulty === 'bk2' ? 2 : p.bk ? 1 : 0, tier: p.tier || '' };
+    cls: p.cls, splitFrom: p.splitFrom || '', sheetIndex: p.sheetIndex || '', soma: !!p.soma, distUm: Number(p.distUm) || 0, bk: !!p.bk || p.difficulty === 'bk2' || p.difficulty === 'bk3',
+    bkSet: p.difficulty === 'bk3' ? 3 : p.difficulty === 'bk2' ? 2 : p.bk ? 1 : 0, tier: p.tier || '' };
 }
 /** The group a server row plays in: its B/K set when it is one, else its difficulty. */
-const poolGroupOf = (p: any): PoolKey => (p && p.difficulty === 'bk2' ? 'bk2' : p && p.bk ? 'bk' : p.difficulty) as PoolKey;
+const poolGroupOf = (p: any): PoolKey => (p && (p.difficulty === 'bk2' || p.difficulty === 'bk3') ? p.difficulty : p && p.bk ? 'bk' : p.difficulty) as PoolKey;
 /** The B/K set a fragment plays in. */
-const bkKeyOf = (row: OrphanSeg): PoolKey => (row.bkSet === 2 || row.difficulty === 'bk2' ? 'bk2' : 'bk');
+const bkKeyOf = (row: OrphanSeg): PoolKey => (row.bkSet === 3 || row.difficulty === 'bk3' ? 'bk3' : row.bkSet === 2 || row.difficulty === 'bk2' ? 'bk2' : 'bk');
 /** A refused or failed read (Nseraf, report 764: the server answered "Please
  *  wait before sending another change" to a burst of reads, and the tab showed
  *  0/0, "being worked on by other players" and no Complete). The last good
@@ -148,8 +160,8 @@ const retryDone = (key: string) => { retryTries[key] = 0; };
 onUnmounted(() => { unmounted = true; for (const k of Object.keys(retryTimers)) clearTimeout(retryTimers[k]); });
 const pool = reactive({
   counts: {} as Record<string, { total: number; done: number }>,
-  more: { easy: true, medium: true, hard: true, bk: true, bk2: true } as Record<PoolKey, boolean>,
-  loading: { easy: false, medium: false, hard: false, bk: false, bk2: false } as Record<PoolKey, boolean>,
+  more: { easy: true, medium: true, hard: true, bk: true, bk2: true, bk3: true } as Record<PoolKey, boolean>,
+  loading: { easy: false, medium: false, hard: false, bk: false, bk2: false, bk3: false } as Record<PoolKey, boolean>,
 });
 async function loadPage(g: PoolKey): Promise<boolean> {
   if (pool.loading[g] || !pool.more[g]) return true;
@@ -188,26 +200,36 @@ async function ensureRow(id: string): Promise<{ g: GroupKey; row: OrphanSeg } | 
 /** The groups to show: Stashed only once something is in it. */
 /** B/K Dendrites in front (its own tab and Play card, Ames 2026-12-09): the tab shows that group only. */
 const bkOnly = computed(() => fragmentFocus.group === 'bk');
+/** Rogue Nuclei in front (Ames 2026-12-18): the tab shows that group only. */
+const rogueOnly = computed(() => fragmentFocus.group === 'rogue');
 const shownGroups = computed(() => bkOnly.value ? GROUPS.filter(g => isBkKey(g.key))
-  : GROUPS.filter(g => !isBkKey(g.key) && (g.key !== 'stashed' || STASHED.length > 0)));
+  : rogueOnly.value ? GROUPS.filter(g => g.key === 'rogue')
+  : GROUPS.filter(g => !isBkKey(g.key) && g.key !== 'rogue' && (g.key !== 'stashed' || STASHED.length > 0)));
+/** Rogue Nuclei done, by anyone: the server's list of answered fragments. */
+const rogueDone = computed(() => ROGUE_ROWS.filter(r => saves[r.id] || taken.has(r.id)).length);
+const rogueLeft = computed(() => Math.max(0, ROGUE_ROWS.length - rogueDone.value));
+/** The title on top: the group in front. */
+const focusTitle = computed(() => bkOnly.value ? BK_TITLE : rogueOnly.value ? ROGUE_TITLE : 'Lost Fragments');
 /** Fragments still to play in a B/K set, or null before the server has said. */
 const bkOpenIn = (k: PoolKey): number | null => (pool.counts[k] ? Math.max(0, pool.counts[k].total - pool.counts[k].done) : null);
 /** Still to do in the group in front, by the server's count, when Play has none to give: held by other players. */
 const heldLeft = computed(() => { const k = isPool(group.value) ? group.value : null; return k && pool.counts[k] ? Math.max(0, pool.counts[k].total - pool.counts[k].done) : 0; });
 /** The server has said how many the group in front has (Nseraf, report 764: a refused read showed 0/0). */
 const countsKnown = computed(() => !isPool(group.value) || !!pool.counts[group.value]);
+/** The first B/K set with something left to play (the last set when all are done). */
+const firstOpenBk = (): PoolKey => BK_KEYS.find(k => pool.counts[k] && bkOpenIn(k)! > 0) || (pool.counts.bk3 ? 'bk3' : pool.counts.bk2 ? 'bk2' : 'bk');
 /** The B/K set in front on the B/K tab. */
-const bkKey = computed<PoolKey>(() => (group.value === 'bk2' ? 'bk2' : 'bk'));
+const bkKey = computed<PoolKey>(() => (group.value === 'bk2' || group.value === 'bk3' ? group.value : 'bk'));
 const FLAG_WORDS: Record<OrphanFlag, string> = { n: 'no flag', s: 'soma', sg: 'soma, glia', g: 'glia' };
 /** What the lab says of it, for the sheet's flag column. */
 const labFlagOf = (row: OrphanSeg) => row.cls || FLAG_WORDS[row.flag];
 const poolTotal = computed(() => DIFF_KEYS.reduce((a, k) => a + (pool.counts[k]?.total || 0), 0));
 const poolOpen = computed(() => DIFF_KEYS.reduce((a, k) => a + Math.max(0, (pool.counts[k]?.total || 0) - (pool.counts[k]?.done || 0)), 0));
 /** Done from the pool (both B/K sets too); the countdown also counts the first sample list. */
-const poolDone = computed(() => [...DIFF_KEYS, 'bk2'].reduce((a, k) => a + (pool.counts[k]?.done || 0), 0));
+const poolDone = computed(() => [...DIFF_KEYS, 'bk2', 'bk3'].reduce((a, k) => a + (pool.counts[k]?.done || 0), 0));
 watch(poolOpen, n => { if (poolTotal.value) fragmentsToDo.value = n; }, { immediate: true });
-watch(() => [pool.counts.bk, pool.counts.bk2], () => {
-  if (!pool.counts.bk && !pool.counts.bk2) return;
+watch(() => [pool.counts.bk, pool.counts.bk2, pool.counts.bk3], () => {
+  if (!pool.counts.bk && !pool.counts.bk2 && !pool.counts.bk3) return;
   fragmentFocus.bkOpen = BK_KEYS.reduce((a, k) => a + Math.max(0, (pool.counts[k]?.total || 0) - (pool.counts[k]?.done || 0)), 0);
 }, { immediate: true });
 /** Done counts move as soon as one is finished here (toknow #610: they waited
@@ -259,6 +281,8 @@ interface OrphanSave {
   pieces?: (FragmentPiece & { caveId?: number | null })[];
   /** B/K Dendrites: does it look like a long, straight dendrite? */
   bkStraight?: BkStraight;
+  /** Rogue Nuclei: the three answers. */
+  rogueNucleus?: 'real' | 'none'; rogueType?: string; rogueTypeOther?: string; rogueLook?: 'normal' | 'abnormal';
 }
 /** Fragments someone else has answered: Play skips them. */
 const taken = reactive(new Set<string>());
@@ -277,7 +301,7 @@ const saves = reactive<Record<string, OrphanSave>>((() => {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch { return {}; }
 })());
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(saves)); } catch { /* private window */ } }
-const doneIn = (g: GroupKey) => isPool(g) ? (pool.counts[g]?.done || 0) : GROUPS.find(x => x.key === g)!.rows.filter(r => saves[r.id]).length;
+const doneIn = (g: GroupKey) => g === 'rogue' ? rogueDone.value : isPool(g) ? (pool.counts[g]?.done || 0) : GROUPS.find(x => x.key === g)!.rows.filter(r => saves[r.id]).length;
 const totalIn = (g: GroupKey) => isPool(g) ? (pool.counts[g]?.total || GROUPS.find(x => x.key === g)!.rows.length) : GROUPS.find(x => x.key === g)!.rows.length;
 
 // ── The one being worked on ──────────────────────────────────────────
@@ -289,6 +313,10 @@ const form = reactive({
   nucId: '', noNucleus: false, note: '', saved: false,
   cellType: '', cellTypeCustom: '',
   bkStraight: '' as BkStraight,
+  // Rogue Nuclei (Ames: "default yes, they can also say there's no nucleus").
+  rogueNucleus: 'real' as 'real' | 'none', rogueType: '', rogueLook: 'normal' as 'normal' | 'abnormal', rogueInfo: false,
+  /** "Other" (the sheet's Unknown): what the player says it is. */
+  rogueTypeOther: '',
 });
 /** The cell type, the same list and save as Complete in the Cell Library
  *  (Ames 2026-11-20: "add a way to label the cell class in Lost Frags? we
@@ -354,7 +382,7 @@ async function addPiece() {
     // Only the main cell is refused. Every piece of a split grew out of the
     // fragment, so its edit history can't tell them apart (report 614 again,
     // 2026-11-22: every Add was refused).
-    if (at.root === (shownRoot.value || row.id)) { pieces.msg = 'The crosshairs are in the main cell. Put them in one of the other cells.'; pieces.err = true; return; }
+    if (at.root === (shownRoot.value || row.id)) { pieces.msg = row.rogue ? 'The crosshairs are in this nucleus\'s cell. Put them in the fused cell.' : 'The crosshairs are in the main cell. Put them in one of the other cells.'; pieces.err = true; return; }
     if (pieces.list.some(p => p.root === at.root)) { pieces.msg = 'That cell is already on the list.'; pieces.err = true; return; }
     const p: FragmentPiece = { root: at.root, pt: at.position, cellType: '', cellTypeCustom: '' };
     pieces.list.push(p);
@@ -380,7 +408,11 @@ const typeOpen = ref(false);
 const typeFor = ref(-1);
 const typeBox = ref<HTMLElement | null>(null);
 const typeTarget = () => (typeFor.value >= 0 && pieces.list[typeFor.value]) || form;
-const typeShown = computed(() => typeTarget().cellType);
+/** The Rogue Nucleus's own type: the lab's INL list, kept for the sheet only (not CAVE). */
+const rogueTypeList = computed(() => typeFor.value < 0 && !!active.value?.rogue);
+const typeShown = computed(() => rogueTypeList.value ? form.rogueType : typeTarget().cellType);
+const typeOptions = computed(() => rogueTypeList.value ? ROGUE_TYPES.map(t => t.key) : cellTypes.value);
+const typeOptLabel = (t: string) => rogueTypeList.value ? rogueTypeLabel(t) : cellTypeLabel(t);
 function toggleType(i: number, e: Event) {
   const box = (e.currentTarget as HTMLElement).parentElement;
   if (typeOpen.value && typeFor.value === i) { typeOpen.value = false; return; }
@@ -401,11 +433,20 @@ watch(typeOpen, open => {
     ? { top: `${Math.round(r.bottom + 4)}px`, left: `${Math.round(r.left)}px`, width: `${Math.round(Math.max(r.width, 220))}px`, maxHeight: `${Math.round(h)}px` }
     : { bottom: `${Math.round(window.innerHeight - r.top + 4)}px`, left: `${Math.round(r.left)}px`, width: `${Math.round(Math.max(r.width, 220))}px`, maxHeight: `${Math.round(h)}px` };
 });
-function pickType(t: string) { const o = typeTarget(); o.cellType = t; o.cellTypeCustom = ''; typeOpen.value = false; }
+function pickType(t: string) {
+  if (rogueTypeList.value) { form.rogueType = t; typeOpen.value = false; return; }
+  const o = typeTarget(); o.cellType = t; o.cellTypeCustom = ''; typeOpen.value = false;
+}
 function onTypeKey(e: KeyboardEvent, who = -1) {
   if (e.key === 'Escape') { typeOpen.value = false; return; }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   e.preventDefault();
+  if (who < 0 && active.value?.rogue) {
+    const rl = ['', ...ROGUE_TYPES.map(t => t.key)];
+    const j = rl.indexOf(form.rogueType);
+    form.rogueType = rl[(j + (e.key === 'ArrowDown' ? 1 : -1) + rl.length) % rl.length];
+    return;
+  }
   const o = (who >= 0 && pieces.list[who]) || form;
   const list = ['', ...cellTypes.value];
   const i = list.indexOf(o.cellType);
@@ -436,13 +477,14 @@ const place = computed(() => active.value ? cur.value.rows.findIndex(r => r.id =
 
 function resetForm(s?: OrphanSave) {
   form.fixed = s?.fixed ?? false; form.ends = s?.ends ?? false;
-  form.where = s?.where ?? (group.value === 'soma' ? 'soma' : 'dendrite');
+  form.where = s?.where ?? (group.value === 'soma' || group.value === 'rogue' ? 'soma' : 'dendrite');
   form.point = s?.point ?? null; form.pointOk = !!s?.point;
   form.pointMsg = s?.point ? `Saved at ${s.point.join(', ')}.` : '';
   form.nucId = s?.nucId ?? ''; form.noNucleus = s?.noNucleus ?? false; form.note = s?.note ?? '';
   form.saved = !!s;
   form.cellType = ''; form.cellTypeCustom = '';
   form.bkStraight = s?.bkStraight || '';
+  form.rogueNucleus = s?.rogueNucleus || 'real'; form.rogueType = s?.rogueType || ''; form.rogueLook = s?.rogueLook || 'normal'; form.rogueInfo = false; form.rogueTypeOther = s?.rogueTypeOther || '';
   typeKnown.value = ''; typeAnnId.value = undefined; typeNote.value = '';
   fillType(s?.cellType || '');
   resetOther();
@@ -465,7 +507,8 @@ function saveDraft() {
     const a = active.value;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ group: group.value, id: a?.id ?? null, root: shownRoot.value,
       form: a && !form.saved ? { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point, pointOk: form.pointOk,
-        pointMsg: form.pointMsg, nucId: form.nucId, noNucleus: form.noNucleus, note: form.note, bkStraight: form.bkStraight } : null }));
+        pointMsg: form.pointMsg, nucId: form.nucId, noNucleus: form.noNucleus, note: form.note, bkStraight: form.bkStraight,
+        rogueNucleus: form.rogueNucleus, rogueType: form.rogueType, rogueLook: form.rogueLook } : null }));
   } catch { /* private window */ }
 }
 async function restoreDraft() {
@@ -728,14 +771,19 @@ const isMine = (id: string) => myClaim.value === id || !!heldOf(id);
 // come back after a reload, on another computer, and from My Cells.
 const progressNote = ref('');
 function currentDraft(): FragmentDraft {
-  return { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point ? [...form.point] as [number, number, number] : null,
-    pointOk: form.pointOk, note: form.note, cellType: form.cellType, cellTypeCustom: form.cellTypeCustom,
+  // A Rogue Nucleus's point starts at the nucleus by itself: that is not work,
+  // and saving it would claim the nucleus as a started one just for looking.
+  const r = active.value;
+  const dflt = !!(r?.rogue && form.point && r.pt.every((n, i) => n === form.point![i]));
+  return { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point && !dflt ? [...form.point] as [number, number, number] : null,
+    pointOk: form.pointOk && !dflt, note: form.note, cellType: form.cellType, cellTypeCustom: form.cellTypeCustom,
     pieces: pieces.list.map(p => ({ root: p.root, pt: [...p.pt] as [number, number, number], cellType: p.cellType, cellTypeCustom: p.cellTypeCustom })),
-    piecesOpen: pieces.open, nucId: form.nucId.trim(), noNucleus: form.noNucleus, bkStraight: form.bkStraight };
+    piecesOpen: pieces.open, nucId: form.nucId.trim(), noNucleus: form.noNucleus, bkStraight: form.bkStraight,
+    ...(active.value?.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType, rogueTypeOther: form.rogueTypeOther, rogueLook: form.rogueLook } : {}) };
 }
 const lastSnap = new Map<string, string>();
 const draftWork = (d: FragmentDraft) => d.fixed || d.ends || !!d.point || !!d.note.trim() || !!d.cellType || !!d.cellTypeCustom.trim() || !!d.pieces?.length
-  || !!d.nucId || !!d.noNucleus || !!d.bkStraight;
+  || !!d.nucId || !!d.noNucleus || !!d.bkStraight || !!d.rogueType || !!d.rogueTypeOther || d.rogueLook === 'abnormal' || d.rogueNucleus === 'none';
 /** The newest saved work for a fragment, from the server's claim or this browser. */
 function applyDraft(id: string) {
   const h = heldOf(id), loc = localDrafts()[id];
@@ -745,7 +793,9 @@ function applyDraft(id: string) {
       point: d.point || null, pointOk: !!(d.point && d.pointOk), note: d.note || '',
       cellType: d.cellType || '', cellTypeCustom: d.cellTypeCustom || '',
       nucId: d.nucId || '', noNucleus: !!d.noNucleus,
-      bkStraight: (['yes', 'no', 'unsure'].includes(d.bkStraight as string) ? d.bkStraight : '') as BkStraight });
+      bkStraight: (['yes', 'no', 'unsure'].includes(d.bkStraight as string) ? d.bkStraight : '') as BkStraight,
+      rogueNucleus: d.rogueNucleus === 'none' ? 'none' : 'real', rogueType: ROGUE_TYPES.some(t => t.key === d.rogueType) ? d.rogueType! : '',
+      rogueLook: d.rogueLook === 'abnormal' ? 'abnormal' : 'normal', rogueTypeOther: String(d.rogueTypeOther || '') });
     resetPieces(Array.isArray(d.pieces) ? d.pieces : []);
     if (d.piecesOpen) pieces.open = true;
     form.pointMsg = d.point ? `Saved at ${d.point.join(', ')}.` : '';
@@ -803,7 +853,7 @@ async function sendProgress(id: string, body: { draft?: FragmentDraft; anchorSv?
   }
 }
 watch(() => [form.fixed, form.ends, form.where, form.point, form.pointOk, form.note, form.cellType, form.cellTypeCustom,
-  form.nucId, form.noNucleus, pieces.open,
+  form.nucId, form.noNucleus, pieces.open, form.rogueNucleus, form.rogueType, form.rogueTypeOther, form.rogueLook,
   pieces.list.map(p => `${p.root}|${p.cellType}|${p.cellTypeCustom}`).join(',')], queueProgress);
 onMounted(() => window.addEventListener('pagehide', flushProgress));
 onUnmounted(() => { window.removeEventListener('pagehide', flushProgress); void flushProgress(); });
@@ -849,6 +899,8 @@ const skippedHere = new Set<string>();
 async function nextUndone(): Promise<{ g: GroupKey; row: OrphanSeg } | null | 'error'> {
   const free = (r: OrphanSeg) => !saves[r.id] && !taken.has(r.id) && !held.has(r.id) && !keptFragmentIds.value.includes(r.id) && r.id !== active.value?.id && !skippedHere.has(r.id);
   if (group.value === 'stashed') { const row = STASHED.find(free); if (row) return { g: 'stashed', row }; }
+  // Rogue Nuclei stays in its own list, in the lab's order: none left is none left.
+  if (group.value === 'rogue') { const row = ROGUE_ROWS.find(free); return row ? { g: 'rogue', row } : null; }
   try {
     const res = await secureWrite<{ row: any }>('fragments.next', {
       difficulties: isPool(group.value) ? [group.value] : [],
@@ -920,7 +972,7 @@ async function claimActive() {
     if (res && res.claimed === false && res.reason === 'full') { claimMsg.value = `You have ${FRAGMENT_LIMIT} Lost Fragments started. Complete or skip one first: they are in My Cells.`; return; }
     if (res && res.claimed === false) { held.add(a.id); claimMsg.value = 'Another player is working on this one.'; return; }
     claimMsg.value = 'Could not claim it. Try again in a moment.';
-  } catch { claimMsg.value = 'Could not claim it. Try again in a moment.'; }
+  } catch (e: any) { claimMsg.value = e?.preview ? e.message : 'Could not claim it. Try again in a moment.'; }
   finally { claiming.value = false; }
 }
 async function releaseActive() {
@@ -942,8 +994,8 @@ function nextKept(): { g: GroupKey; row: OrphanSeg } | null {
   for (let k = 1; k <= ids.length; k++) {
     const f = findRow(ids[(at + k + ids.length) % ids.length]);
     if (!f || f.row.id === active.value?.id) continue;
-    // On B/K, a B/K one first (report 737).
-    if (!bkOnly.value || isBk(f)) return f;
+    // On B/K, a B/K one first (report 737); on Rogue Nuclei, a nucleus.
+    if (inFocus(f)) return f;
     other = other || f;
   }
   return other;
@@ -957,6 +1009,15 @@ function heldBk(): { g: GroupKey; row: OrphanSeg } | null {
   return null;
 }
 const isBk = (f: { g: GroupKey; row: OrphanSeg }) => isBkKey(f.g) || !!f.row.bk;
+/** In the group in front: B/K on the B/K tab, Rogue Nuclei on its tab, anything on Lost Fragments. */
+const inFocus = (f: { g: GroupKey; row: OrphanSeg }) => bkOnly.value ? isBk(f) : rogueOnly.value ? f.g === 'rogue' : true;
+function heldInFocus(): { g: GroupKey; row: OrphanSeg } | null {
+  for (const h of heldFragments.list) {
+    const f = findRow(h.id);
+    if (f && inFocus(f) && !saves[f.row.id]) return f;
+  }
+  return null;
+}
 /** The group a fragment shows in on the B/K tab: its own set. */
 const bkGroupOf = (f: { g: GroupKey; row: OrphanSeg }): GroupKey => (isBkKey(f.g) ? f.g : bkKeyOf(f.row));
 const fullNote = ref('');
@@ -1076,6 +1137,7 @@ async function playResume() {
   // On B/K, a B/K one: an Easy/Medium/Hard claim does not pull the player out of B/K (Nseraf, report 737).
   let mine = myClaim.value ? findRow(myClaim.value) : null;
   if (bkOnly.value && mine && !isBk(mine)) mine = heldBk();
+  else if (rogueOnly.value && mine && !inFocus(mine)) mine = heldInFocus();
   if (mine && !saves[mine.row.id]) {
     group.value = bkOnly.value && isBk(mine) ? bkGroupOf(mine) : mine.g;
     void open(mine.row);
@@ -1108,17 +1170,24 @@ const helpOpen = ref(false);
  *  "We need an instructions pop-up for lost fragments as well"); ? opens
  *  them again. */
 const HOWTO_SEEN_KEY = 'nge-lf-howto-seen';
+/** Rogue Nuclei has its own how to, shown the first time too (Ames 2026-12-18). */
+const ROGUE_SEEN_KEY = 'nge-rogue-howto-seen';
+const seenKey = () => (rogueOnly.value ? ROGUE_SEEN_KEY : HOWTO_SEEN_KEY);
 function closeHelp() {
   helpOpen.value = false;
-  try { localStorage.setItem(HOWTO_SEEN_KEY, '1'); } catch { /* private window */ }
+  try { localStorage.setItem(seenKey(), '1'); } catch { /* private window */ }
 }
-onMounted(() => {
+function maybeHowTo() {
   let seen = true;
-  try { seen = localStorage.getItem(HOWTO_SEEN_KEY) === '1'; } catch { /* storage blocked: do not nag */ }
+  try { seen = localStorage.getItem(seenKey()) === '1'; } catch { /* storage blocked: do not nag */ }
   if (!seen) helpOpen.value = true;
-});
+}
+onMounted(maybeHowTo);
+watch(rogueOnly, on => { if (on) maybeHowTo(); });
 /** Links in the how to: the glia examples (Ames 2026-11-21: "add a link that shows a glia"). */
 function onHowtoAction(name: string) {
+  const ex = /^rogue-example-(\d)$/.exec(name);
+  if (ex) { openRogueExample(Number(ex[1])); return; }
   if (name === 'see-glia') showGliaExample('one');
   else if (name === 'see-glia-fused') showGliaExample('fused');
 }
@@ -1138,15 +1207,20 @@ function pickGroup(g: GroupKey) {
 }
 onMounted(() => { const g = group.value; if (isPool(g)) void loadPage(g); });
 watch(bkOnly, on => {
-  if (on && !isBkKey(group.value)) pickGroup(bkOpenIn('bk') === 0 && pool.counts.bk2 ? 'bk2' : 'bk');
+  if (on && !isBkKey(group.value)) pickGroup(firstOpenBk());
   else if (!on && isBkKey(group.value)) pickGroup('easy');
 }, { immediate: true });
 // The first B/K set has nothing left to play: the tab opens on the second.
-watch(() => [pool.counts.bk, pool.counts.bk2], () => {
-  if (bkOnly.value && group.value === 'bk' && !active.value && bkOpenIn('bk') === 0 && pool.counts.bk2) pickGroup('bk2');
+watch(() => [pool.counts.bk, pool.counts.bk2, pool.counts.bk3], () => {
+  if (bkOnly.value && isBkKey(group.value) && !active.value && bkOpenIn(group.value as PoolKey) === 0 && firstOpenBk() !== group.value) pickGroup(firstOpenBk());
 });
 // A fragment from another group opened here (My Cells, a reload): Lost Fragments is in front again.
-watch(group, g => { if (bkOnly.value && !isBkKey(g)) setFragmentFocus(''); });
+watch(group, g => { if ((bkOnly.value && !isBkKey(g)) || (rogueOnly.value && g !== 'rogue')) setFragmentFocus(''); });
+watch(rogueOnly, on => {
+  if (on && group.value !== 'rogue') pickGroup('rogue');
+  else if (!on && group.value === 'rogue') pickGroup('easy');
+}, { immediate: true });
+watch(rogueLeft, n => { fragmentFocus.rogueOpen = n; }, { immediate: true });
 
 /** Complete opens the checklist and reads the crosshairs straight away, so
  *  the point is filled in if they already sit in the fragment (Ames
@@ -1154,6 +1228,9 @@ watch(group, g => { if (bkOnly.value && !isBkKey(g)) setFragmentFocus(''); });
  *  position"). A point already saved is kept. */
 function openFinish() {
   finishing.value = true;
+  // A Rogue Nucleus: the point is the nucleus, where the lab listed it (Ames 2026-12-18).
+  const r = active.value;
+  if (r?.rogue && !form.point) { form.point = [...r.pt] as [number, number, number]; form.pointOk = true; form.pointMsg = ''; return; }
   if (!form.point && !form.checking) void usePoint();
 }
 async function usePoint() {
@@ -1194,7 +1271,8 @@ async function usePoint() {
     }
     form.pointOk = inShown;
     form.pointMsg = inShown
-      ? `Inside the segment, at ${at.position.join(', ')}.`
+      ? (row?.rogue ? `In the nucleus, at ${at.position.join(', ')}.` : `Inside the segment, at ${at.position.join(', ')}.`)
+      : row?.rogue ? 'The crosshairs are not in this nucleus. Put them inside it and try again.'
       : `The crosshairs are in ${short(at.root)}, which is not on screen. Move them into the segment and try again.`;
   } finally { form.checking = false; }
 }
@@ -1311,7 +1389,7 @@ const missing = computed(() => {
   }
   if (!fixedOk.value) m.push('fix the splits and merges');
   if (!endsOk.value) m.push('check the ends');
-  if (!form.pointOk) m.push(`put a point in the ${form.where === 'soma' ? 'soma' : 'major dendrite'}`);
+  if (!form.pointOk) m.push(active.value?.rogue ? 'put the crosshairs in the nucleus' : `put a point in the ${form.where === 'soma' ? 'soma' : 'major dendrite'}`);
   return m;
 });
 /** Counts the fragment as a completed cell: the same row a Complete logs. */
@@ -1335,10 +1413,13 @@ async function submit() {
   if (glia.on) { await submitGlia(); return; }
   const row = active.value;
   if (!row || !canSubmit.value || !form.point || sending.value) return;
+  // The preview sends nothing: not the CAVE point, not a cell type (util/rogue_nuclei.ts).
+  if (row.rogue && !rogueServerOn()) { sendError.value = ROGUE_PREVIEW_NOTE; return; }
   sending.value = true; sendError.value = ''; lastSent.value = '';
   const pt = [...form.point] as [number, number, number];
   const root = shownRoot.value || row.id;
-  const type = (form.cellTypeCustom.trim() || form.cellType).trim().slice(0, 120);
+  // A Rogue Nucleus's type is the lab's INL word, for the sheet only: CAVE's type table is not touched.
+  const type = row.rogue ? '' : (form.cellTypeCustom.trim() || form.cellType).trim().slice(0, 120);
   typeNote.value = '';
   if (type && type !== typeKnown.value) {
     const server = activeCaveServer();
@@ -1399,6 +1480,8 @@ async function submit() {
       otherRoot, otherStatus,
       pieces: sentPieces,
       bkStraight: row.bk && form.bkStraight ? form.bkStraight : undefined,
+      ...(row.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType || undefined, rogueLook: form.rogueLook,
+        rogueTypeOther: form.rogueType === 'Unknown' ? form.rogueTypeOther.trim() || undefined : undefined } : {}),
     });
     serverOn.value = true;
     saves[row.id] = {
@@ -1406,6 +1489,7 @@ async function submit() {
       nucId: form.nucId.trim(), noNucleus: form.noNucleus, note: form.note.trim(), at: Date.now(), caveId,
       cellType: type || saves[row.id]?.cellType || '',
       bkStraight: row.bk ? form.bkStraight : undefined,
+      ...(row.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType, rogueTypeOther: form.rogueTypeOther, rogueLook: form.rogueLook } : {}),
       pieces: sentPieces.map(p => ({ root: p.root, pt: p.pt, cellType: pieces.list.find(x => x.root === p.root)?.cellType || '',
         cellTypeCustom: pieces.list.find(x => x.root === p.root)?.cellTypeCustom || '', caveId: p.cave })),
     };
@@ -1478,6 +1562,7 @@ async function loadAnswers() {
         at: Date.parse(m.updated_at) || Date.now(), caveId: m.cave_annotation_id ?? null,
         cellType: saves[m.fragment_id]?.cellType || '',
         bkStraight: (['yes', 'no', 'unsure'].includes(m.bk_straight) ? m.bk_straight : '') as BkStraight,
+        ...(m.rogue_nucleus ? { rogueNucleus: m.rogue_nucleus, rogueType: m.rogue_type || '', rogueTypeOther: m.rogue_type_other || '', rogueLook: m.rogue_look || 'normal' } : {}),
         pieces: Array.isArray(m.pieces) ? m.pieces.map((p: any) => {
           const t = String(p.type || '');
           return { root: String(p.root), pt: p.pt, cellType: cellTypes.value.includes(t) ? t : '', cellTypeCustom: cellTypes.value.includes(t) ? '' : t, caveId: p.cave ?? null };
@@ -1562,6 +1647,8 @@ watch(() => props.slim, (now, was) => {
   }));
 });
 watch(() => [active.value?.id, shownRoot.value, finishing.value || !props.slim] as const, ([id, , shown]) => {
+  const r = active.value;
+  if (id && shown && r?.rogue && !form.point && !form.saved) { form.point = [...r.pt] as [number, number, number]; form.pointOk = true; form.pointMsg = ''; }
   if (id && shown) void prefillType();
 }, { immediate: true });
 
@@ -1571,7 +1658,11 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 
 <template>
   <div ref="rootEl" class="nge-orph" :class="{ 'nge-orph--slim': slim }">
-    <QuestInstructions v-if="helpOpen" kicker="Lost Fragments" title="How to rescue a Lost Fragment"
+    <QuestInstructions v-if="helpOpen && rogueOnly" :kicker="ROGUE_TITLE" title="How to do a Rogue Nucleus"
+      :steps="ROGUE_HOWTO_LINES" steps-key="howto.rogue_nuclei"
+      image-key="howto.rogue_nuclei.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"
+      :legend="[]" banner circuit @close="closeHelp" @action="onHowtoAction" />
+    <QuestInstructions v-else-if="helpOpen" kicker="Lost Fragments" title="How to rescue a Lost Fragment"
       :steps="HOWTO_LINES" steps-key="howto.lost_fragments"
       image-key="howto.lost_fragments.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"
       :legend="[]" banner circuit @close="closeHelp" @action="onHowtoAction" />
@@ -1579,25 +1670,28 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <!-- The banner (Ames 2026-11-19): her render of EyeWire cubes with
            gold branches running through them, the title over it. -->
       <div class="nge-orph-banner" :style="{ backgroundImage: `url(${bannerImg})` }" role="img" aria-label="Blue cubes tumbling apart with gold neuron branches running through them">
-        <div class="nge-orph-title">{{ bkOnly ? BK_TITLE : name.title }}</div>
+        <div class="nge-orph-title">{{ bkOnly ? BK_TITLE : rogueOnly ? ROGUE_TITLE : name.title }}</div>
       </div>
       <!-- How many are open, in the lead for everyone (Ames 2026-11-20: keep
            saying about 150 of 13,000, "add that to the text up at the top"). -->
-      <div v-if="!active && !bkOnly" class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
+      <div v-if="!active && !bkOnly && !rogueOnly" class="nge-orph-lead">{{ name.lead }} <template v-if="poolTotal">{{ fmt(poolOpen) }} of the {{ fmt(poolTotal) }} the lab found are still to do, from the center of the retina outward, and each one counts as a completed cell.</template></div>
       <!-- B/K Dendrites counts its own group only (Ames 2026-12-10, "These numbers
            don't make sense": the game wide Lost Fragments countdown sat over the
            B/K "of 152"). -->
       <!-- Each B/K set counts itself, and names its Achievement (Ames 2026-12-10). -->
       <div v-if="bkOnly && pool.counts[bkKey]" class="nge-orph-countdown">Together we have finished <b>{{ fmt(Math.min(pool.counts[bkKey].done, pool.counts[bkKey].total)) }}</b> of {{ fmt(pool.counts[bkKey].total) }}. <b class="nge-orph-countdown-num">{{ fmt(Math.max(0, pool.counts[bkKey].total - pool.counts[bkKey].done)) }}</b> to go!
-        <span class="nge-orph-award" :title="`When the set is finished, everyone who completed a fragment in it gets the ${BK_AWARD[bkKey]} Achievement.`">Finish the set: {{ BK_AWARD[bkKey] }} Achievement for all who helped.</span></div>
+        <span v-if="BK_AWARD[bkKey]" class="nge-orph-award" :title="`When the set is finished, everyone who completed a fragment in it gets the ${BK_AWARD[bkKey]} Achievement.`">Finish the set: {{ BK_AWARD[bkKey] }} Achievement for all who helped.</span></div>
+      <!-- Rogue Nuclei counts its own list (Ames 2026-12-18). -->
+      <div v-else-if="rogueOnly" class="nge-orph-countdown">Together we have finished <b>{{ fmt(rogueDone) }}</b> of {{ fmt(ROGUE_ROWS.length) }}. <b class="nge-orph-countdown-num">{{ fmt(rogueLeft) }}</b> to go!</div>
       <div v-else-if="!bkOnly && fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
-      <div v-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
+      <div v-if="rogueOnly && !rogueServerOn()" class="nge-orph-mock">{{ ROGUE_PREVIEW_NOTE }}</div>
+      <div v-else-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
     </div>
 
-    <div v-if="!slim && (!bkOnly || pool.counts.bk2)" class="nge-orph-groups">
+    <div v-if="!slim && !rogueOnly && (!bkOnly || pool.counts.bk2)" class="nge-orph-groups">
       <button v-for="g in shownGroups" :key="g.key" class="nge-orph-group" :class="{ 'nge-orph-group--on': group === g.key }"
               :style="{ '--g': g.color }" @click="pickGroup(g.key)" :title="g.about">
-        <span class="nge-orph-group-name">{{ bkOnly ? (g.key === 'bk2' ? 'Second set' : 'First set') : g.label }}</span>
+        <span class="nge-orph-group-name">{{ bkOnly ? BK_SET_NAME[g.key] : g.label }}</span>
         <span class="nge-orph-group-n">{{ isPool(g.key) && !pool.counts[g.key] ? '…' : `${fmt(doneIn(g.key))} / ${fmt(totalIn(g.key))}` }}</span>
       </button>
     </div>
@@ -1624,7 +1718,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
     <div v-if="slim && active" class="nge-orph-slimrow" :data-id="shownRoot || active.id">
       <img :src="neuronIcon" class="nge-orph-slimicon" alt="" aria-hidden="true" />
       <div class="nge-orph-slimid">
-        <div class="nge-orph-slimtop"><span class="nge-orph-slimlabel">{{ bkOnly ? BK_TITLE : 'Lost Fragments' }}</span></div>
+        <div class="nge-orph-slimtop"><span class="nge-orph-slimlabel">{{ focusTitle }}</span></div>
         <!-- No Easy, Medium or Hard on the bar (Ames 2026-12-01): they are for picking a group. -->
         <div v-if="group === 'stashed'" class="nge-orph-slimmeta" :style="{ color: cur.color }">{{ cur.label }}</div>
       </div>
@@ -1636,7 +1730,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <button v-else class="nge-orph-btn nge-orph-complete on" :disabled="!canSubmit || sending" :title="missing.length ? `Still to do: ${missing.join(', ')}.` : 'Send it to the lab'" @click="submit"><span class="nge-orph-label">{{ sending ? 'Sending…' : completeLabel }}</span></button>
       </div>
     </div>
-    <div v-if="active && (!slim || finishing)" class="nge-orph-task">
+    <div v-if="active && (!slim || finishing)" class="nge-orph-task" :class="{ 'nge-orph-task--rogue': active.rogue }">
       <div v-if="!slim" class="nge-orph-task-top">
         <div>
           <div class="nge-orph-task-name">
@@ -1650,13 +1744,14 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
               <option v-for="g in shownGroups" :key="g.key" :value="g.key">{{ g.label }}</option>
             </select>,
             <template v-if="group === 'stashed'">{{ place + 1 }} of {{ cur.rows.length }}, stashed by {{ stashBy[active.id] || 'a player' }}</template>
+            <template v-else-if="active.rogue">nucleus {{ fmt(active.um3) }} µm³, {{ fmt(active.distUm || 0) }} µm from the center</template>
             <template v-else-if="active.rank">{{ fmt(active.um3) }} µm³<template v-if="active.soma">, has a cell body</template>, {{ fmt(active.distUm || 0) }} µm from the center</template>
             <template v-else>{{ fmt(active.um3) }} µm³, lab flag: {{ FLAG_WORDS[active.flag] }}</template>
           </div>
           <!-- The lab's start point (report 663, Ames 2026-12-04: "the fragment you're
                proofreading is the one inside the coordinates"). -->
           <div v-if="active.pt" class="nge-orph-start">
-            <span title="Your fragment is the piece at this point">Start: <b>{{ active.pt.join(', ') }}</b></span>
+            <span :title="active.rogue ? 'The nucleus is at this point' : 'Your fragment is the piece at this point'">Start: <b>{{ active.pt.join(', ') }}</b></span>
             <button class="nge-orph-copy" title="Fly back to the start point, with the crosshairs on your fragment" @click="goStart">Go to start</button>
             <button class="nge-orph-copy" :title="startCopied ? 'Copied' : 'Copy the coordinates'" @click="copyStart">{{ startCopied ? 'Copied' : 'Copy' }}</button>
           </div>
@@ -1685,7 +1780,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <div v-if="slim" class="nge-orph-row nge-orph-finishhead"><b>Before you complete</b><button v-if="!saves[active.id]" class="nge-orph-btn nge-orph-later nge-orph-later--slim" :disabled="laterBusy" @click="later" :title="`Not done yet? Keep this one in My Cells and play another. Up to ${FRAGMENT_LIMIT} at a time.`">{{ laterBusy ? 'Keeping…' : 'Later' }}</button><button class="nge-orph-help-btn" :class="{ on: helpOpen }" title="How to do a fragment" @click="helpOpen = !helpOpen">?</button><button class="nge-orph-help-btn nge-orph-fold" title="Fold the checklist away" aria-label="Fold the checklist away" @click="finishing = false">&times;</button></div>
       <template v-if="!slim || finishing">
       <!-- A glia is labelled, not proofread (Ames 2026-11-21). -->
-      <div v-if="!form.saved" class="nge-orph-row nge-orph-gliaswitch">
+      <div v-if="!form.saved && !active.rogue" class="nge-orph-row nge-orph-gliaswitch">
         <span class="nge-orph-seg">
           <button :class="{ on: !glia.on }" @click="glia.on = false" title="Proofread the fragment">Proofread it</button>
           <button :class="{ on: glia.on }" @click="glia.on = true" title="A glia is not proofread here: label it, and it is stashed away for the Glia Quest, launching in early December">Glia</button>
@@ -1731,14 +1826,23 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
           <div v-if="form.pointMsg" class="nge-orph-row"><span class="nge-orph-note" :class="{ 'nge-orph-note--err': !form.pointOk }">{{ form.pointMsg }}</span></div>
         </template>
       </div>
-      <ol v-if="!glia.on || form.saved" class="nge-orph-check">
+      <ol v-if="!glia.on || form.saved" class="nge-orph-check" :class="{ 'nge-orph-check--rogue': active.rogue }">
         <li v-if="!veteran" :class="{ done: form.fixed }">
           <label title="Cut off anything that belongs to another cell and merge in missing pieces."><input type="checkbox" v-model="form.fixed" /> <b>Fix splits and merges</b></label>
         </li>
         <li v-if="!veteran" :class="{ done: form.ends }">
           <label title="Follow each branch to its tip and extend it where it was cut short."><input type="checkbox" v-model="form.ends" /> <b>Check every end</b></label>
         </li>
-        <li :class="{ done: form.pointOk }">
+        <!-- Rogue Nuclei: the point is the nucleus, always (Ames 2026-12-18: "crosshairs default into nuclei, period"). -->
+        <li v-if="active.rogue" class="nge-orph-nonum" :class="{ done: form.pointOk }">
+          <div class="nge-orph-row nge-orph-rrow">
+            <b class="nge-orph-lbl">Crosshairs</b>
+            <span class="nge-orph-rval">in the nucleus</span>
+            <button class="nge-orph-btn" :disabled="form.checking" @click="usePoint" title="The point starts at the nucleus. To move it, put the crosshairs inside the nucleus and press this.">{{ form.checking ? 'Checking…' : 'Use crosshairs' }}</button>
+          </div>
+          <div v-if="form.pointMsg" class="nge-orph-row nge-orph-rsub"><span class="nge-orph-note" :class="{ 'nge-orph-note--err': !form.pointOk }">{{ form.pointMsg }}</span></div>
+        </li>
+        <li v-else :class="{ done: form.pointOk }">
           <div class="nge-orph-row"><span><b>Crosshairs in</b></span>
             <span class="nge-orph-seg">
               <button :class="{ on: form.where === 'dendrite' }" @click="form.where = 'dendrite'">major dendrite</button>
@@ -1763,8 +1867,52 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
             </span>
           </div>
         </li>
-        <li v-if="cellTypes.length" class="nge-orph-typeli nge-orph-nonum" :class="{ done: !!(form.cellType || form.cellTypeCustom.trim()) }">
-          <div class="nge-orph-row" title="If you can tell what kind of cell this piece is from. Leave it empty if you are not sure.">
+        <!-- Rogue Nuclei (Ames 2026-12-18): the sheet's questions, one short line each. -->
+        <li v-if="active.rogue" class="nge-orph-nonum nge-orph-rogueli done">
+          <div class="nge-orph-row nge-orph-rrow">
+            <b class="nge-orph-lbl">Real nucleus?</b>
+            <span class="nge-orph-seg" role="radiogroup" aria-label="Is the start point a real nucleus?">
+              <button type="button" role="radio" :aria-checked="form.rogueNucleus === 'real' ? 'true' : 'false'" :class="{ on: form.rogueNucleus === 'real' }" @click="form.rogueNucleus = 'real'">Yes</button>
+              <button type="button" role="radio" :aria-checked="form.rogueNucleus === 'none' ? 'true' : 'false'" :class="{ on: form.rogueNucleus === 'none' }" @click="form.rogueNucleus = 'none'">No nucleus</button>
+            </span>
+          </div>
+          <div class="nge-orph-row nge-orph-rrow">
+            <b class="nge-orph-lbl">Cell looks</b>
+            <span class="nge-orph-seg" role="radiogroup" aria-label="Does the cell look normal?">
+              <button type="button" role="radio" :aria-checked="form.rogueLook === 'normal' ? 'true' : 'false'" :class="{ on: form.rogueLook === 'normal' }" @click="form.rogueLook = 'normal'">Normal</button>
+              <button type="button" role="radio" :aria-checked="form.rogueLook === 'abnormal' ? 'true' : 'false'" :class="{ on: form.rogueLook === 'abnormal' }" @click="form.rogueLook = 'abnormal'">Abnormal</button>
+            </span>
+            <button class="nge-orph-help-btn nge-orph-info" :class="{ on: form.rogueInfo }" :aria-expanded="form.rogueInfo ? 'true' : 'false'" title="What abnormal looks like" @click="form.rogueInfo = !form.rogueInfo">i</button>
+          </div>
+          <div v-if="form.rogueInfo" class="nge-orph-rinfo">
+            <p>Some cells look wrong. The lab's first example is a blob, likely a dead cell being digested by a Müller glia.</p>
+            <div class="nge-orph-rlinks">
+              <button class="nge-orph-link" @click="openRogueExample(1)" title="Opens the lab's example in a new tab">See the blob</button>
+              <button class="nge-orph-link" @click="openRogueExample(2)" title="Opens the lab's example in a new tab">Another odd one</button>
+              <button class="nge-orph-link" @click="openRogueExample(3)" title="Opens the lab's example in a new tab">A normal amacrine</button>
+            </div>
+          </div>
+          <!-- Cell type on the same left edge as the two questions above. -->
+          <div class="nge-orph-row nge-orph-rrow" title="The lab's list of cells in the inner nuclear layer. Leave it on Not sure if you cannot tell.">
+            <b class="nge-orph-lbl">Cell type</b>
+            <div class="nge-orph-typepick nge-orph-rpick" :class="{ open: typeOpen && typeFor < 0 }">
+              <button type="button" class="nge-orph-input nge-orph-type nge-orph-typebtn" aria-label="Cell type" aria-haspopup="listbox" :aria-expanded="typeOpen && typeFor < 0 ? 'true' : 'false'"
+                      @click="toggleType(-1, $event)" @keydown.stop="onTypeKey($event)" @keyup.stop @keypress.stop>
+                <span :class="{ 'nge-orph-typeph': !form.rogueType }">{{ form.rogueType ? rogueTypeLabel(form.rogueType) : 'Not sure (optional)' }}</span>
+                <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+          <!-- Other: the player says what it is (Ames 2026-12-18). -->
+          <div v-if="form.rogueType === 'Unknown'" class="nge-orph-row nge-orph-rrow">
+            <span class="nge-orph-lbl" aria-hidden="true"></span>
+            <input v-model="form.rogueTypeOther" class="nge-orph-input nge-orph-type nge-orph-rpick nge-orph-rother" placeholder="What kind of cell is it?" maxlength="120"
+                   aria-label="What kind of cell is it?" @keydown.stop @keyup.stop @keypress.stop />
+          </div>
+          <NicknameField look="orph" :seg-key="active.id" :ids="[shownRoot]" :anchor="anchors[active.id]" dataset="stroeh_mouse_retina" />
+        </li>
+        <li v-if="cellTypes.length && !active.rogue" class="nge-orph-typeli nge-orph-nonum" :class="{ done: !!(form.cellType || form.cellTypeCustom.trim()) }">
+          <div class="nge-orph-row" :title="active.rogue ? 'The lab\'s list of cells in the inner nuclear layer. Leave it on Not sure if you cannot tell.' : 'If you can tell what kind of cell this piece is from. Leave it empty if you are not sure.'">
             <b>Cell type</b> <span class="nge-orph-sub">optional</span>
           </div>
           <div class="nge-orph-row nge-orph-typerow">
@@ -1772,11 +1920,12 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
             <div class="nge-orph-typepick" :class="{ open: typeOpen && typeFor < 0 }">
               <button type="button" class="nge-orph-input nge-orph-type nge-orph-typebtn" aria-label="Cell type" aria-haspopup="listbox" :aria-expanded="typeOpen && typeFor < 0 ? 'true' : 'false'"
                       @click="toggleType(-1, $event)" @keydown.stop="onTypeKey($event)" @keyup.stop @keypress.stop>
-                <span :class="{ 'nge-orph-typeph': !form.cellType }">{{ form.cellType ? cellTypeLabel(form.cellType) : 'Not sure' }}</span>
+                <span v-if="active.rogue" :class="{ 'nge-orph-typeph': !form.rogueType }">{{ form.rogueType ? rogueTypeLabel(form.rogueType) : 'Not sure' }}</span>
+                <span v-else :class="{ 'nge-orph-typeph': !form.cellType }">{{ form.cellType ? cellTypeLabel(form.cellType) : 'Not sure' }}</span>
                 <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </button>
             </div>
-            <input v-model="form.cellTypeCustom" class="nge-orph-input nge-orph-type" placeholder="Or type your own" maxlength="120"
+            <input v-if="!active.rogue" v-model="form.cellTypeCustom" class="nge-orph-input nge-orph-type" placeholder="Or type your own" maxlength="120"
                    aria-label="Or type your own cell type" @input="form.cellTypeCustom.trim() && (form.cellType = '')"
                    @keydown.stop @keyup.stop @keypress.stop />
           </div>
@@ -1784,7 +1933,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
           <!-- Your own name for it, not a cell type (Nseraf, report 602). -->
           <NicknameField look="orph" :seg-key="active.id" :ids="[shownRoot]" :anchor="anchors[active.id]" dataset="stroeh_mouse_retina" />
         </li>
-        <li class="nge-orph-nonum nge-orph-otherli">
+        <!-- One box for another cell on a Rogue Nucleus (Ames 2026-12-18: "Isn't one of these sufficient?"): the fused cell is added below. -->
+        <li v-if="!active.rogue" class="nge-orph-nonum nge-orph-otherli">
           <button v-if="!other.open" class="nge-orph-link" @click="other.open = true">Part of it belongs to another cell?</button>
           <template v-else>
             <div class="nge-orph-row"><b>Another cell</b> <span class="nge-orph-sub">Cut that part off and merge it into its own cell. Then put the crosshairs in that cell.</span></div>
@@ -1803,14 +1953,15 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
           </template>
         </li>
         <li class="nge-orph-nonum nge-orph-piecesli">
-          <button v-if="!pieces.open" class="nge-orph-link" @click="pieces.open = true">It split into several cells?</button>
+          <button v-if="!pieces.open" class="nge-orph-link" @click="pieces.open = true">{{ active.rogue ? 'Another cell fused onto it?' : 'It split into several cells?' }}</button>
           <template v-else>
             <div class="nge-orph-row nge-orph-gliahead">
               <span><b>Other finished cells</b> <span class="nge-orph-sub">crosshairs in each, then Add</span></span>
               <button class="nge-orph-help-btn nge-orph-info" :class="{ on: pieces.info }" :aria-expanded="pieces.info ? 'true' : 'false'" title="About split cells" @click="pieces.info = !pieces.info">i</button>
             </div>
             <div v-if="pieces.info" class="nge-orph-row nge-orph-sub nge-orph-gliainfo">
-              <span>When this fragment comes apart into several whole cells, add each one here. Each gets its own point for the lab and its own cell type if you know it. They all count as this one fragment.</span>
+              <span v-if="active.rogue">If a distinct cell, a bipolar for example, is fused onto this one, cut it off, proofread it, and add it here. It goes to the lab as its own completed cell.</span>
+              <span v-else>When this fragment comes apart into several whole cells, add each one here. Each gets its own point for the lab and its own cell type if you know it. They all count as this one fragment.</span>
             </div>
             <div v-for="(p, i) in pieces.list" :key="p.root" class="nge-orph-row nge-orph-piece">
               <span class="nge-orph-nucid" :title="`${p.root} at ${p.pt.join(', ')}`">{{ short(p.root) }}</span>
@@ -1837,10 +1988,10 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <!-- One cell type list for the fragment and every piece: it floats over the page. -->
       <Teleport to="body">
       <div v-if="typeOpen" ref="typeList" class="nge-orph-typelist" :style="typeListPos" role="listbox" aria-label="Cell type">
-        <button v-for="t in ['', ...cellTypes]" :key="t || 'none'" type="button" role="option" class="nge-orph-typeopt"
-                :class="{ on: typeShown === t, dim: !t }" :aria-selected="typeShown === t ? 'true' : 'false'" :title="t ? typeTitle(t) : undefined"
+        <button v-for="t in ['', ...typeOptions]" :key="t || 'none'" type="button" role="option" class="nge-orph-typeopt"
+                :class="{ on: typeShown === t, dim: !t }" :aria-selected="typeShown === t ? 'true' : 'false'" :title="t && !rogueTypeList ? typeTitle(t) : undefined"
                 @click="pickType(t)">
-          <span>{{ t ? cellTypeLabel(t) : 'Not sure' }}</span>
+          <span>{{ t ? typeOptLabel(t) : 'Not sure' }}</span>
           <svg v-if="typeShown === t" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </div>
@@ -1863,7 +2014,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
               @click="open(r)" :title="`Jump to segment ${r.id}`">
         <span class="nge-orph-item-i">{{ i + 1 }}</span>
         <span class="nge-orph-item-id">{{ r.id }}</span>
-        <span class="nge-orph-item-flag">{{ group === 'stashed' ? 'stashed' : r.soma ? 'cell body' : r.cls === 'split_off_orphan' ? 'cut off a cell' : r.cls === 'uncertain_orphan' ? 'maybe listed' : '' }}</span>
+        <span class="nge-orph-item-flag">{{ group === 'stashed' ? 'stashed' : r.rogue ? 'nucleus' : r.soma ? 'cell body' : r.cls === 'split_off_orphan' ? 'cut off a cell' : r.cls === 'uncertain_orphan' ? 'maybe listed' : '' }}</span>
         <span class="nge-orph-item-v">{{ group === 'stashed' ? (stashBy[r.id] || '') : fmt(r.um3) + ' µm³' }}</span>
         <span class="nge-orph-item-s">{{ saves[r.id] ? '✓' : '' }}</span>
       </button>
@@ -2001,6 +2152,22 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 /* The nucleus (part of the soma point) and the optional type carry no
    number (Ames 2026-11-20: "we don't need (4) here"). */
 .nge-orph-check li.nge-orph-nonum { list-style: none; }
+/* Rogue Nuclei: one left edge for every line, labels in one column (Ames 2026-12-18: "be mindful of layout and text alignment"). */
+.nge-orph-check--rogue { padding-left: 0; }
+.nge-orph--slim .nge-orph-check--rogue { padding-left: 0; }
+.nge-orph-check--rogue > li { list-style: none; }
+.nge-orph-rrow { flex-wrap: nowrap; }
+.nge-orph-lbl { flex: 0 0 104px; width: 104px; }
+.nge-orph-rval { color: #cfdcef; }
+.nge-orph-rrow .nge-orph-btn { margin-left: auto; }
+.nge-orph-rrow .nge-orph-seg { margin-left: 0; }
+.nge-orph-check--rogue input[type=checkbox] { margin-left: 0; }
+.nge-orph-rsub { padding-left: 110px; }
+.nge-orph-rpick { flex: 1 1 auto; min-width: 0; }
+.nge-orph-rinfo { margin: 2px 0 2px 110px; font-size: 12.5px; line-height: 1.45; color: #93a0b6; }
+.nge-orph-rinfo p { margin: 0 0 4px; }
+.nge-orph-rlinks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.nge-orph-task--rogue .nge-orph-link { padding: 0; margin: 0; text-align: left; }
 .nge-orph-otherpick .nge-orph-btn.on { border-color: #ffd35a !important; color: #ffe9a6 !important; background: rgba(255, 211, 90, 0.12) !important; }
 .nge-orph-check input[type=checkbox] { accent-color: #4a9eff; vertical-align: -2px; }
 .nge-orph-sub { font-size: 12.5px; color: #93a0b6; }

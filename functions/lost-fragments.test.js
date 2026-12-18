@@ -8,79 +8,7 @@ const ANSWER = { fragmentId: '720575940562452709', group: 'smaller', rootId: '72
   fixed: true, ends: true, pointIn: 'dendrite', pt: [20849, 53747, 1111], nucleusId: '', noNucleus: false, note: 'odd tip', caveAnnotationId: 42 };
 const ME = { id: 'u-1', display_name: 'Test Player' };
 
-/** A tiny Supabase in memory, answering the REST paths the module uses. */
-function fakeDb() {
-  const tables = { ew_lost_fragments: [], ew_lost_fragment_claims: [], ew_lost_fragment_stash: [], muller_glia_cells: [], muller_glia_answers: [], ew_lost_fragment_pool: [], special_badges: [], special_badge_awards: [], notifications: [], community_milestones: [] }; let next = 1;
-  const sb = async (path, init = {}) => {
-    const [table, q = ''] = path.split('?');
-    if (table === 'rpc/lost_fragment_next') {
-      const b = JSON.parse(init.body);
-      const cut = new Date(Date.now() - 14 * 864e5).toISOString();
-      return tables.ew_lost_fragment_pool.filter(p => (b.p_difficulty === 'bk' ? !!p.bk : p.difficulty === b.p_difficulty && !p.bk) && p.rank > (b.p_after || 0) && !p.stale
-        && !tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)
-        && !tables.ew_lost_fragment_claims.some(c => c.fragment_id === p.fragment_id && c.claimed_at > cut && (String(c.user_id) !== String(b.p_user) || c.kept)))
-        .sort((x, y) => x.rank - y.rank).slice(0, b.p_n || 5).map(p => ({ ...p }));
-    }
-    if (table === 'rpc/lost_fragment_counts') {
-      const by = {};
-      for (const p of tables.ew_lost_fragment_pool) { if (p.bk) continue; by[p.difficulty] = by[p.difficulty] || { difficulty: p.difficulty, total: 0, done: 0 }; by[p.difficulty].total++; if (tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)) by[p.difficulty].done++; }
-      const bk = tables.ew_lost_fragment_pool.filter(p => p.bk);
-      if (bk.length) by.bk = { difficulty: 'bk', total: bk.length, done: bk.filter(p => tables.ew_lost_fragments.some(f => f.fragment_id === p.fragment_id)).length };
-      return Object.values(by);
-    }
-    const rows = tables[table];
-    assert.ok(rows, 'unknown table ' + table);
-    const p = new URLSearchParams(q);
-    const match = r => [...p.entries()].every(([k, v]) => {
-      if (['select', 'limit', 'order', 'on_conflict'].includes(k)) return true;
-      if (v === 'is.null') return r[k] == null;
-      if (v === 'is.true') return r[k] === true;
-      if (v === 'is.false') return !r[k];
-      const [op, ...rest] = v.split('.'); const want = decodeURIComponent(rest.join('.'));
-      if (op === 'eq') return String(r[k]) === want;
-      if (op === 'neq') return String(r[k]) !== want;
-      if (op === 'eq' && (want === 'true' || want === 'false')) return String(!!r[k]) === want;
-      if (op === 'gt') return typeof r[k] === 'number' ? r[k] > Number(want) : String(r[k]) > want;
-      if (op === 'in') return want.replace(/^\(|\)$/g, '').split(',').includes(String(r[k]));
-      if (op === 'lte') return String(r[k]) <= want;
-      throw new Error('op ' + op);
-    });
-    if (!init.method) {
-      const hit = rows.filter(match).map(r => ({ ...r }));
-      if (p.get('order') === 'rank.asc') hit.sort((x, y) => x.rank - y.rank);
-      return hit;
-    }
-    if (init.method === 'POST') {
-      const body = JSON.parse(init.body);
-      if (table === 'ew_lost_fragment_stash') {
-        if (rows.some(r => r.root_id === body.root_id)) return [];
-        const r = { created_at: new Date().toISOString(), ...body }; rows.push(r); return [{ ...r }];
-      }
-      if (table === 'muller_glia_cells') {
-        if (rows.some(r => r.sheet_index === body.sheet_index)) return [];
-        const r = { id: next++, ...body }; rows.push(r); return [{ ...r }];
-      }
-      if (table === 'muller_glia_answers') {
-        const i = rows.findIndex(r => r.cell_id === body.cell_id && r.user_id === body.user_id);
-        if (i >= 0) rows[i] = body; else rows.push(body); return [];
-      }
-      if (table === 'special_badge_awards') {
-        for (const b of [].concat(body)) if (!rows.some(r => r.badge_id === b.badge_id && r.user_id === b.user_id)) rows.push({ ...b });
-        return [];
-      }
-      if (table === 'ew_lost_fragment_claims') {
-        if (rows.some(r => r.fragment_id === body.fragment_id)) throw new Error('409 duplicate');
-        const r = { claimed_at: new Date().toISOString(), kept: false, ...body }; rows.push(r); return [{ ...r }];
-      }
-      if (Array.isArray(body)) { const out = body.map(b => ({ id: next++, ...b })); rows.push(...out); return out.map(r => ({ ...r })); }
-      const r = { id: next++, sheet_row: null, ...body }; rows.push(r); return [{ ...r }];
-    }
-    if (init.method === 'PATCH') { const hit = rows.filter(match); hit.forEach(r => Object.assign(r, JSON.parse(init.body))); return hit.map(r => ({ ...r })); }
-    if (init.method === 'DELETE') { const hit = rows.filter(match); tables[table] = rows.filter(r => !hit.includes(r)); return hit; }
-    throw new Error('unexpected ' + init.method);
-  };
-  return { rows: tables.ew_lost_fragments, tables, sb };
-}
+const { fakeDb } = require('./lost-fragments.fakedb');
 function fakeSheets() {
   const calls = [];
   const sheets = async (path, init) => {
@@ -500,4 +428,118 @@ test('B/K second set answers reach their own tab of the shared sheet', async () 
   const out = await syncSheet({ sb, sheets });
   assert.equal(out.wac, 1);
   assert.ok(calls.some(c => c.includes('WAC tiers x Pyr!E3:H3')), calls.join('\n'));
+});
+
+test('B/K third set: its own group, Next goes on from the second set into it, and never back to Easy (Ames 2026-12-14)', async () => {
+  const { tables, sb } = fakeDb();
+  const mk = (id, rank, difficulty, bk) => ({ fragment_id: id, rank, difficulty, cls: 'orphan', split_from: '', sheet_index: '', likely_soma: false,
+    vol_ipl_um3: 100, vol_total_um3: 100, dist_um: 0, anchor: [1, 2, rank], stale: false, bk });
+  tables.ew_lost_fragment_pool.push(mk('720575940500000411', 20001, 'bk2', false), mk('720575940500000421', 30001, 'bk3', false), mk('720575940500000431', 1, 'easy', false));
+  const io = { sb, me: ME, isAdmin: false };
+  const page = await fragmentsAction('fragments.pool', { difficulty: 'bk3' }, io);
+  assert.deepEqual(page.rows.map(r => [r.id, r.bk, r.bkSet]), [['720575940500000421', true, 3]]);
+  assert.deepEqual((await fragmentsAction('fragments.pool', { difficulty: 'bk2' }, io)).rows.map(r => r.id), ['720575940500000411']);
+  tables.ew_lost_fragments.push({ fragment_id: '720575940500000411', user_id: 'u-3' });
+  assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk2'] }, io)).row.id, '720575940500000421');
+  tables.ew_lost_fragments.push({ fragment_id: '720575940500000421', user_id: 'u-3' });
+  assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk'] }, io)).row, null);
+  assert.equal(cleanAnswer({ ...ANSWER, group: 'bk3', bkStraight: 'yes' }).bk_straight, 'yes');
+});
+
+test('B/K holds lapse after 48 hours without a save, other holds after 14 days (Ames 2026-12-15)', async () => {
+  require('./lost-fragments')._resetBkIds();
+  const { tables, sb } = fakeDb();
+  const mk = (id, rank, difficulty, bk) => ({ fragment_id: id, rank, difficulty, cls: 'orphan', split_from: '', sheet_index: '', likely_soma: false,
+    vol_ipl_um3: 100, vol_total_um3: 100, dist_um: 0, anchor: [1, 2, rank], stale: false, bk });
+  tables.ew_lost_fragment_pool.push(mk('720575940500000511', 20001, 'bk2', false), mk('720575940500000512', 20002, 'bk2', false),
+    mk('720575940500000513', 10, 'hard', false), mk('720575940500000514', 1, 'bk', true));
+  const ago = h => new Date(Date.now() - h * 36e5).toISOString();
+  tables.ew_lost_fragment_claims.push(
+    { fragment_id: '720575940500000511', user_id: 'u-7', kept: true, claimed_at: ago(50) },   // B/K, past 48 hours: open
+    { fragment_id: '720575940500000512', user_id: 'u-7', kept: true, claimed_at: ago(30) },   // B/K, saved 30 hours ago: still held
+    { fragment_id: '720575940500000513', user_id: 'u-7', kept: true, claimed_at: ago(50) },   // Hard, 50 hours: still held (14 days)
+    { fragment_id: '720575940500000514', user_id: 'u-7', kept: true, claimed_at: ago(49) });  // first set B/K, past 48 hours: open
+  const io = { sb, me: ME, isAdmin: false };
+  const list = await fragmentsAction('fragments.list', {}, io);
+  assert.deepEqual(list.held.sort(), ['720575940500000512', '720575940500000513']);
+  assert.equal((await fragmentsAction('fragments.next', { difficulties: ['bk2'] }, io)).row.id, '720575940500000511');  // Play hands out the lapsed one
+  assert.deepEqual((await fragmentsAction('fragments.claim', { fragmentId: '720575940500000512' }, io)), { claimed: false, reason: 'held' });
+  assert.deepEqual((await fragmentsAction('fragments.claim', { fragmentId: '720575940500000513' }, io)), { claimed: false, reason: 'held' });
+  assert.equal((await fragmentsAction('fragments.claim', { fragmentId: '720575940500000511' }, io)).claimed, true);
+  const now = tables.ew_lost_fragment_claims.filter(c => c.fragment_id === '720575940500000511');
+  assert.deepEqual(now.map(c => c.user_id), ['u-1']);  // the lapsed hold is gone, the new player has it
+  // The holder's own list no longer counts the lapsed piece as kept.
+  const theirs = await fragmentsAction('fragments.list', {}, { sb, me: { id: 'u-7', display_name: 'Seven' }, isAdmin: false });
+  assert.deepEqual(theirs.myClaims.map(c => c.fragment_id).sort(), ['720575940500000512', '720575940500000513']);
+});
+
+// ── Rogue Nuclei (Ames 2026-12-18) ─────────────────────────────────────────
+test('Rogue Nuclei: the three answers are checked, and only listed nuclei count', () => {
+  const { ROGUE_IDS } = require('./lost-fragments');
+  const list = require('./rogue-nuclei.json');
+  assert.equal(list.length, 100);
+  assert.equal(ROGUE_IDS.size, 97);  // the lab's three examples are not played
+  assert.ok(!ROGUE_IDS.has('720575940562884691'));  // rank 1, the blob example
+  const R = { ...ANSWER, group: 'rogue', fragmentId: '720575940567194554', rootId: '720575940567194554', pointIn: 'soma',
+    rogueNucleus: 'real', rogueLook: 'normal' };
+  const a = cleanAnswer(R);
+  assert.deepEqual([a.rogue_nucleus, a.rogue_type, a.rogue_look, a.group_key], ['real', null, 'normal', 'rogue']);
+  assert.equal(cleanAnswer({ ...R, rogueType: 'Bipolar', rogueLook: 'abnormal', rogueNucleus: 'none' }).rogue_type, 'Bipolar');
+  assert.throws(() => cleanAnswer({ ...R, rogueType: 'Starburst' }), /from the list/);
+  // Other (the sheet's Unknown) carries the player's own words; other types do not.
+  assert.equal(cleanAnswer({ ...R, rogueType: 'Unknown', rogueTypeOther: ' Weird glia ' }).rogue_type_other, 'Weird glia');
+  assert.equal(cleanAnswer({ ...R, rogueType: 'Bipolar', rogueTypeOther: 'x' }).rogue_type_other, null);
+  assert.throws(() => cleanAnswer({ ...R, rogueNucleus: undefined }), /real nucleus/);
+  assert.throws(() => cleanAnswer({ ...R, rogueLook: 'odd' }), /looks normal/);
+  assert.throws(() => cleanAnswer({ ...R, fragmentId: '720575940562884691' }), /not on the Rogue Nuclei list/);
+  assert.throws(() => cleanAnswer({ ...R, fragmentId: '720575940500000999' }), /not on the Rogue Nuclei list/);
+  // Other groups carry no Rogue answers.
+  assert.equal(cleanAnswer({ ...ANSWER, rogueNucleus: 'real', rogueLook: 'normal' }).rogue_nucleus, null);
+  // A Lost Fragments sheet line says it too.
+  assert.match(sheetRow({ ...a, rogue_type: 'Bipolar', note: '', pt: [1, 2, 3] }, 'P')[15], /Rogue Nuclei: Real nucleus, Bipolar, Normal\./);
+});
+
+test('Rogue Nuclei: a Complete fills H to K, N, O, R and S of its row in the lab sheet, nothing else', async () => {
+  const { tables, sb } = fakeDb();
+  tables.ew_lost_fragments.push({ id: 1, fragment_id: '720575940567194554', group_key: 'rogue', root_id: '720575940567194999', player_name: 'Kim',
+    rogue_nucleus: 'none', rogue_type: 'Unknown', rogue_type_other: 'Weird glia', rogue_look: 'abnormal', note: 'looks eaten',
+    pieces: [{ root: '720575940567190001', pt: [4, 5, 6], type: 'Bipolar' }], sheet_dirty: true,
+    updated_at: '2026-12-18T15:00:00Z', submitted_at: '2026-12-18T15:00:00Z', pt: [1, 2, 3], fixed: true, ends: true, point_in: 'soma' });
+  const calls = [];
+  const sheets = async (path, init = {}) => {
+    calls.push([decodeURIComponent(path), init.method || 'GET', init.body ? JSON.parse(init.body) : null]);
+    if (/Sheet1!E1:E400/.test(decodeURIComponent(path))) return { values: [[''], ['Nucleus ID'], ['720575940562884691'], ['720575940558821373'], ['720575940541360179'], ["'720575940567194554"]] };
+    return { updates: { updatedRange: 'Results!A9:P9' } };
+  };
+  const out = await syncSheet({ sb, sheets });
+  assert.equal(out.written, 1);
+  const batch = calls.find(c => /values:batchUpdate/.test(c[0]));
+  assert.ok(batch, 'the nuclei sheet was written');
+  assert.ok(batch[0].startsWith('1D8Wnaaq4ZEwDMy72LUMTFSOMfnRBi7dDTqBkKpRZ-1w/'));
+  assert.deepEqual(batch[2].data.map(d => d.range), ['Sheet1!H6:K6', 'Sheet1!N6:O6', 'Sheet1!Q6:S6']);
+  assert.deepEqual(batch[2].data[0].values[0], ['No nucleus', 'Unknown', 'Not normal', 'Kim']);   // the sheet's own word
+  assert.deepEqual(batch[2].data[1].values[0], ['Complete', '2026-12-18']);
+  assert.equal(batch[2].data[2].values[0][0], '');   // no nucleus: Q stays empty
+  assert.equal(batch[2].data[2].values[0][1], "'720575940567194999");
+  assert.match(batch[2].data[2].values[0][2], /^Type: Weird glia\. looks eaten Also split into 1 more finished cell: 720575940567190001 \(Bipolar\)/);
+  assert.equal(tables.ew_lost_fragments[0].sheet_dirty, false);
+});
+
+test('Rogue Nuclei: when the nuclei sheet refuses, the answer waits for the next run', async () => {
+  const { tables, sb } = fakeDb();
+  tables.ew_lost_fragments.push({ id: 1, fragment_id: '720575940567194554', group_key: 'rogue', root_id: null, player_name: 'Kim',
+    rogue_nucleus: 'real', rogue_type: null, rogue_look: 'normal', note: '', sheet_dirty: true,
+    updated_at: '2026-12-18T15:00:00Z', submitted_at: '2026-12-18T15:00:00Z', pt: [1, 2, 3], fixed: true, ends: true, point_in: 'soma' });
+  const sheets = async (path) => { if (/1D8Wnaaq/.test(path)) throw new Error('403 not shared'); return { updates: { updatedRange: 'Results!A9:P9' } }; };
+  const out = await syncSheet({ sb, sheets });
+  assert.deepEqual([out.written, out.failed], [0, 1]);
+  assert.equal(tables.ew_lost_fragments[0].sheet_dirty, true);
+});
+
+test('Rogue Nuclei: the draft keeps the three answers', () => {
+  const { cleanProgress } = require('./lost-fragments');
+  const d = cleanProgress({ draft: { note: '', rogueNucleus: 'none', rogueType: 'Glia', rogueLook: 'abnormal' } }).draft;
+  assert.deepEqual([d.rogueNucleus, d.rogueType, d.rogueLook], ['none', 'Glia', 'abnormal']);
+  const bad = cleanProgress({ draft: { note: '', rogueNucleus: 'maybe', rogueType: 'Starburst', rogueLook: 'odd' } }).draft;
+  assert.deepEqual([bad.rogueNucleus, bad.rogueType, bad.rogueLook], [undefined, undefined, undefined]);
 });
