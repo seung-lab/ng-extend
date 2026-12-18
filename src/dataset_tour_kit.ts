@@ -10,6 +10,7 @@ import { marked } from 'marked';
 import { Step } from "./store-pyr";
 import { useLayersStore } from "./store";
 import { setStatedColor } from "./widgets/widget_utils";
+import { makeLayer } from 'neuroglancer/layer';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -55,6 +56,20 @@ export interface TourCell {
   /** Buttons under the text that load more cells: every cell of this type,
    *  or the cells around this one. Each lists how many it loads. */
   more?: TourMore[];
+  /** Marks drawn on the cells for this step (an annotation layer each),
+   *  in voxels: points, and arrows as lines from just outside to the spot. */
+  marks?: TourMarks[];
+  /** Show 2D beside 3D, centred here (voxels), for a step about what the EM
+   *  looks like (the Müller glia tour's faint border). Default: 3D only. */
+  slice?: { at: number[]; scale?: number };
+}
+
+export interface TourMarks {
+  /** Layer name, shown in the layer list while the step is up. */
+  name: string;
+  color: string;
+  points?: number[][];
+  lines?: [number[], number[]][];
 }
 
 export interface TourMore {
@@ -200,6 +215,41 @@ export function makeCellTour(spec: CellTourSpec): Step[] {
     } catch (e) {
       console.warn(tag, 'could not show the cell:', e);
     }
+    const one = cells.length === 1 ? cells[0] : null;
+    showMarks(one?.marks ?? []);
+    if (one?.slice) {
+      try {
+        v.layout.restoreState('xy-3d');
+        v.navigationState.position.value = Float32Array.from(one.slice.at);
+        if (one.slice.scale) v.crossSectionScale.value = one.slice.scale;
+      } catch (e) { console.warn(tag, 'could not open 2D:', e); }
+    }
+  }
+
+  /** This step's marks, and nobody else's: a layer per set, gone at the next step. */
+  const MARK_PREFIX = `${spec.name} tour: `;
+  function showMarks(marks: TourMarks[]) {
+    const v = viewer();
+    if (!v?.layerManager) return;
+    for (const ml of [...(v.layerManager.managedLayers ?? [])]) {
+      if (typeof ml?.name === 'string' && ml.name.startsWith(MARK_PREFIX)) {
+        try { v.layerManager.removeManagedLayer(ml); } catch { /* already gone */ }
+      }
+    }
+    let n = 0;
+    for (const m of marks) {
+      try {
+        const annotations = [
+          ...(m.points ?? []).map(point => ({ type: 'point', id: `${spec.name}-m${n++}`, point })),
+          ...(m.lines ?? []).map(([pointA, pointB]) => ({ type: 'line', id: `${spec.name}-m${n++}`, pointA, pointB })),
+        ];
+        const ml = makeLayer(v.layerSpecification, MARK_PREFIX + m.name, {
+          type: 'annotation', source: { url: 'local://annotations' }, annotations,
+          annotationColor: m.color, onTop: true,
+        });
+        v.layerSpecification.add(ml);
+      } catch (e) { console.warn(tag, 'could not draw the marks:', e); }
+    }
   }
 
   /** A card's "show all" button: add a whole group to the view and frame it. */
@@ -299,7 +349,7 @@ export function makeCellTour(spec: CellTourSpec): Step[] {
       position: MIDDLE,
       width: "480px",
       nextLabel: spec.welcome.nextLabel ?? "Meet the cells",
-      onEnter: ensureStage,
+      onEnter: async () => { await ensureStage(); showMarks([]); },
     },
     ...spec.cells.map((c, ci): Step => ({
       title: c.title,

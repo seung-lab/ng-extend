@@ -14,18 +14,18 @@ const results = []; const edits = [];
 const check = (name, ok, extra = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${extra ? ' :: ' + extra : ''}`); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const EXPECT = [
-  ['Proofreading Müller Glia', null],
-  ['Neuron or glia?', ['720575940558181684', '720575940564483684']],
-  ['Not every glia is a Müller cell', ['720575940555351127', '720575940575437636']],
-  ['1. Top to bottom', ['720575940558181684']],
-  ['2. Branches all the way down', ['720575940558181684']],
-  ['3. Only one stalk', ['720575940555351127', '720575940560799910']],
-  ['4. No carpet underneath', ['720575940566778269']],
-  ["The AI's mistakes: neurons", null],
-  ["The AI's mistakes: other Müller cells", ['720575940542676088']],
-  ['Faint borders', ['720575940555351127', '720575940560799910']],
-  ['Splitting two Müller cells', ['720575940542676088']],
-  ['Bag it and tag it', null],
+  ['Proofreading Müller Glia', null, 0],
+  ['Stage 1: Neuron or glia?', ['720575940558181684', '720575940564483684'], 0],
+  ['Stage 1: Not every glia is a Müller cell', ['720575940555351127', '720575940575437636'], 0],
+  ['Stage 2: Two glia in one', ['720575940555351127', '720575940560799910'], 0],
+  ['Stage 2: Spot the second stalk', ['720575940542676088'], 0],
+  ['Stage 2: Faint borders', ['720575940555351127', '720575940560799910'], 1],
+  ['Stage 2: Cut them apart', ['720575940542676088'], 2],
+  ['Going further: a whole Müller cell', ['720575940558181684'], 0],
+  ['Going further: side branches', ['720575940558181684'], 1],
+  ['Going further: no neurons', ['720575940559135872', '720575940565405431'], 0],
+  ['Going further: no carpet', ['720575940566778269'], 0],
+  ['Bag it and tag it', null, 0],
 ];
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
@@ -52,12 +52,15 @@ const EXPECT = [
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:tutorial-start', { detail: { id: 16 } })));
   await wait(4000);
   for (let i = 0; i < EXPECT.length; i++) {
-    const [title, ids] = EXPECT[i];
+    const [title, ids, nMarks] = EXPECT[i];
     if (i > 0) { await next(); await wait(ids ? 25000 : 4000); }
     const b = await box();
     check(`step ${i}: ${title}`, (b?.text || '').includes(title), (b?.text || '').slice(0, 90));
     if (/[—–]/.test(b?.text || '')) check(`step ${i} has no dashes`, false);
     if (ids) { const s = await shown(); check(`step ${i} shows its cells`, JSON.stringify(s) === JSON.stringify([...ids].sort()), s.join(' ')); }
+    const marks = await page.evaluate(() => window.viewer.layerManager.managedLayers.filter(l => /muller-glia tour: /.test(l.name)).map(l => l.name + ':' + (l.layer?.dataSources?.[0]?.loadState?.dataSource?.subsources?.[0]?.subsource?.annotation?.size ?? '?')));
+    check(`step ${i} has ${nMarks} mark layers`, marks.length === nMarks, marks.join(' '));
+    if (title === 'Stage 2: Faint borders') check('faint border opens 2D', await page.evaluate(() => window.viewer.layout.toJSON()) === 'xy-3d', String(await page.evaluate(() => JSON.stringify(window.viewer.layout.toJSON()))));
     await shot(`${String(i).padStart(2, '0')}`);
     // A card's "before" button.
     const more = await page.evaluate(() => { const b = document.querySelector('.introductionStep [data-tour-more-muller-glia]'); if (!b) return null; b.click(); return b.textContent; });

@@ -23,12 +23,7 @@
 import { Step } from "./store-pyr";
 import { makeCellTour, VIEW_SIDE, type TourCell } from "./dataset_tour_kit";
 import imgHero from "./images/glia-tutorial/hero.jpg";
-import imgSideBranches from "./images/glia-tutorial/side-branches.jpg";
-import imgDendrite from "./images/glia-tutorial/dendrite-merged.jpg";
-import imgTwoMuller from "./images/glia-tutorial/two-muller-merged.jpg";
-import imgFaintBorder from "./images/glia-tutorial/faint-border.jpg";
 import imgCarpet from "./images/glia-tutorial/carpet.jpg";
-import imgSplitPoints from "./images/glia-tutorial/split-points.jpg";
 
 export const MULLER_GLIA_TUTORIAL = 16;
 
@@ -69,9 +64,39 @@ const NEURON_BOX = { min: [766.7, 711.1, 34.8], max: [787.3, 735.0, 82.6] };
 const MICROGLIA = '720575940575437636';
 const MICROGLIA_BOX = { min: [454.8, 838.0, 5.2], max: [490.5, 878.5, 28.8] };
 
+
+// ── Marks, computed from the meshes (2026-12-18) ─────────────────────────
+// Side branch tips on CLEAN, the farthest point from the stalk in each band
+// of depth; each arrow runs 6 micrometres in from outside.
+const BRANCH_ARROWS: [number[], number[]][] = [
+  [[51651, 48287, 739], [51313, 48287, 739]],
+  [[49458, 47564, 787], [49796, 47564, 787]],
+  [[51976, 48356, 1067], [51638, 48356, 1067]],
+  [[49622, 47922, 1039], [49959, 47922, 1039]],
+  [[51758, 48626, 1404], [51421, 48626, 1404]],
+  [[49972, 47949, 1503], [50310, 47949, 1503]],
+];
+// Down each stalk of the fused pair: the middle of each cell at seven depths,
+// only where that cell was already part of PAIR_FUSED (PAIR_B gained its top
+// by a later merge), snapped onto its own mesh (PAIR_A red, PAIR_B blue).
+const SPLIT_RED = [[30643, 54374, 298], [30601, 54051, 555], [30262, 53877, 830], [30208, 54045, 1077], [29968, 53973, 1352], [30067, 53974, 1618], [29999, 54106, 1877]];
+const SPLIT_BLUE = [[30071, 54250, 298], [29897, 53768, 564], [29740, 53830, 815], [29673, 53799, 1084], [29561, 53747, 1340], [29722, 53526, 1621], [29761, 54016, 1881]];
+// Where PAIR_A and PAIR_B touch, read from the segmentation itself (agglomerated
+// at 32 nm): the section with the most shared border, two contacts 8 um apart.
+const BORDER_AT = [29860, 53962, 1338];
+const BORDER_DOTS = [[29612, 53806, 1338], [30108, 54118, 1338]];
+
+// A finished glia and a neuron wire cut off it (split 2016560, 2026), as the
+// piece was the moment it came off.
+const WIRED = '720575940559135872';
+const WIRED_BOX = { min: [691.1, 868.6, 14.2], max: [707.4, 893.8, 82.6] };
+const WIRE = '720575940565405431';
+const WIRE_BOX = { min: [548.8, 877.0, 50.2], max: [801.3, 981.5, 63.5] };
+
 const CELLS: TourCell[] = [
+  // ── Stage 1, as in Glia Quest: is it a glia? ─────────────────────────────
   {
-    title: "Neuron or glia?",
+    title: "Stage 1: Neuron or glia?",
     text: `A **neuron** (gold) carries signals, so its branches are smooth wires. A **Müller glia** (green) looks after the neurons around it: one thick stalk, frilly all the way down.
 
 Glia make no synapses, so neither side of a glia's wall has one (a tip from KrzysztofKruk).`,
@@ -82,36 +107,20 @@ Glia make no synapses, so neither side of a glia's wall has one (a tip from Krzy
     view: VIEW_SIDE,
   },
   {
-    title: "Not every glia is a Müller cell",
+    title: "Stage 1: Not every glia is a Müller cell",
     text: `This is a **microglia** (pink): small and bushy, low in the Retina. **Astrocytes** spread out flat, like stars.
 
-Neither belongs on a Müller cell. If one is merged on, cut it off.`,
+A Müller cell stands up through the whole Retina, top to bottom.`,
     ids: [MICROGLIA, PAIR_A], color: '#ff5fb0',
     colors: { [MICROGLIA]: '#ff5fb0', [PAIR_A]: DONE },
     min: [0, 1, 2].map(i => Math.min(MICROGLIA_BOX.min[i], PAIR_A_BOX.min[i])),
     max: [0, 1, 2].map(i => Math.max(MICROGLIA_BOX.max[i], PAIR_A_BOX.max[i])),
     view: VIEW_SIDE,
   },
+  // ── Stage 2, as in Glia Quest: two glia stuck together ───────────────────
   {
-    title: "1. Top to bottom",
-    text: `A whole Müller cell runs the full height of the Retina: its **cell body** near the top, its **feet** spread out at the bottom.
-
-This one is finished. Drag to turn it.`,
-    ids: [CLEAN], color: DONE, ...CLEAN_BOX,
-    view: VIEW_SIDE,
-  },
-  {
-    title: "2. Branches all the way down",
-    text: `The stalk is never bare. Small side branches stick out from it at right angles, top to bottom.
-
-Don't expect them to be perfect. They are too fine for clean borders, so leave them as they are unless they belong to another cell.`,
-    image: imgSideBranches, imageTall: true, imageAlt: "A finished Müller glia in 3D, arrows on its side branches (Nseraf)",
-    ids: [CLEAN], color: DONE, ...CLEAN_BOX,
-    view: VIEW_SIDE,
-  },
-  {
-    title: "3. Only one stalk",
-    text: `Each Müller cell has exactly **one** stalk. A second stalk is another Müller cell. Cut it off.
+    title: "Stage 2: Two glia in one",
+    text: `Each Müller cell has exactly **one** stalk. Two stalks, or two sets of feet, means two cells stuck together.
 
 These two came out of one segment.`,
     ids: [PAIR_A, PAIR_B], color: DONE,
@@ -124,7 +133,67 @@ These two came out of one segment.`,
     }],
   },
   {
-    title: "4. No carpet underneath",
+    title: "Stage 2: Spot the second stalk",
+    text: `This is how the AI gave them to us: one color, two stalks side by side, and two sets of feet. Drag to turn it.`,
+    ids: [PAIR_FUSED], color: BEFORE, ...PAIR_FUSED_BOX,
+    view: VIEW_SIDE,
+  },
+  {
+    title: "Stage 2: Faint borders",
+    text: `In 2D, the border between two Müller cells is usually **very faint**. Green on one side, blue on the other: the yellow dots sit where they touch.
+
+Follow it slice by slice before you cut.`,
+    ids: [PAIR_A, PAIR_B], color: DONE,
+    slice: { at: BORDER_AT, scale: 0.9 },
+    marks: [{ name: 'Border', color: '#ffe066', points: BORDER_DOTS }],
+    colors: { [PAIR_A]: DONE, [PAIR_B]: SECOND },
+    min: PAIR_FUSED_BOX.min, max: PAIR_FUSED_BOX.max,
+    view: VIEW_SIDE,
+  },
+  {
+    title: "Stage 2: Cut them apart",
+    text: `Put **red** points down one stalk and **blue** points down the other, then cut. Still joined? Cut again with points in other places.
+
+That's all Glia Quest asks. The rest of this tutorial is for anyone who wants to go further.`,
+    ids: [PAIR_FUSED], color: BEFORE, ...PAIR_FUSED_BOX,
+    marks: [
+      { name: 'Red points', color: '#ff5c5c', points: SPLIT_RED },
+      { name: 'Blue points', color: '#5c8cff', points: SPLIT_BLUE },
+    ],
+    view: VIEW_SIDE,
+  },
+  // ── Going further: proofreading a whole Müller cell (optional) ───────────
+  {
+    title: "Going further: a whole Müller cell",
+    text: `Proofreading a whole glia is hard, and nobody has to. If you'd like to try, here is Nseraf's checklist.
+
+**Top to bottom:** its **cell body** near the top, its **feet** spread out at the bottom.`,
+    ids: [CLEAN], color: DONE, ...CLEAN_BOX,
+    view: VIEW_SIDE,
+  },
+  {
+    title: "Going further: side branches",
+    text: `The stalk is never bare. Small side branches stick out from it at right angles, top to bottom.
+
+The red arrows point at a few. They are too fine for clean borders, so leave them as they are unless they belong to another cell.`,
+    ids: [CLEAN], color: DONE, ...CLEAN_BOX,
+    marks: [{ name: 'Side branches', color: '#ff5c5c', lines: BRANCH_ARROWS }],
+    view: VIEW_SIDE,
+  },
+  {
+    title: "Going further: no neurons",
+    text: `Pieces of **neurons** get merged in. They look like smooth wires leaving the stalk: a dendrite or an axon. Cut them off.
+
+The gold wire was cut off this green glia.`,
+    ids: [WIRED, WIRE], color: DONE,
+    colors: { [WIRED]: DONE, [WIRE]: '#f5b84a' },
+    // Framed on the glia: the wire runs on off the screen.
+    min: [WIRED_BOX.min[0] - 30, WIRED_BOX.min[1] - 10, WIRED_BOX.min[2]],
+    max: [WIRED_BOX.max[0] + 30, WIRED_BOX.max[1] + 10, WIRED_BOX.max[2]],
+    view: VIEW_SIDE,
+  },
+  {
+    title: "Going further: no carpet",
     text: `At the bottom, the feet often come with a **carpet**: glia endings and the edge of the volume, with no clear borders. Always cut it off.
 
 This finished cell came with extra pieces at its feet. Press the button to see it before.`,
@@ -135,42 +204,6 @@ This finished cell came with extra pieces at its feet. Press the button to see i
       label: "Show it before it was cleaned up",
       ids: [CARPET_BEFORE], color: BEFORE, ...CARPET_BEFORE_BOX,
     }],
-  },
-  {
-    title: "The AI's mistakes: neurons",
-    text: `Pieces of **neurons** get merged in. They look like smooth wires leaving the stalk: a dendrite or an axon. Cut them off.
-
-The green cell here is clean: no wires.`,
-    image: imgDendrite, imageTall: true, imageAlt: "A Müller glia in 3D with two long thin dendrites merged on near its top (Nseraf)",
-    ids: [CLEAN], color: DONE, ...CLEAN_BOX,
-    view: VIEW_SIDE,
-  },
-  {
-    title: "The AI's mistakes: other Müller cells",
-    text: `Neighbors merge too. Look for two feet, or a stalk that splits in two.`,
-    image: imgTwoMuller, imageAlt: "Two Müller glia merged into one segment, two stalks and two sets of feet (Nseraf)",
-    ids: [PAIR_FUSED], color: BEFORE, ...PAIR_FUSED_BOX,
-    view: VIEW_SIDE,
-  },
-  {
-    title: "Faint borders",
-    text: `In 2D, the border between two Müller cells is usually **very faint**. The arrows mark one.
-
-Follow it slice by slice before you cut.`,
-    image: imgFaintBorder, imageAlt: "Two Müller glia in 2D colored as one, arrows along the faint border between them (Nseraf)",
-    ids: [PAIR_A, PAIR_B], color: DONE,
-    colors: { [PAIR_A]: DONE, [PAIR_B]: SECOND },
-    min: PAIR_FUSED_BOX.min, max: PAIR_FUSED_BOX.max,
-    view: VIEW_SIDE,
-  },
-  {
-    title: "Splitting two Müller cells",
-    text: `Put **red** points down one stalk and **blue** points down the other, then cut. If they are still joined, cut again with points in other places.
-
-Cut away bits of neuron or carpet between them first: fewer places for them to touch. Afterwards, merge stray pieces back onto their own cell.`,
-    image: imgSplitPoints, imageTall: true, imageAlt: "Two fused Müller glia in 3D, red points down one stalk and blue down the other (Nseraf)",
-    ids: [PAIR_FUSED], color: BEFORE, ...PAIR_FUSED_BOX,
-    view: VIEW_SIDE,
   },
 ];
 
@@ -207,17 +240,18 @@ export const steps: Step[] = makeCellTour({
     heroWhole: true,
     nextLabel: "Show me",
     paragraphs: [
-      'Müller glia are the Retina\'s support cells. The AI often merges them with neurons, with each other, and with the edge of the volume.',
+      'Müller glia are the Retina\'s support cells. This tutorial follows Glia Quest: first, is it a glia? Then, cut apart two glia stuck together.',
+      'Proofreading a whole glia is optional, and comes last.',
       `This guide is by <strong>Nseraf</strong>, and every cell in it is one he proofread. <a href="${THREAD}" target="_blank" rel="noopener">Read his post</a>.`,
     ],
   },
   finale: {
     title: "Bag it and tag it",
-    text: `Check all four, then mark it complete:
+    text: `Going further? Check all four, then mark it complete:
 
 1. Runs top to bottom
-2. Branches all the way down
-3. Only one stalk
+2. Only one stalk
+3. No neurons
 4. No carpet
 
 It won't look as neat as a neuron, and that's fine. Thank you, Nseraf!`,
