@@ -52,8 +52,16 @@ export type SecureAction =
   | 'hunt.notes' | 'hunt.test' | 'hunt.test_drop' | 'hunt.drop' | 'hunt.start' | 'hunt.duplicate'
   | 'match.check' | 'match.review' | 'match.hint' | 'match.event' | 'match.mine' | 'match.notes' | 'match.gradeRequest';
 
+/** Writes this page must not send yet: each returns why, or null (Rogue
+ *  Nuclei on a test site before its server code is deployed, util/rogue_nuclei.ts). */
+export const writeGuards: ((action: string, args: Record<string, any>) => string | null)[] = [];
+
 /** Returns the row (or result) the function wrote; throws with a readable message. */
 export async function secureWrite<T = any>(action: SecureAction, args: Record<string, any> = {}): Promise<T> {
+  for (const g of writeGuards) {
+    const why = g(action, args);
+    if (why) throw Object.assign(new Error(why), { status: 409, preview: true });
+  }
   const token = caveToken();
   if (!token) throw new Error('Sign in to EyeWire II first.');
   const res = await fetch(action.startsWith('test.') ? TEST_ENDPOINT : action.startsWith('reply.') ? REPLY_ENDPOINT : action.startsWith('access.') ? ACCESS_ENDPOINT : (action.startsWith('hunt.') || action.startsWith('build.')) ? HUNT_ENDPOINT : action.startsWith('match.') ? MATCH_ENDPOINT : ENDPOINT, {

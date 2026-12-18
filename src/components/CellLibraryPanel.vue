@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import QuestInstructions from './QuestInstructions.vue';
-import { fragmentFocus, setFragmentFocus, BK_TITLE, type FragmentFocus } from '../util/fragment_focus';
+import { fragmentFocus, setFragmentFocus, BK_TITLE, ROGUE_TITLE, type FragmentFocus } from '../util/fragment_focus';
+import { rogueHere } from '../util/rogue_nuclei';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
 import { inProgress, activityVersion } from '../util/cell_activity';
@@ -2671,6 +2672,10 @@ watch(() => orphansHere.value && filter.value === 'mine', on => { if (on) void r
 // Off Retina (or the live game) there is no Lost Fragments tab to stay on.
 watch(orphansHere, here => { if (!here && filter.value === 'orphans') filter.value = 'mine'; });
 const orphanTitle = orphanName().title;
+/** Rogue Nuclei (Ames 2026-12-18): its own tab, on test sites until its server code is deployed. */
+const rogueTabHere = computed(() => orphansHere.value && rogueHere());
+watch(rogueTabHere, here => { if (!here && fragmentFocus.group === 'rogue') setFragmentFocus(''); }, { immediate: true });
+const focusName = () => (fragmentFocus.group === 'bk' ? BK_TITLE : fragmentFocus.group === 'rogue' ? ROGUE_TITLE : '');
 /** Lost Fragments or B/K Dendrites in front (util/fragment_focus.ts). */
 function openFragmentsTab(g: FragmentFocus) { setFragmentFocus(g); filter.value = 'orphans'; }
 /** The lab's fragments still to do (toknow #610: it showed the first sample
@@ -3711,7 +3716,7 @@ const playBar = computed<{ label: string; hint: string; go: () => void } | null>
     return { label: 'Play ' + (questPicked.key === QUEST_V2 ? 'Cilia Quest 2' : 'Cilia Quest'), hint: 'Opens a quest cell for you. After each Submit, the next one.', go: () => { void startPlay('quests'); } };
   }
   if (f === 'orphans' && orphansHere.value) {
-    return { label: 'Play ' + (fragmentFocus.group === 'bk' ? BK_TITLE : 'Lost Fragments'), hint: 'Back to your fragment, or on to the next. After each Complete, the next one.', go: () => { void startPlay('fragments'); } };
+    return { label: 'Play ' + (focusName() || 'Lost Fragments'), hint: 'Back to your fragment, or on to the next. After each Complete, the next one.', go: () => { void startPlay('fragments'); } };
   }
   return { label: 'Play', hint: 'Choose what to play. Nothing starts until you pick.', go: () => choosePlay() };
 });
@@ -3920,7 +3925,7 @@ const slimMinWidth = computed(() => SLIM_MIN_WIDTH + (play.on ? 60 : 0));
 /** The tab you are on, by the name its button shows: the folded header. */
 const currentTabName = computed(() => {
   const f = filter.value;
-  if (f === 'orphans') return fragmentFocus.group === 'bk' ? BK_TITLE : orphanTitle;
+  if (f === 'orphans') return focusName() || orphanTitle;
   if (f === 'available') return availableLabel.value;
   if (f === 'hunt') return 'Hunt';
   if (f === 'giants') return 'Super Quests';
@@ -4151,7 +4156,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                       title="One example cell of each retinal type, to turn in 3D, alone or all together">
                 Meet the cells <b>{{ CAST.length }}</b>
               </button>
-              <button v-if="orphansHere" :class="{ active: filter === 'orphans' && fragmentFocus.group !== 'bk', 'nge-cl-orphans-tab': true }" @click="openFragmentsTab('')"
+              <button v-if="orphansHere" :class="{ active: filter === 'orphans' && !fragmentFocus.group, 'nge-cl-orphans-tab': true }" @click="openFragmentsTab('')"
                       title="Lost Fragments: pieces of the retina nobody has traced yet. Tidy one up and record what it is (test site preview)">
                 {{ orphanTitle }} <b v-if="orphanCount" title="Still to do">{{ orphanCount }}</b>
               </button>
@@ -4159,6 +4164,11 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
               <button v-if="orphansHere" :class="{ active: filter === 'orphans' && fragmentFocus.group === 'bk', 'nge-cl-orphans-tab': true, 'nge-cl-bk-tab': true }" @click="openFragmentsTab('bk')"
                       title="B/K Dendrites: Lost Fragments a researcher picked because they may be pieces of giant amacrine cells">
                 {{ BK_TITLE }} <b v-if="fragmentFocus.bkOpen" title="Still to do">{{ fragmentFocus.bkOpen }}</b>
+              </button>
+              <!-- Rogue Nuclei (Ames 2026-12-18): its own tab, the Lost Fragments tab with the nuclei in front. -->
+              <button v-if="rogueTabHere" :class="{ active: filter === 'orphans' && fragmentFocus.group === 'rogue', 'nge-cl-orphans-tab': true, 'nge-cl-bk-tab': true, 'nge-cl-rogue-tab': true }" @click="openFragmentsTab('rogue')"
+                      title="Rogue Nuclei: nuclei with no cell attached. Find each one's cell and tell the lab what it is (test site preview)">
+                {{ ROGUE_TITLE }} <b v-if="fragmentFocus.rogueOpen" title="Still to do">{{ fragmentFocus.rogueOpen }}</b>
               </button>
               <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->
               <button v-if="castHere && raceShown" class="nge-cl-race-tab" @click="openRace"

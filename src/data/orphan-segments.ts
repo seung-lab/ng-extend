@@ -24,6 +24,8 @@ export interface OrphanSeg {
   /** Which B/K set (1 or 2) and, in set 2, the collaborator's tier (high, med, low). */
   bkSet?: number; tier?: string;
   splitFrom?: string; sheetIndex?: string; soma?: boolean; distUm?: number;
+  /** A Rogue Nucleus (Ames 2026-12-18): the lab's nucleus with no cell; um3 is the nucleus's volume. */
+  rogue?: boolean;
 }
 /** How many untracked segments the lab counted in each flag (all sizes). */
 export const ORPHAN_POOL = { n: 8929, s: 2761, sg: 1736, g: 21 } as const;

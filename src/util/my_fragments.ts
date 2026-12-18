@@ -26,6 +26,8 @@ export interface FragmentDraft {
   nucId?: string; noNucleus?: boolean;
   /** B/K Dendrites: "Does it look like a long, straight dendrite?" */
   bkStraight?: BkStraight;
+  /** Rogue Nuclei: a real nucleus or not, the INL type, normal or not (util/rogue_nuclei.ts). */
+  rogueNucleus?: 'real' | 'none'; rogueType?: string; rogueLook?: 'normal' | 'abnormal';
 }
 export type BkStraight = '' | 'yes' | 'no' | 'unsure';
 export interface FragmentPiece { root: string; pt: [number, number, number]; cellType: string; cellTypeCustom: string }

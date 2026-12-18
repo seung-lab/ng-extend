@@ -63,7 +63,7 @@ const TESTERS = new Set(['5bb0310a-b42d-4d13-937f-eab620794949']);  // Jan Lause
 /** Open to every signed in player (Ames 2026-11-20: "let's get the Lost
  *  Fragments deployed!"). Play still asks for edit access on Retina. */
 const OPEN = true;
-const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrites', bk2: 'B/K Dendrites, second set', bk3: 'B/K Dendrites, third set', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
+const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrites', bk2: 'B/K Dendrites, second set', bk3: 'B/K Dendrites, third set', rogue: 'Rogue Nuclei', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
 /** The lab's hand-out list (Ames 2026-11-21: "This replaces the old list"),
  *  in ew_lost_fragment_pool (scripts/lost-fragments-import.py): played from
  *  the centre of the volume outward ("You want to work from the center of the
@@ -91,6 +91,24 @@ const POOL_GROUPS = [...DIFFICULTIES, BK, BK2, BK3];
  *  (Ames 2026-12-10, names "B": Walk the Line, Whack a WAC). */
 const SET_AWARDS = { [BK]: 'bk-walk-the-line', [BK2]: 'bk-whack-a-wac', [BK3]: 'bk-third-set' };
 const AMES = '146a3fec-ee5c-46f9-b1ac-b1ea57501f81';
+/** Rogue Nuclei (Ames 2026-12-18): the lab's 100 nuclei in the inner nuclear
+ *  layer with no cell attached, from the sheet "Pyr Christmas INL nuclei"
+ *  (rogue-nuclei.json, made by scripts/make-rogue-nuclei.py). The player starts
+ *  at the nucleus, proofreads its cell, and says whether there is a real
+ *  nucleus, the cell's INL type if they can tell, and whether the cell looks
+ *  normal. A distinct cell fused onto it is cut off and added as one of the
+ *  fragment's other finished cells (pieces), as in Lost Fragments. The list
+ *  lives in the game, not in ew_lost_fragment_pool: the first three rows are
+ *  the lab's own examples and are never played. */
+const ROGUE = 'rogue';
+const ROGUE_LIST = require('./rogue-nuclei.json');
+const ROGUE_IDS = new Set(ROGUE_LIST.filter(r => !r.example).map(r => String(r.id)));
+const ROGUE_SHEET_ID = '1D8Wnaaq4ZEwDMy72LUMTFSOMfnRBi7dDTqBkKpRZ-1w';
+const ROGUE_TAB = 'Sheet1';
+/** The sheet's own dropdowns (H, I, J), character for character. */
+const ROGUE_NUCLEUS = { real: 'Real nucleus', none: 'No nucleus' };
+const ROGUE_LOOK = { normal: 'Normal', abnormal: 'Not normal' };
+const ROGUE_TYPES = ['Amacrine', 'dRGC', 'Bipolar', 'Muller', 'Vessel-related', 'Unknown', 'Glia', 'Horizontal', 'SAC'];
 /** The player's answer to "Does it look like a long, straight dendrite?" */
 const BK_STRAIGHT = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
 const POOL_COLS = 'fragment_id,rank,difficulty,cls,split_from,sheet_index,likely_soma,vol_ipl_um3,vol_total_um3,dist_um,anchor,bk,bk_tier';
@@ -260,9 +278,18 @@ function cleanAnswer(a) {
   const otherStatus = otherRoot && OTHER[a.otherStatus] ? a.otherStatus : null;
   const pieces = cleanPieces(a.pieces, [fragmentId, rootId, otherRoot]);
   const bkStraight = BK_STRAIGHT[a.bkStraight] ? a.bkStraight : null;
+  let rogue = { rogue_nucleus: null, rogue_type: null, rogue_look: null };
+  if (a.group === ROGUE) {
+    if (!ROGUE_IDS.has(fragmentId)) throw bad('That nucleus is not on the Rogue Nuclei list.');
+    if (!ROGUE_NUCLEUS[a.rogueNucleus]) throw bad('Say whether there is a real nucleus.');
+    if (!ROGUE_LOOK[a.rogueLook]) throw bad('Say whether the cell looks normal.');
+    const t = a.rogueType == null || a.rogueType === '' ? null : String(a.rogueType);
+    if (t !== null && !ROGUE_TYPES.includes(t)) throw bad('Pick a cell type from the list, or leave it empty.');
+    rogue = { rogue_nucleus: a.rogueNucleus, rogue_type: t, rogue_look: a.rogueLook };
+  }
   return { fragment_id: fragmentId, group_key: a.group, root_id: rootId, lab_flag: labFlag, lab_um3: labUm3,
     fixed: true, ends: true, point_in: a.pointIn, pt, nucleus_id: nucleusId, no_nucleus: noNucleus, note, cave_annotation_id: cave,
-    other_root: otherStatus ? otherRoot : null, other_status: otherStatus, pieces: pieces.length ? pieces : null, bk_straight: bkStraight };
+    other_root: otherStatus ? otherRoot : null, other_status: otherStatus, pieces: pieces.length ? pieces : null, bk_straight: bkStraight, ...rogue };
 }
 /** Other finished cells the fragment split into (Nseraf, report 614): each
  *  its own root, point and cell type. They count as the one fragment. */
@@ -336,11 +363,14 @@ function cleanProgress(a) {
     if (/^\d{1,20}$/.test(nuc)) out.draft.nucId = nuc;
     if (d.noNucleus === true) out.draft.noNucleus = true;
     if (BK_STRAIGHT[d.bkStraight]) out.draft.bkStraight = d.bkStraight;
+    if (ROGUE_NUCLEUS[d.rogueNucleus]) out.draft.rogueNucleus = d.rogueNucleus;
+    if (ROGUE_TYPES.includes(d.rogueType)) out.draft.rogueType = d.rogueType;
+    if (ROGUE_LOOK[d.rogueLook]) out.draft.rogueLook = d.rogueLook;
     out.draft_at = new Date().toISOString();
   }
   return out;
 }
-const draftHasWork = d => !!(d && (d.fixed || d.ends || d.point || d.note.trim() || d.cellType || d.cellTypeCustom.trim() || d.nucId || d.noNucleus || (d.pieces && d.pieces.length)));
+const draftHasWork = d => !!(d && (d.fixed || d.ends || d.point || d.note.trim() || d.cellType || d.cellTypeCustom.trim() || d.nucId || d.noNucleus || (d.pieces && d.pieces.length) || d.rogueType || d.rogueLook === 'abnormal' || d.rogueNucleus === 'none'));
 
 // ── Merges, cuts and volume, read with the player's own CAVE sign in ────────
 async function cg(token, path, init = {}) {
@@ -396,7 +426,11 @@ function sheetRow(row, playerName) {
     row.nucleus_id ? "'" + row.nucleus_id : '', yes(row.no_nucleus),
     [row.kind === 'glia' ? (row.glia_fused === 'several' ? `Glia: several cells fused together${row.glia_count ? `, about ${row.glia_count}` : ''}${row.glia_trunk ? ', the point is in one of the trunks' : ''}.` : row.glia_trunk ? 'Glia: one cell, the point is in its main trunk.' : 'Glia: one cell.') : '',
       row.note, row.other_root && OTHER[row.other_status] ? `Part belonged to cell ${row.other_root}, ${OTHER[row.other_status]}.` : '',
-      piecesNote(row.pieces), row.bk_straight && BK_STRAIGHT[row.bk_straight] ? `B/K: looks like a long, straight dendrite: ${BK_STRAIGHT[row.bk_straight]}.` : ''].filter(Boolean).join(' ')];
+      piecesNote(row.pieces), rogueNote(row), row.bk_straight && BK_STRAIGHT[row.bk_straight] ? `B/K: looks like a long, straight dendrite: ${BK_STRAIGHT[row.bk_straight]}.` : ''].filter(Boolean).join(' ')];
+}
+function rogueNote(row) {
+  if (!ROGUE_NUCLEUS[row.rogue_nucleus]) return '';
+  return `Rogue Nuclei: ${ROGUE_NUCLEUS[row.rogue_nucleus]}, ${row.rogue_type || 'type not given'}, ${ROGUE_LOOK[row.rogue_look] || ''}.`;
 }
 function piecesNote(list) {
   if (!Array.isArray(list) || !list.length) return '';
@@ -428,7 +462,7 @@ async function fragmentsAction(action, args, io) {
   const playerName = String(me.display_name || me.username || 'Player').slice(0, 80);
 
   if (action === 'fragments.list') {
-    const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points,bk_straight&limit=2000`);
+    const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points,bk_straight,rogue_nucleus,rogue_type,rogue_look&limit=2000`);
     const all = await sb('ew_lost_fragments?select=fragment_id&limit=20000');
     const others = [...new Set(all.map(r => r.fragment_id))].filter(id => !mine.some(m => m.fragment_id === id));
     const claims = holding(await sb(`ew_lost_fragment_claims?claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,user_id,kept,claimed_at&order=claimed_at.desc&limit=20000`), await bkPieceIds(sb));
@@ -739,12 +773,51 @@ async function writeTiersSheet(sheets, cache, row) {
   return at.length;
 }
 
+// ── The Rogue Nuclei sheet (Ames 2026-12-18: answers go back to the sheet,
+// as the Cilia Quest's do). One row per nucleus, found by its Nucleus ID in
+// column E. A Complete fills H Is Starting position a real Nucleus?, I
+// Celltype Guess, J Cell looking abnormal?, K Proofreader 1, N Status, O Date
+// Completed, Q Proofread NucID (the nucleus, when it is a real one: Retina
+// keeps each nucleus as its own segment), R Proofread SegID (the cell around
+// it) and S Proofreading Notes. L, M and P, and every lab column after S, are
+// never touched.
+function rogueCells(row) {
+  const day = String(row.updated_at || row.submitted_at || new Date().toISOString()).slice(0, 10);
+  const notes = [row.note, piecesNote(row.pieces)].filter(Boolean).join(' ');
+  return {
+    hk: [ROGUE_NUCLEUS[row.rogue_nucleus] || '', row.rogue_type || '', ROGUE_LOOK[row.rogue_look] || '', row.player_name || 'Player'],
+    no: ['Complete', day],
+    qs: [row.rogue_nucleus === 'real' ? "'" + row.fragment_id : '', row.root_id ? "'" + row.root_id : "'" + row.fragment_id, notes],
+  };
+}
+async function rogueRowsFor(sheets, cache, fragmentId) {
+  if (!cache.e) {
+    const r = await sheets(`${ROGUE_SHEET_ID}/values/${encodeURIComponent(`${ROGUE_TAB}!E1:E400`)}`);
+    cache.e = ((r && r.values) || []).map(v => String((v && v[0]) || '').replace(/^'/, '').trim());
+  }
+  const out = [];
+  cache.e.forEach((id, i) => { if (id === String(fragmentId)) out.push(i + 1); });
+  return out;
+}
+async function writeRogueSheet(sheets, cache, row) {
+  const at = await rogueRowsFor(sheets, cache, row.fragment_id);
+  const c = rogueCells(row);
+  for (const n of at) {
+    await sheets(`${ROGUE_SHEET_ID}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: [
+      { range: `${ROGUE_TAB}!H${n}:K${n}`, values: [c.hk] },
+      { range: `${ROGUE_TAB}!N${n}:O${n}`, values: [c.no] },
+      { range: `${ROGUE_TAB}!Q${n}:S${n}`, values: [c.qs] },
+    ] }) });
+  }
+  return at.length;
+}
+
 async function syncSheet({ sb, sheets }) {
   const rows = await sb('ew_lost_fragments?sheet_dirty=eq.true&select=*&order=submitted_at.asc&limit=200');
   let written = 0, failed = 0, wac = 0;
   const bk = rows.length ? new Set((await sb('ew_lost_fragment_pool?bk=is.true&select=fragment_id&limit=2000').catch(() => [])).map(p => p.fragment_id)) : new Set();
   const bk2 = rows.length ? new Set((await sb(`ew_lost_fragment_pool?difficulty=in.(${BK2},${BK3})&select=fragment_id&limit=5000`).catch(() => [])).map(p => p.fragment_id)) : new Set();
-  const cache = {}, tierCache = {};
+  const cache = {}, tierCache = {}, rogueCache = {};
   for (const row of rows) {
     try {
       if (bk.has(row.fragment_id) || row.group_key === BK) {
@@ -753,6 +826,9 @@ async function syncSheet({ sb, sheets }) {
       if (bk2.has(row.fragment_id) || row.group_key === BK2 || row.group_key === BK3) {
         try { wac += await writeTiersSheet(sheets, tierCache, row); } catch (e) { console.warn('[fragments] B/K tiers sheet:', e && e.message); }
       }
+      // A Rogue Nucleus goes to the lab's nuclei sheet; if that write fails the
+      // answer stays waiting, so the sheet is never left behind.
+      if (row.group_key === ROGUE || ROGUE_IDS.has(String(row.fragment_id))) wac += await writeRogueSheet(sheets, rogueCache, row);
       const at = await writeSheet(sheets, row, row.player_name || 'Player');
       if (at && at !== row.sheet_row) await sb(`ew_lost_fragments?id=eq.${row.id}`, { method: 'PATCH', body: JSON.stringify({ sheet_row: at }) });
       await sb(`ew_lost_fragments?id=eq.${row.id}&updated_at=${eq(row.updated_at)}`, { method: 'PATCH', body: JSON.stringify({ sheet_dirty: false }) });
@@ -765,4 +841,4 @@ async function syncSheet({ sb, sheets }) {
   return { waiting: rows.length, written, failed, wac };
 }
 
-module.exports = { wacCells, poolRow, awardSetIfDone, celebrateSet, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, BK_CLAIM_HOURS, OTHER, KEEP_LIMIT, _resetBkIds: () => { bkIdCache = null; } };
+module.exports = { rogueCells, writeRogueSheet, ROGUE_IDS, ROGUE_TYPES, wacCells, poolRow, awardSetIfDone, celebrateSet, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, BK_CLAIM_HOURS, OTHER, KEEP_LIMIT, _resetBkIds: () => { bkIdCache = null; } };
