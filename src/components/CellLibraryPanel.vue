@@ -4176,7 +4176,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
               </button>
               <!-- Glia Quest (Ames 2026-12-18): the lab's December glia, sorted, a point in each trunk. -->
               <button v-if="gliaCensusTabHere" :class="{ active: filter === 'orphans' && fragmentFocus.group === 'gliadec', 'nge-cl-orphans-tab': true, 'nge-cl-bk-tab': true, 'nge-cl-gliadec-tab': true }" @click="openFragmentsTab('gliadec')"
-                      title="Glia Quest: one glia, several, or not a glia? Put a point in each trunk (test site preview)">
+                      title="Glia Quest, Stage 1: is it a glia, yes or no?">
                 {{ GLIA_CENSUS_TAB_TITLE }} <b v-if="fragmentFocus.gliaOpen" title="Still to do">{{ fragmentFocus.gliaOpen.toLocaleString('en-US') }}</b>
               </button>
               <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->

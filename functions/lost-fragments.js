@@ -112,11 +112,10 @@ const ROGUE_TYPES = ['Amacrine', 'dRGC', 'Bipolar', 'Muller', 'Vessel-related', 
 /** Glia Quest (Ames 2026-12-18: "Glia are ready!"): the lab's 1,833 December
  *  glia candidates, "Glia Dec 2026 Handover" (glia-dec.json, made by
  *  scripts/make-glia-dec.py), copied to the Google Sheet "Pyr Glia Dec 2026".
- *  The lab's task (A): sort each segment, one glia, several glia fused, or not
- *  a glia, and put a point in the trunk of EACH glia (Ames: "A point in each
- *  trunk"). Not a glia: the player picks the cell type and is done (Ames:
- *  "Pick a type, done"); it is proofread later (the lab's task B). A glia
- *  answer also goes into the Glia Quest's first stage, as fragments.glia does.
+ *  Stage 1 is one question, is it a glia, yes or no (Ames: "we are looking for
+ *  just saying, is it Glia, yes or no? Do not proofread yet"). A point in each
+ *  trunk, or the cell type when it is not a glia, are optional. Stage 2 is
+ *  proofreading (the lab's task B). A glia answer also goes into the Glia Quest's first stage, as fragments.glia does.
  *  The list lives in the game, not in ew_lost_fragment_pool. */
 const GLIA_DEC = 'gliadec';
 const GLIA_DEC_LIST = require('./glia-dec.json');   // [rank, sheet row, segment ID]
@@ -125,7 +124,7 @@ const GLIA_DEC_SHEET_ID = '17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4';
 const GLIA_DEC_TAB = 'Sheet1';
 const GLIA_TRUNK_MAX = 50;
 /** Column J, Glia merge status (free text in the lab's sheet). */
-const GLIA_DEC_SORT = { one: 'One glia', several: 'Several glia merged', none: 'Not a glia' };
+const GLIA_DEC_SORT = { yes: 'Glia', several: 'Several glia merged', no: 'Not a glia' };
 /** The player's answer to "Does it look like a long, straight dendrite?" */
 const BK_STRAIGHT = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
 const POOL_COLS = 'fragment_id,rank,difficulty,cls,split_from,sheet_index,likely_soma,vol_ipl_um3,vol_total_um3,dist_um,anchor,bk,bk_tier';
@@ -285,7 +284,7 @@ async function gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from =
     if (!cell) {
       const made = await sb('muller_glia_cells?on_conflict=sheet_index', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
         body: JSON.stringify({ sheet_index: `LF-${fragmentId}`, segment_id: rootId, soma_coords: pt.join(','), stage: 1,
-          guess: fused === 'several' ? `${from}: several cells fused` : `${from}: one glia` }) });
+          guess: fused === 'several' ? `${from}: several cells fused` : fused === 'one' ? `${from}: one glia` : `${from}: glia` }) });
       cell = (made && made[0]) || (await sb(`muller_glia_cells?sheet_index=${eq(`LF-${fragmentId}`)}&select=id&limit=1`))[0];
     }
     if (!cell) return false;
@@ -672,14 +671,15 @@ async function fragmentsAction(action, args, io) {
     return { stashed: true };
   }
 
-  // Glia Quest: one glia, several fused (a point in each trunk), or not a
-  // glia (its cell type). Saved as a finished fragment; a glia is a Quest.
+  // Glia Quest Stage 1: is it a glia, yes or no; trunk points and, for a no,
+  // the cell type are optional. Saved as a finished fragment; a glia is a Quest.
   if (action === 'fragments.sortGlia') {
     const fragmentId = String(args && args.fragmentId || '');
     if (!ID.test(fragmentId)) throw bad('Not a fragment ID.');
     if (!GLIA_DEC_ROW.has(fragmentId)) throw bad('That segment is not on the Glia Quest list.');
-    const sort = GLIA_DEC_SORT[args.sort] ? args.sort : null;
-    if (!sort) throw bad('Is it one glia, several glia fused together, or not a glia?');
+    // Stage 1 is yes or no (Ames 2026-12-18); trunks and the type are extra.
+    const sort = args.sort === 'yes' || args.sort === 'no' ? args.sort : null;
+    if (!sort) throw bad('Is it a glia, yes or no?');
     const rootId = args.rootId && ID.test(String(args.rootId)) ? String(args.rootId) : fragmentId;
     const raw = Array.isArray(args.trunks) ? args.trunks : [];
     if (raw.length > GLIA_TRUNK_MAX) throw bad(`${GLIA_TRUNK_MAX} trunks at most. Say the rest in a note.`);
@@ -690,30 +690,30 @@ async function fragmentsAction(action, args, io) {
       if (!trunks.some(o => o[0] === q[0] && o[1] === q[1] && o[2] === q[2])) trunks.push(q);
     }
     let type = null, typeOther = null;
-    if (sort === 'one' && trunks.length !== 1) throw bad('One glia: put one point in its trunk.');
-    if (sort === 'several' && trunks.length < 2) throw bad('Several glia: put a point in the trunk of each one, two at least.');
-    if (sort === 'none') {
-      type = String(args.type || '');
-      if (!ROGUE_TYPES.includes(type)) throw bad('Pick what kind of cell it is.');
+    if (sort === 'no') {
+      type = args.type == null || args.type === '' ? null : String(args.type);
+      if (type !== null && !ROGUE_TYPES.includes(type)) throw bad('Pick a cell type from the list, or leave it empty.');
       typeOther = type === 'Unknown' ? String(args.typeOther || '').trim().slice(0, 120) || null : null;
     }
     const p = args.pt;
-    const pt = sort === 'none' ? (okPt(p) ? p.map(n => Math.round(n)) : null) : trunks[0];
+    const pt = (sort === 'yes' && trunks[0]) || (okPt(p) ? p.map(n => Math.round(n)) : null);
     if (!pt) throw bad('No place for this segment.');
     const note = String(args.note || '').trim().slice(0, 2000);
     const had = (await sb(`ew_lost_fragments?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}&select=id&limit=1`))[0];
     const now = new Date().toISOString();
-    const glia = sort !== 'none';
+    const glia = sort === 'yes';
+    // Two trunks or more is several glia in one; fewer says nothing either way.
+    const fused = glia && trunks.length > 1 ? 'several' : null;
     const fields = { fragment_id: fragmentId, group_key: GLIA_DEC, root_id: rootId, lab_flag: '',
       lab_um3: Number.isFinite(Number(args.labUm3)) ? Math.round(Number(args.labUm3) * 100) / 100 : null,
       fixed: false, ends: false, point_in: glia ? 'glia' : 'soma', pt, nucleus_id: '', no_nucleus: false, note,
-      kind: glia ? 'glia' : 'not_glia', glia_fused: glia ? sort : null, glia_count: glia ? trunks.length : null, glia_trunk: glia,
-      glia_trunks: glia ? trunks : null, glia_type: type, glia_type_other: typeOther, points: null, points_detail: null,
+      kind: glia ? 'glia' : 'not_glia', glia_fused: fused, glia_count: glia && trunks.length ? trunks.length : null, glia_trunk: glia && trunks.length > 0,
+      glia_trunks: glia && trunks.length ? trunks : null, glia_type: type, glia_type_other: typeOther, points: null, points_detail: null,
       updated_at: now, player_name: playerName, sheet_dirty: true };
     if (had) await sb(`ew_lost_fragments?id=eq.${had.id}`, { method: 'PATCH', body: JSON.stringify(fields) });
     else await sb('ew_lost_fragments', { method: 'POST', body: JSON.stringify({ user_id: me.id, ...fields, submitted_at: now }) });
     await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}`, { method: 'DELETE' }).catch(() => undefined);
-    const quest = glia ? await gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused: sort, now, from: 'Glia Quest' }) : false;
+    const quest = glia ? await gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from: 'Glia Quest' }) : false;
     return { saved: true, first: !had, quest };
   }
 
@@ -909,7 +909,7 @@ const ptText = p => `(${p.join(', ')})`;
 function gliaDecCells(row) {
   const day = String(row.updated_at || row.submitted_at || new Date().toISOString()).slice(0, 10);
   const glia = row.kind !== 'not_glia';
-  const sort = glia ? row.glia_fused : 'none';
+  const sort = !glia ? 'no' : row.glia_fused === 'several' ? 'several' : 'yes';
   const trunks = Array.isArray(row.glia_trunks) ? row.glia_trunks : [];
   const notes = [
     glia && trunks.length ? `${trunks.length === 1 ? 'Trunk point' : 'Trunk points'}: ${trunks.map(ptText).join('; ')}.` : '',

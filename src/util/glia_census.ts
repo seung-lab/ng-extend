@@ -6,9 +6,9 @@
  * (1 is nearest the center of the volume).
  *
  * The lab's task (A), with Ames's choices of 2026-12-18:
- *   One glia, several glia fused, or not a glia.
- *   A glia: a point in the trunk of EACH glia ("A point in each trunk").
- *   Not a glia: pick what kind of cell it is, done ("Pick a type, done").
+ *   Is it a glia, yes or no: that alone can be sent.
+ *   A glia: a point in the trunk of each one, optional.
+ *   Not a glia: what kind of cell it is, optional.
  * No proofreading here (the lab's task B comes later). A glia answer also goes
  * into the Glia Quest's first stage, as the "It's a glia" box does. The answers
  * go to the Google Sheet "Pyr Glia Dec 2026" (functions/lost-fragments.js
@@ -42,24 +42,25 @@ writeGuards.push((action, args) => {
   return ids.some(id => GLIA_CENSUS_IDS.has(id)) ? GLIA_CENSUS_PREVIEW_NOTE : null;
 });
 
-export type GliaSort = '' | 'one' | 'several' | 'none';
+/** Stage 1 is one question, is it a glia (Ames 2026-12-18: "we are looking for
+ *  just saying, is it Glia, yes or no? Do not proofread yet"). The trunks and
+ *  the cell type are extra, for those who can tell. */
+export type GliaSort = '' | 'yes' | 'no';
 export const GLIA_SORTS: { key: Exclude<GliaSort, ''>; label: string }[] = [
-  { key: 'one', label: 'One glia' },
-  { key: 'several', label: 'Several glia' },
-  { key: 'none', label: 'Not a glia' },
+  { key: 'yes', label: 'Yes, glia' },
+  { key: 'no', label: 'No' },
 ];
 
-/** The how to's first lines (Ames 2026-12-18: "the first step is tagging that
- *  something is glia. Once you mark it as glia, then it will be sent to players
- *  as stage 2, which is separating the glia, not proofreading"). */
-export const GLIA_CENSUS_HOWTO_LEAD = '<b>Stage 1 is tagging:</b> is this segment a glia? Once you mark it as glia, it goes to players for <b>Stage 2</b>, separating the glia. New to glia? <a href="#" data-nge-action="glia-tutorial">Take the tutorial</a>.';
+/** The how to's first lines (Ames 2026-12-18: "is it Glia, yes or no? Do not
+ *  proofread yet. This is Glia quest stage 1", "Stage 2 is proofreading"). */
+export const GLIA_CENSUS_HOWTO_LEAD = '<b>This is Stage 1: is it a glia, yes or no?</b> Do not proofread yet. The ones you tag as glia go on to Stage 2, proofreading.';
 /** The how to (admins edit it in the game, howto.glia_census). */
 export const GLIA_CENSUS_HOWTO_LINES = [
-  '<b>Look at it in 3D.</b> A glia is one column, covered in little barb-like projections. <a href="#" data-nge-action="see-glia">See a glia</a>.',
-  '<b>One glia, several, or not a glia?</b> Big ones are often several glia fused together. <a href="#" data-nge-action="see-glia-fused">See glia fused together</a>.',
-  '<b>Mark each trunk.</b> Put the crosshairs in a trunk and press <b>Add trunk at crosshairs</b>. Fused glia get one point per trunk.',
-  '<b>Not a glia?</b> Pick what kind of cell it is.',
-  '<b>Press Submit.</b> No merging, cutting or proofreading here.',
+  '<b>Look at it in 3D.</b> A glia is one tall column, covered in little barb-like projections. <a href="#" data-nge-action="see-glia">See a glia</a>.',
+  '<b>Yes or No?</b> Several glia fused together still count as Yes. <a href="#" data-nge-action="see-glia-fused">See glia fused together</a>.',
+  '<b>Press Submit.</b> The next one opens.',
+  '<b>Want to add more?</b> Mark each glia\'s trunk, or say what kind of cell it is if it is not a glia. Both are optional.',
+  '<b>New to glia?</b> <a href="#" data-nge-action="glia-tutorial">Take the tutorial</a>.',
 ];
 /** The whole box, the same from the tab and the Play menu: Ames's glia on the
  *  left of the words (2026-12-18: "image on left of text"). */
