@@ -2676,7 +2676,7 @@ const orphanTitle = orphanName().title;
 /** Rogue Nuclei (Ames 2026-12-18): its own tab, on test sites until its server code is deployed. */
 const rogueTabHere = computed(() => orphansHere.value && rogueHere());
 watch(rogueTabHere, here => { if (!here && fragmentFocus.group === 'rogue') setFragmentFocus(''); }, { immediate: true });
-/** Glia Census (Ames 2026-12-18): its own tab too, on test sites until its server code is deployed. */
+/** Glia Quest (Ames 2026-12-18): its own tab too, on test sites until its server code is deployed. */
 const gliaCensusTabHere = computed(() => orphansHere.value && gliaCensusHere());
 watch(gliaCensusTabHere, here => { if (!here && fragmentFocus.group === 'gliadec') setFragmentFocus(''); }, { immediate: true });
 const focusName = () => focusTitleOf(fragmentFocus.group);
@@ -4174,9 +4174,9 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                       title="Rogue Nuclei: nuclei with no cell attached. Find each one's cell and tell the lab what it is (test site preview)">
                 {{ ROGUE_TITLE }} <b v-if="fragmentFocus.rogueOpen" title="Still to do">{{ fragmentFocus.rogueOpen }}</b>
               </button>
-              <!-- Glia Census (Ames 2026-12-18): the lab's December glia, sorted, a point in each trunk. -->
+              <!-- Glia Quest (Ames 2026-12-18): the lab's December glia, sorted, a point in each trunk. -->
               <button v-if="gliaCensusTabHere" :class="{ active: filter === 'orphans' && fragmentFocus.group === 'gliadec', 'nge-cl-orphans-tab': true, 'nge-cl-bk-tab': true, 'nge-cl-gliadec-tab': true }" @click="openFragmentsTab('gliadec')"
-                      title="Glia Census: one glia, several, or not a glia? Put a point in each trunk (test site preview)">
+                      title="Glia Quest: one glia, several, or not a glia? Put a point in each trunk (test site preview)">
                 {{ GLIA_CENSUS_TAB_TITLE }} <b v-if="fragmentFocus.gliaOpen" title="Still to do">{{ fragmentFocus.gliaOpen.toLocaleString('en-US') }}</b>
               </button>
               <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->

@@ -253,7 +253,7 @@ async function run(browser, perms, tag) {
   // with the edit quests locked.
   const vw = await run(browser, ['view'], 'view');
   check('view: stays on Retina', /retina/i.test(String(vw.before || '')) && /retina/i.test(String((vw.dbg || {}).layer || '')), [vw.before, vw.dbg]);
-  check('view: the card shows', (vw.cards || []).filter(c => !/Rogue Nuclei|Glia Census/.test(c.name)).length === 5, vw.cards || vw);
+  check('view: the card shows', (vw.cards || []).filter(c => !/Rogue Nuclei/.test(c.name)).length === 5, vw.cards || vw);
   check('view: Cilia and Lost Fragments locked', (vw.cards || []).filter(c => /Lost|Cilia/.test(c.name)).every(c => c.off && /edit access/.test(c.lock)), vw.cards);
   await browser.close();
   console.log(`${results.filter(Boolean).length}/${results.length} passed`);

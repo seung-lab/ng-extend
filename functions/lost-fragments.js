@@ -63,7 +63,7 @@ const TESTERS = new Set(['5bb0310a-b42d-4d13-937f-eab620794949']);  // Jan Lause
 /** Open to every signed in player (Ames 2026-11-20: "let's get the Lost
  *  Fragments deployed!"). Play still asks for edit access on Retina. */
 const OPEN = true;
-const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrites', bk2: 'B/K Dendrites, second set', bk3: 'B/K Dendrites, third set', rogue: 'Rogue Nuclei', gliadec: 'Glia Census', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
+const GROUPS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', bk: 'B/K Dendrites', bk2: 'B/K Dendrites, second set', bk3: 'B/K Dendrites, third set', rogue: 'Rogue Nuclei', gliadec: 'Glia Quest', large: 'Large', smaller: 'Small', glia: 'Glia-like', soma: 'Soma-like', stashed: 'Stashed' };
 /** The lab's hand-out list (Ames 2026-11-21: "This replaces the old list"),
  *  in ew_lost_fragment_pool (scripts/lost-fragments-import.py): played from
  *  the centre of the volume outward ("You want to work from the center of the
@@ -109,7 +109,7 @@ const ROGUE_TAB = 'Sheet1';
 const ROGUE_NUCLEUS = { real: 'Real nucleus', none: 'No nucleus' };
 const ROGUE_LOOK = { normal: 'Normal', abnormal: 'Not normal' };
 const ROGUE_TYPES = ['Amacrine', 'dRGC', 'Bipolar', 'Muller', 'Vessel-related', 'Unknown', 'Glia', 'Horizontal', 'SAC'];
-/** Glia Census (Ames 2026-12-18: "Glia are ready!"): the lab's 1,833 December
+/** Glia Quest (Ames 2026-12-18: "Glia are ready!"): the lab's 1,833 December
  *  glia candidates, "Glia Dec 2026 Handover" (glia-dec.json, made by
  *  scripts/make-glia-dec.py), copied to the Google Sheet "Pyr Glia Dec 2026".
  *  The lab's task (A): sort each segment, one glia, several glia fused, or not
@@ -672,12 +672,12 @@ async function fragmentsAction(action, args, io) {
     return { stashed: true };
   }
 
-  // Glia Census: one glia, several fused (a point in each trunk), or not a
+  // Glia Quest: one glia, several fused (a point in each trunk), or not a
   // glia (its cell type). Saved as a finished fragment; a glia is a Quest.
   if (action === 'fragments.sortGlia') {
     const fragmentId = String(args && args.fragmentId || '');
     if (!ID.test(fragmentId)) throw bad('Not a fragment ID.');
-    if (!GLIA_DEC_ROW.has(fragmentId)) throw bad('That segment is not on the Glia Census list.');
+    if (!GLIA_DEC_ROW.has(fragmentId)) throw bad('That segment is not on the Glia Quest list.');
     const sort = GLIA_DEC_SORT[args.sort] ? args.sort : null;
     if (!sort) throw bad('Is it one glia, several glia fused together, or not a glia?');
     const rootId = args.rootId && ID.test(String(args.rootId)) ? String(args.rootId) : fragmentId;
@@ -713,7 +713,7 @@ async function fragmentsAction(action, args, io) {
     if (had) await sb(`ew_lost_fragments?id=eq.${had.id}`, { method: 'PATCH', body: JSON.stringify(fields) });
     else await sb('ew_lost_fragments', { method: 'POST', body: JSON.stringify({ user_id: me.id, ...fields, submitted_at: now }) });
     await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}`, { method: 'DELETE' }).catch(() => undefined);
-    const quest = glia ? await gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused: sort, now, from: 'Glia Census' }) : false;
+    const quest = glia ? await gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused: sort, now, from: 'Glia Quest' }) : false;
     return { saved: true, first: !had, quest };
   }
 
@@ -897,7 +897,7 @@ async function writeRogueSheet(sheets, cache, row) {
   return at.length;
 }
 
-// ── Glia Census: the lab's sheet "Pyr Glia Dec 2026" ───────────────────────
+// ── Glia Quest: the lab's sheet "Pyr Glia Dec 2026" ───────────────────────
 // Each segment is on its own row (glia-dec.json gives it), checked against
 // column F, Segment ID, before anything is written. A Complete fills H Glia
 // number (the trunks marked), I Celltype Guess (not a glia only, the sheet's
@@ -956,7 +956,7 @@ async function syncSheet({ sb, sheets }) {
       // A Rogue Nucleus goes to the lab's nuclei sheet; if that write fails the
       // answer stays waiting, so the sheet is never left behind.
       if (row.group_key === ROGUE || ROGUE_IDS.has(String(row.fragment_id))) wac += await writeRogueSheet(sheets, rogueCache, row);
-      // Glia Census goes to its own sheet only, not the Lost Fragments Results.
+      // Glia Quest goes to its own sheet only, not the Lost Fragments Results.
       if (row.group_key === GLIA_DEC) {
         wac += await writeGliaDecSheet(sheets, gliaCache, row);
         await sb(`ew_lost_fragments?id=eq.${row.id}&updated_at=${eq(row.updated_at)}`, { method: 'PATCH', body: JSON.stringify({ sheet_dirty: false }) });

@@ -1,4 +1,4 @@
--- Glia Census (Ames 2026-12-18: "Glia are ready!"): the lab's 1,833 December
+-- Glia Quest (Ames 2026-12-18: "Glia are ready!"): the lab's 1,833 December
 -- glia candidates as a Lost Fragments group, 'gliadec' (functions/lost-fragments.js
 -- fragments.sortGlia). NOT APPLIED until Ames says deploy.
 --   kind 'not_glia': the player said it is not a glia and picked its type.

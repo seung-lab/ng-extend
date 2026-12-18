@@ -1,4 +1,4 @@
-// Glia Census, played headless against the real Retina data (Ames 2026-12-18).
+// Glia Quest, played headless against the real Retina data (Ames 2026-12-18).
 // Build:  node scripts/build-prod.js
 // Run:    node scripts/glia-census.test.cjs [shots dir]
 // The test serves dist/min itself. Retina's images, segmentation and meshes
@@ -45,7 +45,7 @@ const raw = [];
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const BASE = `http://localhost:${server.address().port}/`;
   const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
-  check('served build is this branch (bundle has Glia Census)', fs.readFileSync(path.join(DIST, 'main.bundle.js'), 'utf8').includes('How to do the Glia Census') && html.length > 0);
+  check('served build is this branch (bundle has Glia Quest)', fs.readFileSync(path.join(DIST, 'main.bundle.js'), 'utf8').includes('Add trunk at crosshairs') && html.length > 0);
   const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ viewport: { width: 1500, height: 950 } });
   await context.addInitScript((tok) => {
@@ -123,17 +123,17 @@ const raw = [];
     if (!await page.$('.nge-cl-panel')) await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } })));
     await page.waitForSelector('.nge-cl-panel', { timeout: 15000 });
     await page.waitForSelector('.nge-cl-gliadec-tab', { timeout: 15000 });
-    check('Glia Census tab is in the Cell Library (test site)', true);
+    check('Glia Quest tab is in the Cell Library (test site)', true);
     await page.locator('.nge-cl-gliadec-tab').evaluate(el => el.click());
     await page.waitForTimeout(1500);
     const how = await page.locator('[class*="nge-qi"]').first().innerText().catch(() => '');
-    check('first visit opens the Glia Census how to', /How to do the Glia Census/i.test(how) && /trunk/i.test(how) && /Not a glia/i.test(how), how.slice(0, 300));
+    check('first visit opens the Glia Quest how to', /How to do a Glia Quest/i.test(how) && /trunk/i.test(how) && /Not a glia/i.test(how), how.slice(0, 300));
     check('the how to has no dashes', !/[–—]| - /.test(how), how);
     await shot('01-howto');
     await page.locator('button', { hasText: /^Close$/ }).first().evaluate(el => el.click()).catch(() => {});
     await page.waitForTimeout(500);
     const head = await page.locator('.nge-orph-head').innerText();
-    check('title and countdown: 0 of 1,833', /Glia Census/i.test(head) && /sorted 0 of 1,833/.test(head) && /1,833 to go/.test(head), head);
+    check('title and countdown: 0 of 1,833', /Glia Quest/i.test(head) && /sorted 0 of 1,833/.test(head) && /1,833 to go/.test(head), head);
     check('no Lost Fragments groups on this tab', !(await page.locator('.nge-orph-groups').count()));
     const items = await page.locator('.nge-orph-item').count();
     check('the list shows the first 100, in the lab\'s order, with Show 100 more', items === 100 && (await page.locator('.nge-orph-more', { hasText: 'Show 100 more' }).count()) === 1, items);
@@ -234,7 +234,7 @@ const raw = [];
     check('row 4: Bipolar, Not a glia, Wrong Type', batches[1] && batches[1][0].values[0][1] === 'Bipolar' && batches[1][0].values[0][2] === 'Not a glia' && batches[1][1].values[0][0] === 'Wrong Type', batches[1]);
     fs.writeFileSync(path.join(OUT, 'sheet-writes.json'), JSON.stringify(sheetCalls, null, 1));
 
-    // The Play menu: Glia Census under Quests.
+    // The Play menu: Glia Quest under Quests.
     await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } })));
     await page.waitForTimeout(800);
     await page.locator('.nge-cl-play-here').first().evaluate(el => el.click()).catch(() => {});
@@ -246,9 +246,32 @@ const raw = [];
       const g = document.querySelector('.nge-play-opt--gliadec'), cq = [...document.querySelectorAll('.nge-play-opt')].find(o => /Cilia Quest/.test(o.textContent));
       return { g: L(g), cq: L(cq) };
     });
-    check('the Play menu has a Glia Census card under Quests, with its count', /Glia Census/.test(card) && /1,831/.test(card) && menu.g === menu.cq, { card, menu });
+    check('the Play menu has a Glia Quest card under Quests, with its count', /Glia Quest/.test(card) && /1,831/.test(card) && menu.g === menu.cq, { card, menu });
     await shot('06-play-menu');
-    await page.evaluate(() => { const x = document.querySelector('.nge-play-screen'); if (x) x.click(); });
+    const cards = await page.evaluate(() => [...document.querySelectorAll('.nge-play-opt')].filter(o => /Glia Quest/.test(o.textContent)).length);
+    check('one Glia Quest card, no Coming soon beside it', cards === 1 && !/Coming soon/i.test(card), cards);
+
+    // The Play loop: the slim box, its answers, and on to the next segment.
+    await page.locator('.nge-play-opt--gliadec').evaluate(el => el.click());
+    await page.locator('.nge-go:not(.nge-go--alt)').evaluate(el => el.click());
+    await page.waitForSelector('.nge-orph-slimrow', { timeout: 30000 });
+    await page.waitForTimeout(5000);
+    const slimId = () => page.evaluate(() => (document.querySelector('.nge-orph-slimrow') || { dataset: {} }).dataset.id || '');
+    const third = await slimId();
+    check('Play opens the next segment in rank order, in the slim box', third === GLIA[2][2] && /Glia Quest/i.test(await page.locator('.nge-orph-slimrow').innerText()), third);
+    await page.locator('.nge-orph-complete').evaluate(el => el.click());
+    await page.waitForTimeout(1500);
+    check('Complete opens the Glia Quest box in the slim view', (await page.locator('.nge-orph--slim .nge-orph-census').count()) === 1);
+    await page.locator('.nge-orph--slim [aria-label="One glia, several glia, or not a glia?"] button', { hasText: 'One glia' }).click();
+    await page.locator('.nge-orph--slim .nge-orph-addtrunk').click();
+    for (let i = 0; i < 40 && !(await page.locator('.nge-orph-trunk').count()); i++) await page.waitForTimeout(300);
+    await dismiss();
+    await shot('07-slim');
+    await page.locator('.nge-orph-complete').evaluate(el => el.click());
+    for (let i = 0; i < 60 && (await slimId()) !== GLIA[3][2]; i++) await page.waitForTimeout(500);
+    const t3 = db.tables.ew_lost_fragments.find(r => r.fragment_id === GLIA[2][2]);
+    check('One glia is saved with its one trunk', t3 && t3.glia_fused === 'one' && t3.glia_trunks.length === 1, t3);
+    check('and the next segment opens by itself', (await slimId()) === GLIA[3][2], await slimId());
   } catch (e) {
     check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
     await shot('zz-error').catch(() => {});

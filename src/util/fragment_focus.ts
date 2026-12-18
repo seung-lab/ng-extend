@@ -20,7 +20,7 @@ export const fragmentFocus = reactive({
   bkOpen: null as number | null,
   /** Rogue Nuclei still to do, once the tab has read the answers. */
   rogueOpen: null as number | null,
-  /** Glia Census still to do. */
+  /** Glia Quest still to do. */
   gliaOpen: null as number | null,
 });
 export function setFragmentFocus(g: FragmentFocus) {
@@ -30,7 +30,7 @@ export function setFragmentFocus(g: FragmentFocus) {
 export const BK_TITLE = 'B/K Dendrites';
 /** Rogue Nuclei (Ames 2026-12-18): its own Play card and tab too (util/rogue_nuclei.ts). */
 export const ROGUE_TITLE = 'Rogue Nuclei';
-/** Glia Census (Ames 2026-12-18): its own Play card and tab (util/glia_census.ts). */
-export const GLIA_CENSUS_TAB_TITLE = 'Glia Census';
+/** Glia Quest (Ames 2026-12-18): its own Play card and tab (util/glia_census.ts). */
+export const GLIA_CENSUS_TAB_TITLE = 'Glia Quest';
 /** The title of a focus, '' for Lost Fragments itself. */
 export const focusTitleOf = (g: FragmentFocus): string => g === 'bk' ? BK_TITLE : g === 'rogue' ? ROGUE_TITLE : g === 'gliadec' ? GLIA_CENSUS_TAB_TITLE : '';

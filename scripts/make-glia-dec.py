@@ -1,4 +1,4 @@
-"""Glia Census (Ames 2026-12-18): the lab's 1,833 December glia, from
+"""Glia Quest (Ames 2026-12-18): the lab's 1,833 December glia, from
 "Glia Dec 2026 Handover.xlsx" (Sheet1, header in row 2, data in rows 3 to
 1835, sorted by Final Rank). Its Google Sheet copy, "Pyr Glia Dec 2026"
 (17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4), has the same rows; Pyr writes

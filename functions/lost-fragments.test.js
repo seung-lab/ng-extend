@@ -544,16 +544,16 @@ test('Rogue Nuclei: the draft keeps the three answers', () => {
   assert.deepEqual([bad.rogueNucleus, bad.rogueType, bad.rogueLook], [undefined, undefined, undefined]);
 });
 
-// ── Glia Census (Ames 2026-12-18) ──────────────────────────────────────────
+// ── Glia Quest (Ames 2026-12-18) ──────────────────────────────────────────
 const GLIA1 = '720575940564969697';   // Final Rank 1, sheet row 3
-test('Glia Census: the list is the lab\'s 1,833 segments, each on its sheet row', () => {
+test('Glia Quest: the list is the lab\'s 1,833 segments, each on its sheet row', () => {
   const { GLIA_DEC_ROW } = require('./lost-fragments');
   assert.equal(GLIA_DEC_ROW.size, 1833);
   assert.equal(GLIA_DEC_ROW.get(GLIA1), 3);
   assert.equal(GLIA_DEC_ROW.get('720575940570607135'), 4);
 });
 
-test('Glia Census: one glia, several, or not a glia, each checked', async () => {
+test('Glia Quest: one glia, several, or not a glia, each checked', async () => {
   const { tables, sb } = fakeDb();
   const io = { sb, me: ME, isAdmin: false };
   const go = a => fragmentsAction('fragments.sortGlia', { fragmentId: GLIA1, rootId: GLIA1, pt: [37329, 40669, 1674], ...a }, io);
@@ -564,7 +564,7 @@ test('Glia Census: one glia, several, or not a glia, each checked', async () => 
   await assert.rejects(go({ sort: 'several', trunks: [[1, 2, 3], [1, 2, 3]] }), /two at least/);   // the same point twice is one
   await assert.rejects(go({ sort: 'none' }), /what kind of cell/);
   await assert.rejects(go({ sort: 'none', type: 'Starburst' }), /what kind of cell/);
-  await assert.rejects(fragmentsAction('fragments.sortGlia', { fragmentId: '720575940500000999', sort: 'none', type: 'Bipolar', pt: [1, 2, 3] }, io), /not on the Glia Census list/);
+  await assert.rejects(fragmentsAction('fragments.sortGlia', { fragmentId: '720575940500000999', sort: 'none', type: 'Bipolar', pt: [1, 2, 3] }, io), /not on the Glia Quest list/);
   assert.equal(tables.ew_lost_fragments.length, 0);
   // Several: every trunk kept, and a Quest in the Glia Quest's first stage.
   const r = await go({ sort: 'several', trunks: [[10, 20, 30], [11.4, 21, 31], [12, 22, 32]], note: ' big one ' });
@@ -574,7 +574,7 @@ test('Glia Census: one glia, several, or not a glia, each checked', async () => 
   assert.deepEqual(row.glia_trunks, [[10, 20, 30], [11, 21, 31], [12, 22, 32]]);
   assert.deepEqual(row.pt, [10, 20, 30]);
   assert.equal(tables.muller_glia_cells.length, 1);
-  assert.equal(tables.muller_glia_cells[0].guess, 'Glia Census: several cells fused');
+  assert.equal(tables.muller_glia_cells[0].guess, 'Glia Quest: several cells fused');
   assert.equal(tables.muller_glia_answers[0].answer, 'yes');
   // Changed to not a glia: the same row, its type, no trunks; no new Quest.
   const r2 = await go({ sort: 'none', type: 'Unknown', typeOther: ' a pericyte ' });
@@ -585,7 +585,7 @@ test('Glia Census: one glia, several, or not a glia, each checked', async () => 
   assert.deepEqual(n.pt, [37329, 40669, 1674]);
 });
 
-test('Glia Census: the sheet row gets H to K, N, O, R and S, and only if column F still holds the segment', async () => {
+test('Glia Quest: the sheet row gets H to K, N, O, R and S, and only if column F still holds the segment', async () => {
   const { tables, sb } = fakeDb();
   const base = { group_key: 'gliadec', player_name: 'Kim', sheet_dirty: true, updated_at: '2026-12-18T15:00:00Z', submitted_at: '2026-12-18T15:00:00Z', fixed: false, ends: false };
   tables.ew_lost_fragments.push({ id: 1, fragment_id: GLIA1, root_id: '720575940564969000', kind: 'glia', glia_fused: 'several', glia_count: 2,
@@ -596,7 +596,7 @@ test('Glia Census: the sheet row gets H to K, N, O, R and S, and only if column 
     calls.push([decodeURIComponent(path), init.method || 'GET', init.body ? JSON.parse(init.body) : null]);
     if (/Sheet1!F1:F2000/.test(decodeURIComponent(path))) return { values: [[''], ['Segment ID'], [GLIA1], ['720575940570607135']] };
     if (path.startsWith('17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4/')) return {};
-    throw new Error('the Lost Fragments Results sheet is not written for Glia Census');
+    throw new Error('the Lost Fragments Results sheet is not written for Glia Quest');
   };
   const out = await syncSheet({ sb, sheets });
   assert.deepEqual([out.written, out.failed], [2, 0]);

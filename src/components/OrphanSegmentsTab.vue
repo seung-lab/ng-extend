@@ -117,9 +117,9 @@ const GROUPS: { key: GroupKey; label: string; about: string; more?: string; blog
   // and Play card. The list is in the game (util/rogue_nuclei.ts), not the pool.
   { key: 'rogue', label: 'Rogue Nuclei', color: '#c9a7ff', rows: ROGUE_ROWS,
     about: 'Nuclei in the inner nuclear layer with no cell attached. Find each one\'s cell and tell the lab what it is.' },
-  // Glia Census (Ames 2026-12-18): the lab's December glia, its own tab and
+  // Glia Quest (Ames 2026-12-18): the lab's December glia, its own tab and
   // Play card. The list is in the game (util/glia_census.ts), not the pool.
-  { key: 'gliadec', label: 'Glia Census', color: '#7ee0c0', rows: GLIA_CENSUS_ROWS,
+  { key: 'gliadec', label: 'Glia Quest', color: '#7ee0c0', rows: GLIA_CENSUS_ROWS,
     about: 'Big segments that look like glia. Say whether each is one glia, several fused, or not a glia, and mark each trunk.' },
   { key: 'stashed', label: 'Stashed', color: '#ffd35a', rows: STASHED,
     about: 'Cells another player found attached to a fragment and saved for later. Proofread the whole cell.' },
@@ -209,9 +209,9 @@ async function ensureRow(id: string): Promise<{ g: GroupKey; row: OrphanSeg } | 
 const bkOnly = computed(() => fragmentFocus.group === 'bk');
 /** Rogue Nuclei in front (Ames 2026-12-18): the tab shows that group only. */
 const rogueOnly = computed(() => fragmentFocus.group === 'rogue');
-/** Glia Census in front (Ames 2026-12-18): the tab shows that group only. */
+/** Glia Quest in front (Ames 2026-12-18): the tab shows that group only. */
 const gliaOnly = computed(() => fragmentFocus.group === 'gliadec');
-/** A list kept in the game, not the pool, in front: Rogue Nuclei or Glia Census. */
+/** A list kept in the game, not the pool, in front: Rogue Nuclei or Glia Quest. */
 const listOnly = computed(() => rogueOnly.value || gliaOnly.value);
 const shownGroups = computed(() => bkOnly.value ? GROUPS.filter(g => isBkKey(g.key))
   : rogueOnly.value ? GROUPS.filter(g => g.key === 'rogue')
@@ -220,7 +220,7 @@ const shownGroups = computed(() => bkOnly.value ? GROUPS.filter(g => isBkKey(g.k
 /** Rogue Nuclei done, by anyone: the server's list of answered fragments. */
 const rogueDone = computed(() => ROGUE_ROWS.filter(r => saves[r.id] || taken.has(r.id)).length);
 const rogueLeft = computed(() => Math.max(0, ROGUE_ROWS.length - rogueDone.value));
-/** Glia Census done, by anyone. */
+/** Glia Quest done, by anyone. */
 const gliaDone = computed(() => GLIA_CENSUS_ROWS.filter(r => saves[r.id] || taken.has(r.id)).length);
 const gliaLeft = computed(() => Math.max(0, GLIA_CENSUS_ROWS.length - gliaDone.value));
 /** The title on top: the group in front. */
@@ -425,7 +425,7 @@ const typeBox = ref<HTMLElement | null>(null);
 const typeTarget = () => (typeFor.value >= 0 && pieces.list[typeFor.value]) || form;
 /** The Rogue Nucleus's own type: the lab's INL list, kept for the sheet only (not CAVE). */
 const rogueTypeList = computed(() => typeFor.value < 0 && (!!active.value?.rogue || !!active.value?.gliaCensus));
-/** Glia Census, not a glia: the same INL list without the glia (Ames 2026-12-18: "Pick a type, done"). */
+/** Glia Quest, not a glia: the same INL list without the glia (Ames 2026-12-18: "Pick a type, done"). */
 const CENSUS_TYPES = ROGUE_TYPES.filter(t => t.key !== 'Muller' && t.key !== 'Glia').map(t => t.key);
 const typeShown = computed(() => rogueTypeList.value ? (active.value?.gliaCensus ? census.type : form.rogueType) : typeTarget().cellType);
 const typeOptions = computed(() => rogueTypeList.value ? (active.value?.gliaCensus ? CENSUS_TYPES : ROGUE_TYPES.map(t => t.key)) : cellTypes.value);
@@ -497,7 +497,7 @@ async function prefillType() {
   typeKnown.value = st.cellType || '';
   fillType(typeKnown.value);
 }
-/** The list a page at a time: Glia Census has 1,833 rows. */
+/** The list a page at a time: Glia Quest has 1,833 rows. */
 const listMore = ref(100);
 watch(group, () => { listMore.value = 100; });
 const listRows = computed(() => isPool(group.value) ? cur.value.rows : cur.value.rows.slice(0, Math.max(listMore.value, place.value + 1)));
@@ -930,7 +930,7 @@ async function nextUndone(): Promise<{ g: GroupKey; row: OrphanSeg } | null | 'e
   if (group.value === 'stashed') { const row = STASHED.find(free); if (row) return { g: 'stashed', row }; }
   // Rogue Nuclei stays in its own list, in the lab's order: none left is none left.
   if (group.value === 'rogue') { const row = ROGUE_ROWS.find(free); return row ? { g: 'rogue', row } : null; }
-  // Glia Census too, in the lab's Final Rank order.
+  // Glia Quest too, in the lab's Final Rank order.
   if (group.value === 'gliadec') { const row = GLIA_CENSUS_ROWS.find(free); return row ? { g: 'gliadec', row } : null; }
   try {
     const res = await secureWrite<{ row: any }>('fragments.next', {
@@ -1315,7 +1315,7 @@ async function usePoint() {
   } finally { form.checking = false; }
 }
 
-/** Glia Census (Ames 2026-12-18): one glia, several fused, or not a glia; a
+/** Glia Quest (Ames 2026-12-18): one glia, several fused, or not a glia; a
  *  point in each glia's trunk ("A point in each trunk"); not a glia, the kind
  *  of cell it is ("Pick a type, done"). No proofreading here. */
 const census = reactive({ sort: '' as GliaSort, trunks: [] as [number, number, number][], type: '', typeOther: '', msg: '', info: false });
@@ -1451,7 +1451,7 @@ async function submitGlia() {
     freshNext = true;
     // A Quest, so it gets the Quest confetti (Ames 2026-12-01).
     if (res && res.quest && res.first) document.dispatchEvent(new CustomEvent('nge:quest-confetti', { detail: {} }));
-    lastSent.value = res && res.quest ? 'Labeled glia. It counts as a Quest, and it is stashed away for the Glia Quest in early December.' : 'Labeled glia. Sent to the lab.';
+    lastSent.value = res && res.quest ? 'Labeled glia. It counts as a Quest, and it goes to the Glia Quest.' : 'Labeled glia. Sent to the lab.';
   } catch (e: any) {
     sendError.value = String((e && e.message) || 'Could not send it. Try again in a moment.');
     return;
@@ -1749,7 +1749,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       :steps="ROGUE_HOWTO_LINES" steps-key="howto.rogue_nuclei"
       image-key="howto.rogue_nuclei.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"
       :legend="[]" banner circuit @close="closeHelp" @action="onHowtoAction" />
-    <QuestInstructions v-else-if="helpOpen && gliaOnly" :kicker="GLIA_CENSUS_TAB_TITLE" title="How to do the Glia Census"
+    <QuestInstructions v-else-if="helpOpen && gliaOnly" :kicker="GLIA_CENSUS_TAB_TITLE" title="How to do a Glia Quest"
       :steps="GLIA_CENSUS_HOWTO_LINES" steps-key="howto.glia_census"
       image-key="howto.glia_census.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"
       :legend="[]" banner circuit @close="closeHelp" @action="onHowtoAction" />
@@ -1774,7 +1774,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <span v-if="BK_AWARD[bkKey]" class="nge-orph-award" :title="`When the set is finished, everyone who completed a fragment in it gets the ${BK_AWARD[bkKey]} Achievement.`">Finish the set: {{ BK_AWARD[bkKey] }} Achievement for all who helped.</span></div>
       <!-- Rogue Nuclei counts its own list (Ames 2026-12-18). -->
       <div v-else-if="rogueOnly" class="nge-orph-countdown">Together we have finished <b>{{ fmt(rogueDone) }}</b> of {{ fmt(ROGUE_ROWS.length) }}. <b class="nge-orph-countdown-num">{{ fmt(rogueLeft) }}</b> to go!</div>
-      <!-- Glia Census counts its own list (Ames 2026-12-18). -->
+      <!-- Glia Quest counts its own list (Ames 2026-12-18). -->
       <div v-else-if="gliaOnly" class="nge-orph-countdown">Together we have sorted <b>{{ fmt(gliaDone) }}</b> of {{ fmt(GLIA_CENSUS_ROWS.length) }}. <b class="nge-orph-countdown-num">{{ fmt(gliaLeft) }}</b> to go!</div>
       <div v-else-if="!bkOnly && fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
       <div v-if="rogueOnly && !rogueServerOn()" class="nge-orph-mock">{{ ROGUE_PREVIEW_NOTE }}</div>
@@ -1877,7 +1877,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <div v-if="!form.saved && !active.rogue && !active.gliaCensus" class="nge-orph-row nge-orph-gliaswitch">
         <span class="nge-orph-seg">
           <button :class="{ on: !glia.on }" @click="glia.on = false" title="Proofread the fragment">Proofread it</button>
-          <button :class="{ on: glia.on }" @click="glia.on = true" title="A glia is not proofread here: label it, and it is stashed away for the Glia Quest, launching in early December">Glia</button>
+          <button :class="{ on: glia.on }" @click="glia.on = true" title="A glia is not proofread here: label it, and it goes to the Glia Quest">Glia</button>
         </span>
       </div>
       <div v-if="glia.on && !form.saved" class="nge-orph-glia">
@@ -1886,7 +1886,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
           <button class="nge-orph-help-btn nge-orph-info" :class="{ on: glia.info }" :aria-expanded="glia.info ? 'true' : 'false'" title="About glia" @click="glia.info = !glia.info">i</button>
         </div>
         <div v-if="glia.info" class="nge-orph-row nge-orph-sub nge-orph-gliainfo">
-          <span>Each glia is one column rising up, covered in little barb-like projections. It counts as a Quest, and we stash it for the Glia Quest in early December.
+          <span>Each glia is one column rising up, covered in little barb-like projections. It counts as a Quest, and it goes to the Glia Quest.
             <button class="nge-orph-link" @click="showGliaExample('one')" title="Opens a Müller glia in a new tab">See a glia</button>
             <button class="nge-orph-link" @click="showGliaExample('fused')" title="Opens Müller glia fused together, in a new tab">See glia fused together</button></span>
         </div>
@@ -1920,7 +1920,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
           <div v-if="form.pointMsg" class="nge-orph-row"><span class="nge-orph-note" :class="{ 'nge-orph-note--err': !form.pointOk }">{{ form.pointMsg }}</span></div>
         </template>
       </div>
-      <!-- Glia Census (Ames 2026-12-18): one glia, several, or not a glia; a point in each trunk. No proofreading. -->
+      <!-- Glia Quest (Ames 2026-12-18): one glia, several, or not a glia; a point in each trunk. No proofreading. -->
       <ol v-if="active.gliaCensus && !form.saved" class="nge-orph-check nge-orph-check--rogue nge-orph-census">
         <li class="nge-orph-nonum nge-orph-rogueli" :class="{ done: !!census.sort }">
           <div class="nge-orph-row nge-orph-rrow">
@@ -2312,7 +2312,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 .nge-orph-check--rogue input[type=checkbox] { margin-left: 0; }
 .nge-orph-rsub { padding-left: 110px; }
 .nge-orph-rpick { flex: 1 1 auto; min-width: 0; }
-/* Glia Census: the trunk points under one left edge, each with its remove button. */
+/* Glia Quest: the trunk points under one left edge, each with its remove button. */
 .nge-orph-census .nge-orph-addtrunk { margin-left: 0; }
 .nge-orph-trunkn { font: 600 12px Inter, sans-serif; color: #7ee0c0; }
 .nge-orph-trunk { min-height: 22px; }

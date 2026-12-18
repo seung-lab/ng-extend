@@ -1,6 +1,6 @@
 /**
  * A glia, and glia fused together, opened in a new tab (Ames 2026-11-21: "add a
- * link that shows a glia"). Used by the Lost Fragments glia box, Glia Census
+ * link that shows a glia"). Used by the Lost Fragments glia box, Glia Quest
  * and the Play menu's how to.
  */
 /** Examples, opened in a new tab so this fragment and its work stay put. */

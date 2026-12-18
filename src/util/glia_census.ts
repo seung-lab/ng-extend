@@ -1,5 +1,5 @@
 /**
- * Glia Census (Ames 2026-12-18: "Glia are ready!"): the lab's 1,833 December
+ * Glia Quest (Ames 2026-12-18: "Glia are ready!"): the lab's 1,833 December
  * glia candidates, from "Glia Dec 2026 Handover" (src/data/glia-dec.ts, made by
  * scripts/make-glia-dec.py). A Lost Fragments group with its own Play card and
  * Cell Library tab, like Rogue Nuclei, served in the lab's Final Rank order
@@ -19,17 +19,17 @@ import type { OrphanSeg } from '../data/orphan-segments';
 import { ON_TEST_SITE } from '../hunt';
 import { writeGuards } from '../secure_write';
 
-export const GLIA_CENSUS_TITLE = 'Glia Census';
+export const GLIA_CENSUS_TITLE = 'Glia Quest';
 /** Off the test site only once its server code is deployed (Ames's "deploy"). */
 export const GLIA_CENSUS_OPEN = false;
 export const gliaCensusHere = (): boolean => ON_TEST_SITE || GLIA_CENSUS_OPEN;
-/** The live server knows Glia Census (ewSecureWrite and the sheet job deployed,
+/** The live server knows Glia Quest (ewSecureWrite and the sheet job deployed,
  *  the SQL applied). Until then the test site is a preview: nothing about one
  *  of these segments is sent anywhere. A headless test that answers the server
  *  itself sets window.__ngeGliaCensusServer. */
 export const GLIA_CENSUS_SERVER = false;
 export const gliaCensusServerOn = (): boolean => GLIA_CENSUS_SERVER || !!(window as any).__ngeGliaCensusServer;
-export const GLIA_CENSUS_PREVIEW_NOTE = 'Preview: Glia Census saves nothing yet. Claim and Submit start working once its server part is live.';
+export const GLIA_CENSUS_PREVIEW_NOTE = 'Preview: Glia Quest saves nothing yet. Claim and Submit start working once its server part is live.';
 
 export const GLIA_CENSUS_ROWS: OrphanSeg[] = GLIA_DEC.map(([rank, , id, x, y, z, um3, distUm, soma]) => ({
   id, pt: [x, y, z], um3, flag: soma ? 'sg' : 'g', rank, soma: !!soma, distUm, gliaCensus: true,

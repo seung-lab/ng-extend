@@ -145,7 +145,7 @@ export function loadRogueStats(): Promise<void> {
     playStats.rogue = { open: Math.max(0, ROGUE_IDS.size - done.size - heldByOthers - mineNow), done: done.size, total: ROGUE_IDS.size, mineDone, mineNow };
   });
 }
-/** Glia Census (Ames 2026-12-18), as Rogue Nuclei: its list is in the game, so done and held
+/** Glia Quest (Ames 2026-12-18), as Rogue Nuclei: its list is in the game, so done and held
  *  come from the server's answers and claims (fragments.list). */
 export function loadGliaCensusStats(): Promise<void> {
   return once('gliadec', FRESH_MS, async () => {

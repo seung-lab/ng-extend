@@ -53,7 +53,7 @@ function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; ciliaTou
 const questsOk = computed(() => canQuest());
 /** Rogue Nuclei (Ames 2026-12-18): on test sites until its server code is deployed. */
 const rogueOk = computed(() => rogueHere());
-/** Glia Census (Ames 2026-12-18): on test sites until its server code is deployed. */
+/** Glia Quest (Ames 2026-12-18): on test sites until its server code is deployed. */
 const gliaCensusOk = computed(() => gliaCensusHere());
 const hub = computed(() => retinaHub());
 const glia1Ok = computed(() => canViewRetina());
@@ -124,7 +124,7 @@ const howProps = computed<HowToProps | null>(() => {
   if (k === 'quests2') return questHowTo(QUEST_V2);
   if (k === 'fragments' || k === 'bk') return fragmentHowTo(k === 'bk');
   if (k === 'rogue') return { kicker: ROGUE_TITLE, title: 'How to do a Rogue Nucleus', steps: ROGUE_HOWTO_LINES, stepsKey: 'howto.rogue_nuclei', imageKey: 'howto.rogue_nuclei.image', legend: [], banner: true, circuit: true };
-  if (k === 'gliadec') return { kicker: GLIA_CENSUS_TITLE, title: 'How to do the Glia Census', steps: GLIA_CENSUS_HOWTO_LINES, stepsKey: 'howto.glia_census', imageKey: 'howto.glia_census.image', legend: [], banner: true, circuit: true };
+  if (k === 'gliadec') return { kicker: GLIA_CENSUS_TITLE, title: 'How to do a Glia Quest', steps: GLIA_CENSUS_HOWTO_LINES, stepsKey: 'howto.glia_census', imageKey: 'howto.glia_census.image', legend: [], banner: true, circuit: true };
   if (k === 'cells') return mappingHowTo(mapDs.value?.id) ?? { kicker: mapDs.value ? mappingName(mapDs.value) : 'Mapping', title: 'How to map a cell', steps: MAP_LINES, stepsKey: 'play.mapping', imageKey: 'play.mapping.image', legend: [] };
   if (k === 'glia') return { kicker: 'Glia Quest', title: 'How to do a Glia Quest', steps: GLIA_LINES, stepsKey: 'play.glia', imageKey: 'play.glia.image', legend: [] };
   return null;
@@ -511,18 +511,19 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-gauge"><span v-if="openNum('rogue')" class="nge-play-open"><b>{{ openNum('rogue') }}</b><small>open</small></span><span v-if="pctOf('rogue') != null" class="nge-play-pct" :style="{ '--p': pctOf('rogue') }" role="img" :title="ringTip('rogue')" :aria-label="ringTip('rogue')"><span>{{ pctOf('rogue') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
-          <!-- Glia Census (Ames 2026-12-18): the lab's December glia, sorted and a point in each trunk. A Quest, so under Quests. -->
-          <div v-if="gliaCensusOk" role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note nge-play-opt--gliadec" style="grid-column: 2; grid-row: 4"
+          <!-- Glia Quest (Ames 2026-12-18): the lab's December glia, sorted and a point in each trunk. A Quest, so under Quests. -->
+          <div v-if="gliaCensusOk" role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note nge-play-opt--gliadec" style="grid-column: 2; grid-row: 3"
                :class="{ 'nge-play-opt--on': picked === 'gliadec', 'nge-play-opt--off': !questsOk || emptyNow('gliadec') }"
                :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'gliadec' ? 'true' : 'false'"
                @click="pick('gliadec')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('gliadec')">
-            <span class="nge-play-opt-name nge-play-opt-name--two"><span>Glia Census <i class="nge-play-opt-new">New</i></span></span>
+            <span class="nge-play-opt-name nge-play-opt-name--two"><span>Glia Quest <i class="nge-play-opt-new">New</i></span></span>
             <span class="nge-play-opt-where">Sort the glia on Retina</span>
             <PlayStats :s="statOf('gliadec')" has-how :picked="picked === 'gliadec'" :can-play="okFor('gliadec')" @how="toggleHow('gliadec')" @resume="resume('gliadec')" />
             <span class="nge-play-gauge"><span v-if="openNum('gliadec')" class="nge-play-open"><b>{{ openNum('gliadec') }}</b><small>open</small></span><span v-if="pctOf('gliadec') != null" class="nge-play-pct" :style="{ '--p': pctOf('gliadec') }" role="img" :title="ringTip('gliadec')" :aria-label="ringTip('gliadec')"><span>{{ pctOf('gliadec') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
-          <div role="radio" :tabindex="okFor('glia') ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 3"
+          <!-- The old "Coming soon" card, only where the Glia Quest itself is not open yet. -->
+          <div v-if="!gliaCensusOk" role="radio" :tabindex="okFor('glia') ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 3"
                :class="{ 'nge-play-opt--on': picked === 'glia', 'nge-play-opt--off': !okFor('glia') }"
                :aria-disabled="!okFor('glia') ? 'true' : undefined" :aria-checked="picked === 'glia' ? 'true' : 'false'"
                @click="pick('glia')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('glia')">

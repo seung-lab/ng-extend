@@ -26,7 +26,7 @@ export interface OrphanSeg {
   splitFrom?: string; sheetIndex?: string; soma?: boolean; distUm?: number;
   /** A Rogue Nucleus (Ames 2026-12-18): the lab's nucleus with no cell; um3 is the nucleus's volume. */
   rogue?: boolean;
-  /** Glia Census (util/glia_census.ts): one of the lab's December glia candidates. */
+  /** Glia Quest (util/glia_census.ts): one of the lab's December glia candidates. */
   gliaCensus?: boolean;
 }
 /** How many untracked segments the lab counted in each flag (all sizes). */
