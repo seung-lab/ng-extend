@@ -45,7 +45,7 @@ function raceNotif() {
 /** The Cilia Quest 1 retired announcement, as it will open full screen (Ames 2026-12-18). Its art comes from this build. */
 function ciliaNotif() {
   document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif: { id: -1, title: 'Cilia Quest 1 is retired. Thank you!', image_url: ciliaPioneerArt,
-    body: 'Together, players checked **3,192 cells** for cilia. That is a huge help to the lab. Everyone who took part earns the **Cilia Pioneer** Achievement.\n\n**Now we need your help on Cilia Quest 2.** A model has marked the centrioles in each cell. Check them, then trace the cilium.\n\n[Play Cilia Quest 2](#nge-play=cilia-quest-2)' } } }));
+    body: 'Together, players checked **3,192 cells** for cilia. That is a huge help to the lab. Everyone who took part earns the **Cilia Pioneer** Achievement.\n\n**Now we need your help on Cilia Quest 2.** A model has marked the centrioles in each cell. Check them, then trace the cilium.\n\nPioneer Roll Call: Amy R. Sterling, Andrearwen, AzureJay, Celia D, Giedrius Trakimas, Iliyan Georgiev, Jingkai_Li, Kim Fenley, Krzysztof Kruk, Nseraf, st0ck53y, synapse123, tiikerikani, toknow, wolfryder101, 양동호\n\n[Play Cilia Quest 2](#nge-play=cilia-quest-2)' } } }));
 }
 import ciliaPioneerArt from '../../static/images/champions/cilia-quest-1.png';
 import { steps as advancedSteps } from '../tutorial-2';
