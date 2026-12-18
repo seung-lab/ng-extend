@@ -20,13 +20,13 @@ import { ON_TEST_SITE } from '../hunt';
 import { writeGuards } from '../secure_write';
 
 /** Off the test site only once the server code is deployed (Ames's "deploy"). */
-export const ROGUE_OPEN = false;
+export const ROGUE_OPEN = true;
 export const rogueHere = (): boolean => ON_TEST_SITE || ROGUE_OPEN;
 /** The live server knows Rogue Nuclei (ewSecureWrite and the sheet job deployed,
  *  the SQL applied). Until then the test site is a preview: nothing about a
  *  Rogue Nucleus is sent anywhere, not a claim, not a CAVE point. A headless
  *  test that answers the server itself sets window.__ngeRogueServer. */
-export const ROGUE_SERVER = false;
+export const ROGUE_SERVER = true;
 export const rogueServerOn = (): boolean => ROGUE_SERVER || !!(window as any).__ngeRogueServer;
 export const ROGUE_PREVIEW_NOTE = 'Preview: Rogue Nuclei saves nothing yet. Claim and Complete start working once its server part is live.';
 

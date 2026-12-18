@@ -13,16 +13,18 @@
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
 import { takeTurn } from '../util/popup_queue';
 import { useProofreadingBackendStore } from '../store';
-import { startPlay, canQuest, settleAccess } from '../util/play';
+import { startPlay, startMode, canQuest, settleAccess } from '../util/play';
 import { flyNurroAcross } from '../util/nurro_fly';
 import { RACE_ENDS } from '../data/race-the-lab';
 
 const backend = useProofreadingBackendStore();
 const PLAY_LINK = '#nge-play=lost-fragments';
+/** Rogue Nuclei's announcement (Ames 2026-12-18): the same takeover, Play opens Rogue Nuclei. */
+const ROGUE_LINK = '#nge-play=rogue-nuclei';
 /** Race the Lab (Ames 2026-11-30: "make the notif cool!"): the same full screen
  *  notification, with caped Nurro and the Race the Lab button, which opens its card. */
 const RACE_LINK = '#nge-race-the-lab';
-const isLink = (b: string) => b.includes(PLAY_LINK) || b.includes(RACE_LINK);
+const isLink = (b: string) => b.includes(PLAY_LINK) || b.includes(ROGUE_LINK) || b.includes(RACE_LINK);
 const SHOWN_KEY = 'nge-takeover-shown-v1';
 function shownIds(): number[] {
   try { return JSON.parse(localStorage.getItem(SHOWN_KEY) || '[]'); } catch { return []; }
@@ -87,9 +89,10 @@ async function play() {
   try {
     if (!canQuest()) await settleAccess().catch(() => undefined);
     if (!canQuest()) { blocked.value = true; return; }
+    const rogue = String(current.value.body || '').includes(ROGUE_LINK);
     close();
     void flyNurroAcross();
-    void startPlay('fragments');
+    void (rogue ? startMode('rogue') : startPlay('fragments'));
   } finally { busy.value = false; }
 }
 function openAccessForm() {

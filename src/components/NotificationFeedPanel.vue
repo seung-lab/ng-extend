@@ -8,7 +8,7 @@ import adventLeafL from '../../static/images/advent-door/leaf-left.png';
 import adventLeafR from '../../static/images/advent-door/leaf-right.png';
 import { huntState, phaseNow } from '../hunt';
 import { renderSafeMarkdown } from '../util/safe_markdown';
-import { startPlay, canQuest, settleAccess } from '../util/play';
+import { startPlay, startMode, canQuest, settleAccess } from '../util/play';
 import { flyNurroAcross } from '../util/nurro_fly';
 import { withVideoEmbeds } from '../util/video_embeds';
 import { notifKind, accessSort, type NotifKind } from '../util/notif_kinds';
@@ -432,7 +432,7 @@ function openDetail(notif: any) {
   // A Play announcement with a picture opens full screen, as it did on
   // arrival (PlayTakeover.vue; Ames 2026-11-20: "no notification that has
   // the really cool pop-up").
-  if ((notif.image_url || notif.thumbnail_url) && /#nge-play=lost-fragments|#nge-race-the-lab/.test(String(notif.body || ''))) {
+  if ((notif.image_url || notif.thumbnail_url) && /#nge-play=lost-fragments|#nge-play=rogue-nuclei|#nge-race-the-lab/.test(String(notif.body || ''))) {
     document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif } }));
     emit('hide');
     return;
@@ -608,7 +608,8 @@ async function onDetailBodyClick(e: MouseEvent) {
   if (msLink) { e.preventDefault(); openMilestone(msLink, openNotif.value); return; }
   // "[Go to Quests](#nge-play=quests)" does the same for Cilia Quests (Ames 2026-11-30).
   const playHref = a?.getAttribute('href');
-  if (playHref === '#nge-play=lost-fragments' || playHref === '#nge-play=quests') {
+  // "[Play Rogue Nuclei](#nge-play=rogue-nuclei)" the same, into Rogue Nuclei (Ames 2026-12-18).
+  if (playHref === '#nge-play=lost-fragments' || playHref === '#nge-play=quests' || playHref === '#nge-play=rogue-nuclei') {
     e.preventDefault();
     // Lost Fragments needs edit access on Retina. Without it, say so here and
     // point to the access form (Ames 2026-11-20: "if someone receives the
@@ -619,7 +620,7 @@ async function onDetailBodyClick(e: MouseEvent) {
     closeDetail();
     emit('hide');
     void flyNurroAcross();
-    void startPlay(playHref === '#nge-play=quests' ? 'quests' : 'fragments');
+    void (playHref === '#nge-play=rogue-nuclei' ? startMode('rogue') : startPlay(playHref === '#nge-play=quests' ? 'quests' : 'fragments'));
     return;
   }
   // A tutorial edit to approve: its before and after show here, and this
@@ -2684,7 +2685,7 @@ span.nge-notif-reply-part { cursor: default; }
 .nge-notif-blocked-go:hover { background: rgba(74, 158, 255, 0.4); }
 .nge-notif-blocked-no { padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(127, 190, 255, 0.28); background: transparent; color: #a9c3e0; font: 500 13px Inter, sans-serif; cursor: pointer; }
 /* The Play Lost Fragments link, drawn as a big gold button. */
-.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]), .nge-notif-detail-body :deep(a[href="#nge-play=quests"]),
+.nge-notif-detail-body :deep(a[href="#nge-play=lost-fragments"]), .nge-notif-detail-body :deep(a[href="#nge-play=quests"]), .nge-notif-detail-body :deep(a[href="#nge-play=rogue-nuclei"]),
 .nge-champs-play { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 11px 22px;
   border-radius: 10px; border: 1px solid rgba(255, 211, 90, 0.8); background: linear-gradient(180deg, #ffd35a, #e6a91f);
   color: #1a1203 !important; font: 700 15px/1 Inter, system-ui, sans-serif; letter-spacing: 0.02em; text-decoration: none !important;

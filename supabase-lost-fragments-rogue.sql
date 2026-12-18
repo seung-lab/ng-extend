@@ -1,8 +1,8 @@
 -- Rogue Nuclei (Ames 2026-12-18): a Lost Fragments group of the lab's 100
 -- INL nuclei with no cell attached (functions/rogue-nuclei.json). The list
 -- lives in the game; only the answers need room here.
--- NOT APPLIED. Apply with the ewSecureWrite + ewLostFragmentsSheet deploy, on
--- Ames's "deploy". Additive: no row changes, old code ignores the columns.
+-- APPLIED 2026-12-18 as migration lost_fragment_rogue_nuclei, on Ames's "Deploy".
+-- Additive: no row changes, old code ignores the columns.
 
 ALTER TABLE public.ew_lost_fragments
   ADD COLUMN IF NOT EXISTS rogue_nucleus text CHECK (rogue_nucleus IN ('real','none')),

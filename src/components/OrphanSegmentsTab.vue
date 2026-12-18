@@ -771,8 +771,12 @@ const isMine = (id: string) => myClaim.value === id || !!heldOf(id);
 // come back after a reload, on another computer, and from My Cells.
 const progressNote = ref('');
 function currentDraft(): FragmentDraft {
-  return { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point ? [...form.point] as [number, number, number] : null,
-    pointOk: form.pointOk, note: form.note, cellType: form.cellType, cellTypeCustom: form.cellTypeCustom,
+  // A Rogue Nucleus's point starts at the nucleus by itself: that is not work,
+  // and saving it would claim the nucleus as a started one just for looking.
+  const r = active.value;
+  const dflt = !!(r?.rogue && form.point && r.pt.every((n, i) => n === form.point![i]));
+  return { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point && !dflt ? [...form.point] as [number, number, number] : null,
+    pointOk: form.pointOk && !dflt, note: form.note, cellType: form.cellType, cellTypeCustom: form.cellTypeCustom,
     pieces: pieces.list.map(p => ({ root: p.root, pt: [...p.pt] as [number, number, number], cellType: p.cellType, cellTypeCustom: p.cellTypeCustom })),
     piecesOpen: pieces.open, nucId: form.nucId.trim(), noNucleus: form.noNucleus, bkStraight: form.bkStraight,
     ...(active.value?.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType, rogueTypeOther: form.rogueTypeOther, rogueLook: form.rogueLook } : {}) };

@@ -160,20 +160,15 @@ const raw = [];
     await page.waitForTimeout(8000);   // tiles and the mesh
     await shot('03-nucleus-open');
 
-    // As the test site has it now (the server part not deployed): nothing is sent.
-    const before = calls.length;
-    await page.locator('.nge-orph-claimbtn').evaluate(el => el.click());
-    await page.waitForTimeout(1200);
-    const pre = await page.locator('.nge-orph-note').allInnerTexts();
-    check('preview (server not deployed): Claim sends nothing and says why', calls.length === before && pre.some(t => /Preview: Rogue Nuclei saves nothing yet/.test(t)) && !db.tables.ew_lost_fragment_claims.length, { pre, sent: calls.slice(before).map(c => c.action) });
-    check('preview: the tab says it is a preview', /Preview: Rogue Nuclei saves nothing yet/.test(await page.locator('.nge-orph-head').innerText()));
-    await shot('03b-preview');
-    // From here the server part is answered here, as it would be once deployed.
+    // The server part is answered here (the real rules over a database in memory).
     await page.evaluate(() => { window.__ngeRogueServer = true; });
+    await page.waitForTimeout(3000);
+    check('just opening a nucleus claims nothing and saves no progress', !calls.some(c => /fragments\.(claim|progress|keep)/.test(c.action) && c.args.fragmentId === FIRST.id), calls.map(c => c.action));
     // Claim it (the real rules, in memory).
     await page.locator('.nge-orph-claimbtn').evaluate(el => el.click());
-    await page.waitForTimeout(1500);
-    check('Claim holds it for this player', db.tables.ew_lost_fragment_claims.some(c => c.fragment_id === FIRST.id && c.user_id === ME.id), db.tables.ew_lost_fragment_claims);
+    for (let i = 0; i < 20 && !db.tables.ew_lost_fragment_claims.length; i++) await page.waitForTimeout(300);
+    const cmsg = await page.locator('.nge-orph-note').allInnerTexts();
+    check('Claim holds it for this player', db.tables.ew_lost_fragment_claims.some(c => c.fragment_id === FIRST.id && c.user_id === ME.id), { claims: db.tables.ew_lost_fragment_claims, cmsg, sent: calls.slice(-5).map(c => c.action) });
 
     // The checklist: defaults, then the player's answers.
     const task = page.locator('.nge-orph-task');

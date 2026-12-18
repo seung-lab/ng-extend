@@ -2,6 +2,17 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-18T16:59:00Z",
+      "title": "Rogue Nuclei",
+      "digest": "headline",
+      "items": [
+        "New in Retina: Rogue Nuclei. 97 nuclei the lab found with no cell attached. Proofread each one's cell and tell the lab what it is.",
+        "Say whether it is a real nucleus, the cell type if you can tell, and whether the cell looks normal. Your answers go straight to the lab's sheet.",
+        "Another cell fused onto yours? Cut it off, proofread it, and add it under Another cell fused onto it. It counts as its own cell for the lab.",
+        "Find it in the Play menu under Map neurons, or in the Cell Library. The Play menu's right column is now called Quests."
+      ]
+    },
+    {
       "at": "2026-12-16T18:44:30Z",
       "title": "B/K Dendrites, third set",
       "items": [
