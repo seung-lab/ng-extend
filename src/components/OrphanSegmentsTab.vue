@@ -38,7 +38,7 @@ import QuestInstructions from './QuestInstructions.vue';
 import { FRAGMENT_HOWTO_LINES } from '../util/play_howto';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
-import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView, type BkStraight } from '../util/my_fragments';
+import { FRAGMENT_LIMIT, keptFragmentIds, setHeldFragments, markKept, dropHeld, heldFragments, pendingFragment, heldOf, localDrafts, saveLocalDraft, type FragmentDraft, type FragmentPiece, activeFragment, logLetGo, bestLink, autosaveFragmentView, firstViewSave, markViewSaved, fragmentInView, type BkStraight } from '../util/my_fragments';
 import { openStartLink } from '../util/start_link';
 import { snapshotDisplay, restoreDisplayAfterLoad, keepDisplayEnabled } from '../util/keep_display';
 import { fragmentsDone, fragmentsToDo, nextMilestone, setFragmentsDone, addFragmentDone } from '../util/fragment_milestones';
@@ -1011,6 +1011,7 @@ async function releaseActive() {
   if (!a || myClaim.value !== a.id) return;
   myClaim.value = null; claimMsg.value = 'Let go. Someone else can claim it now.';
   pending = null; clearTimeout(saveTimer);
+  logLetGo(a.id, shownRoot.value);
   dropHeld(a.id);
   freshNext = true;
   await secureWrite('fragments.release', { fragmentId: a.id }).catch(() => undefined);
@@ -1119,6 +1120,7 @@ function skip() {
   if (a && !saves[a.id]) {
     if (myClaim.value === a.id) myClaim.value = null;
     if (pending?.id === a.id) { pending = null; clearTimeout(saveTimer); }
+    logLetGo(a.id, shownRoot.value);
     dropHeld(a.id);
     freshNext = true;
     skippedHere.add(a.id);

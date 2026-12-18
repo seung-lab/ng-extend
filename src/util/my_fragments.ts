@@ -11,6 +11,8 @@ import { Uint64 } from 'neuroglancer/util/uint64';
 import { currentSegLayer } from '../datasets';
 import { secureWrite } from '../secure_write';
 import { mintShortStateLink } from './state_link';
+import { visibleSegIds } from './cell_link';
+import { useProofreadingBackendStore } from '../store';
 import { ORPHANS_LARGE, ORPHANS_SMALLER, ORPHANS_GLIA, ORPHANS_SOMA } from '../data/orphan-segments';
 
 export const FRAGMENT_LIMIT = 5;
@@ -118,7 +120,21 @@ export function openHeldFragment(id: string, finish = false) {
   document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'orphans' } }));
   document.dispatchEvent(new CustomEvent('nge:open-fragment', { detail: { id } }));
 }
+/** A fragment let go (Skip, Release): its cells go in the activity log, as a
+ *  released claim's and quest's do, so "someone edited this cell" ends for the
+ *  next player (Nseraf, chat 2026-12-18: four Rogue Nuclei synapse123 had
+ *  edited and skipped still read as being edited). A Rogue Nucleus is its own
+ *  segment, beside the cell that was edited, so every cell on screen goes in. */
+export function logLetGo(id: string, root?: string | null, onScreen: string[] = visibleSegIds(10)) {
+  const roots = [...new Set([root, ...onScreen].filter((x): x is string => !!x && x !== id))];
+  void useProofreadingBackendStore().logEdit({
+    operation: 'release_task', task_id: null, segment_before: id, dataset: 'stroeh_mouse_retina',
+    metadata: { let_go: true, kind: 'fragment', roots },
+  });
+}
 export async function releaseHeldFragment(id: string) {
+  // From My Cells it may not be the one on screen: then only its own ids.
+  logLetGo(id, heldOf(id)?.root, activeFragment.id === id ? undefined : []);
   dropHeld(id);
   document.dispatchEvent(new CustomEvent('nge:fragment-released', { detail: { id } }));
   await secureWrite('fragments.release', { fragmentId: id }).catch(() => undefined);

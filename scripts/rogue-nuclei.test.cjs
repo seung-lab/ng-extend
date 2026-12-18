@@ -323,6 +323,27 @@ const raw = [];
     check('slim: the (i) text and links on the answers\' edge', same2([...sg.info, sg.ctl[0]]), sg);
     check('slim: heading, fused cell box and Add a note on the labels\' edge', same2([...sg.left, sg.lbl[0]]), sg);
     await shot('08-slim-checklist');
+    // Skip lets the cell go for everyone (Nseraf, chat 2026-12-18): the nucleus
+    // and the cell around it, its own segment, go in the activity log.
+    if (!await page.$('.nge-orph-skip')) {
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } })));
+      await page.waitForTimeout(800);
+      await page.locator('.nge-cl-play-here').first().evaluate(el => el.click());
+      await page.locator('.nge-play-opt--rogue').evaluate(el => el.click());
+      await page.locator('.nge-go:not(.nge-go--alt)').evaluate(el => el.click());
+      await page.waitForSelector('.nge-orph-skip', { timeout: 30000 });
+    }
+    await page.waitForTimeout(5000);
+    const skipId = await page.evaluate(() => document.querySelector('.nge-orph-slimrow').dataset.id);
+    const CELL = '720575940564483684';   // any real cell, shown beside the nucleus
+    await page.evaluate(id => { const ml = window.viewer.layerManager.managedLayers.find(m => m.layer && m.layer.displayState && m.layer.displayState.segmentationGroupState); const vs = ml.layer.displayState.segmentationGroupState.value.visibleSegments; const U = [...vs][0].constructor; vs.add(U.parseString(id)); }, CELL);
+    raw.length = 0;
+    await page.locator('.nge-orph-skip').first().evaluate(el => el.click());
+    await page.waitForTimeout(4000);
+    const gone = raw.find(x => x.includes('release_task'));
+    check('Skip logs the let go, with the nucleus and the cell on screen', !!gone && gone.includes(skipId) && gone.includes(CELL) && /"let_go":true/.test(gone), gone || raw.slice(0, 5));
+    const nextId = await page.evaluate(() => (document.querySelector('.nge-orph-slimrow') || { dataset: {} }).dataset.id);
+    check('and Play moves on to the next nucleus', !!nextId && nextId !== skipId, nextId);
   } catch (e) {
     check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
     await shot('zz-error').catch(() => {});
