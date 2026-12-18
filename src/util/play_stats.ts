@@ -15,8 +15,9 @@ import { reactive } from 'vue';
 import { canonicalDataset, segLayerName, type DatasetEntry } from '../datasets';
 import { listQuests, nameKey, QUEST_KEY, QUEST_V2, type QuestKey } from '../annotation_quests';
 import { heldFragments, refreshHeldFragments, fragmentGroup, draftSteps, bestDraft } from './my_fragments';
-import { BK_TITLE, ROGUE_TITLE } from './fragment_focus';
+import { BK_TITLE, ROGUE_TITLE, GLIA_CENSUS_TAB_TITLE } from './fragment_focus';
 import { ROGUE_IDS } from './rogue_nuclei';
+import { GLIA_CENSUS_IDS } from './glia_census';
 import { useProofreadingBackendStore } from '../store';
 import { questPicked } from '../annotation_quests';
 import { play } from './play';
@@ -117,7 +118,7 @@ export function loadFragmentStats(withMine = true): Promise<void> {
     const held = heldFragments.loaded ? heldFragments.list : null;
     const isBk = (id: string) => fragmentGroup(id) === BK_TITLE || /b\/k/i.test(fragmentGroup(id));
     // A Rogue Nucleus in hand is its own tile's, not Lost Fragments'.
-    const isRogue = (id: string) => ROGUE_IDS.has(id) || fragmentGroup(id) === ROGUE_TITLE;
+    const isRogue = (id: string) => ROGUE_IDS.has(id) || fragmentGroup(id) === ROGUE_TITLE || GLIA_CENSUS_IDS.has(id) || fragmentGroup(id) === GLIA_CENSUS_TAB_TITLE;
     const mine = (wantBk: boolean) => {
       if (!held) return { mineNow: null as number | null, mineStep: undefined as string | undefined };
       const list = held.filter(f => isBk(f.id) === wantBk && !isRogue(f.id));
@@ -142,6 +143,19 @@ export function loadRogueStats(): Promise<void> {
     const mineNow = (res?.myClaims || []).filter(c => ROGUE_IDS.has(String(c.fragment_id)) && !done.has(String(c.fragment_id))).length;
     const mineDone = (res?.mine || []).filter(m => ROGUE_IDS.has(String(m.fragment_id))).length;
     playStats.rogue = { open: Math.max(0, ROGUE_IDS.size - done.size - heldByOthers - mineNow), done: done.size, total: ROGUE_IDS.size, mineDone, mineNow };
+  });
+}
+/** Glia Census (Ames 2026-12-18), as Rogue Nuclei: its list is in the game, so done and held
+ *  come from the server's answers and claims (fragments.list). */
+export function loadGliaCensusStats(): Promise<void> {
+  return once('gliadec', FRESH_MS, async () => {
+    const { secureWrite } = await import('../secure_write');
+    const res = await secureWrite<{ mine?: { fragment_id: string }[]; others?: string[]; held?: string[]; myClaims?: { fragment_id: string }[] }>('fragments.list' as any);
+    const done = new Set([...(res?.mine || []).map(m => String(m.fragment_id)), ...(res?.others || []).map(String)].filter(id => GLIA_CENSUS_IDS.has(id)));
+    const heldByOthers = (res?.held || []).map(String).filter(id => GLIA_CENSUS_IDS.has(id) && !done.has(id)).length;
+    const mineNow = (res?.myClaims || []).filter(c => GLIA_CENSUS_IDS.has(String(c.fragment_id)) && !done.has(String(c.fragment_id))).length;
+    const mineDone = (res?.mine || []).filter(m => GLIA_CENSUS_IDS.has(String(m.fragment_id))).length;
+    playStats.gliadec = { open: Math.max(0, GLIA_CENSUS_IDS.size - done.size - heldByOthers - mineNow), done: done.size, total: GLIA_CENSUS_IDS.size, mineDone, mineNow };
   });
 }
 

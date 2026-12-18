@@ -544,6 +544,83 @@ test('Rogue Nuclei: the draft keeps the three answers', () => {
   assert.deepEqual([bad.rogueNucleus, bad.rogueType, bad.rogueLook], [undefined, undefined, undefined]);
 });
 
+// ── Glia Census (Ames 2026-12-18) ──────────────────────────────────────────
+const GLIA1 = '720575940564969697';   // Final Rank 1, sheet row 3
+test('Glia Census: the list is the lab\'s 1,833 segments, each on its sheet row', () => {
+  const { GLIA_DEC_ROW } = require('./lost-fragments');
+  assert.equal(GLIA_DEC_ROW.size, 1833);
+  assert.equal(GLIA_DEC_ROW.get(GLIA1), 3);
+  assert.equal(GLIA_DEC_ROW.get('720575940570607135'), 4);
+});
+
+test('Glia Census: one glia, several, or not a glia, each checked', async () => {
+  const { tables, sb } = fakeDb();
+  const io = { sb, me: ME, isAdmin: false };
+  const go = a => fragmentsAction('fragments.sortGlia', { fragmentId: GLIA1, rootId: GLIA1, pt: [37329, 40669, 1674], ...a }, io);
+  await assert.rejects(go({}), /one glia, several/);
+  await assert.rejects(go({ sort: 'one', trunks: [] }), /one point in its trunk/);
+  await assert.rejects(go({ sort: 'one', trunks: [[1, 2, 3], [4, 5, 6]] }), /one point in its trunk/);
+  await assert.rejects(go({ sort: 'several', trunks: [[1, 2, 3]] }), /two at least/);
+  await assert.rejects(go({ sort: 'several', trunks: [[1, 2, 3], [1, 2, 3]] }), /two at least/);   // the same point twice is one
+  await assert.rejects(go({ sort: 'none' }), /what kind of cell/);
+  await assert.rejects(go({ sort: 'none', type: 'Starburst' }), /what kind of cell/);
+  await assert.rejects(fragmentsAction('fragments.sortGlia', { fragmentId: '720575940500000999', sort: 'none', type: 'Bipolar', pt: [1, 2, 3] }, io), /not on the Glia Census list/);
+  assert.equal(tables.ew_lost_fragments.length, 0);
+  // Several: every trunk kept, and a Quest in the Glia Quest's first stage.
+  const r = await go({ sort: 'several', trunks: [[10, 20, 30], [11.4, 21, 31], [12, 22, 32]], note: ' big one ' });
+  assert.deepEqual([r.saved, r.first, r.quest], [true, true, true]);
+  const row = tables.ew_lost_fragments[0];
+  assert.deepEqual([row.group_key, row.kind, row.glia_fused, row.glia_count, row.point_in, row.sheet_dirty, row.note], ['gliadec', 'glia', 'several', 3, 'glia', true, 'big one']);
+  assert.deepEqual(row.glia_trunks, [[10, 20, 30], [11, 21, 31], [12, 22, 32]]);
+  assert.deepEqual(row.pt, [10, 20, 30]);
+  assert.equal(tables.muller_glia_cells.length, 1);
+  assert.equal(tables.muller_glia_cells[0].guess, 'Glia Census: several cells fused');
+  assert.equal(tables.muller_glia_answers[0].answer, 'yes');
+  // Changed to not a glia: the same row, its type, no trunks; no new Quest.
+  const r2 = await go({ sort: 'none', type: 'Unknown', typeOther: ' a pericyte ' });
+  assert.deepEqual([r2.first, r2.quest], [false, false]);
+  assert.equal(tables.ew_lost_fragments.length, 1);
+  const n = tables.ew_lost_fragments[0];
+  assert.deepEqual([n.kind, n.glia_fused, n.glia_trunks, n.glia_type, n.glia_type_other, n.point_in], ['not_glia', null, null, 'Unknown', 'a pericyte', 'soma']);
+  assert.deepEqual(n.pt, [37329, 40669, 1674]);
+});
+
+test('Glia Census: the sheet row gets H to K, N, O, R and S, and only if column F still holds the segment', async () => {
+  const { tables, sb } = fakeDb();
+  const base = { group_key: 'gliadec', player_name: 'Kim', sheet_dirty: true, updated_at: '2026-12-18T15:00:00Z', submitted_at: '2026-12-18T15:00:00Z', fixed: false, ends: false };
+  tables.ew_lost_fragments.push({ id: 1, fragment_id: GLIA1, root_id: '720575940564969000', kind: 'glia', glia_fused: 'several', glia_count: 2,
+    glia_trunks: [[1, 2, 3], [4, 5, 6]], note: 'two columns', pt: [1, 2, 3], point_in: 'glia', ...base });
+  tables.ew_lost_fragments.push({ id: 2, fragment_id: '720575940570607135', root_id: null, kind: 'not_glia', glia_type: 'Bipolar', note: '', pt: [7, 8, 9], point_in: 'soma', ...base });
+  const calls = [];
+  const sheets = async (path, init = {}) => {
+    calls.push([decodeURIComponent(path), init.method || 'GET', init.body ? JSON.parse(init.body) : null]);
+    if (/Sheet1!F1:F2000/.test(decodeURIComponent(path))) return { values: [[''], ['Segment ID'], [GLIA1], ['720575940570607135']] };
+    if (path.startsWith('17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4/')) return {};
+    throw new Error('the Lost Fragments Results sheet is not written for Glia Census');
+  };
+  const out = await syncSheet({ sb, sheets });
+  assert.deepEqual([out.written, out.failed], [2, 0]);
+  const batches = calls.filter(c => /values:batchUpdate/.test(c[0]));
+  assert.equal(batches.length, 2);
+  assert.ok(batches.every(b => b[0].startsWith('17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4/')));
+  const [g, ng] = batches.map(b => b[2].data);
+  assert.deepEqual(g.map(d => d.range), ['Sheet1!H3:K3', 'Sheet1!N3:O3', 'Sheet1!R3:S3']);
+  assert.deepEqual(g[0].values[0], ['2', '', 'Several glia merged', 'Kim']);
+  assert.deepEqual(g[1].values[0], ['Complete', '2026-12-18']);
+  assert.deepEqual(g[2].values[0], ["'720575940564969000", 'Trunk points: (1, 2, 3); (4, 5, 6). two columns']);
+  assert.deepEqual(ng.map(d => d.range), ['Sheet1!H4:K4', 'Sheet1!N4:O4', 'Sheet1!R4:S4']);
+  assert.deepEqual(ng[0].values[0], ['0', 'Bipolar', 'Not a glia', 'Kim']);
+  assert.deepEqual(ng[1].values[0], ['Wrong Type', '2026-12-18']);
+  assert.deepEqual(tables.ew_lost_fragments.map(r => r.sheet_dirty), [false, false]);
+  // A row that no longer holds the segment is never written over: the answer waits.
+  const t2 = fakeDb();
+  t2.tables.ew_lost_fragments.push({ ...tables.ew_lost_fragments[0], sheet_dirty: true });
+  const sheets2 = async (path) => /F1:F2000/.test(decodeURIComponent(path)) ? { values: [[''], [''], ['720575940500000001']] } : assert.fail('wrote a moved row');
+  const out2 = await syncSheet({ sb: t2.sb, sheets: sheets2 });
+  assert.deepEqual([out2.written, out2.failed], [0, 1]);
+  assert.equal(t2.tables.ew_lost_fragments[0].sheet_dirty, true);
+});
+
 test('B/K pieces past the first 1,000 still lapse after 48 hours (report 787)', async () => {
   require('./lost-fragments')._resetBkIds();
   const { tables, sb } = fakeDb();

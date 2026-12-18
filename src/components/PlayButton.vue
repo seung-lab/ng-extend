@@ -16,7 +16,9 @@
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
-import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, cellsKey, ciliaLead } from '../util/play_stats';
+import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, loadGliaCensusStats, cellsKey, ciliaLead } from '../util/play_stats';
+import { gliaCensusHere, GLIA_CENSUS_HOWTO_LINES, GLIA_CENSUS_TITLE } from '../util/glia_census';
+import { showGliaExample } from '../util/glia_examples';
 import { rogueHere, ROGUE_HOWTO_LINES, openRogueExample } from '../util/rogue_nuclei';
 import { ROGUE_TITLE } from '../util/fragment_focus';
 import PlayStats from './PlayStats.vue';
@@ -42,7 +44,7 @@ const signedIn = computed(() => !!backend.userId);
 /** The Retina hub (test sites, Ames 2026-11-19) adds Lost Fragments and
  *  Glia Quest beside BC Challenge and Cilia Quest. Those two open their Cell
  *  Library tab; Play's next task loop covers the first two only for now. */
-type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'rogue' | 'away';
+type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'rogue' | 'gliadec' | 'away';
 const picked = ref<HubPick>('cells');
 /** Which Cilia Quest its card is set to. */
 const cilia = ref<'quests' | 'quests2'>('quests');
@@ -51,6 +53,8 @@ function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; ciliaTou
 const questsOk = computed(() => canQuest());
 /** Rogue Nuclei (Ames 2026-12-18): on test sites until its server code is deployed. */
 const rogueOk = computed(() => rogueHere());
+/** Glia Census (Ames 2026-12-18): on test sites until its server code is deployed. */
+const gliaCensusOk = computed(() => gliaCensusHere());
 const hub = computed(() => retinaHub());
 const glia1Ok = computed(() => canViewRetina());
 /** Glia Quest is on its own branch (claude/muller-glia-quest) until merged here. */
@@ -87,6 +91,7 @@ function awayModes(s: PlaySpot): AwayMode[] {
     add('fragments', 'Lost Fragments');
     if (playStats.bk) add('bk', 'B/K Dendrites');
     if (rogueOk.value) add('rogue', ROGUE_TITLE);
+    if (gliaCensusOk.value) add('gliadec', GLIA_CENSUS_TITLE);
     add(ciliaLead(), 'Cilia Quest');
   }
   return out;
@@ -119,6 +124,7 @@ const howProps = computed<HowToProps | null>(() => {
   if (k === 'quests2') return questHowTo(QUEST_V2);
   if (k === 'fragments' || k === 'bk') return fragmentHowTo(k === 'bk');
   if (k === 'rogue') return { kicker: ROGUE_TITLE, title: 'How to do a Rogue Nucleus', steps: ROGUE_HOWTO_LINES, stepsKey: 'howto.rogue_nuclei', imageKey: 'howto.rogue_nuclei.image', legend: [], banner: true, circuit: true };
+  if (k === 'gliadec') return { kicker: GLIA_CENSUS_TITLE, title: 'How to do the Glia Census', steps: GLIA_CENSUS_HOWTO_LINES, stepsKey: 'howto.glia_census', imageKey: 'howto.glia_census.image', legend: [], banner: true, circuit: true };
   if (k === 'cells') return mappingHowTo(mapDs.value?.id) ?? { kicker: mapDs.value ? mappingName(mapDs.value) : 'Mapping', title: 'How to map a cell', steps: MAP_LINES, stepsKey: 'play.mapping', imageKey: 'play.mapping.image', legend: [] };
   if (k === 'glia') return { kicker: 'Glia Quest', title: 'How to do a Glia Quest', steps: GLIA_LINES, stepsKey: 'play.glia', imageKey: 'play.glia.image', legend: [] };
   return null;
@@ -128,6 +134,8 @@ const showDiff = ref(false);
 function onHowAction(name: string) {
   const ex = /^rogue-example-(\d)$/.exec(name);
   if (ex) { openRogueExample(Number(ex[1])); return; }
+  if (name === 'see-glia') { showGliaExample('one'); return; }
+  if (name === 'see-glia-fused') { showGliaExample('fused'); return; }
   if (name === 'examples') openQuestExamples();
   if (name === 'difference') { showDiff.value = true; }
   if (name === 'tutorial') { how.value = null; play.choosing = false; startCiliaTutorial(); }
@@ -151,6 +159,7 @@ function loadStats() {
   if (onRetina.value && hub.value && questsOk.value) {
     void loadFragmentStats();
     if (rogueOk.value) void loadRogueStats();
+    if (gliaCensusOk.value) void loadGliaCensusStats();
     // The card leads with Cilia Quest 2; with nothing open there it shows Quest 1.
     void loadQuestStats(cilia.value).then(() => {
       if (ciliaTouched || cilia.value !== 'quests2' || playStats.quests2?.open !== 0) return;
@@ -264,6 +273,7 @@ watch(() => play.choosing, async open => {
   picked.value = k === 'quests' && questsOk.value ? cilia.value
     : k === 'fragments' && questsOk.value && fragmentFocus.group === 'bk' ? 'bk'
     : k === 'fragments' && questsOk.value && rogueOk.value && fragmentFocus.group === 'rogue' ? 'rogue'
+    : k === 'fragments' && questsOk.value && gliaCensusOk.value && fragmentFocus.group === 'gliadec' ? 'gliadec'
     : k && k !== 'cells' && questsOk.value ? k : 'cells';
   how.value = null;
   away.value = null;
@@ -499,6 +509,17 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-where">Nuclei with no cell on Retina</span>
             <PlayStats :s="statOf('rogue')" has-how :picked="picked === 'rogue'" :can-play="okFor('rogue')" @how="toggleHow('rogue')" @resume="resume('rogue')" />
             <span class="nge-play-gauge"><span v-if="openNum('rogue')" class="nge-play-open"><b>{{ openNum('rogue') }}</b><small>open</small></span><span v-if="pctOf('rogue') != null" class="nge-play-pct" :style="{ '--p': pctOf('rogue') }" role="img" :title="ringTip('rogue')" :aria-label="ringTip('rogue')"><span>{{ pctOf('rogue') }}<small>%</small></span></span></span>
+            <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
+          </div>
+          <!-- Glia Census (Ames 2026-12-18): the lab's December glia, sorted and a point in each trunk. A Quest, so under Quests. -->
+          <div v-if="gliaCensusOk" role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note nge-play-opt--gliadec" style="grid-column: 2; grid-row: 4"
+               :class="{ 'nge-play-opt--on': picked === 'gliadec', 'nge-play-opt--off': !questsOk || emptyNow('gliadec') }"
+               :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'gliadec' ? 'true' : 'false'"
+               @click="pick('gliadec')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('gliadec')">
+            <span class="nge-play-opt-name nge-play-opt-name--two"><span>Glia Census <i class="nge-play-opt-new">New</i></span></span>
+            <span class="nge-play-opt-where">Sort the glia on Retina</span>
+            <PlayStats :s="statOf('gliadec')" has-how :picked="picked === 'gliadec'" :can-play="okFor('gliadec')" @how="toggleHow('gliadec')" @resume="resume('gliadec')" />
+            <span class="nge-play-gauge"><span v-if="openNum('gliadec')" class="nge-play-open"><b>{{ openNum('gliadec') }}</b><small>open</small></span><span v-if="pctOf('gliadec') != null" class="nge-play-pct" :style="{ '--p': pctOf('gliadec') }" role="img" :title="ringTip('gliadec')" :aria-label="ringTip('gliadec')"><span>{{ pctOf('gliadec') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <div role="radio" :tabindex="okFor('glia') ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 3"

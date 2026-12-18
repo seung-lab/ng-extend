@@ -1,0 +1,264 @@
+// Glia Census, played headless against the real Retina data (Ames 2026-12-18).
+// Build:  node scripts/build-prod.js
+// Run:    node scripts/glia-census.test.cjs [shots dir]
+// The test serves dist/min itself. Retina's images, segmentation and meshes
+// are read for real, with the CAVE sign in on this machine
+// (~/.cloudvolume/secrets/cave-secret.json, sent only to the CAVE hosts and
+// never printed). Nothing is written anywhere real:
+//   - every merge, cut, undo or redo request is refused and counted (must be 0);
+//   - the CAVE annotation point a Complete posts is answered here;
+//   - the game's server calls (fragments.*) run the real rules from
+//     functions/lost-fragments.js over a database kept in memory, and the
+//     sheet sync runs over a sheet kept in memory;
+//   - Supabase, chat and every other host are answered here or refused.
+const path = require('path'), fs = require('fs'), http = require('http'), os = require('os');
+const { chromium } = require('C:/Users/amyle/hidden-worlds/node_modules/playwright');
+const lf = require('../functions/lost-fragments.js');
+const { fakeDb } = require('../functions/lost-fragments.fakedb.js');
+const GLIA = require('../functions/glia-dec.json');   // [rank, sheet row, segment ID]
+const CHROME = 'C:/Users/amyle/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe';
+const OUT = process.argv[2] || path.join(os.tmpdir(), 'glia-census');
+fs.mkdirSync(OUT, { recursive: true });
+const TOKEN = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.cloudvolume/secrets/cave-secret.json'), 'utf8')).token;
+const DIST = path.join(__dirname, '..', 'dist', 'min');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' };
+const server = http.createServer((q, s) => {
+  const f = path.join(DIST, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
+  if (!f.startsWith(DIST) || !fs.existsSync(f)) { s.writeHead(404); return s.end(); }
+  s.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(s);
+});
+const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const failures = [];
+const check = (what, ok, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what + (ok || got === undefined ? '' : ' : ' + JSON.stringify(got).slice(0, 400))); if (!ok) failures.push(what); };
+
+const FIRST = { id: GLIA[0][2], pt: [37329, 40669, 1674] };   // Final Rank 1
+const SECOND = { id: GLIA[1][2], pt: [36916, 41215, 1923] };
+const db = fakeDb();
+const ME = { id: 'u-test', display_name: 'Test Player' };
+const calls = [];
+const blocked = { edits: [], other: [] };
+const cavePoints = [];
+/** Every call to the game's server, as sent (without its token). */
+const raw = [];
+
+(async () => {
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const BASE = `http://localhost:${server.address().port}/`;
+  const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
+  check('served build is this branch (bundle has Glia Census)', fs.readFileSync(path.join(DIST, 'main.bundle.js'), 'utf8').includes('How to do the Glia Census') && html.length > 0);
+  const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const context = await browser.newContext({ viewport: { width: 1500, height: 950 } });
+  await context.addInitScript((tok) => {
+    const apps = [];
+    for (const host of ['https://global.daf-apis.com', 'https://minnie.microns-daf.com']) apps.push(host, host + '/', host + '/segmentation', host + '/segmentation/', host + '/meshing', host + '/meshing/', host + '/l2cache', host + '/l2cache/', host + '/nglstate', host + '/nglstate/');
+    const token = { tokenType: 'Bearer', accessToken: tok, url: 'https://global.daf-apis.com/sticky_auth', appUrls: apps };
+    localStorage.setItem('auth_token_v2_https://global.daf-apis.com/sticky_auth', JSON.stringify(token));
+    for (const k of ['nge-cilia-training-autoplayed', 'pyr-intro-seen', 'nge-lf-howto-seen', 'nge-rogue-howto-seen']) localStorage.setItem(k, '1');
+    window.WebSocket = class extends EventTarget { constructor() { super(); this.readyState = 3; } send() {} close() {} };
+    window.__opened = [];
+    window.open = (u) => { window.__opened.push(String(u)); return null; };
+  }, TOKEN);
+
+  // Anything not answered below goes nowhere.
+  await context.route(u => !/^https?:\/\/(localhost|127\.0\.0\.1)/.test(String(u)), r => { blocked.other.push(r.request().method() + ' ' + r.request().url().slice(0, 100)); return r.abort(); });
+  // Retina's image and segmentation chunks (public buckets): read for real.
+  await context.route(/storage\.googleapis\.com|www\.googleapis\.com\/storage\/|fonts\.(googleapis|gstatic)\.com/, r => r.request().method() === 'GET' ? r.continue() : r.abort());
+  // CAVE: reads go through with the sign in; edits are refused and counted.
+  await context.route(/minnie\.microns-daf\.com/, r => {
+    const q = r.request(), u = q.url();
+    if (/\/(merge|split|multicut|undo|redo|rollback)(\?|$|\/)/.test(u)) { blocked.edits.push(q.method() + ' ' + u.slice(0, 120)); return r.abort(); }
+    // The cell status point a Complete posts (lightbulb_service postLostFragmentPoint): answered here.
+    if (q.method() === 'POST' && /annotation\/api/.test(u)) { cavePoints.push(q.postDataJSON()); return r.fulfill(json([900000 + cavePoints.length])); }
+    // Reads: GETs, the graph's read POSTs, and materialize queries (read only).
+    if (q.method() === 'GET' || /\/(roots|roots_binary|is_latest_roots|lineage_graph|lineage_graph_multiple|leaves|attributes|root)(\?|$|\/)/.test(u) || /\/materialize\/api\//.test(u)) return r.continue();
+    blocked.other.push(q.method() + ' ' + u.slice(0, 120)); return r.abort();
+  });
+  await context.route(/global\.daf-apis\.com/, r => {
+    const q = r.request(), u = q.url();
+    // The cell status point a Complete posts (lightbulb_service postLostFragmentPoint): answered here.
+    if (q.method() === 'POST' && /annotation\/api/.test(u)) { cavePoints.push(q.postDataJSON()); return r.fulfill(json([900000 + cavePoints.length])); }
+    if (/user\/(me|cache)|permissions/.test(u)) return r.fulfill(json({ id: 1, email: 't@example.org', name: 'Test Player', permissions_v2: { 'stroeh-mouse-retina': ['view', 'edit'] } }));
+    if (/auth_info$/.test(u)) return r.fulfill(json({ login_url: 'https://global.daf-apis.com/sticky_auth' }));
+    if (q.method() === 'GET' && /\/(info|auth)\//.test(u)) return r.continue();
+    if (q.method() === 'GET' && /annotation\/api/.test(u)) return r.fulfill(json([]));
+    return r.fulfill(json({}));
+  });
+  // Answered here, never sent: a POST to a table (not an rpc read) would be a write the game tried.
+  const supa = [];
+  await context.route(/supabase\.co/, r => { const q = r.request(); if (q.method() !== 'GET') supa.push(q.method() + ' ' + q.url().replace(/^https:\/\/[^/]+/, '').slice(0, 90)); return r.fulfill(json([])); });
+  await context.route(/docs\.google\.com/, r => r.fulfill({ status: 200, contentType: 'text/csv', body: 'Segment ID\n' }));
+  // The game's server: Lost Fragments' real rules over the database in memory.
+  await context.route(/cloudfunctions\.net|run\.app/, async r => {
+    let input = {}; try { input = r.request().postDataJSON() || {}; } catch (e) {}
+    { const { token, ...rest } = input; raw.push(JSON.stringify(rest)); }
+    if (input.action && /^fragments\./.test(input.action)) {
+      const { action, token, ...args } = input;
+      calls.push({ action, args });
+      try { const data = await lf.fragmentsAction(action, args.args || args, { sb: db.sb, me: ME, isAdmin: false, caveToken: null }); return r.fulfill(json({ ok: true, data })); }
+      catch (e) { return r.fulfill(json({ error: e.message }, e.status || 500)); }
+    }
+    const method = String(input.method || 'GET').toUpperCase(), single = /pgrst\.object/.test(String(input.accept || ''));
+    if (method !== 'GET' && input.table) calls.push({ action: 'gateway ' + method + ' ' + input.table, args: input.body });
+    const rows = input.table === 'users' && method === 'GET' ? [{ id: 'test-user', display_name: 'Test Player', username: 'testplayer', middleauth_email: 't@example.org' }] : [];
+    return r.fulfill(json({ status: 200, ok: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(single ? (rows[0] || null) : rows), data: { invited: true } }));
+  });
+
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e).slice(0, 300)));
+  const shot = name => page.screenshot({ path: path.join(OUT, name + '.png') });
+  const identity = () => page.evaluate(() => {
+    const pinia = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia, login = pinia._s.get('login'), pb = pinia._s.get('proofreadingBackend');
+    if (login && Array.isArray(login.sessions) && !login.sessions.length) login.sessions.push({ name: 'Test Player', email: 't@example.org', hostname: 'test' });
+    Object.assign(pb, { userId: 'test-user', userName: 'Test Player', username: 'testplayer', userEmail: 't@example.org' });
+    if (!document.getElementById('th')) { const st = document.createElement('style'); st.id = 'th'; st.textContent = '.nge-login-blocker, .nge-login-modal, .nge-mw-blocker, .nge-tut-loading, .nge-stt-dock, aside.nge-stt, .introductionStep { display: none !important; }'; document.head.appendChild(st); }
+  });
+  try {
+    const state = { dimensions: { x: [1.6e-8, 'm'], y: [1.6e-8, 'm'], z: [4e-8, 'm'] }, position: FIRST.pt, layout: 'xy-3d', crossSectionScale: 1, projectionScale: 4000, layers: [
+      { type: 'image', source: 'precomputed://gs://stroeh_sem_mouse_retina/image/v2', name: 'img' },
+      { type: 'segmentation', source: 'graphene://middleauth+https://minnie.microns-daf.com/segmentation/table/stroeh_mouse_retina', name: 'stroeh_mouse_retina' }] };
+    await page.goto(BASE + '#!' + encodeURIComponent(JSON.stringify(state)), { waitUntil: 'load' });
+    await page.waitForFunction(() => { const a = document.querySelector('#app'); return !!(a && a.__vue_app__ && window.viewer); }, null, { timeout: 120000 });
+    await identity(); await page.waitForTimeout(4000); await identity();
+    if (!await page.$('.nge-cl-panel')) await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } })));
+    await page.waitForSelector('.nge-cl-panel', { timeout: 15000 });
+    await page.waitForSelector('.nge-cl-gliadec-tab', { timeout: 15000 });
+    check('Glia Census tab is in the Cell Library (test site)', true);
+    await page.locator('.nge-cl-gliadec-tab').evaluate(el => el.click());
+    await page.waitForTimeout(1500);
+    const how = await page.locator('[class*="nge-qi"]').first().innerText().catch(() => '');
+    check('first visit opens the Glia Census how to', /How to do the Glia Census/i.test(how) && /trunk/i.test(how) && /Not a glia/i.test(how), how.slice(0, 300));
+    check('the how to has no dashes', !/[–—]| - /.test(how), how);
+    await shot('01-howto');
+    await page.locator('button', { hasText: /^Close$/ }).first().evaluate(el => el.click()).catch(() => {});
+    await page.waitForTimeout(500);
+    const head = await page.locator('.nge-orph-head').innerText();
+    check('title and countdown: 0 of 1,833', /Glia Census/i.test(head) && /sorted 0 of 1,833/.test(head) && /1,833 to go/.test(head), head);
+    check('no Lost Fragments groups on this tab', !(await page.locator('.nge-orph-groups').count()));
+    const items = await page.locator('.nge-orph-item').count();
+    check('the list shows the first 100, in the lab\'s order, with Show 100 more', items === 100 && (await page.locator('.nge-orph-more', { hasText: 'Show 100 more' }).count()) === 1, items);
+    const firstItem = await page.locator('.nge-orph-item').first().innerText();
+    check('first in the list is Final Rank 1', firstItem.includes(FIRST.id), firstItem);
+    await shot('02-tab');
+
+    await page.locator('.nge-orph-item').first().evaluate(el => el.click());
+    await page.waitForTimeout(2500);
+    const pos = await page.evaluate(() => Array.from(window.viewer.navigationState.position.value).map(Math.round));
+    check('the view goes to the lab\'s soma point', JSON.stringify(pos) === JSON.stringify(FIRST.pt), pos);
+    let root = '';
+    for (let i = 0; i < 60 && !root; i++) { await page.waitForTimeout(1000); root = await page.evaluate(() => (document.querySelector('.nge-orph-task-id') || {}).textContent || ''); if (!/^\d{17,}$/.test(root.trim())) root = ''; }
+    check('the segment on screen is the real one', root.trim() === FIRST.id, root);
+    await page.waitForTimeout(8000);
+    await page.evaluate(() => { window.__ngeGliaCensusServer = true; });
+    const task = page.locator('.nge-orph-task');
+    check('no proofreading checklist and no Glia switch', !(await task.locator('.nge-orph-check:not(.nge-orph-census)').count()) && !(await task.locator('.nge-orph-gliaswitch').count()));
+    check('the census box asks one glia, several, or not a glia', (await task.locator('[aria-label="One glia, several glia, or not a glia?"] button').allInnerTexts()).join('|') === 'One glia|Several glia|Not a glia');
+    check('Submit waits for an answer', await task.locator('.nge-orph-submit').isDisabled());
+    await task.locator('.nge-orph-census .nge-orph-info').click();
+    const info = await task.locator('.nge-orph-census .nge-orph-rinfo').innerText();
+    check('the (i) says what a glia looks like, with the two examples', /column/.test(info) && /See a glia/.test(info) && /fused together/.test(info), info);
+    await task.locator('[aria-label="One glia, several glia, or not a glia?"] button', { hasText: 'Several glia' }).click();
+    const trunkCount = () => task.locator('.nge-orph-trunk').count();
+    const addAt = async p => {
+      await page.evaluate(q => { window.viewer.navigationState.position.value = Float32Array.from(q); }, p);
+      await page.waitForTimeout(300);
+      const before = await trunkCount();
+      await task.locator('.nge-orph-addtrunk').click();
+      for (let i = 0; i < 40; i++) { await page.waitForTimeout(300); if ((await trunkCount()) !== before || (await task.locator('.nge-orph-census .nge-orph-note').count())) break; }
+      return (await trunkCount()) > before;
+    };
+    check('a trunk point inside the segment is taken (real segmentation)', await addAt(FIRST.pt.map(n => n + 0.5)));
+    let miss = await task.innerText();
+    check('one trunk on Several glia: asks for the others', /add a point in each other trunk/.test(miss), miss.slice(-300));
+    // A second point in the same segment, and one outside it.
+    let second = null, outside = null;
+    for (const d of [8, 16, 24, 32, 48, 64, 96, 128, 160]) {
+      for (const off of [[d, 0, 0], [-d, 0, 0], [0, d, 0], [0, -d, 0]]) {
+        const p = FIRST.pt.map((n, i) => n + off[i] + 0.5);
+        if (second && outside) break;
+        const ok = await addAt(p);
+        if (ok && !second) second = p;
+        else if (ok && second) { await task.locator('.nge-orph-trunk .nge-orph-x').last().click(); }   // keep two
+        else if (!ok && !outside) { outside = p; miss = await task.locator('.nge-orph-census').innerText(); }
+      }
+      if (second && outside) break;
+    }
+    check('a point outside the segment is refused, with why', !!outside && /not on screen|not in|empty space/i.test(miss), miss);
+    check('two trunks marked', (await trunkCount()) === 2 && !!second, await trunkCount());
+    check('Submit is ready', !(await task.locator('.nge-orph-submit').isDisabled()));
+    await task.locator('.nge-orph-census').evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(4000);
+    await shot('03-two-trunks');
+    await task.locator('.nge-orph-submit').click();
+    for (let i = 0; i < 30 && !db.tables.ew_lost_fragments.length; i++) await page.waitForTimeout(300);
+    await page.waitForTimeout(1200);
+    const sent = calls.find(c => c.action === 'fragments.sortGlia');
+    check('Submit sends fragments.sortGlia: several, two trunks', sent && sent.args.sort === 'several' && sent.args.trunks.length === 2 && sent.args.fragmentId === FIRST.id, sent && sent.args);
+    const saved = db.tables.ew_lost_fragments[0];
+    check('the real rules save it as glia, several, two trunks', saved && saved.group_key === 'gliadec' && saved.kind === 'glia' && saved.glia_fused === 'several' && saved.glia_count === 2, saved);
+    check('it counts as a Quest: a yes vote in the Glia Quest\'s first stage', db.tables.muller_glia_answers.length === 1 && db.tables.muller_glia_answers[0].answer === 'yes', db.tables.muller_glia_answers);
+    check('no mark_complete: a glia is a Quest, not a completed cell', !raw.some(x => x.includes('mark_complete')));
+    const h2 = await page.locator('.nge-orph-head').innerText();
+    check('the countdown moves to 1 of 1,833', /sorted 1 of 1,833/.test(h2), h2);
+    const dismiss = async () => { for (let i = 0; i < 3; i++) { const x = page.getByText('Click to dismiss').first(); if (await x.count()) { await x.click().catch(() => {}); await page.waitForTimeout(700); } } };
+    await dismiss();
+    await shot('04-sent');
+
+    // The second one: not a glia, a bipolar.
+    await page.locator('.nge-orph-item').nth(1).evaluate(el => el.click());
+    for (let i = 0; i < 60; i++) { await page.waitForTimeout(500); if (((await page.evaluate(() => (document.querySelector('.nge-orph-task-id') || {}).textContent || '')).trim()) === SECOND.id) break; }
+    await task.locator('[aria-label="One glia, several glia, or not a glia?"] button', { hasText: 'Not a glia' }).click();
+    await task.locator('.nge-orph-census .nge-orph-typebtn').click();
+    await page.waitForTimeout(300);
+    const opts = (await page.locator('.nge-orph-typelist .nge-orph-typeopt').allInnerTexts()).map(o => o.trim());
+    check('the type list is the INL list without the glia, Other last', opts.length === 8 && !opts.some(o => /glia/i.test(o)) && opts.includes('Other') && opts.includes('Bipolar'), opts);
+    await shot('05-type-list');
+    await page.locator('.nge-orph-typelist .nge-orph-typeopt', { hasText: /^Bipolar$/ }).click();
+    await task.locator('.nge-orph-submit').click();
+    for (let i = 0; i < 30 && db.tables.ew_lost_fragments.length < 2; i++) await page.waitForTimeout(300);
+    const ng = db.tables.ew_lost_fragments.find(r => r.fragment_id === SECOND.id);
+    check('not a glia is saved with its type and no Quest', ng && ng.kind === 'not_glia' && ng.glia_type === 'Bipolar' && db.tables.muller_glia_answers.length === 1, ng);
+
+    // What the sheet job writes to "Pyr Glia Dec 2026".
+    const sheetCalls = [];
+    const colF = [[''], ['Segment ID'], ...GLIA.map(r => [r[2]])];
+    const out = await lf.syncSheet({ sb: db.sb, sheets: async (p, init = {}) => {
+      sheetCalls.push([decodeURIComponent(p), init.method || 'GET', init.body ? JSON.parse(init.body) : null]);
+      if (/Sheet1!F1:F2000/.test(decodeURIComponent(p))) return { values: colF };
+      return {};
+    } });
+    const batches = sheetCalls.filter(c => /values:batchUpdate/.test(c[0])).map(c => c[2].data);
+    check('the sheet job fills rows 3 and 4 of the glia sheet, nothing else', out.written === 2 && batches.length === 2 && batches[0][0].range === 'Sheet1!H3:K3' && batches[1][0].range === 'Sheet1!H4:K4'
+      && sheetCalls.every(c => c[0].startsWith('17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4/')), sheetCalls.map(c => c[0]));
+    check('row 3: 2 glia, Several glia merged, Complete, both trunk points in the notes', batches[0] && batches[0][0].values[0][0] === '2' && batches[0][0].values[0][2] === 'Several glia merged' && batches[0][1].values[0][0] === 'Complete' && /^Trunk points: \(/.test(batches[0][2].values[0][1]), batches[0]);
+    check('row 4: Bipolar, Not a glia, Wrong Type', batches[1] && batches[1][0].values[0][1] === 'Bipolar' && batches[1][0].values[0][2] === 'Not a glia' && batches[1][1].values[0][0] === 'Wrong Type', batches[1]);
+    fs.writeFileSync(path.join(OUT, 'sheet-writes.json'), JSON.stringify(sheetCalls, null, 1));
+
+    // The Play menu: Glia Census under Quests.
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } })));
+    await page.waitForTimeout(800);
+    await page.locator('.nge-cl-play-here').first().evaluate(el => el.click()).catch(() => {});
+    await page.waitForSelector('.nge-play-opt--gliadec', { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(3000);
+    const card = await page.locator('.nge-play-opt--gliadec').innerText().catch(() => '');
+    const menu = await page.evaluate(() => {
+      const L = el => el && Math.round(el.getBoundingClientRect().left);
+      const g = document.querySelector('.nge-play-opt--gliadec'), cq = [...document.querySelectorAll('.nge-play-opt')].find(o => /Cilia Quest/.test(o.textContent));
+      return { g: L(g), cq: L(cq) };
+    });
+    check('the Play menu has a Glia Census card under Quests, with its count', /Glia Census/.test(card) && /1,831/.test(card) && menu.g === menu.cq, { card, menu });
+    await shot('06-play-menu');
+    await page.evaluate(() => { const x = document.querySelector('.nge-play-screen'); if (x) x.click(); });
+  } catch (e) {
+    check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
+    await shot('zz-error').catch(() => {});
+  }
+  check('no merge, cut, undo or redo was sent', blocked.edits.length === 0, blocked.edits);
+  console.log('Supabase calls answered here (none sent): ' + JSON.stringify(supa));
+  check('the game tried no Supabase table write (all answered here anyway)', !supa.some(x => /^(POST|PATCH|DELETE|PUT) \/rest\/v1\/(?!rpc\/)/.test(x)), supa);
+  check('no page errors', errors.length === 0, errors);
+  console.log('refused requests to other hosts: ' + blocked.other.length + (blocked.other.length ? ' (first: ' + blocked.other.slice(0, 5).join(' | ') + ')' : ''));
+  console.log(`\n${failures.length ? 'FAILED ' + failures.length : 'ALL PASSED'}; screenshots in ${OUT}`);
+  await browser.close(); server.close();
+  process.exit(failures.length ? 1 : 0);
+})();
