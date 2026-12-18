@@ -436,7 +436,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 
         <div v-else class="nge-play-hub" role="radiogroup" aria-label="Kind of task">
           <div class="nge-play-sec nge-play-sec--map" style="grid-column: 1; grid-row: 1"><img v-if="mapTier" class="nge-play-tier nge-play-tier--crop" :class="{ 'nge-play-tier--dim': !mapTier.held }" :src="mapTier.img" :title="mapTier.tip" :alt="mapTier.tip" />Map neurons</div>
-          <div class="nge-play-sec nge-play-sec--note" style="grid-column: 2; grid-row: 1"><img v-if="questTier" class="nge-play-tier" :class="{ 'nge-play-tier--dim': !questTier.held }" :src="questTier.img" :title="questTier.tip" :alt="questTier.tip" />Find and label</div>
+          <div class="nge-play-sec nge-play-sec--note" style="grid-column: 2; grid-row: 1"><img v-if="questTier" class="nge-play-tier" :class="{ 'nge-play-tier--dim': !questTier.held }" :src="questTier.img" :title="questTier.tip" :alt="questTier.tip" />Quests</div>
           <div role="radio" tabindex="0" class="nge-play-opt nge-play-opt--map" style="grid-column: 1; grid-row: 2"
                :class="{ 'nge-play-opt--on': picked === 'cells', 'nge-play-opt--off': emptyNow('cells') }" :aria-checked="picked === 'cells' ? 'true' : 'false'"
                @click="pick('cells')" @dblclick="go" @keydown.enter.self="go" @keydown.space.self.prevent="pick('cells')">
@@ -491,7 +491,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <!-- Rogue Nuclei (Ames 2026-12-18): the Lost Fragments loop with the lab's nuclei in front. -->
-          <div v-if="rogueOk" role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note nge-play-opt--rogue" style="grid-column: 2; grid-row: 4"
+          <div v-if="rogueOk" role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--map nge-play-opt--rogue" style="grid-column: 1; grid-row: 5"
                :class="{ 'nge-play-opt--on': picked === 'rogue', 'nge-play-opt--off': !questsOk || emptyNow('rogue') }"
                :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'rogue' ? 'true' : 'false'"
                @click="pick('rogue')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('rogue')">
@@ -729,7 +729,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-opt-lines li { font-size: 15px; line-height: 1.45; color: #cfe0f2; }
 .nge-play-opt-lines li b { color: #fff; font-weight: 600; margin-right: 4px; }
 .nge-play-opt-lock { margin-top: 6px; font-size: 14px; color: #ffb38a; }
-/* The Retina hub: Map neurons on the left, Find and label on the right. */
+/* The Retina hub: Map neurons on the left, Quests on the right (Ames 2026-12-18, was Find and label). */
 .nge-play-hub { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; align-items: start; }
 @media (max-width: 620px) { .nge-play-hub { grid-template-columns: 1fr; } .nge-play-hub > * { grid-column: 1 !important; grid-row: auto !important; } }
 .nge-play-sec { font: 600 11.5px 'Orbitron', Inter, sans-serif; letter-spacing: 0.18em; text-transform: uppercase; padding-left: 2px; }
@@ -738,7 +738,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-sec--other { color: #9fd6ff; margin-top: 14px; padding-top: 18px; border-top: 1px solid rgba(126, 202, 255, 0.16); }
 /* heading icons at a size that reads (Ames 2026-12-15) */
 .nge-play-tier { width: 44px; height: 44px; margin: -8px 0; object-fit: contain; filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.45)); }
-.nge-play-tier--crop { filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.6)) brightness(1.2); } /* the same box as Find and label's icon (Ames 2026-12-15: the zoomed one spilled over) */
+.nge-play-tier--crop { filter: drop-shadow(0 0 6px rgba(126, 202, 255, 0.6)) brightness(1.2); } /* the same box as Quests' icon (Ames 2026-12-15: the zoomed one spilled over) */
 .nge-play-tier--dim { opacity: 0.4; filter: grayscale(0.6); }
 .nge-play-sec--note { color: #3eecbe; }
 /* (row spacing comes from the row grid) */

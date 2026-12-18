@@ -7,6 +7,7 @@
 ALTER TABLE public.ew_lost_fragments
   ADD COLUMN IF NOT EXISTS rogue_nucleus text CHECK (rogue_nucleus IN ('real','none')),
   ADD COLUMN IF NOT EXISTS rogue_type text,
+  ADD COLUMN IF NOT EXISTS rogue_type_other text,
   ADD COLUMN IF NOT EXISTS rogue_look text CHECK (rogue_look IN ('normal','abnormal'));
 
 -- The group_key check must list every group a Complete can carry (a missing

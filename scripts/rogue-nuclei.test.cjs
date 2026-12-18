@@ -177,73 +177,85 @@ const raw = [];
 
     // The checklist: defaults, then the player's answers.
     const task = page.locator('.nge-orph-task');
-    const on = sel => task.locator(sel + ' button.on').allInnerTexts();
-    check('Real nucleus? defaults to Yes', (await on('[aria-label="Is the start point a real nucleus?"]').catch(() => [])).join() === 'Yes' || (await task.locator('[aria-label="Is the start point a real nucleus?"] .on').innerText()) === 'Yes');
+    check('Real nucleus? defaults to Yes', (await task.locator('[aria-label="Is the start point a real nucleus?"] .on').innerText()) === 'Yes');
     check('Cell looks defaults to Normal', (await task.locator('[aria-label="Does the cell look normal?"] .on').innerText()) === 'Normal');
     check('no Glia switch on a Rogue Nucleus', !(await task.locator('.nge-orph-gliaswitch').count()));
-    check('Crosshairs in starts on soma', (await task.locator('.nge-orph-check .nge-orph-seg .on').first().innerText()) === 'soma');
+    check('one box for another cell: no "Part of it belongs to another cell?"', !(await task.locator('.nge-orph-otherli').count()) && (await task.locator('.nge-orph-piecesli').count()) === 1);
+    // The point is the nucleus, already (Ames: "crosshairs default into nuclei, period").
+    const pointLi = () => task.locator('.nge-orph-check--rogue li').filter({ hasText: 'in the nucleus' });
+    const p0 = await pointLi().innerText();
+    check('the point starts in the nucleus: no dendrite or soma choice, no red line', /Crosshairs\s*in the nucleus/.test(p0) && !/major dendrite/.test(p0) && !(await pointLi().locator('.nge-orph-note--err').count()), p0);
+    check('nothing left to do about the point', !/put the crosshairs|put a point/.test(await task.innerText()), await task.innerText());
     await task.locator('[aria-label="Is the start point a real nucleus?"] button', { hasText: 'No nucleus' }).click();
     await task.locator('[aria-label="Does the cell look normal?"] button', { hasText: 'Abnormal' }).click();
     await task.locator('.nge-orph-rogueli .nge-orph-info').click();
-    const info = await task.locator('.nge-orph-rogueli .nge-orph-gliainfo').innerText();
+    const info = await task.locator('.nge-orph-rinfo').innerText();
     check('the (i) under Cell looks names the blob and the Müller glia', /blob/.test(info) && /Müller glia/.test(info), info);
-    await task.locator('.nge-orph-typeli .nge-orph-typebtn').first().click();
+    await task.locator('.nge-orph-rogueli .nge-orph-typebtn').first().click();
     await page.waitForTimeout(300);
     const opts = await page.locator('.nge-orph-typelist .nge-orph-typeopt').allInnerTexts();
-    check('the type list is the lab\'s INL list (9 and Not sure)', opts.length === 10 && opts.some(o => /Bipolar/.test(o)) && opts.some(o => /Müller glia/.test(o)) && !opts.some(o => /ON SAC|OFF SAC/.test(o)), opts);
+    check('the type list is the lab\'s INL list, Unknown read as Other', opts.length === 10 && opts.some(o => /^Other$/.test(o.trim())) && !opts.some(o => /Unknown/.test(o)) && opts.some(o => /Müller glia/.test(o)), opts);
     await shot('04-type-list');
-    await page.locator('.nge-orph-typelist .nge-orph-typeopt', { hasText: /^Bipolar$/ }).click();
-    check('no "type your own" box for a Rogue Nucleus', !(await task.locator('.nge-orph-typeli input[placeholder="Or type your own"]').count()));
+    await page.locator('.nge-orph-typelist .nge-orph-typeopt', { hasText: /^Other$/ }).click();
+    const other = task.locator('.nge-orph-rother');
+    check('Other brings up a text box', (await other.count()) === 1);
+    await other.fill('Looks like a pericyte');
     await task.locator('.nge-orph-piecesli .nge-orph-link').first().click();
     await task.locator('.nge-orph-piecesli .nge-orph-info').click();
     const fused = await task.locator('.nge-orph-piecesli').innerText();
     check('"Another cell fused onto it?" says how to add a fused bipolar', /bipolar/.test(fused) && /its own completed cell/.test(fused), fused);
+    // One left edge (Ames: "be mindful of layout and text alignment").
+    const geo = await page.evaluate(() => {
+      const L = el => Math.round(el.getBoundingClientRect().left);
+      const lbl = [...document.querySelectorAll('.nge-orph-check--rogue .nge-orph-lbl')].map(L);
+      const ctl = [...document.querySelectorAll('.nge-orph-check--rogue .nge-orph-rrow')].map(r => { const k = r.querySelector('.nge-orph-lbl'); const n = k && k.nextElementSibling; return n ? L(n) : null; }).filter(x => x != null);
+      const links = [...document.querySelectorAll('.nge-orph-task--rogue .nge-orph-piecesli > .nge-orph-row:first-child, .nge-orph-task--rogue .nge-orph-piecesli > button')].map(L);
+      const note = [...document.querySelectorAll('.nge-orph-task--rogue .nge-orph-link')].filter(b => /Add a note/.test(b.textContent)).map(L);
+      const info = [...document.querySelectorAll('.nge-orph-rinfo p, .nge-orph-rlinks button:first-child')].map(L);
+      return { lbl, ctl, links, note, info };
+    });
+    const same = a => a.length > 1 && Math.max(...a) - Math.min(...a) <= 1;
+    check('every label starts on one left edge', same(geo.lbl) && geo.lbl.length >= 4, geo.lbl);
+    check('every answer starts on one left edge', same(geo.ctl), geo.ctl);
+    check('the (i) text and its links start on the answers\' edge', same([...geo.info, geo.ctl[0]]), geo);
+    check('the fused cell box starts on the labels\' edge', same([...geo.links, geo.lbl[0]]), geo);
     await page.waitForTimeout(2000);
     const prog = calls.filter(c => c.action === 'fragments.progress' && c.args.draft).pop();
-    check('the answers autosave on the claim', prog && prog.args.draft.rogueNucleus === 'none' && prog.args.draft.rogueLook === 'abnormal' && prog.args.draft.rogueType === 'Bipolar', prog && prog.args.draft);
+    check('the answers autosave on the claim', prog && prog.args.draft.rogueNucleus === 'none' && prog.args.draft.rogueLook === 'abnormal' && prog.args.draft.rogueType === 'Unknown' && prog.args.draft.rogueTypeOther === 'Looks like a pericyte', prog && prog.args.draft);
     await task.locator('.nge-orph-piecesli .nge-orph-link', { hasText: 'No other cells' }).click().catch(() => {});
+    await task.locator('.nge-orph-rogueli').evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(6000);   // tiles and the mesh
     await shot('05-checklist');
 
-    // Complete: on the nucleus the crosshairs are refused (it is its own segment);
-    // walked out from it, they find the cell around it (the real segmentation).
-    const pointLi = () => task.locator('.nge-orph-check li').filter({ hasText: 'Crosshairs in' });
+    // Use crosshairs: inside the nucleus it is taken; outside it, refused (the real segmentation).
     const readPoint = async () => {
-      await pointLi().locator('button', { hasText: /Use crosshairs|Read again/ }).click();
+      await pointLi().locator('button', { hasText: /Use crosshairs/ }).click();
       let m = '';
-      for (let i = 0; i < 30; i++) { await page.waitForTimeout(400); m = await pointLi().innerText(); if (/on the nucleus|Cell \S+, at|start segment|empty space|Could not/.test(m)) break; }
+      for (let i = 0; i < 30; i++) { await page.waitForTimeout(400); m = await pointLi().innerText(); if (/In the nucleus, at|not in this nucleus|empty space|Could not/.test(m)) break; }
       return m;
     };
-    // "Real nucleus" for this part (the answer is set back to No nucleus after).
-    await task.locator('[aria-label="Is the start point a real nucleus?"] button', { hasText: 'Yes' }).click();
-    await page.evaluate(p => { window.viewer.navigationState.position.value = Float32Array.from(p); }, [26712.5, 35891.5, 1859.5]);
-    const onNuc = await readPoint();
-    check('crosshairs on the nucleus are refused: put them in the soma around it', /on the nucleus/.test(onNuc), onNuc);
-    let pmsg = '', cellAt = null;
-    for (let k = 1; k <= 30 && !cellAt; k++) {
+    let pmsg = '', outAt = null;
+    for (let k = 1; k <= 30 && !outAt; k++) {
       const p = [26712.5 + 30 * k, 35891.5, 1859.5];
       await page.evaluate(q => { window.viewer.navigationState.position.value = Float32Array.from(q); }, p);
       await page.waitForTimeout(250);
       pmsg = await readPoint();
-      if (/Cell \S+, at/.test(pmsg)) cellAt = p;
+      if (/not in this nucleus/.test(pmsg)) outAt = p;
     }
-    check('walked out of the nucleus, the crosshairs find its cell (real segmentation)', !!cellAt, pmsg);
-    await task.locator('[aria-label="Is the start point a real nucleus?"] button', { hasText: 'No nucleus' }).click();
-    await page.waitForTimeout(1500);
-    pmsg = await pointLi().innerText();
-    check('the cell is still the one picked after the nucleus answer changed', /Cell \S+, at/.test(pmsg), pmsg);
-    await page.waitForTimeout(8000);   // the cell's mesh
-    await task.locator('.nge-orph-rogueli').evaluate(el => el.scrollIntoView({ block: 'start' }));
-    await shot('05b-cell-picked');
+    check('crosshairs outside the nucleus are refused', !!outAt, pmsg);
+    await page.evaluate(p => { window.viewer.navigationState.position.value = Float32Array.from(p); }, [26712, 35891, 1859]);
+    pmsg = await readPoint();
+    check('crosshairs inside the nucleus are taken (real segmentation)', /In the nucleus, at 26712, 35891, 1859/.test(pmsg), pmsg);
     await task.locator('.nge-orph-check input[type=checkbox]').evaluateAll(els => els.forEach(e => { if (!e.checked) e.click(); }));
     await page.waitForTimeout(300);
     await task.locator('.nge-orph-submit').click();
     for (let i = 0; i < 30 && !db.tables.ew_lost_fragments.length; i++) await page.waitForTimeout(300);
     await page.waitForTimeout(1500);
     const sent = calls.find(c => c.action === 'fragments.submit');
-    check('Complete sends the three answers with group rogue', sent && sent.args.group === 'rogue' && sent.args.rogueNucleus === 'none' && sent.args.rogueType === 'Bipolar' && sent.args.rogueLook === 'abnormal', sent && sent.args);
+    check('Complete sends the three answers with group rogue', sent && sent.args.group === 'rogue' && sent.args.rogueNucleus === 'none' && sent.args.rogueType === 'Unknown' && sent.args.rogueTypeOther === 'Looks like a pericyte' && sent.args.rogueLook === 'abnormal', sent && sent.args);
     const saved = db.tables.ew_lost_fragments[0];
-    check('the real rules save it (rogue_nucleus, rogue_type, rogue_look)', saved && saved.rogue_nucleus === 'none' && saved.rogue_type === 'Bipolar' && saved.rogue_look === 'abnormal' && saved.group_key === 'rogue', saved);
-    check('the cell sent is the one around the nucleus, not the nucleus', saved && /^\d{17,}$/.test(String(saved.root_id)) && saved.root_id !== FIRST.id, saved && saved.root_id);
+    check('the real rules save it', saved && saved.rogue_nucleus === 'none' && saved.rogue_type === 'Unknown' && saved.rogue_type_other === 'Looks like a pericyte' && saved.rogue_look === 'abnormal' && saved.group_key === 'rogue', saved);
+    check('the point sent is the nucleus, and its segment', saved && JSON.stringify(saved.pt) === JSON.stringify([26712, 35891, 1859]) && saved.root_id === FIRST.id, saved && [saved.pt, saved.root_id]);
     check('one CAVE cell status point was posted (answered here)', cavePoints.length === 1, cavePoints.length);
     const done = await page.locator('.nge-orph-head').innerText();
     check('the countdown moves to 1 of 97', /finished 1 of 97/.test(done), done);
@@ -264,7 +276,7 @@ const raw = [];
     const batch = sheetCalls.find(c => /values:batchUpdate/.test(c[0]));
     const rowN = ROGUE.findIndex(r => r.id === FIRST.id) + 3;
     check(`the sheet job fills row ${rowN} (rank ${FIRST.rank}): H:K, N:O, Q:S`, out.written === 1 && batch && JSON.stringify(batch[2].data.map(d => d.range)) === JSON.stringify([`Sheet1!H${rowN}:K${rowN}`, `Sheet1!N${rowN}:O${rowN}`, `Sheet1!Q${rowN}:S${rowN}`]), batch && batch[2]);
-    check('with the sheet\'s own words', batch && JSON.stringify(batch[2].data[0].values[0]) === JSON.stringify(['No nucleus', 'Bipolar', 'Not normal', 'Test Player']) && batch[2].data[1].values[0][0] === 'Complete', batch && batch[2].data);
+    check('with the sheet\'s own words', batch && JSON.stringify(batch[2].data[0].values[0]) === JSON.stringify(['No nucleus', 'Unknown', 'Not normal', 'Test Player']) && batch[2].data[1].values[0][0] === 'Complete' && /^Type: Looks like a pericyte\./.test(batch[2].data[2].values[0][2]), batch && batch[2].data);
     fs.writeFileSync(path.join(OUT, 'sheet-writes.json'), JSON.stringify(sheetCalls, null, 1));
 
     // The Play menu card, from the Cell Library's Play bar on My Cells (the dock waits out the tutorial).
@@ -277,7 +289,45 @@ const raw = [];
     await page.waitForTimeout(3000);
     const card = await page.locator('.nge-play-opt--rogue').innerText().catch(() => '');
     check('the Play menu has a Rogue Nuclei card with its count (96 open after one done)', /Rogue Nuclei/.test(card) && /96/.test(card), { bar, card });
+    const menu = await page.evaluate(() => {
+      const L = el => el && Math.round(el.getBoundingClientRect().left);
+      const heads = [...document.querySelectorAll('.nge-play-sec')].map(h => h.textContent.trim());
+      const rogue = document.querySelector('.nge-play-opt--rogue'), bc = [...document.querySelectorAll('.nge-play-opt')].find(o => /BC Challenge/.test(o.textContent));
+      return { heads, rogueX: L(rogue), mapX: L(bc) };
+    });
+    check('the menu heads are Map neurons and Quests', menu.heads.includes('Map neurons') && menu.heads.includes('Quests') && !menu.heads.some(h => /Find and label/i.test(h)), menu.heads);
+    check('Rogue Nuclei sits under Map neurons', menu.rogueX === menu.mapX, menu);
     await shot('07-play-menu');
+
+    // Played: the slim box and its checklist, as players see it (Ames's screenshots).
+    await page.evaluate(() => { const x = document.querySelector('.nge-play-screen'); if (x) x.click(); });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'orphans' } })));
+    await page.waitForTimeout(800);
+    await page.locator('.nge-cl-play-here').first().evaluate(el => el.click());
+    await page.waitForSelector('.nge-orph--slim .nge-orph-complete', { timeout: 20000 });
+    await page.waitForTimeout(3000);
+    await page.locator('.nge-orph--slim .nge-orph-complete').first().evaluate(el => el.click());
+    await page.waitForTimeout(1200);
+    const slimTxt = await page.locator('.nge-orph--slim .nge-orph-task').innerText();
+    check('played (slim): the checklist opens with the point in the nucleus, nothing in red', /in the nucleus/.test(slimTxt) && !(await page.locator('.nge-orph--slim .nge-orph-note--err').count()) && !/put the crosshairs|put a point/.test(slimTxt), slimTxt);
+    await page.locator('.nge-orph--slim .nge-orph-rogueli .nge-orph-info').click();
+    await page.locator('.nge-orph--slim .nge-orph-piecesli .nge-orph-link').first().click();
+    await page.waitForTimeout(300);
+    const sg = await page.evaluate(() => {
+      const L = el => Math.round(el.getBoundingClientRect().left);
+      const root = document.querySelector('.nge-orph--slim .nge-orph-task');
+      const lbl = [...root.querySelectorAll('.nge-orph-lbl')].map(L);
+      const ctl = [...root.querySelectorAll('.nge-orph-rrow')].map(r => { const n = r.querySelector('.nge-orph-lbl')?.nextElementSibling; return n ? L(n) : null; }).filter(x => x != null);
+      const info = [...root.querySelectorAll('.nge-orph-rinfo p, .nge-orph-rlinks button:first-child')].map(L);
+      const left = [...root.querySelectorAll('.nge-orph-piecesli > .nge-orph-row:first-child, .nge-orph-piecesli > button, .nge-orph-check--rogue ~ .nge-orph-row .nge-orph-link, .nge-orph-finishhead b, .nge-orph-check--rogue input[type=checkbox]')].map(L);
+      return { lbl, ctl, info, left };
+    });
+    const same2 = a => a.length > 1 && Math.max(...a) - Math.min(...a) <= 1;
+    check('slim: labels on one edge, answers on one edge', same2(sg.lbl) && same2(sg.ctl), sg);
+    check('slim: the (i) text and links on the answers\' edge', same2([...sg.info, sg.ctl[0]]), sg);
+    check('slim: heading, fused cell box and Add a note on the labels\' edge', same2([...sg.left, sg.lbl[0]]), sg);
+    await shot('08-slim-checklist');
   } catch (e) {
     check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
     await shot('zz-error').catch(() => {});

@@ -51,7 +51,8 @@ export const ROGUE_TYPES: { key: string; label: string }[] = [
   { key: 'Muller', label: 'Müller glia' },
   { key: 'Glia', label: 'Other glia' },
   { key: 'Vessel-related', label: 'Blood vessel cell' },
-  { key: 'Unknown', label: 'Unknown' },
+  // The sheet's word is Unknown; players read Other and say what it is (Ames 2026-12-18).
+  { key: 'Unknown', label: 'Other' },
 ];
 export const rogueTypeLabel = (k: string) => ROGUE_TYPES.find(t => t.key === k)?.label || k;
 
@@ -64,10 +65,10 @@ export function openRogueExample(rank: number) {
 
 /** The how to (admins edit it in the game, howto.rogue_nuclei). */
 export const ROGUE_HOWTO_LINES = [
-  '<b>Start at the nucleus.</b> Each one sits in the inner nuclear layer with no cell attached. The nucleus is its own segment: click the soma around it and proofread that cell.',
+  '<b>Start at the nucleus.</b> Each one sits in the inner nuclear layer with no cell attached. Proofread its cell.',
   '<b>Real nucleus?</b> Yes unless the start point is not a nucleus at all.',
-  '<b>Cell type.</b> Pick one if you can tell. Leave it empty if you are not sure.',
+  '<b>Cell type.</b> Pick one if you can tell. Choose Other to say what it is.',
   '<b>Normal?</b> Some cells look wrong. <a href="#" data-nge-action="rogue-example-1">This blob</a> is likely a dead cell being digested by a Müller glia. <a href="#" data-nge-action="rogue-example-2">Another odd one</a>, and <a href="#" data-nge-action="rogue-example-3">a normal amacrine</a>.',
   '<b>Another cell fused on?</b> If a distinct cell, a bipolar for example, is stuck to yours, cut it off, proofread it, and add it under <b>Another cell fused onto it?</b> It goes to the lab as its own completed cell.',
-  '<b>Complete.</b> Crosshairs in the soma around the nucleus, then Complete.',
+  '<b>Complete.</b> The point is the nucleus. Press Complete.',
 ];

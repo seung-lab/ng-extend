@@ -278,14 +278,16 @@ function cleanAnswer(a) {
   const otherStatus = otherRoot && OTHER[a.otherStatus] ? a.otherStatus : null;
   const pieces = cleanPieces(a.pieces, [fragmentId, rootId, otherRoot]);
   const bkStraight = BK_STRAIGHT[a.bkStraight] ? a.bkStraight : null;
-  let rogue = { rogue_nucleus: null, rogue_type: null, rogue_look: null };
+  let rogue = { rogue_nucleus: null, rogue_type: null, rogue_type_other: null, rogue_look: null };
   if (a.group === ROGUE) {
     if (!ROGUE_IDS.has(fragmentId)) throw bad('That nucleus is not on the Rogue Nuclei list.');
     if (!ROGUE_NUCLEUS[a.rogueNucleus]) throw bad('Say whether there is a real nucleus.');
     if (!ROGUE_LOOK[a.rogueLook]) throw bad('Say whether the cell looks normal.');
     const t = a.rogueType == null || a.rogueType === '' ? null : String(a.rogueType);
     if (t !== null && !ROGUE_TYPES.includes(t)) throw bad('Pick a cell type from the list, or leave it empty.');
-    rogue = { rogue_nucleus: a.rogueNucleus, rogue_type: t, rogue_look: a.rogueLook };
+    // Other (the sheet's Unknown): what the player says it is (Ames 2026-12-18).
+    const other = t === 'Unknown' ? String(a.rogueTypeOther || '').trim().slice(0, 120) || null : null;
+    rogue = { rogue_nucleus: a.rogueNucleus, rogue_type: t, rogue_type_other: other, rogue_look: a.rogueLook };
   }
   return { fragment_id: fragmentId, group_key: a.group, root_id: rootId, lab_flag: labFlag, lab_um3: labUm3,
     fixed: true, ends: true, point_in: a.pointIn, pt, nucleus_id: nucleusId, no_nucleus: noNucleus, note, cave_annotation_id: cave,
@@ -365,6 +367,7 @@ function cleanProgress(a) {
     if (BK_STRAIGHT[d.bkStraight]) out.draft.bkStraight = d.bkStraight;
     if (ROGUE_NUCLEUS[d.rogueNucleus]) out.draft.rogueNucleus = d.rogueNucleus;
     if (ROGUE_TYPES.includes(d.rogueType)) out.draft.rogueType = d.rogueType;
+    if (d.rogueTypeOther) out.draft.rogueTypeOther = String(d.rogueTypeOther).slice(0, 120);
     if (ROGUE_LOOK[d.rogueLook]) out.draft.rogueLook = d.rogueLook;
     out.draft_at = new Date().toISOString();
   }
@@ -430,7 +433,8 @@ function sheetRow(row, playerName) {
 }
 function rogueNote(row) {
   if (!ROGUE_NUCLEUS[row.rogue_nucleus]) return '';
-  return `Rogue Nuclei: ${ROGUE_NUCLEUS[row.rogue_nucleus]}, ${row.rogue_type || 'type not given'}, ${ROGUE_LOOK[row.rogue_look] || ''}.`;
+  const type = row.rogue_type === 'Unknown' && row.rogue_type_other ? `Other: ${row.rogue_type_other}` : row.rogue_type || 'type not given';
+  return `Rogue Nuclei: ${ROGUE_NUCLEUS[row.rogue_nucleus]}, ${type}, ${ROGUE_LOOK[row.rogue_look] || ''}.`;
 }
 function piecesNote(list) {
   if (!Array.isArray(list) || !list.length) return '';
@@ -462,7 +466,7 @@ async function fragmentsAction(action, args, io) {
   const playerName = String(me.display_name || me.username || 'Player').slice(0, 80);
 
   if (action === 'fragments.list') {
-    const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points,bk_straight,rogue_nucleus,rogue_type,rogue_look&limit=2000`);
+    const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points,bk_straight,rogue_nucleus,rogue_type,rogue_type_other,rogue_look&limit=2000`);
     const all = await sb('ew_lost_fragments?select=fragment_id&limit=20000');
     const others = [...new Set(all.map(r => r.fragment_id))].filter(id => !mine.some(m => m.fragment_id === id));
     const claims = holding(await sb(`ew_lost_fragment_claims?claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,user_id,kept,claimed_at&order=claimed_at.desc&limit=20000`), await bkPieceIds(sb));
@@ -783,7 +787,9 @@ async function writeTiersSheet(sheets, cache, row) {
 // never touched.
 function rogueCells(row) {
   const day = String(row.updated_at || row.submitted_at || new Date().toISOString()).slice(0, 10);
-  const notes = [row.note, piecesNote(row.pieces)].filter(Boolean).join(' ');
+  // Column I takes only the sheet's own words: an Other type the player wrote goes in the notes.
+  const typed = row.rogue_type === 'Unknown' && row.rogue_type_other ? `Type: ${row.rogue_type_other}.` : '';
+  const notes = [typed, row.note, piecesNote(row.pieces)].filter(Boolean).join(' ');
   return {
     hk: [ROGUE_NUCLEUS[row.rogue_nucleus] || '', row.rogue_type || '', ROGUE_LOOK[row.rogue_look] || '', row.player_name || 'Player'],
     no: ['Complete', day],

@@ -486,6 +486,9 @@ test('Rogue Nuclei: the three answers are checked, and only listed nuclei count'
   assert.deepEqual([a.rogue_nucleus, a.rogue_type, a.rogue_look, a.group_key], ['real', null, 'normal', 'rogue']);
   assert.equal(cleanAnswer({ ...R, rogueType: 'Bipolar', rogueLook: 'abnormal', rogueNucleus: 'none' }).rogue_type, 'Bipolar');
   assert.throws(() => cleanAnswer({ ...R, rogueType: 'Starburst' }), /from the list/);
+  // Other (the sheet's Unknown) carries the player's own words; other types do not.
+  assert.equal(cleanAnswer({ ...R, rogueType: 'Unknown', rogueTypeOther: ' Weird glia ' }).rogue_type_other, 'Weird glia');
+  assert.equal(cleanAnswer({ ...R, rogueType: 'Bipolar', rogueTypeOther: 'x' }).rogue_type_other, null);
   assert.throws(() => cleanAnswer({ ...R, rogueNucleus: undefined }), /real nucleus/);
   assert.throws(() => cleanAnswer({ ...R, rogueLook: 'odd' }), /looks normal/);
   assert.throws(() => cleanAnswer({ ...R, fragmentId: '720575940562884691' }), /not on the Rogue Nuclei list/);
@@ -499,7 +502,7 @@ test('Rogue Nuclei: the three answers are checked, and only listed nuclei count'
 test('Rogue Nuclei: a Complete fills H to K, N, O, R and S of its row in the lab sheet, nothing else', async () => {
   const { tables, sb } = fakeDb();
   tables.ew_lost_fragments.push({ id: 1, fragment_id: '720575940567194554', group_key: 'rogue', root_id: '720575940567194999', player_name: 'Kim',
-    rogue_nucleus: 'none', rogue_type: 'Bipolar', rogue_look: 'abnormal', note: 'looks eaten',
+    rogue_nucleus: 'none', rogue_type: 'Unknown', rogue_type_other: 'Weird glia', rogue_look: 'abnormal', note: 'looks eaten',
     pieces: [{ root: '720575940567190001', pt: [4, 5, 6], type: 'Bipolar' }], sheet_dirty: true,
     updated_at: '2026-12-18T15:00:00Z', submitted_at: '2026-12-18T15:00:00Z', pt: [1, 2, 3], fixed: true, ends: true, point_in: 'soma' });
   const calls = [];
@@ -514,11 +517,11 @@ test('Rogue Nuclei: a Complete fills H to K, N, O, R and S of its row in the lab
   assert.ok(batch, 'the nuclei sheet was written');
   assert.ok(batch[0].startsWith('1D8Wnaaq4ZEwDMy72LUMTFSOMfnRBi7dDTqBkKpRZ-1w/'));
   assert.deepEqual(batch[2].data.map(d => d.range), ['Sheet1!H6:K6', 'Sheet1!N6:O6', 'Sheet1!Q6:S6']);
-  assert.deepEqual(batch[2].data[0].values[0], ['No nucleus', 'Bipolar', 'Not normal', 'Kim']);
+  assert.deepEqual(batch[2].data[0].values[0], ['No nucleus', 'Unknown', 'Not normal', 'Kim']);   // the sheet's own word
   assert.deepEqual(batch[2].data[1].values[0], ['Complete', '2026-12-18']);
   assert.equal(batch[2].data[2].values[0][0], '');   // no nucleus: Q stays empty
   assert.equal(batch[2].data[2].values[0][1], "'720575940567194999");
-  assert.match(batch[2].data[2].values[0][2], /^looks eaten Also split into 1 more finished cell: 720575940567190001 \(Bipolar\)/);
+  assert.match(batch[2].data[2].values[0][2], /^Type: Weird glia\. looks eaten Also split into 1 more finished cell: 720575940567190001 \(Bipolar\)/);
   assert.equal(tables.ew_lost_fragments[0].sheet_dirty, false);
 });
 

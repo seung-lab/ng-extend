@@ -282,7 +282,7 @@ interface OrphanSave {
   /** B/K Dendrites: does it look like a long, straight dendrite? */
   bkStraight?: BkStraight;
   /** Rogue Nuclei: the three answers. */
-  rogueNucleus?: 'real' | 'none'; rogueType?: string; rogueLook?: 'normal' | 'abnormal';
+  rogueNucleus?: 'real' | 'none'; rogueType?: string; rogueTypeOther?: string; rogueLook?: 'normal' | 'abnormal';
 }
 /** Fragments someone else has answered: Play skips them. */
 const taken = reactive(new Set<string>());
@@ -315,8 +315,8 @@ const form = reactive({
   bkStraight: '' as BkStraight,
   // Rogue Nuclei (Ames: "default yes, they can also say there's no nucleus").
   rogueNucleus: 'real' as 'real' | 'none', rogueType: '', rogueLook: 'normal' as 'normal' | 'abnormal', rogueInfo: false,
-  /** The cell around the nucleus, read from the crosshairs at Complete. */
-  rogueCell: '',
+  /** "Other" (the sheet's Unknown): what the player says it is. */
+  rogueTypeOther: '',
 });
 /** The cell type, the same list and save as Complete in the Cell Library
  *  (Ames 2026-11-20: "add a way to label the cell class in Lost Frags? we
@@ -382,7 +382,7 @@ async function addPiece() {
     // Only the main cell is refused. Every piece of a split grew out of the
     // fragment, so its edit history can't tell them apart (report 614 again,
     // 2026-11-22: every Add was refused).
-    if (at.root === (shownRoot.value || row.id) || (row.rogue && at.root === form.rogueCell)) { pieces.msg = row.rogue && at.root !== form.rogueCell ? 'The crosshairs are on the nucleus. Put them in the other cell.' : 'The crosshairs are in the main cell. Put them in one of the other cells.'; pieces.err = true; return; }
+    if (at.root === (shownRoot.value || row.id)) { pieces.msg = row.rogue ? 'The crosshairs are in this nucleus\'s cell. Put them in the fused cell.' : 'The crosshairs are in the main cell. Put them in one of the other cells.'; pieces.err = true; return; }
     if (pieces.list.some(p => p.root === at.root)) { pieces.msg = 'That cell is already on the list.'; pieces.err = true; return; }
     const p: FragmentPiece = { root: at.root, pt: at.position, cellType: '', cellTypeCustom: '' };
     pieces.list.push(p);
@@ -484,7 +484,7 @@ function resetForm(s?: OrphanSave) {
   form.saved = !!s;
   form.cellType = ''; form.cellTypeCustom = '';
   form.bkStraight = s?.bkStraight || '';
-  form.rogueNucleus = s?.rogueNucleus || 'real'; form.rogueType = s?.rogueType || ''; form.rogueLook = s?.rogueLook || 'normal'; form.rogueInfo = false; form.rogueCell = '';
+  form.rogueNucleus = s?.rogueNucleus || 'real'; form.rogueType = s?.rogueType || ''; form.rogueLook = s?.rogueLook || 'normal'; form.rogueInfo = false; form.rogueTypeOther = s?.rogueTypeOther || '';
   typeKnown.value = ''; typeAnnId.value = undefined; typeNote.value = '';
   fillType(s?.cellType || '');
   resetOther();
@@ -775,11 +775,11 @@ function currentDraft(): FragmentDraft {
     pointOk: form.pointOk, note: form.note, cellType: form.cellType, cellTypeCustom: form.cellTypeCustom,
     pieces: pieces.list.map(p => ({ root: p.root, pt: [...p.pt] as [number, number, number], cellType: p.cellType, cellTypeCustom: p.cellTypeCustom })),
     piecesOpen: pieces.open, nucId: form.nucId.trim(), noNucleus: form.noNucleus, bkStraight: form.bkStraight,
-    ...(active.value?.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType, rogueLook: form.rogueLook } : {}) };
+    ...(active.value?.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType, rogueTypeOther: form.rogueTypeOther, rogueLook: form.rogueLook } : {}) };
 }
 const lastSnap = new Map<string, string>();
 const draftWork = (d: FragmentDraft) => d.fixed || d.ends || !!d.point || !!d.note.trim() || !!d.cellType || !!d.cellTypeCustom.trim() || !!d.pieces?.length
-  || !!d.nucId || !!d.noNucleus || !!d.bkStraight || !!d.rogueType || d.rogueLook === 'abnormal' || d.rogueNucleus === 'none';
+  || !!d.nucId || !!d.noNucleus || !!d.bkStraight || !!d.rogueType || !!d.rogueTypeOther || d.rogueLook === 'abnormal' || d.rogueNucleus === 'none';
 /** The newest saved work for a fragment, from the server's claim or this browser. */
 function applyDraft(id: string) {
   const h = heldOf(id), loc = localDrafts()[id];
@@ -791,7 +791,7 @@ function applyDraft(id: string) {
       nucId: d.nucId || '', noNucleus: !!d.noNucleus,
       bkStraight: (['yes', 'no', 'unsure'].includes(d.bkStraight as string) ? d.bkStraight : '') as BkStraight,
       rogueNucleus: d.rogueNucleus === 'none' ? 'none' : 'real', rogueType: ROGUE_TYPES.some(t => t.key === d.rogueType) ? d.rogueType! : '',
-      rogueLook: d.rogueLook === 'abnormal' ? 'abnormal' : 'normal' });
+      rogueLook: d.rogueLook === 'abnormal' ? 'abnormal' : 'normal', rogueTypeOther: String(d.rogueTypeOther || '') });
     resetPieces(Array.isArray(d.pieces) ? d.pieces : []);
     if (d.piecesOpen) pieces.open = true;
     form.pointMsg = d.point ? `Saved at ${d.point.join(', ')}.` : '';
@@ -849,7 +849,7 @@ async function sendProgress(id: string, body: { draft?: FragmentDraft; anchorSv?
   }
 }
 watch(() => [form.fixed, form.ends, form.where, form.point, form.pointOk, form.note, form.cellType, form.cellTypeCustom,
-  form.nucId, form.noNucleus, pieces.open, form.rogueNucleus, form.rogueType, form.rogueLook,
+  form.nucId, form.noNucleus, pieces.open, form.rogueNucleus, form.rogueType, form.rogueTypeOther, form.rogueLook,
   pieces.list.map(p => `${p.root}|${p.cellType}|${p.cellTypeCustom}`).join(',')], queueProgress);
 onMounted(() => window.addEventListener('pagehide', flushProgress));
 onUnmounted(() => { window.removeEventListener('pagehide', flushProgress); void flushProgress(); });
@@ -1224,6 +1224,9 @@ watch(rogueLeft, n => { fragmentFocus.rogueOpen = n; }, { immediate: true });
  *  position"). A point already saved is kept. */
 function openFinish() {
   finishing.value = true;
+  // A Rogue Nucleus: the point is the nucleus, where the lab listed it (Ames 2026-12-18).
+  const r = active.value;
+  if (r?.rogue && !form.point) { form.point = [...r.pt] as [number, number, number]; form.pointOk = true; form.pointMsg = ''; return; }
   if (!form.point && !form.checking) void usePoint();
 }
 async function usePoint() {
@@ -1235,22 +1238,6 @@ async function usePoint() {
       form.pointOk = false; form.pointMsg = 'That cell is on the list of other cells. Put the crosshairs in the main one, or take it off the list.'; return;
     }
     form.point = at.position;
-    // A Rogue Nucleus: Retina keeps every nucleus as a segment of its own, so
-    // the player's cell is the one around it, not the nucleus (the lab's sheet
-    // has both: Proofread NucID and Proofread SegID). The crosshairs pick it.
-    const rr = active.value;
-    if (rr?.rogue) {
-      if (at.root === rr.id && form.rogueNucleus === 'real') {
-        form.pointOk = false; form.rogueCell = '';
-        form.pointMsg = 'The crosshairs are on the nucleus. Put them in the soma around it.';
-        return;
-      }
-      form.rogueCell = at.root;
-      form.pointOk = true;
-      try { currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments?.add(Uint64.parseString(at.root)); } catch { /* layer went away */ }
-      form.pointMsg = at.root === rr.id ? `In the start segment, at ${at.position.join(', ')}.` : `Cell ${short(at.root)}, at ${at.position.join(', ')}.`;
-      return;
-    }
     const visible = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
     let inShown = false;
     try { inShown = !!visible?.has(Uint64.parseString(at.root)); } catch { /* */ }
@@ -1280,7 +1267,8 @@ async function usePoint() {
     }
     form.pointOk = inShown;
     form.pointMsg = inShown
-      ? `Inside the segment, at ${at.position.join(', ')}.`
+      ? (row?.rogue ? `In the nucleus, at ${at.position.join(', ')}.` : `Inside the segment, at ${at.position.join(', ')}.`)
+      : row?.rogue ? 'The crosshairs are not in this nucleus. Put them inside it and try again.'
       : `The crosshairs are in ${short(at.root)}, which is not on screen. Move them into the segment and try again.`;
   } finally { form.checking = false; }
 }
@@ -1313,8 +1301,6 @@ const GLIA_FUSED: { key: 'one' | 'several'; label: string }[] = [
   { key: 'several', label: 'Several cells fused together' },
 ];
 const gliaLabel = computed(() => GLIA_FUSED.find(g => g.key === glia.fused)?.label || 'One glia, or several fused?');
-// "No nucleus" lets the start segment itself be the cell; changing it reads the crosshairs again.
-watch(() => form.rogueNucleus, () => { if (active.value?.rogue && form.point && !form.checking) void usePoint(); });
 watch(() => glia.fused, f => { if (f && glia.on && !form.pointOk && !form.checking) void usePoint(); });
 function resetGlia() { Object.assign(glia, { on: false, fused: '', count: '', open: false, info: false }); }
 const gliaBox = ref<HTMLElement | null>(null);
@@ -1399,7 +1385,7 @@ const missing = computed(() => {
   }
   if (!fixedOk.value) m.push('fix the splits and merges');
   if (!endsOk.value) m.push('check the ends');
-  if (!form.pointOk) m.push(`put a point in the ${form.where === 'soma' ? 'soma' : 'major dendrite'}`);
+  if (!form.pointOk) m.push(active.value?.rogue ? 'put the crosshairs in the nucleus' : `put a point in the ${form.where === 'soma' ? 'soma' : 'major dendrite'}`);
   return m;
 });
 /** Counts the fragment as a completed cell: the same row a Complete logs. */
@@ -1427,8 +1413,7 @@ async function submit() {
   if (row.rogue && !rogueServerOn()) { sendError.value = ROGUE_PREVIEW_NOTE; return; }
   sending.value = true; sendError.value = ''; lastSent.value = '';
   const pt = [...form.point] as [number, number, number];
-  // A Rogue Nucleus's cell is the one the crosshairs found around it.
-  const root = (row.rogue && form.rogueCell) || shownRoot.value || row.id;
+  const root = shownRoot.value || row.id;
   // A Rogue Nucleus's type is the lab's INL word, for the sheet only: CAVE's type table is not touched.
   const type = row.rogue ? '' : (form.cellTypeCustom.trim() || form.cellType).trim().slice(0, 120);
   typeNote.value = '';
@@ -1491,7 +1476,8 @@ async function submit() {
       otherRoot, otherStatus,
       pieces: sentPieces,
       bkStraight: row.bk && form.bkStraight ? form.bkStraight : undefined,
-      ...(row.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType || undefined, rogueLook: form.rogueLook } : {}),
+      ...(row.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType || undefined, rogueLook: form.rogueLook,
+        rogueTypeOther: form.rogueType === 'Unknown' ? form.rogueTypeOther.trim() || undefined : undefined } : {}),
     });
     serverOn.value = true;
     saves[row.id] = {
@@ -1499,7 +1485,7 @@ async function submit() {
       nucId: form.nucId.trim(), noNucleus: form.noNucleus, note: form.note.trim(), at: Date.now(), caveId,
       cellType: type || saves[row.id]?.cellType || '',
       bkStraight: row.bk ? form.bkStraight : undefined,
-      ...(row.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType, rogueLook: form.rogueLook } : {}),
+      ...(row.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType, rogueTypeOther: form.rogueTypeOther, rogueLook: form.rogueLook } : {}),
       pieces: sentPieces.map(p => ({ root: p.root, pt: p.pt, cellType: pieces.list.find(x => x.root === p.root)?.cellType || '',
         cellTypeCustom: pieces.list.find(x => x.root === p.root)?.cellTypeCustom || '', caveId: p.cave })),
     };
@@ -1572,7 +1558,7 @@ async function loadAnswers() {
         at: Date.parse(m.updated_at) || Date.now(), caveId: m.cave_annotation_id ?? null,
         cellType: saves[m.fragment_id]?.cellType || '',
         bkStraight: (['yes', 'no', 'unsure'].includes(m.bk_straight) ? m.bk_straight : '') as BkStraight,
-        ...(m.rogue_nucleus ? { rogueNucleus: m.rogue_nucleus, rogueType: m.rogue_type || '', rogueLook: m.rogue_look || 'normal' } : {}),
+        ...(m.rogue_nucleus ? { rogueNucleus: m.rogue_nucleus, rogueType: m.rogue_type || '', rogueTypeOther: m.rogue_type_other || '', rogueLook: m.rogue_look || 'normal' } : {}),
         pieces: Array.isArray(m.pieces) ? m.pieces.map((p: any) => {
           const t = String(p.type || '');
           return { root: String(p.root), pt: p.pt, cellType: cellTypes.value.includes(t) ? t : '', cellTypeCustom: cellTypes.value.includes(t) ? '' : t, caveId: p.cave ?? null };
@@ -1657,6 +1643,8 @@ watch(() => props.slim, (now, was) => {
   }));
 });
 watch(() => [active.value?.id, shownRoot.value, finishing.value || !props.slim] as const, ([id, , shown]) => {
+  const r = active.value;
+  if (id && shown && r?.rogue && !form.point && !form.saved) { form.point = [...r.pt] as [number, number, number]; form.pointOk = true; form.pointMsg = ''; }
   if (id && shown) void prefillType();
 }, { immediate: true });
 
@@ -1738,7 +1726,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <button v-else class="nge-orph-btn nge-orph-complete on" :disabled="!canSubmit || sending" :title="missing.length ? `Still to do: ${missing.join(', ')}.` : 'Send it to the lab'" @click="submit"><span class="nge-orph-label">{{ sending ? 'Sending…' : completeLabel }}</span></button>
       </div>
     </div>
-    <div v-if="active && (!slim || finishing)" class="nge-orph-task">
+    <div v-if="active && (!slim || finishing)" class="nge-orph-task" :class="{ 'nge-orph-task--rogue': active.rogue }">
       <div v-if="!slim" class="nge-orph-task-top">
         <div>
           <div class="nge-orph-task-name">
@@ -1834,14 +1822,23 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
           <div v-if="form.pointMsg" class="nge-orph-row"><span class="nge-orph-note" :class="{ 'nge-orph-note--err': !form.pointOk }">{{ form.pointMsg }}</span></div>
         </template>
       </div>
-      <ol v-if="!glia.on || form.saved" class="nge-orph-check">
+      <ol v-if="!glia.on || form.saved" class="nge-orph-check" :class="{ 'nge-orph-check--rogue': active.rogue }">
         <li v-if="!veteran" :class="{ done: form.fixed }">
           <label title="Cut off anything that belongs to another cell and merge in missing pieces."><input type="checkbox" v-model="form.fixed" /> <b>Fix splits and merges</b></label>
         </li>
         <li v-if="!veteran" :class="{ done: form.ends }">
           <label title="Follow each branch to its tip and extend it where it was cut short."><input type="checkbox" v-model="form.ends" /> <b>Check every end</b></label>
         </li>
-        <li :class="{ done: form.pointOk }">
+        <!-- Rogue Nuclei: the point is the nucleus, always (Ames 2026-12-18: "crosshairs default into nuclei, period"). -->
+        <li v-if="active.rogue" class="nge-orph-nonum" :class="{ done: form.pointOk }">
+          <div class="nge-orph-row nge-orph-rrow">
+            <b class="nge-orph-lbl">Crosshairs</b>
+            <span class="nge-orph-rval">in the nucleus</span>
+            <button class="nge-orph-btn" :disabled="form.checking" @click="usePoint" title="The point starts at the nucleus. To move it, put the crosshairs inside the nucleus and press this.">{{ form.checking ? 'Checking…' : 'Use crosshairs' }}</button>
+          </div>
+          <div v-if="form.pointMsg" class="nge-orph-row nge-orph-rsub"><span class="nge-orph-note" :class="{ 'nge-orph-note--err': !form.pointOk }">{{ form.pointMsg }}</span></div>
+        </li>
+        <li v-else :class="{ done: form.pointOk }">
           <div class="nge-orph-row"><span><b>Crosshairs in</b></span>
             <span class="nge-orph-seg">
               <button :class="{ on: form.where === 'dendrite' }" @click="form.where = 'dendrite'">major dendrite</button>
@@ -1868,29 +1865,49 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         </li>
         <!-- Rogue Nuclei (Ames 2026-12-18): the sheet's questions, one short line each. -->
         <li v-if="active.rogue" class="nge-orph-nonum nge-orph-rogueli done">
-          <div class="nge-orph-row">
-            <b>Real nucleus?</b>
+          <div class="nge-orph-row nge-orph-rrow">
+            <b class="nge-orph-lbl">Real nucleus?</b>
             <span class="nge-orph-seg" role="radiogroup" aria-label="Is the start point a real nucleus?">
               <button type="button" role="radio" :aria-checked="form.rogueNucleus === 'real' ? 'true' : 'false'" :class="{ on: form.rogueNucleus === 'real' }" @click="form.rogueNucleus = 'real'">Yes</button>
               <button type="button" role="radio" :aria-checked="form.rogueNucleus === 'none' ? 'true' : 'false'" :class="{ on: form.rogueNucleus === 'none' }" @click="form.rogueNucleus = 'none'">No nucleus</button>
             </span>
           </div>
-          <div class="nge-orph-row">
-            <b>Cell looks</b>
+          <div class="nge-orph-row nge-orph-rrow">
+            <b class="nge-orph-lbl">Cell looks</b>
             <span class="nge-orph-seg" role="radiogroup" aria-label="Does the cell look normal?">
               <button type="button" role="radio" :aria-checked="form.rogueLook === 'normal' ? 'true' : 'false'" :class="{ on: form.rogueLook === 'normal' }" @click="form.rogueLook = 'normal'">Normal</button>
               <button type="button" role="radio" :aria-checked="form.rogueLook === 'abnormal' ? 'true' : 'false'" :class="{ on: form.rogueLook === 'abnormal' }" @click="form.rogueLook = 'abnormal'">Abnormal</button>
             </span>
             <button class="nge-orph-help-btn nge-orph-info" :class="{ on: form.rogueInfo }" :aria-expanded="form.rogueInfo ? 'true' : 'false'" title="What abnormal looks like" @click="form.rogueInfo = !form.rogueInfo">i</button>
           </div>
-          <div v-if="form.rogueInfo" class="nge-orph-row nge-orph-sub nge-orph-gliainfo">
-            <span>Some cells look wrong. The lab's first example is a blob, likely a dead cell being digested by a Müller glia.
+          <div v-if="form.rogueInfo" class="nge-orph-rinfo">
+            <p>Some cells look wrong. The lab's first example is a blob, likely a dead cell being digested by a Müller glia.</p>
+            <div class="nge-orph-rlinks">
               <button class="nge-orph-link" @click="openRogueExample(1)" title="Opens the lab's example in a new tab">See the blob</button>
               <button class="nge-orph-link" @click="openRogueExample(2)" title="Opens the lab's example in a new tab">Another odd one</button>
-              <button class="nge-orph-link" @click="openRogueExample(3)" title="Opens the lab's example in a new tab">A normal amacrine</button></span>
+              <button class="nge-orph-link" @click="openRogueExample(3)" title="Opens the lab's example in a new tab">A normal amacrine</button>
+            </div>
           </div>
+          <!-- Cell type on the same left edge as the two questions above. -->
+          <div class="nge-orph-row nge-orph-rrow" title="The lab's list of cells in the inner nuclear layer. Leave it on Not sure if you cannot tell.">
+            <b class="nge-orph-lbl">Cell type</b>
+            <div class="nge-orph-typepick nge-orph-rpick" :class="{ open: typeOpen && typeFor < 0 }">
+              <button type="button" class="nge-orph-input nge-orph-type nge-orph-typebtn" aria-label="Cell type" aria-haspopup="listbox" :aria-expanded="typeOpen && typeFor < 0 ? 'true' : 'false'"
+                      @click="toggleType(-1, $event)" @keydown.stop="onTypeKey($event)" @keyup.stop @keypress.stop>
+                <span :class="{ 'nge-orph-typeph': !form.rogueType }">{{ form.rogueType ? rogueTypeLabel(form.rogueType) : 'Not sure (optional)' }}</span>
+                <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+          <!-- Other: the player says what it is (Ames 2026-12-18). -->
+          <div v-if="form.rogueType === 'Unknown'" class="nge-orph-row nge-orph-rrow">
+            <span class="nge-orph-lbl" aria-hidden="true"></span>
+            <input v-model="form.rogueTypeOther" class="nge-orph-input nge-orph-type nge-orph-rpick nge-orph-rother" placeholder="What kind of cell is it?" maxlength="120"
+                   aria-label="What kind of cell is it?" @keydown.stop @keyup.stop @keypress.stop />
+          </div>
+          <NicknameField look="orph" :seg-key="active.id" :ids="[shownRoot]" :anchor="anchors[active.id]" dataset="stroeh_mouse_retina" />
         </li>
-        <li v-if="cellTypes.length || active.rogue" class="nge-orph-typeli nge-orph-nonum" :class="{ done: !!(active.rogue ? form.rogueType : (form.cellType || form.cellTypeCustom.trim())) }">
+        <li v-if="cellTypes.length && !active.rogue" class="nge-orph-typeli nge-orph-nonum" :class="{ done: !!(form.cellType || form.cellTypeCustom.trim()) }">
           <div class="nge-orph-row" :title="active.rogue ? 'The lab\'s list of cells in the inner nuclear layer. Leave it on Not sure if you cannot tell.' : 'If you can tell what kind of cell this piece is from. Leave it empty if you are not sure.'">
             <b>Cell type</b> <span class="nge-orph-sub">optional</span>
           </div>
@@ -1912,7 +1929,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
           <!-- Your own name for it, not a cell type (Nseraf, report 602). -->
           <NicknameField look="orph" :seg-key="active.id" :ids="[shownRoot]" :anchor="anchors[active.id]" dataset="stroeh_mouse_retina" />
         </li>
-        <li class="nge-orph-nonum nge-orph-otherli">
+        <!-- One box for another cell on a Rogue Nucleus (Ames 2026-12-18: "Isn't one of these sufficient?"): the fused cell is added below. -->
+        <li v-if="!active.rogue" class="nge-orph-nonum nge-orph-otherli">
           <button v-if="!other.open" class="nge-orph-link" @click="other.open = true">Part of it belongs to another cell?</button>
           <template v-else>
             <div class="nge-orph-row"><b>Another cell</b> <span class="nge-orph-sub">Cut that part off and merge it into its own cell. Then put the crosshairs in that cell.</span></div>
@@ -2130,6 +2148,22 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 /* The nucleus (part of the soma point) and the optional type carry no
    number (Ames 2026-11-20: "we don't need (4) here"). */
 .nge-orph-check li.nge-orph-nonum { list-style: none; }
+/* Rogue Nuclei: one left edge for every line, labels in one column (Ames 2026-12-18: "be mindful of layout and text alignment"). */
+.nge-orph-check--rogue { padding-left: 0; }
+.nge-orph--slim .nge-orph-check--rogue { padding-left: 0; }
+.nge-orph-check--rogue > li { list-style: none; }
+.nge-orph-rrow { flex-wrap: nowrap; }
+.nge-orph-lbl { flex: 0 0 104px; width: 104px; }
+.nge-orph-rval { color: #cfdcef; }
+.nge-orph-rrow .nge-orph-btn { margin-left: auto; }
+.nge-orph-rrow .nge-orph-seg { margin-left: 0; }
+.nge-orph-check--rogue input[type=checkbox] { margin-left: 0; }
+.nge-orph-rsub { padding-left: 110px; }
+.nge-orph-rpick { flex: 1 1 auto; min-width: 0; }
+.nge-orph-rinfo { margin: 2px 0 2px 110px; font-size: 12.5px; line-height: 1.45; color: #93a0b6; }
+.nge-orph-rinfo p { margin: 0 0 4px; }
+.nge-orph-rlinks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.nge-orph-task--rogue .nge-orph-link { padding: 0; margin: 0; text-align: left; }
 .nge-orph-otherpick .nge-orph-btn.on { border-color: #ffd35a !important; color: #ffe9a6 !important; background: rgba(255, 211, 90, 0.12) !important; }
 .nge-orph-check input[type=checkbox] { accent-color: #4a9eff; vertical-align: -2px; }
 .nge-orph-sub { font-size: 12.5px; color: #93a0b6; }
