@@ -50,14 +50,15 @@ BEGIN
             WHERE d.k <> '' AND d.k IN (lower(regexp_replace(coalesce(u.display_name, ''), '[^[:alnum:]]', '', 'g')),
                                         lower(regexp_replace(coalesce(u.username, ''), '[^[:alnum:]]', '', 'g'))))::int AS n
     FROM public.users u
-    WHERE EXISTS (SELECT 1 FROM done d
+    WHERE (u.username = 'amy'   -- Ames, who ran it (2026-12-18: "make sure to give it to celiad and me too")
+      OR EXISTS (SELECT 1 FROM done d
                   WHERE d.k <> '' AND d.k IN (lower(regexp_replace(coalesce(u.display_name, ''), '[^[:alnum:]]', '', 'g')),
-                                              lower(regexp_replace(coalesce(u.username, ''), '[^[:alnum:]]', '', 'g'))))
+                                              lower(regexp_replace(coalesce(u.username, ''), '[^[:alnum:]]', '', 'g')))))
       AND NOT EXISTS (SELECT 1 FROM public.special_badge_awards a
                       WHERE a.badge_id = bid AND a.user_id = u.id)
-    ORDER BY 3 DESC, u.created_at
+    ORDER BY 3 DESC NULLS LAST, u.created_at
   LOOP
-    user_id := r.uid; display_name := r.dname; quests := r.n;
+    user_id := r.uid; display_name := r.dname; quests := coalesce(r.n, 0);
     RETURN NEXT;
     CONTINUE WHEN p_dry;
     INSERT INTO public.special_badge_awards (badge_id, user_id, awarded_by, reason)
