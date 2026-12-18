@@ -804,8 +804,9 @@ function currentDraft(): FragmentDraft {
   // and saving it would claim the nucleus as a started one just for looking.
   const r = active.value;
   const dflt = !!(r?.rogue && form.point && r.pt.every((n, i) => n === form.point![i]));
+  // Nor is the cell type CAVE already has (prefillType): Rogue Nuclei asks its own.
   return { fixed: form.fixed, ends: form.ends, where: form.where, point: form.point && !dflt ? [...form.point] as [number, number, number] : null,
-    pointOk: form.pointOk && !dflt, note: form.note, cellType: form.cellType, cellTypeCustom: form.cellTypeCustom,
+    pointOk: form.pointOk && !dflt, note: form.note, cellType: r?.rogue ? '' : form.cellType, cellTypeCustom: r?.rogue ? '' : form.cellTypeCustom,
     pieces: pieces.list.map(p => ({ root: p.root, pt: [...p.pt] as [number, number, number], cellType: p.cellType, cellTypeCustom: p.cellTypeCustom })),
     piecesOpen: pieces.open, nucId: form.nucId.trim(), noNucleus: form.noNucleus, bkStraight: form.bkStraight,
     ...(active.value?.rogue ? { rogueNucleus: form.rogueNucleus, rogueType: form.rogueType, rogueTypeOther: form.rogueTypeOther, rogueLook: form.rogueLook } : {}) };
@@ -1012,6 +1013,7 @@ async function releaseActive() {
   myClaim.value = null; claimMsg.value = 'Let go. Someone else can claim it now.';
   pending = null; clearTimeout(saveTimer);
   logLetGo(a.id, shownRoot.value);
+  keepingNuclei.delete(a.id);
   dropHeld(a.id);
   freshNext = true;
   await secureWrite('fragments.release', { fragmentId: a.id }).catch(() => undefined);
@@ -1121,6 +1123,7 @@ function skip() {
     if (myClaim.value === a.id) myClaim.value = null;
     if (pending?.id === a.id) { pending = null; clearTimeout(saveTimer); }
     logLetGo(a.id, shownRoot.value);
+    keepingNuclei.delete(a.id);
     dropHeld(a.id);
     freshNext = true;
     skippedHere.add(a.id);
@@ -1685,15 +1688,37 @@ async function loadAnswers() {
 }
 onMounted(() => { listLoad = listLoad || loadAnswers(); });
 
+/** A Rogue Nucleus is its own segment, so a merge or cut in the cell around it
+ *  never changes its ID, and the server took it for one only looked at: the
+ *  player's hold went with the next claim (found 2026-12-18). Kept by name
+ *  instead, at once, so moving on quickly does not lose it either. */
+const keepingNuclei = new Set<string>();
+async function keepNucleus(id: string) {
+  if (keptFragmentIds.value.includes(id) || keepingNuclei.has(id)) return;
+  keepingNuclei.add(id);
+  const res = await secureWrite<{ kept: boolean; reason?: string }>('fragments.keep', { fragmentId: id }).catch(() => null);
+  // Skipped, released or sent while that was on its way: it stays let go.
+  if (!keepingNuclei.delete(id) || saves[id]) {
+    if (res?.kept) void secureWrite('fragments.release', { fragmentId: id }).catch(() => undefined);
+    return;
+  }
+  if (res?.kept) { markKept(id); if (active.value?.id === id && !myClaim.value) myClaim.value = id; return; }
+  if (active.value?.id !== id) return;
+  if (res?.reason === 'full') claimMsg.value = `You have ${FRAGMENT_LIMIT} Lost Fragments started. Complete or skip one first: they are in My Cells.`;
+  else if (res?.reason === 'held') claimMsg.value = 'Another player is working on this one.';
+}
 /** A merge or cut while a fragment is open and not yet sent: it stays yours
  *  when Play hands you the next one (Ames 2026-11-21). */
 function onEditLogged(e: Event) {
   const op = (e as CustomEvent).detail?.operation;
   const a = active.value;
   if (!a || saves[a.id] || (op !== 'merge' && op !== 'split')) return;
+  if (a.rogue) void keepNucleus(a.id);
+  const mine = isMine(a.id);
   // Its new ID, from the anchor, once the graph has the edit.
   setTimeout(async () => {
-    if (active.value?.id !== a.id) return;
+    // Moved on, or released since the edit: it is not taken back.
+    if (active.value?.id !== a.id || (mine && !isMine(a.id))) return;
     const before = shownRoot.value;
     const root = await followRoot(a);
     // followRoot saved a changed ID; an edit that left the ID as it was still makes it started.
