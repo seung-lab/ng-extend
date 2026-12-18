@@ -671,14 +671,18 @@ export function goToPrediction(r: QuestRow, i: number) {
 /** Put each confirmed prediction in its layer, and take out any that no longer
  *  belongs there. False when the layers are not in yet. One the player moved
  *  stays where they put it. */
-export function placeConfirmed(r: QuestRow): boolean {
+export function placeConfirmed(r: QuestRow, tries = 0): boolean {
   const s = centrioleSources();
   if (!s) return false;
   const all = checksFor(r);
+  let notReady = false;
   for (let i = 0; i < 2; i++) {
     const p = pointOf(r.predictions?.[i]), id = confirmedId(i);
     const unspec = !!p && all[i].correct === CHECK_UNSURE;
     const u = unspecifiedSource(unspec);
+    // A layer just made has no annotations to write to for a moment; come back for it
+    // (the point used to vanish: out of Daughter, never into orange; found 2026-12-18).
+    if (unspec && !u) { notReady = true; continue; }
     const home = !p ? null : unspec ? u : all[i].correct !== CHECK_YES ? null : all[i].is === ROLE_BASAL ? s.basal : all[i].is === ROLE_DAUGHTER ? s.daughter : null;
     for (const src of [s.basal, s.daughter, u]) {
       if (!src || src === home || !src.get(id)) continue;
@@ -692,6 +696,7 @@ export function placeConfirmed(r: QuestRow): boolean {
       relatedSegments: (home.relationships ?? []).map(() => []), properties: specs.map((q: any) => q?.default ?? 0),
     }, true).dispose();
   }
+  if (notReady && tries < 15) setTimeout(() => placeConfirmed(r, tries + 1), 200);
   return true;
 }
 /** The player's own marks in each layer, "x, y, z" ("; " between several):

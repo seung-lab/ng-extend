@@ -2,6 +2,20 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-18T23:04:00Z",
+      "title": "Lost Fragments: a skipped cell is free right away",
+      "items": [
+        "When a player skips or releases a cell in Lost Fragments, Rogue Nuclei included, the next player no longer sees the message that someone else is editing it."
+      ]
+    },
+    {
+      "at": "2026-12-18T20:57:00Z",
+      "title": "Cilia Quest 2: Unspecified Centriole keeps its point",
+      "items": [
+        "Choosing Unspecified Centriole now puts that centriole's point in the orange Unspecified centriole layer, instead of the point disappearing."
+      ]
+    },
+    {
       "at": "2026-12-18T20:35:47Z",
       "title": "Lost Fragments: the slim bar fits its row",
       "items": [
