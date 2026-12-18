@@ -52,7 +52,7 @@ export const GLIA_SORTS: { key: Exclude<GliaSort, ''>; label: string }[] = [
 export const GLIA_CENSUS_HOWTO_LINES = [
   '<b>Look at the whole segment in 3D.</b> A glia is one column rising up from the inner nuclear layer, covered in little barb-like projections. <a href="#" data-nge-action="see-glia">See a glia</a>.',
   '<b>One glia, several, or not a glia?</b> Big ones are often several glia fused together. <a href="#" data-nge-action="see-glia-fused">See glia fused together</a>.',
-  '<b>A point in each trunk.</b> Put the crosshairs in the trunk of a glia and press <b>Add trunk</b>. Fused glia: one point for each trunk.',
+  '<b>A point in each trunk.</b> Put the crosshairs in the trunk of a glia and press <b>Add trunk at crosshairs</b>. Fused glia: one point for each trunk.',
   '<b>Not a glia?</b> Pick what kind of cell it is. Choose Other to say what it is.',
   '<b>No proofreading.</b> Do not merge or cut here. Press Submit, and the next one opens.',
 ];
