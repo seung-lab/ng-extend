@@ -45,6 +45,7 @@ import VersionNotice from "components/VersionNotice.vue";
 import SegmentMarksPrompt from './SegmentMarksPrompt.vue';
 import RetinaModePrompt from './RetinaModePrompt.vue';
 import TwoDTools from './TwoDTools.vue';
+import MyNotes from './MyNotes.vue';
 import DatasetTransition from "components/DatasetTransition.vue";
 import FlightMode from "components/FlightMode.vue";
 import PhotoMode from "components/PhotoMode.vue";
@@ -2050,6 +2051,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <SegmentMarksPrompt />
   <RetinaModePrompt />
   <TwoDTools />
+  <MyNotes />
 </template>
 
 <style>

@@ -283,6 +283,16 @@ function buildActions(): PaletteItem[] {
     aliases: ['mind', 'mind control', 'control', 'signal', 'controller', 'circuit', 'spike', 'fire', 'game', 'games', 'mini game', 'play', 'fun', 'microns game', 'leaderboard'],
     action: () => openSignalTab(),
   });
+  // My Notes, a prototype (report 783): notes that keep a view, to switch jobs in one tab.
+  items.push({
+    id: 'my-notes',
+    label: 'My Notes',
+    description: 'Notes on what you are working on, each keeping its view, to switch jobs in one tab',
+    category: 'tool',
+    icon: '📝',
+    aliases: ['notes', 'note', 'my notes', 'tasks', 'my tasks', 'todo', 'to do', 'save view', 'views', 'switch', 'bookmark', 'bookmarks'],
+    action: () => document.dispatchEvent(new CustomEvent('nge:open-notes')),
+  });
   if (ARCADE_ENABLED) items.push({
     id: 'pyr-arcade',
     label: 'Pyr Arcade',
