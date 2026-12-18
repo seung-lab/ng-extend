@@ -2,6 +2,14 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-18T20:35:47Z",
+      "title": "Lost Fragments: the slim bar fits its row",
+      "items": [
+        "The Lost Fragments slim bar, Rogue Nuclei and B/K Dendrites included, no longer stays tall and empty after its checklist closes.",
+        "The Rogue Nuclei announcement snows, and its button says Play Rogue Nuclei."
+      ]
+    },
+    {
       "at": "2026-12-18T18:43:25Z",
       "title": "B/K Dendrites: Next goes straight to one piece",
       "items": [

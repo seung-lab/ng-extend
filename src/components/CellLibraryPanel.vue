@@ -7605,6 +7605,8 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel--slim:has(.nge-aq-empty--slim) > .nge-cl-slim-close { top: 50%; transform: translateY(-50%); }
 .nge-cl-panel--playx { --slim-r: 50px; }
 .nge-cl-panel--playx.nge-cl-panel--slimorph { --slim-r: 24px; } /* its row keeps 28px of its own */
+/* The height the box was dragged to is for the checklist: the slim bar alone fits its row, never a tall empty box (Ames 2026-12-18, Rogue Nuclei's slim view). */
+.nge-cl-panel--slimorph:not(:has(.nge-orph-task)) { min-height: 0 !important; }
 /* A message at the top keeps its own × and its words clear of the X, the caret and the neuron. */
 .nge-cl-panel--slim .nge-cl-list > :is(.nge-cl-error-banner, .nge-cl-limit) { padding-left: 80px; }
 .nge-cl-panel--playx .nge-cl-list > :is(.nge-cl-error-banner, .nge-cl-limit) { padding-right: 54px; }
