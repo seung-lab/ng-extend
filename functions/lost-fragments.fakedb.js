@@ -26,7 +26,7 @@ function fakeDb() {
     assert.ok(rows, 'unknown table ' + table);
     const p = new URLSearchParams(q);
     const match = r => [...p.entries()].every(([k, v]) => {
-      if (['select', 'limit', 'order', 'on_conflict'].includes(k)) return true;
+      if (['select', 'limit', 'offset', 'order', 'on_conflict'].includes(k)) return true;
       if (v === 'is.null') return r[k] == null;
       if (v === 'is.true') return r[k] === true;
       if (v === 'is.false') return !r[k];
@@ -42,7 +42,9 @@ function fakeDb() {
     if (!init.method) {
       const hit = rows.filter(match).map(r => ({ ...r }));
       if (p.get('order') === 'rank.asc') hit.sort((x, y) => x.rank - y.rank);
-      return hit;
+      // Like the real database: at most 1,000 rows a request, and pages by offset (report 787).
+      const off = Number(p.get('offset') || 0), lim = Math.min(Number(p.get('limit') || 1000), 1000);
+      return hit.slice(off, off + lim);
     }
     if (init.method === 'POST') {
       const body = JSON.parse(init.body);

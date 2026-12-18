@@ -211,13 +211,26 @@ const claimCutoff = () => new Date(Date.now() - CLAIM_DAYS * 864e5).toISOString(
  *  after the player last saved work on it. */
 const BK_CLAIM_HOURS = 48;
 const bkClaimCutoff = () => new Date(Date.now() - BK_CLAIM_HOURS * 36e5).toISOString();
+/** Every row of a read, page by page: the database answers at most 1,000
+ *  rows a request, whatever the limit asks (report 787: 1,487 B/K pieces in
+ *  sets 2 and 3, so some went on the 14-day hold, not 48 hours, and Next kept
+ *  offering pieces the claim then refused as held). */
+async function readAll(sb, q) {
+  const out = [];
+  for (let off = 0; off < 200000; off += 1000) {
+    const page = await sb(`${q}&limit=1000&offset=${off}`);
+    out.push(...page);
+    if (page.length < 1000) break;
+  }
+  return out;
+}
 /** The B/K pieces of every set, read at most every 10 minutes. */
 let bkIdCache = null;
 async function bkPieceIds(sb) {
   if (bkIdCache && Date.now() - bkIdCache.at < 10 * 60e3) return bkIdCache.ids;
   const [a, b] = await Promise.all([
-    sb('ew_lost_fragment_pool?bk=is.true&select=fragment_id&limit=20000'),
-    sb('ew_lost_fragment_pool?difficulty=in.(bk2,bk3)&select=fragment_id&limit=20000')]);
+    readAll(sb, 'ew_lost_fragment_pool?bk=is.true&select=fragment_id&order=fragment_id'),
+    readAll(sb, 'ew_lost_fragment_pool?difficulty=in.(bk2,bk3)&select=fragment_id&order=fragment_id')]);
   const ids = new Set([...a, ...b].map(p => String(p.fragment_id)));
   bkIdCache = { at: Date.now(), ids };
   return ids;
@@ -467,7 +480,7 @@ async function fragmentsAction(action, args, io) {
 
   if (action === 'fragments.list') {
     const mine = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&select=fragment_id,group_key,root_id,point_in,pt,nucleus_id,no_nucleus,note,cave_annotation_id,pieces,submitted_at,updated_at,points,bk_straight,rogue_nucleus,rogue_type,rogue_type_other,rogue_look&limit=2000`);
-    const all = await sb('ew_lost_fragments?select=fragment_id&limit=20000');
+    const all = await readAll(sb, 'ew_lost_fragments?select=fragment_id&order=id');
     const others = [...new Set(all.map(r => r.fragment_id))].filter(id => !mine.some(m => m.fragment_id === id));
     const claims = holding(await sb(`ew_lost_fragment_claims?claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,user_id,kept,claimed_at&order=claimed_at.desc&limit=20000`), await bkPieceIds(sb));
     const mineClaims = claims.filter(c => String(c.user_id) === String(me.id));
@@ -822,7 +835,7 @@ async function syncSheet({ sb, sheets }) {
   const rows = await sb('ew_lost_fragments?sheet_dirty=eq.true&select=*&order=submitted_at.asc&limit=200');
   let written = 0, failed = 0, wac = 0;
   const bk = rows.length ? new Set((await sb('ew_lost_fragment_pool?bk=is.true&select=fragment_id&limit=2000').catch(() => [])).map(p => p.fragment_id)) : new Set();
-  const bk2 = rows.length ? new Set((await sb(`ew_lost_fragment_pool?difficulty=in.(${BK2},${BK3})&select=fragment_id&limit=5000`).catch(() => [])).map(p => p.fragment_id)) : new Set();
+  const bk2 = rows.length ? new Set((await readAll(sb, `ew_lost_fragment_pool?difficulty=in.(${BK2},${BK3})&select=fragment_id&order=fragment_id`).catch(() => [])).map(p => p.fragment_id)) : new Set();
   const cache = {}, tierCache = {}, rogueCache = {};
   for (const row of rows) {
     try {
