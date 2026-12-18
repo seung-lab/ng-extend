@@ -1804,7 +1804,7 @@ import nurroCelebrate2 from '../../static/nurro/nurro-celebrate2.png';
 import nurroPopcorn from '../../static/nurro/nurro-popcorn.png';
 import nurroCelebrate3 from '../../static/nurro/nurro-celebrate3.png';
 import nurroExperiment from '../../static/nurro/nurro-experiment.png';
-import { play, takePlayEnter, askEnter, startPlay, stopPlay, choosePlay, datasetHere, fragmentTester, mappingName, canQuest, type PlayKind, playSets, setsApply, loadPlaySet, savePlaySet, SET_SIZE, type PlaySet } from '../util/play';
+import { play, takePlayEnter, askEnter, startPlay, stopPlay, choosePlay, datasetHere, fragmentTester, mappingName, canQuest, type PlayKind, playSets, setPlaySets, setsApply, loadPlaySet, savePlaySet, SET_SIZE, type PlaySet } from '../util/play';
 import { heldFragments, keptFragmentIds, FRAGMENT_LIMIT, refreshHeldFragments, fragmentGroup, openHeldFragment, releaseHeldFragment, draftSteps, bestDraft, bestRoot, bestLink, activeFragment, autosaveFragmentView } from '../util/my_fragments';
 import { hasReview, startReview, showReview } from '../sandbox_match';
 import OrbitDot from './OrbitDot.vue';
@@ -3730,7 +3730,7 @@ const playBar = computed<{ label: string; hint: string; go: () => void } | null>
   const f = filter.value;
   if (f === 'available' && !viewOnlyDataset.value && availableCount.value > 0) {
     const ds = datasetHere();
-    return { label: ds ? 'Play ' + mappingName(ds) : 'Play here', hint: 'Claims a cell and takes you there. After each Complete, the next one.', go: () => playHere('cells') };
+    return { label: ds ? 'Play ' + mappingName(ds) : 'Play here', hint: setsPickable.value && playSets.on ? setHint.value : 'Claims a cell and takes you there. After each Complete, the next one.', go: () => playHere('cells') };
   }
   if (f === 'quests' && questsHere.value && canQuest()) {
     return { label: 'Play ' + (questPicked.key === QUEST_V2 ? 'Cilia Quest 2' : 'Cilia Quest'), hint: 'Opens a quest cell for you. After each Submit, the next one.', go: () => { void startPlay('quests'); } };
@@ -3803,6 +3803,26 @@ function keepSet(s: PlaySet | null) {
 }
 /** Playing mapping in sets on this dataset. */
 const setsHere = computed(() => playSets.on && play.on === 'cells' && !!setDs.value && setsApply(datasetHere()));
+/** Sets can be chosen on this dataset, playing or not: the choice under the
+ *  library's Play bar, and "Make it a set" on the playing bar (Ames
+ *  2026-12-18: "where should I see it? We have a new unified cell library/play
+ *  system"). */
+const setsPickable = computed(() => isLoggedIn.value && !!setDs.value && setsApply(datasetHere()));
+const setHint = computed(() => {
+  const p = countSet();
+  return p?.left ? `Takes you back to your set: ${p.done} of ${p.total} done.` : `Claims a set of ${setSize()} and takes you to the first. Finish them all, then claim the next set.`;
+});
+/** The playing bar offers a set while you play one after another. */
+const setOffer = computed(() => slim.value && play.on === 'cells' && !playSets.on && setsPickable.value && !completing.value
+  && !slimEmpty.value && !!slimCell.value && isMyClaim(slimCell.value) && slimCell.value.status !== 'completed' && !slimCell.value.quest
+  && (canClaimNew.value || !!countSet()?.left || !!setClaiming.value));
+/** "Make it a set": the cell in hand and the others held stay, new ones fill
+ *  the set up, and you stay where you are. */
+async function makeSet() {
+  if (setClaiming.value) return;
+  if (!countSet()?.left && !await startSet()) return;
+  setPlaySets(true);
+}
 /** How many cells a set holds here: 10, or the claim limit when lower. */
 const setSize = () => Math.min(SET_SIZE, backend.claimLimitFor());
 /** The set's count: done of total, and how many are still open. A claim
@@ -4365,6 +4385,11 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
             <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>{{ playBar.label }}
           </button>
           <span class="nge-cl-play-here-hint">{{ playBar.hint }}</span>
+        </div>
+        <!-- One at a time, or a set of 10: the same choice as the Play menu's (Annkri, Ames 2026-12-18). -->
+        <div v-if="playBar && filter === 'available' && setsPickable && availableCount > 0 && !viewOnlyDataset" class="nge-cl-setpick" role="radiogroup" aria-label="How Play hands you cells">
+          <button type="button" role="radio" :aria-checked="!playSets.on ? 'true' : 'false'" :class="{ on: !playSets.on }" @click="setPlaySets(false)">One after another</button>
+          <button type="button" role="radio" :aria-checked="playSets.on ? 'true' : 'false'" :class="{ on: playSets.on }" @click="setPlaySets(true)">A set of {{ setSize() }}</button>
         </div>
 
         <!-- Search (not shown on Help / Links tabs) -->
@@ -5492,8 +5517,13 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
           </div>
           </template>
           <!-- Playing in sets: how far along, as pips (Annkri 2026-12-18). -->
+          <div v-if="setOffer" class="nge-cl-setoffer">
+            <span>One after another</span>
+            <button type="button" class="nge-cl-btn" :disabled="!!setClaiming" :title="`Claims more cells until you hold ${setSize()}, this one included. Finish them all to complete the set.`"
+                    @click="makeSet">{{ setClaiming ? `Claiming ${setClaiming.done} of ${setClaiming.total}…` : countSet()?.left ? 'Back to your set' : `Make it a set of ${setSize()}` }}</button>
+          </div>
           <div v-if="slim && setProgress && !slimQuest && !slimOrphan" class="nge-cl-set" :class="{ 'nge-cl-set--done': setFinished }"
-               :title="setFinished ? 'Set complete. Claim the next set when you are ready.' : `Your set: ${setProgress.done} of ${setProgress.total} cells done. Play in sets is on (the Play menu turns it off).`">
+               :title="setFinished ? 'Set complete. Claim the next set when you are ready.' : `Your set: ${setProgress.done} of ${setProgress.total} cells done. To go back to one after another, open the full view.`">
             <span class="nge-cl-set-label">{{ setFinished ? 'Set complete' : 'Your set' }}</span>
             <span class="nge-cl-set-pips" aria-hidden="true"><i v-for="i in setProgress.total" :key="i" :class="{ on: i <= setProgress.done }" /></span>
             <b class="nge-cl-set-n">{{ setProgress.done }} of {{ setProgress.total }}</b>
@@ -7741,6 +7771,12 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel--slim .nge-cl-list > :not(.nge-cl-row):not(.nge-cl-slim-expand):not(.nge-cl-slim-next):not(.nge-cl-slim-icon):not(.nge-cl-slim-claim-row) { margin-left: -76px; margin-right: calc(-1 * var(--slim-r, 14px)); cursor: default; }
 /* "Claim a new cell" on the empty slim bar: the library's own Claim button,
    a little stronger, so it reads as the next thing to do (Ames 2026-10-21). */
+.nge-cl-setpick { display: inline-flex; align-self: flex-start; width: max-content; margin: 8px 10px 4px; border: 1px solid rgba(110, 190, 255, 0.4); border-radius: 999px; padding: 2px; background: rgba(8, 20, 40, 0.6); }
+.nge-cl-setpick button { all: unset; cursor: pointer; padding: 4px 13px; border-radius: 999px; font: 500 12.5px Inter, sans-serif; color: #9fc3e6; transition: background 0.2s, color 0.2s; }
+.nge-cl-setpick button:hover { color: #e6f4ff; }
+.nge-cl-setpick button.on { background: rgba(80, 170, 255, 0.28); color: #fff; }
+.nge-cl-setpick button:focus-visible { outline: 1px solid #6ec3ff; }
+.nge-cl-setoffer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 18px 9px 20px; border-top: 1px solid rgba(110, 190, 255, 0.14); font-size: 13px; color: #8fb0cc; }
 .nge-cl-set { display: flex; align-items: center; gap: 10px; padding: 8px 18px 10px 20px; border-top: 1px solid rgba(110, 190, 255, 0.14); font-size: 13px; color: #8fb0cc; }
 .nge-cl-set-label { letter-spacing: 0.04em; }
 .nge-cl-set-pips { display: inline-flex; gap: 4px; }
