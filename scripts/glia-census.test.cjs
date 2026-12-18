@@ -276,19 +276,41 @@ const raw = [];
     const slimId = () => page.evaluate(() => (document.querySelector('.nge-orph-slimrow') || { dataset: {} }).dataset.id || '');
     const third = await slimId();
     check('Play opens the next segment in rank order, in the slim box', third === GLIA[2][2] && /Glia Quest/i.test(await page.locator('.nge-orph-slimrow').innerText()), third);
-    check('the question is open in the slim view from the start', (await page.locator('.nge-orph--slim .nge-orph-census').count()) === 1);
+    // One thin bar, nothing under it (Ames 2026-12-18: "a very slim bar").
+    const barBox = () => page.evaluate(() => {
+      const row = document.querySelector('.nge-orph-slimrow'), kids = [...row.children].filter(k => k.offsetWidth).map(k => { const b = k.getBoundingClientRect(); return [k.className || k.tagName, Math.round(b.left), Math.round(b.right), Math.round(b.top + b.height / 2)]; });
+      const p = document.querySelector('.nge-cl-panel').getBoundingClientRect();
+      return { panel: [Math.round(p.width), Math.round(p.height)], row: Math.round(row.getBoundingClientRect().height), kids, overflow: row.scrollWidth - row.clientWidth };
+    });
+    const thin = b => b.panel[1] <= 70 && b.overflow <= 0 && Math.max(...b.kids.map(k => k[3])) - Math.min(...b.kids.map(k => k[3])) <= 3 && b.kids.every((k, i) => !i || k[1] >= b.kids[i - 1][2]);
+    let bb = await barBox();
+    check('slim is one thin bar with the question in it, nothing under it', thin(bb) && !(await page.locator('.nge-orph--slim .nge-orph-task').count()) && /Is it a glia\?/.test(await page.locator('.nge-orph-slimrow').innerText()) && /Do not proofread yet/.test(await page.locator('.nge-orph-slimrow').innerText()), bb);
+    console.log('bar ' + JSON.stringify(bb));
+    await dismiss();
+    await shot('07-slim-before');
+    check('Submit waits for an answer in the bar', await page.locator('.nge-orph-slimrow .nge-orph-complete').isDisabled());
     await page.locator('.nge-orph--slim .nge-orph-censusyn button', { hasText: 'Yes, glia' }).click();
-    await page.locator('.nge-orph--slim .nge-orph-addtrunk').click();
-    for (let i = 0; i < 40 && !(await page.locator('.nge-orph-trunk').count()); i++) await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
+    bb = await barBox();
+    check('answering does not grow the bar', thin(bb), bb);
+    // Dragged narrow, it wraps: nothing overlaps or is cut off.
+    const squeezed = await page.evaluate(async () => {
+      const p = document.querySelector('.nge-cl-panel'), was = p.style.width; p.style.width = '460px'; await new Promise(r => setTimeout(r, 500));
+      const row = document.querySelector('.nge-orph-slimrow'), k = [...row.children].map(c => c.getBoundingClientRect());
+      const hit = k.some((a, i) => k.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+      const out = { hit, over: row.scrollWidth - row.clientWidth, h: Math.round(p.getBoundingClientRect().height) }; p.style.width = was; await new Promise(r => setTimeout(r, 300)); return out;
+    });
+    check('dragged narrow, the bar wraps with nothing overlapping', !squeezed.hit && squeezed.over <= 0, squeezed);
     await dismiss();
     await shot('07-slim');
     await page.locator('.nge-orph-complete').evaluate(el => el.click());
     for (let i = 0; i < 60 && (await slimId()) !== GLIA[3][2]; i++) await page.waitForTimeout(500);
     const t3 = db.tables.ew_lost_fragments.find(r => r.fragment_id === GLIA[2][2]);
-    check('a glia with one trunk marked is saved as glia, one trunk', t3 && t3.kind === 'glia' && t3.glia_fused === null && t3.glia_trunks.length === 1, t3);
+    check('Yes in the bar is saved as glia', t3 && t3.kind === 'glia' && t3.glia_fused === null && !(t3.glia_trunks || []).length, t3);
     check('and the next segment opens by itself', (await slimId()) === GLIA[3][2], await slimId());
     // "Take the tutorial" in the how to opens Nseraf's glia tutorial.
-    check('and it is open again on the next segment', (await page.locator('.nge-orph--slim .nge-orph-census').count()) === 1);
+    bb = await barBox();
+    check('and the bar is as thin on the next segment, unanswered', thin(bb) && !(await page.locator('.nge-orph-slimrow .nge-orph-censusyn .on').count()), bb);
     await page.locator('.nge-orph--slim .nge-orph-help-btn', { hasText: '?' }).first().evaluate(el => el.click());
     await page.waitForTimeout(800);
     await page.locator('a[data-nge-action="glia-tutorial"]').first().evaluate(el => el.click());

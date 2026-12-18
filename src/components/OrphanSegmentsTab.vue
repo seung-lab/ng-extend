@@ -1752,8 +1752,6 @@ watch(() => props.slim, (now, was) => {
     rootEl.value?.querySelector('.nge-orph-task')?.scrollIntoView({ block: 'start' });
   }));
 });
-// Glia Quest is one question, so it is there from the start, not behind Complete (Ames 2026-12-18).
-watch(() => active.value?.id, () => { if (active.value?.gliaCensus && !saves[active.value.id]) finishing.value = true; }, { immediate: true, flush: 'post' });
 watch(() => [active.value?.id, shownRoot.value, finishing.value || !props.slim] as const, ([id, , shown]) => {
   const r = active.value;
   if (id && shown && r?.rogue && !form.point && !form.saved) { form.point = [...r.pt] as [number, number, number]; form.pointOk = true; form.pointMsg = ''; }
@@ -1827,22 +1825,37 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
          it styled ACTUALLY slim"); Complete opens the checklist under it. -->
     <!-- Ames 2026-11-20: no group menu, ID, Playing chip or previous and next
          here; Skip moves on, and the full view has the rest. -->
-    <div v-if="slim && active" class="nge-orph-slimrow" :data-id="shownRoot || active.id">
+    <div v-if="slim && active" class="nge-orph-slimrow" :class="{ 'nge-orph-slimrow--census': active.gliaCensus }" :data-id="shownRoot || active.id">
       <img :src="neuronIcon" class="nge-orph-slimicon" alt="" aria-hidden="true" />
       <div class="nge-orph-slimid">
         <div class="nge-orph-slimtop"><span class="nge-orph-slimlabel">{{ focusTitle }}</span></div>
         <!-- No Easy, Medium or Hard on the bar (Ames 2026-12-01): they are for picking a group. -->
         <div v-if="group === 'stashed'" class="nge-orph-slimmeta" :style="{ color: cur.color }">{{ cur.label }}</div>
+        <div v-if="active.gliaCensus" class="nge-orph-slimmeta nge-orph-slimstage" title="Proofreading is Stage 2">Stage 1. Do not proofread yet</div>
       </div>
+      <!-- Glia Quest's one question is in the bar itself, nothing under it (Ames
+           2026-12-18: "Slim is supposed to be like a very slim bar"). Trunks,
+           cell type, note and Later are in the full view. -->
+      <template v-if="active.gliaCensus">
+        <b class="nge-orph-slimq">Is it a glia?</b>
+        <span class="nge-orph-censusyn" role="radiogroup" aria-label="Is it a glia?">
+          <button v-for="o in GLIA_SORTS" :key="o.key" type="button" role="radio" :aria-checked="census.sort === o.key ? 'true' : 'false'" :class="{ on: census.sort === o.key }" :disabled="form.saved"
+                  @click="census.sort = o.key; census.msg = ''">{{ o.label }}</button>
+        </span>
+        <button class="nge-orph-help-btn" :class="{ on: helpOpen }" title="How to do a Glia Quest" aria-label="How to do a Glia Quest" @click="helpOpen = !helpOpen">?</button>
+      </template>
       <div class="nge-orph-slimbtns">
         <button v-if="playing" class="nge-orph-btn nge-orph-skip" @click="skip" title="Give this one back and go to the next fragment"><span class="nge-orph-label">Skip</span></button>
         <!-- One button (Ames 2026-11-20: "we have one complete and next
              button"): Complete opens the checklist, then sends it. -->
-        <button v-if="!finishing" class="nge-orph-btn nge-orph-complete" @click="openFinish" title="Done with this fragment? Open the checklist."><span class="nge-orph-label">{{ form.saved ? 'Completed' : 'Complete' }}</span></button>
+        <button v-if="active.gliaCensus" class="nge-orph-btn nge-orph-complete on" :disabled="!canSubmit || sending || form.saved" :title="missing.length ? `Still to do: ${missing.join(', ')}.` : 'Send your answer'" @click="submit"><span class="nge-orph-label">{{ sending ? 'Sending…' : form.saved ? 'Submitted' : 'Submit' }}</span></button>
+        <button v-else-if="!finishing" class="nge-orph-btn nge-orph-complete" @click="openFinish" title="Done with this fragment? Open the checklist."><span class="nge-orph-label">{{ form.saved ? 'Completed' : 'Complete' }}</span></button>
         <button v-else class="nge-orph-btn nge-orph-complete on" :disabled="!canSubmit || sending" :title="missing.length ? `Still to do: ${missing.join(', ')}.` : 'Send it to the lab'" @click="submit"><span class="nge-orph-label">{{ sending ? 'Sending…' : completeLabel }}</span></button>
       </div>
     </div>
-    <div v-if="active && (!slim || finishing)" class="nge-orph-task" :class="{ 'nge-orph-task--rogue': active.rogue || active.gliaCensus }">
+    <!-- Only when something needs saying: one thin line, gone by itself with the next segment. -->
+    <div v-if="slim && active?.gliaCensus && (sendError || fullNote)" class="nge-orph-note nge-orph-slimnote" :class="{ 'nge-orph-note--err': sendError }">{{ sendError || fullNote }}</div>
+    <div v-if="active && (!slim || (finishing && !active.gliaCensus))" class="nge-orph-task" :class="{ 'nge-orph-task--rogue': active.rogue || active.gliaCensus }">
       <div v-if="!slim" class="nge-orph-task-top">
         <div>
           <div class="nge-orph-task-name">
@@ -1889,7 +1902,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <div v-if="!slim && claimMsg" class="nge-orph-note">{{ claimMsg }}</div>
       <div v-if="progressNote && !form.saved && (!slim || finishing)" class="nge-orph-note nge-orph-progress">{{ progressNote }}</div>
       <div v-if="fullNote && playing" class="nge-orph-note">{{ fullNote }}</div>
-      <div v-if="slim" class="nge-orph-row nge-orph-finishhead"><b>{{ active.gliaCensus ? 'Stage 1' : 'Before you complete' }}</b><button v-if="!saves[active.id]" class="nge-orph-btn nge-orph-later nge-orph-later--slim" :disabled="laterBusy" @click="later" :title="`Not done yet? Keep this one in My Cells and play another. Up to ${FRAGMENT_LIMIT} at a time.`">{{ laterBusy ? 'Keeping…' : 'Later' }}</button><button class="nge-orph-help-btn" :class="{ on: helpOpen }" title="How to do a fragment" @click="helpOpen = !helpOpen">?</button><button class="nge-orph-help-btn nge-orph-fold" title="Fold the checklist away" aria-label="Fold the checklist away" @click="finishing = false">&times;</button></div>
+      <div v-if="slim" class="nge-orph-row nge-orph-finishhead"><b>Before you complete</b><button v-if="!saves[active.id]" class="nge-orph-btn nge-orph-later nge-orph-later--slim" :disabled="laterBusy" @click="later" :title="`Not done yet? Keep this one in My Cells and play another. Up to ${FRAGMENT_LIMIT} at a time.`">{{ laterBusy ? 'Keeping…' : 'Later' }}</button><button class="nge-orph-help-btn" :class="{ on: helpOpen }" title="How to do a fragment" @click="helpOpen = !helpOpen">?</button><button class="nge-orph-help-btn nge-orph-fold" title="Fold the checklist away" aria-label="Fold the checklist away" @click="finishing = false">&times;</button></div>
       <template v-if="!slim || finishing">
       <!-- A glia is labelled, not proofread (Ames 2026-11-21). -->
       <div v-if="!form.saved && !active.rogue && !active.gliaCensus" class="nge-orph-row nge-orph-gliaswitch">
@@ -2210,6 +2223,13 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 .nge-orph-slimicon { flex: 0 0 26px; width: 26px; height: 26px; object-fit: contain; filter: drop-shadow(0 0 3px rgba(79, 207, 255, 0.5)); }
 .nge-orph-slimlabel { font: 700 13.5px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #9fd0ff; }
 .nge-orph-slimmeta { font-size: 12px; color: #a9b8cc; white-space: nowrap; }
+.nge-orph-slimrow--census { flex-wrap: wrap; row-gap: 6px; min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+.nge-orph-slimstage { white-space: nowrap; color: #ffd36e; font-size: 11.5px; line-height: 1.2; }
+.nge-orph-slimq { font: 700 14px/1.2 Inter, system-ui, sans-serif; color: #fff; white-space: nowrap; margin-left: 4px; }
+.nge-orph-slimrow--census .nge-orph-censusyn { gap: 6px; }
+.nge-orph-slimrow--census .nge-orph-censusyn button { min-width: 48px; padding: 6px 11px; font-size: 13px; white-space: nowrap; }
+.nge-orph-slimrow--census .nge-orph-slimbtns { flex-wrap: nowrap; }
+.nge-orph-slimnote { margin: 0 12px 6px 4px; font-size: 12px; }
 .nge-orph-slimbtns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; justify-content: flex-end; }
 .nge-orph-slimrow .nge-orph-btn { padding: 6px 11px; font-size: 13px; }
 .nge-orph-complete { color: #c8fbea !important; border-color: rgba(62, 236, 190, 0.6) !important; background: rgba(20, 90, 70, 0.35) !important; }
