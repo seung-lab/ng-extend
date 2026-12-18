@@ -3,6 +3,8 @@
  * link that shows a glia"). Used by the Lost Fragments glia box, Glia Quest
  * and the Play menu's how to.
  */
+/** Nseraf's Müller glia tutorial (src/tutorial-muller-glia.ts). */
+export function startGliaTutorial() { document.dispatchEvent(new CustomEvent('nge:tutorial-start', { detail: { id: 16 } })); }
 /** Examples, opened in a new tab so this fragment and its work stay put. */
 const GLIA_EXAMPLES = {
   one: { id: '720575940558455015', at: [39416, 56319, 1150] },      // a Muller glia proofread by Nseraf

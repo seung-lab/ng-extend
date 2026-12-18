@@ -17,8 +17,8 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
 import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, loadGliaCensusStats, cellsKey, ciliaLead } from '../util/play_stats';
-import { gliaCensusHere, GLIA_CENSUS_HOWTO_LINES, GLIA_CENSUS_TITLE } from '../util/glia_census';
-import { showGliaExample } from '../util/glia_examples';
+import { gliaCensusHere, GLIA_HOWTO, GLIA_CENSUS_TITLE } from '../util/glia_census';
+import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
 import { rogueHere, ROGUE_HOWTO_LINES, openRogueExample } from '../util/rogue_nuclei';
 import { ROGUE_TITLE } from '../util/fragment_focus';
 import PlayStats from './PlayStats.vue';
@@ -124,7 +124,7 @@ const howProps = computed<HowToProps | null>(() => {
   if (k === 'quests2') return questHowTo(QUEST_V2);
   if (k === 'fragments' || k === 'bk') return fragmentHowTo(k === 'bk');
   if (k === 'rogue') return { kicker: ROGUE_TITLE, title: 'How to do a Rogue Nucleus', steps: ROGUE_HOWTO_LINES, stepsKey: 'howto.rogue_nuclei', imageKey: 'howto.rogue_nuclei.image', legend: [], banner: true, circuit: true };
-  if (k === 'gliadec') return { kicker: GLIA_CENSUS_TITLE, title: 'How to do a Glia Quest', steps: GLIA_CENSUS_HOWTO_LINES, stepsKey: 'howto.glia_census', imageKey: 'howto.glia_census.image', legend: [], banner: true, circuit: true };
+  if (k === 'gliadec') return GLIA_HOWTO;
   if (k === 'cells') return mappingHowTo(mapDs.value?.id) ?? { kicker: mapDs.value ? mappingName(mapDs.value) : 'Mapping', title: 'How to map a cell', steps: MAP_LINES, stepsKey: 'play.mapping', imageKey: 'play.mapping.image', legend: [] };
   if (k === 'glia') return { kicker: 'Glia Quest', title: 'How to do a Glia Quest', steps: GLIA_LINES, stepsKey: 'play.glia', imageKey: 'play.glia.image', legend: [] };
   return null;
@@ -134,6 +134,7 @@ const showDiff = ref(false);
 function onHowAction(name: string) {
   const ex = /^rogue-example-(\d)$/.exec(name);
   if (ex) { openRogueExample(Number(ex[1])); return; }
+  if (name === 'glia-tutorial') { how.value = null; play.choosing = false; startGliaTutorial(); return; }
   if (name === 'see-glia') { showGliaExample('one'); return; }
   if (name === 'see-glia-fused') { showGliaExample('fused'); return; }
   if (name === 'examples') openQuestExamples();
@@ -517,7 +518,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'gliadec' ? 'true' : 'false'"
                @click="pick('gliadec')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('gliadec')">
             <span class="nge-play-opt-name nge-play-opt-name--two"><span>Glia Quest <i class="nge-play-opt-new">New</i></span></span>
-            <span class="nge-play-opt-where">Sort the glia on Retina</span>
+            <span class="nge-play-opt-where">Stage 1: is it a glia?</span>
             <PlayStats :s="statOf('gliadec')" has-how :picked="picked === 'gliadec'" :can-play="okFor('gliadec')" @how="toggleHow('gliadec')" @resume="resume('gliadec')" />
             <span class="nge-play-gauge"><span v-if="openNum('gliadec')" class="nge-play-open"><b>{{ openNum('gliadec') }}</b><small>open</small></span><span v-if="pctOf('gliadec') != null" class="nge-play-pct" :style="{ '--p': pctOf('gliadec') }" role="img" :title="ringTip('gliadec')" :aria-label="ringTip('gliadec')"><span>{{ pctOf('gliadec') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>

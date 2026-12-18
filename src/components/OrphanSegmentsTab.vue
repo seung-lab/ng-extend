@@ -48,8 +48,8 @@ import {
 } from '../data/orphan-segments';
 import { noteFragmentGroup } from '../util/my_fragments';
 import { fragmentFocus, setFragmentFocus, BK_TITLE, ROGUE_TITLE, GLIA_CENSUS_TAB_TITLE } from '../util/fragment_focus';
-import { GLIA_CENSUS_ROWS, GLIA_SORTS, GLIA_CENSUS_HOWTO_LINES, gliaCensusServerOn, GLIA_CENSUS_PREVIEW_NOTE, type GliaSort } from '../util/glia_census';
-import { showGliaExample } from '../util/glia_examples';
+import { GLIA_CENSUS_ROWS, GLIA_SORTS, GLIA_HOWTO, gliaCensusServerOn, GLIA_CENSUS_PREVIEW_NOTE, type GliaSort } from '../util/glia_census';
+import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
 import { ROGUE_ROWS, ROGUE_TYPES, ROGUE_HOWTO_LINES, rogueTypeLabel, openRogueExample, rogueServerOn, ROGUE_PREVIEW_NOTE } from '../util/rogue_nuclei';
 import { rebindToolSoon } from '../util/keep_tool_across_views';
 
@@ -1223,6 +1223,7 @@ function onHowtoAction(name: string) {
   if (ex) { openRogueExample(Number(ex[1])); return; }
   if (name === 'see-glia') showGliaExample('one');
   else if (name === 'see-glia-fused') showGliaExample('fused');
+  else if (name === 'glia-tutorial') { closeHelp(); startGliaTutorial(); }
 }
 async function copyId(id: string) {
   try { await navigator.clipboard.writeText(id); copied.value = true; setTimeout(() => { copied.value = false; }, 1500); } catch { /* clipboard blocked */ }
@@ -1368,7 +1369,7 @@ async function submitCensus() {
     dropHeld(row.id);
     freshNext = true;
     if (res && res.quest && res.first) document.dispatchEvent(new CustomEvent('nge:quest-confetti', { detail: {} }));
-    lastSent.value = glia ? (res && res.quest ? 'Sent to the lab. It counts as a Quest.' : 'Sent to the lab.') : 'Sent to the lab. Thank you!';
+    lastSent.value = glia ? (res && res.quest ? 'Tagged as glia. It counts as a Quest, and goes on to Stage 2.' : 'Sent to the lab.') : 'Sent to the lab. Thank you!';
   } catch (e: any) {
     sendError.value = String((e && e.message) || 'Could not send it. Try again in a moment.');
     return;
@@ -1749,10 +1750,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       :steps="ROGUE_HOWTO_LINES" steps-key="howto.rogue_nuclei"
       image-key="howto.rogue_nuclei.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"
       :legend="[]" banner circuit @close="closeHelp" @action="onHowtoAction" />
-    <QuestInstructions v-else-if="helpOpen && gliaOnly" :kicker="GLIA_CENSUS_TAB_TITLE" title="How to do a Glia Quest"
-      :steps="GLIA_CENSUS_HOWTO_LINES" steps-key="howto.glia_census"
-      image-key="howto.glia_census.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"
-      :legend="[]" banner circuit @close="closeHelp" @action="onHowtoAction" />
+    <QuestInstructions v-else-if="helpOpen && gliaOnly" v-bind="GLIA_HOWTO" @close="closeHelp" @action="onHowtoAction" />
     <QuestInstructions v-else-if="helpOpen" kicker="Lost Fragments" title="How to rescue a Lost Fragment"
       :steps="HOWTO_LINES" steps-key="howto.lost_fragments"
       image-key="howto.lost_fragments.image" :image="bannerImg" image-alt="Blue cubes tumbling apart with gold neuron branches running through them"

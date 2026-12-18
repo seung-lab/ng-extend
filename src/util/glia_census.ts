@@ -18,6 +18,7 @@ import { GLIA_DEC } from '../data/glia-dec';
 import type { OrphanSeg } from '../data/orphan-segments';
 import { ON_TEST_SITE } from '../hunt';
 import { writeGuards } from '../secure_write';
+import gliaImg from '../images/glia-quest-howto.png';
 
 export const GLIA_CENSUS_TITLE = 'Glia Quest';
 /** Off the test site only once its server code is deployed (Ames's "deploy"). */
@@ -48,11 +49,24 @@ export const GLIA_SORTS: { key: Exclude<GliaSort, ''>; label: string }[] = [
   { key: 'none', label: 'Not a glia' },
 ];
 
+/** The how to's first lines (Ames 2026-12-18: "the first step is tagging that
+ *  something is glia. Once you mark it as glia, then it will be sent to players
+ *  as stage 2, which is separating the glia, not proofreading"). */
+export const GLIA_CENSUS_HOWTO_LEAD = '<b>Stage 1 is tagging:</b> is this segment a glia? Once you mark it as glia, it goes to players for <b>Stage 2</b>, separating the glia. New to glia? <a href="#" data-nge-action="glia-tutorial">Take the tutorial</a>.';
 /** The how to (admins edit it in the game, howto.glia_census). */
 export const GLIA_CENSUS_HOWTO_LINES = [
-  '<b>Look at the whole segment in 3D.</b> A glia is one column rising up from the inner nuclear layer, covered in little barb-like projections. <a href="#" data-nge-action="see-glia">See a glia</a>.',
+  '<b>Look at it in 3D.</b> A glia is one column, covered in little barb-like projections. <a href="#" data-nge-action="see-glia">See a glia</a>.',
   '<b>One glia, several, or not a glia?</b> Big ones are often several glia fused together. <a href="#" data-nge-action="see-glia-fused">See glia fused together</a>.',
-  '<b>A point in each trunk.</b> Put the crosshairs in the trunk of a glia and press <b>Add trunk at crosshairs</b>. Fused glia: one point for each trunk.',
-  '<b>Not a glia?</b> Pick what kind of cell it is. Choose Other to say what it is.',
-  '<b>No proofreading.</b> Do not merge or cut here. Press Submit, and the next one opens.',
+  '<b>Mark each trunk.</b> Put the crosshairs in a trunk and press <b>Add trunk at crosshairs</b>. Fused glia get one point per trunk.',
+  '<b>Not a glia?</b> Pick what kind of cell it is.',
+  '<b>Press Submit.</b> No merging, cutting or proofreading here.',
 ];
+/** The whole box, the same from the tab and the Play menu: Ames's glia on the
+ *  left of the words (2026-12-18: "image on left of text"). */
+export const GLIA_HOWTO = {
+  kicker: GLIA_CENSUS_TITLE, title: 'How to do a Glia Quest',
+  lead: GLIA_CENSUS_HOWTO_LEAD, leadKey: 'howto.glia_census.lead',
+  steps: GLIA_CENSUS_HOWTO_LINES, stepsKey: 'howto.glia_census',
+  imageKey: 'howto.glia_census.image', image: gliaImg, imageAlt: 'A Müller glia in 3D: one tall purple column with little projections all the way down',
+  legend: [] as { name: string; color: string }[], tall: true, circuit: true,
+};

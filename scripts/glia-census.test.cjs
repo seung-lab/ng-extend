@@ -129,6 +129,9 @@ const raw = [];
     const how = await page.locator('[class*="nge-qi"]').first().innerText().catch(() => '');
     check('first visit opens the Glia Quest how to', /How to do a Glia Quest/i.test(how) && /trunk/i.test(how) && /Not a glia/i.test(how), how.slice(0, 300));
     check('the how to has no dashes', !/[–—]| - /.test(how), how);
+    check('the how to leads with Stage 1 tagging, then Stage 2 separating', /Stage 1 is tagging/.test(how) && /Stage 2/.test(how) && /separating the glia/.test(how), how.slice(0, 400));
+    const side = await page.evaluate(() => { const i = document.querySelector('.nge-qi-img').getBoundingClientRect(), t = document.querySelector('.nge-qi-text').getBoundingClientRect(); return { w: document.querySelector('.nge-qi-img').naturalWidth, imgRight: i.right, textLeft: t.left }; });
+    check('the glia picture loads, left of the words', side.w === 440 && side.imgRight <= side.textLeft, side);
     await shot('01-howto');
     await page.locator('button', { hasText: /^Close$/ }).first().evaluate(el => el.click()).catch(() => {});
     await page.waitForTimeout(500);
@@ -251,9 +254,21 @@ const raw = [];
     const cards = await page.evaluate(() => [...document.querySelectorAll('.nge-play-opt')].filter(o => /Glia Quest/.test(o.textContent)).length);
     check('one Glia Quest card, no Coming soon beside it', cards === 1 && !/Coming soon/i.test(card), cards);
 
+    // Switch Dataset: one column, EyeWire II first, the Sandbox under the live datasets.
+    await page.evaluate(() => { const x = document.querySelector('.nge-play-screen'); if (x) x.click(); });
+    await page.locator('button', { hasText: /Data:/ }).first().evaluate(el => el.click());
+    await page.waitForSelector('.nge-dataset-panel');
+    await page.waitForTimeout(3500);
+    const sw = await page.evaluate(() => ({ labels: [...document.querySelectorAll('.nge-ds-section--production .nge-ds-card-label, .nge-ds-section--sandbox .nge-ds-card-label')].map(e => e.textContent.trim()),
+      secs: [...document.querySelectorAll('.nge-ds-section')].map(e => ({ t: e.querySelector('.nge-ds-section-title').textContent, x: Math.round(e.getBoundingClientRect().left), y: Math.round(e.getBoundingClientRect().top) })),
+      modes: [...document.querySelectorAll('.nge-ds-card--top .nge-ds-task--mode')].map(e => e.textContent.trim()) }));
+    check('Switch Dataset: EyeWire II, MEC, then the Sandbox (this player has no FlyWire)', /EyeWire II/.test(sw.labels[0]) && /Entorhinal/.test(sw.labels[1]) && /Sandbox/.test(sw.labels[sw.labels.length - 1]), sw);
+    check('one column: Production, Sandbox, View Only', sw.secs.map(x => x.t).join('|') === 'Production Data|Sandbox|View Only' && new Set(sw.secs.map(x => x.x)).size === 1, sw.secs);
+    check('the Retina card has Glia Quest with its count', sw.modes.some(m => /Glia Quest.*1,831 open/.test(m)), sw.modes);
+    await shot('08-switch-dataset');
+    await page.locator('.nge-ds-task--mode', { hasText: 'Glia Quest' }).evaluate(el => el.click());
+
     // The Play loop: the slim box, its answers, and on to the next segment.
-    await page.locator('.nge-play-opt--gliadec').evaluate(el => el.click());
-    await page.locator('.nge-go:not(.nge-go--alt)').evaluate(el => el.click());
     await page.waitForSelector('.nge-orph-slimrow', { timeout: 30000 });
     await page.waitForTimeout(5000);
     const slimId = () => page.evaluate(() => (document.querySelector('.nge-orph-slimrow') || { dataset: {} }).dataset.id || '');
@@ -272,6 +287,18 @@ const raw = [];
     const t3 = db.tables.ew_lost_fragments.find(r => r.fragment_id === GLIA[2][2]);
     check('One glia is saved with its one trunk', t3 && t3.glia_fused === 'one' && t3.glia_trunks.length === 1, t3);
     check('and the next segment opens by itself', (await slimId()) === GLIA[3][2], await slimId());
+    // "Take the tutorial" in the how to opens Nseraf's glia tutorial.
+    await page.locator('.nge-orph-complete').evaluate(el => el.click());
+    await page.waitForTimeout(800);
+    await page.locator('.nge-orph--slim .nge-orph-help-btn', { hasText: '?' }).first().evaluate(el => el.click());
+    await page.waitForTimeout(800);
+    await page.locator('a[data-nge-action="glia-tutorial"]').first().evaluate(el => el.click());
+    let tut = '';
+    for (let i = 0; i < 40 && !tut; i++) { await page.waitForTimeout(500); tut = await page.evaluate(() => (document.body.textContent.match(/This guide is by\s*Nseraf/) || [''])[0]); }
+    check('Take the tutorial opens the Müller glia tutorial', !!tut && !(await page.$('.nge-qi')), tut);
+    await page.evaluate(() => { const x = document.createElement('style'); x.textContent = '.introductionStep { display: block !important; }'; document.head.appendChild(x); });
+    await page.waitForTimeout(2500);
+    await shot('09-tutorial');
   } catch (e) {
     check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
     await shot('zz-error').catch(() => {});
