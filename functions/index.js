@@ -1122,12 +1122,8 @@ function clientIp(req) {
   return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
-// Secure function actions that only read (Nseraf, report 764): counted on
-// "read:secure", not the write allowance. fragments.next only reads too,
-// apart from marking an edited fragment stale.
-const EW_READ_ACTIONS = new Set(["pilot.status", "fragments.list", "fragments.pool", "fragments.get", "fragments.next",
-  "outbox.mine", "outbox.summary", "nicknames.list", "test.status", "test.tries", "test.try"]);
-const ewLimitKey = action => (EW_READ_ACTIONS.has(action) ? "read:secure" : "write:secure");
+// The numbers, and which allowance an action counts on: write-limits.js.
+const { PLAYER_WRITES, ADMIN_WRITES, limitKey } = require("./write-limits");
 
 // Atomically check+increment the per-IP windows. Returns {ok} or {ok:false,scope}.
 async function rateLimit(req, loggedIn, prefix = "a", admin = false) {
@@ -1147,11 +1143,11 @@ async function rateLimit(req, loggedIn, prefix = "a", admin = false) {
   // another change" and Lost Fragments showed 0/0 and no Complete. Reads
   // now have their own, larger allowance, per person.
   const SECURE_READS = prefix === "read:secure";
-  // Players: 60 a minute, 5,000 a day (Ames 2026-10-24: "players don't need
-  // that high of a limit"). Admins get the bigger allowance below.
+  // Players: 60 a minute, 25,000 a day. It was 5,000 (Ames 2026-10-24), which
+  // stopped Nseraf for over five hours (reports 788, 789, 2026-12-19).
   // Admins get far more room (Ames 2026-10-24: "you can give me a higher
   // allowance than regular users"): triage, the To do board and tests add up.
-  const tier = prefix.startsWith("write:") && admin ? {perMin:600,perDay:200000} : prefix.startsWith("write:") ? {perMin:60,perDay:5000} : SECURE_READS ? {perMin:300,perDay:50000} : QUEST_READS ? {perMin:30,perDay:2000} : VISITOR ? {perMin:2,perDay:5} : RL_TIERS.anon;
+  const tier = prefix.startsWith("write:") && admin ? ADMIN_WRITES : prefix.startsWith("write:") ? PLAYER_WRITES : SECURE_READS ? {perMin:300,perDay:50000} : QUEST_READS ? {perMin:30,perDay:2000} : VISITOR ? {perMin:2,perDay:5} : RL_TIERS.anon;
   const id = crypto.createHash("sha256").update(clientIp(req)).digest("hex");
   // Signed in writes count per person only (Ames 2026-10-24: "Please wait
   // before sending another change" on the triage board and the Cell
@@ -1842,7 +1838,7 @@ exports.ewSecureWrite = onRequest(
       const ctx = await pilotContext(sb,who);
       const {me,isAdmin} = ctx;
       // Checked once we know whether this is an admin, who gets a bigger allowance.
-      if (!(await rateLimit({ip:who.email}, true, ewLimitKey(action), !!isAdmin)).ok) return res.status(429).json({error:"Please wait before sending another change."});
+      if (!(await rateLimit({ip:who.email}, true, limitKey(action, args), !!isAdmin)).ok) return res.status(429).json({error:"Please wait before sending another change."});
       if(action === "pilot.status") return res.json({ok:true,data:{invited:!!(isAdmin||ctx.isPilot),admin:isAdmin}});
       requirePilot(ctx);
       const needAdmin = () => { if (!isAdmin) throw ewErr(403, "Admins only"); };
@@ -2273,7 +2269,7 @@ exports.ewProofreadingTest = onRequest(
     try {
       const { me, isAdmin: limitAdmin } = await pilotContext(sb, who);
       // After we know who it is: admins get the bigger allowance (2026-10-24).
-      if (!(await rateLimit({ ip: who.email }, true, ewLimitKey(action), !!limitAdmin)).ok) return res.status(429).json({ error: "Please wait before sending another change." });
+      if (!(await rateLimit({ ip: who.email }, true, limitKey(action, args), !!limitAdmin)).ok) return res.status(429).json({ error: "Please wait before sending another change." });
       const { handle: testHandle } = require("./proofreading-test");
       const data = await testHandle({ action, args, who, me, io: {
         fetch, caveToken: ewCaveToken.value().trim(), sb,
