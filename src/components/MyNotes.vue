@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /** My Notes, a prototype (util/my_notes.ts): notes that keep a view, to switch jobs in one tab. */
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { notes, loadNotes, addNote, keepViewIn, editNote, removeNote, moveNote, goToNote, datasetName, openNotes, MAX_TEXT, type MyNote } from '../util/my_notes';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { notes, loadNotes, addNote, keepViewIn, editNote, removeNote, moveNote, goToNote, goToItem, saveItem, datasetName, openNotes, MAX_TEXT, type MyNote } from '../util/my_notes';
+import { itemsInView, itemsOnScreen, withoutNotes, ITEM_MAX, type NoteItem, type Pick } from '../util/note_items';
 import { useProofreadingBackendStore } from '../store';
 
 const backendStore = useProofreadingBackendStore();
@@ -30,6 +31,62 @@ const onText = (n: MyNote, e: Event) => editNote(n, { text: (e.target as HTMLTex
 function onAdd() {
   const n = addNote();
   if (n) void nextTick(() => (document.querySelector(`[data-note="${n.id}"] textarea`) as HTMLTextAreaElement | null)?.focus());
+}
+
+// The notes on each job's cells and annotations: read live for the job on
+// screen, from the kept view for the others.
+const live = shallowRef<NoteItem[]>([]);
+const kept = computed(() => {
+  const m: Record<string, NoteItem[]> = {};
+  for (const n of notes.list) if (n.id !== notes.activeId) m[n.id] = itemsInView(n.view);
+  return m;
+});
+const FEW = 5;
+const showAll = ref<Record<string, boolean>>({});
+const allItems = (n: MyNote) => (n.id === notes.activeId ? live.value : kept.value[n.id] ?? []);
+const items = (n: MyNote) => (showAll.value[n.id] ? allItems(n) : allItems(n).slice(0, FEW));
+let timer: ReturnType<typeof setTimeout> | null = null;
+let stopWatching: (() => void) | null = null;
+const readLive = () => { live.value = itemsOnScreen(); };
+/** Only while the box is open, and at most a few times a second. */
+function soon() { if (timer === null) timer = setTimeout(() => { timer = null; readLive(); }, 300); }
+watch(() => notes.open, open => {
+  stopWatching?.();
+  stopWatching = null;
+  if (!open) return;
+  readLive();
+  stopWatching = (window as any).viewer?.state?.changed?.add(soon) ?? null;
+}, { immediate: true });
+watch(() => notes.activeId, readLive);
+onUnmounted(() => { stopWatching?.(); if (timer) clearTimeout(timer); });
+
+/** The one note being written, in the job on screen. */
+const editing = ref<NoteItem | null>(null);
+const draft = ref('');
+function edit(item: NoteItem) {
+  editing.value = item;
+  draft.value = item.text;
+  void nextTick(() => box.value?.querySelector<HTMLTextAreaElement>('.nge-notes-edit textarea')?.focus());
+}
+function saveEdit(n: MyNote) {
+  const item = editing.value;
+  if (!item || (saveItem(n, item, draft.value) === false)) return;
+  editing.value = null;
+  readLive();
+}
+watch(() => notes.activeId, () => { editing.value = null; });
+/** Choosing what a new note goes on. */
+const picks = ref<Pick[] | null>(null);
+const pickGroups = computed(() => {
+  const m = new Map<string, Pick[]>();
+  for (const p of picks.value ?? []) m.set(p.group, [...(m.get(p.group) ?? []), p]);
+  return [...m];
+});
+watch(() => notes.activeId, () => { picks.value = null; });
+function onPick(e: Event) {
+  const hit = picks.value?.find(p => p.item.key === (e.target as HTMLSelectElement).value);
+  picks.value = null;
+  if (hit) edit(hit.item);
 }
 
 // Drag the box by its head, kept on screen. It stays where you left it.
@@ -73,6 +130,7 @@ watch(() => notes.open, open => { if (open && pos.value) void nextTick(() => { p
     <div v-if="help" class="nge-notes-help">
       <p>Write down what you're working on, and keep the view with it: layers, points and where you are.</p>
       <p><b>Go</b> brings a note's view back in this tab. Your current view is kept first in the note you were on, so you can switch between jobs and come back to each one as you left it.</p>
+      <p>Notes you write on cells and annotations are listed under the job they belong to. Click one to go to it. The pencil changes it, here and where you wrote it.</p>
       <p><b>Keep view</b> saves the view on screen in that note. Quests still submit from their own Submit button.</p>
     </div>
 
@@ -87,6 +145,37 @@ watch(() => notes.open, open => { if (open && pos.value) void nextTick(() => { p
         <button type="button" class="nge-notes-arrow" :disabled="i === notes.list.length - 1" aria-label="Move down" title="Move down" @click="moveNote(n, 1)">▼</button>
       </div>
       <textarea class="nge-notes-text" :value="n.text" :maxlength="MAX_TEXT" rows="2" placeholder="What to do next…" aria-label="Note" @change="onText(n, $event)"></textarea>
+      <ul v-if="allItems(n).length" class="nge-notes-items">
+        <li v-for="it in items(n)" :key="it.key" class="nge-notes-item">
+          <button type="button" class="nge-notes-line" :disabled="notes.busy" :title="it.text" @click="goToItem(n, it)">
+            <span class="nge-notes-kind" :class="'nge-notes-kind--' + it.kind">{{ it.label }}</span> {{ it.text }}
+          </button>
+          <button v-if="n.id === notes.activeId" type="button" class="nge-notes-x nge-notes-pencil" :aria-label="'Change the note on ' + it.label" title="Change this note" @click="edit(it)">✎</button>
+        </li>
+        <li v-if="allItems(n).length > FEW">
+          <button type="button" class="nge-notes-more" @click="showAll = { ...showAll, [n.id]: !showAll[n.id] }">{{ showAll[n.id] ? 'Show fewer' : `Show all ${allItems(n).length}` }}</button>
+        </li>
+      </ul>
+      <template v-if="n.id === notes.activeId">
+        <div v-if="editing" class="nge-notes-edit">
+          <div class="nge-notes-kind" :class="'nge-notes-kind--' + editing.kind">{{ editing.label }}</div>
+          <textarea v-model="draft" class="nge-notes-text" rows="2" :maxlength="Math.max(ITEM_MAX, editing.text.length)" :aria-label="'Note on ' + editing.label" @keydown.enter.prevent="saveEdit(n)" @keydown.esc="editing = null"></textarea>
+          <div class="nge-notes-row">
+            <button type="button" class="nge-notes-btn nge-notes-btn--go" @click="saveEdit(n)">Save</button>
+            <button type="button" class="nge-notes-btn" @click="editing = null">Cancel</button>
+          </div>
+        </div>
+        <template v-else-if="picks">
+          <div v-if="!picks.length" class="nge-notes-empty">No cell or annotation here is waiting for a note. Add one to the view first.</div>
+          <select v-else class="nge-notes-pick" aria-label="Choose a cell or annotation" @change="onPick">
+            <option value="">Choose a cell or annotation…</option>
+            <optgroup v-for="[g, list] in pickGroups" :key="g" :label="g">
+              <option v-for="p in list" :key="p.item.key" :value="p.item.key">{{ p.item.label }}</option>
+            </optgroup>
+          </select>
+        </template>
+        <button v-else type="button" class="nge-notes-more" @click="picks = withoutNotes()">+ Note on a cell or annotation</button>
+      </template>
       <div class="nge-notes-meta">
         <span>{{ datasetName(n.dataset) }}<template v-if="n.view"> · view kept {{ when(n.savedAt) }}</template></span>
         <span v-if="n.id === notes.activeId" class="nge-notes-here">on screen</span>
@@ -139,6 +228,18 @@ watch(() => notes.open, open => { if (open && pos.value) void nextTick(() => { p
 .nge-notes-text:focus { outline: none; border-color: rgba(126, 224, 255, 0.6); }
 .nge-notes-meta { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 5px; font-size: 11px; color: #9fb4c9; }
 .nge-notes-here { color: #7ee0ff; font-weight: 600; }
+.nge-notes-items { margin: 2px 0 4px; padding: 0; list-style: none; }
+.nge-notes-item { display: flex; align-items: center; }
+.nge-notes button.nge-notes-line { flex: 1; min-width: 0; padding: 3px 5px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.nge-notes button.nge-notes-line:hover:not(:disabled) { background: rgba(126, 224, 255, 0.14); }
+.nge-notes-kind { margin-right: 4px; font-weight: 600; color: #ffd24d; }
+.nge-notes-kind--cell { color: #7ee0ff; }
+.nge-notes button.nge-notes-pencil { font-size: 13px; }
+.nge-notes button.nge-notes-more { padding: 2px 5px; font: inherit; font-size: 11.5px; color: #7ee0ff; background: none; border: 0; cursor: pointer; }
+.nge-notes button.nge-notes-more:hover { text-decoration: underline; }
+.nge-notes-pick { box-sizing: border-box; width: 100%; margin: 3px 0; padding: 4px; font: inherit; color: #e8eef5; background: #101a2c; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 5px; }
+.nge-notes-edit { margin: 4px 0 6px; }
+.nge-notes-meta { margin-top: 5px; }
 .nge-notes-msg { margin: 4px 0; color: #ffd24d; }
 .nge-notes-small { margin-top: 4px; font-size: 11px; color: #9fb4c9; }
 </style>

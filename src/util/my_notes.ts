@@ -11,6 +11,7 @@
 import { reactive } from 'vue';
 import { canonicalDataset, currentDatasetTag, findDatasetByCanonical, switchToDataset } from '../datasets';
 import { useProofreadingBackendStore } from '../store';
+import { flyToItem, writeItem, type NoteItem } from './note_items';
 
 export interface MyNote {
   id: string;
@@ -166,6 +167,26 @@ export async function goToNote(n: MyNote) {
   } finally {
     notes.busy = false;
   }
+}
+
+/** Go to a cell or annotation with a note: its job's view first, if that is not on screen. */
+export async function goToItem(n: MyNote, item: NoteItem) {
+  if (notes.busy) return;
+  if (n.id !== notes.activeId) {
+    await goToNote(n);
+    if (notes.activeId !== n.id) return;   // it said why
+  }
+  if (await flyToItem(item) === 'no') {
+    say(item.kind === 'cell' ? 'That cell has not loaded. Try again in a moment.' : 'That annotation is not in this view anymore.');
+  }
+}
+
+/** Write a note on a cell or annotation on screen, and keep it in the job's view. */
+export function saveItem(n: MyNote, item: NoteItem, text: string): boolean {
+  if (n.id !== notes.activeId) return false;
+  if (!writeItem(item, text)) { say('That could not be saved: it is not in this view anymore.'); return false; }
+  keepViewIn(n, true);
+  return true;
 }
 
 export function openNotes() { loadNotes(); notes.open = true; }
