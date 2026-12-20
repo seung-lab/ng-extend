@@ -255,6 +255,17 @@ async function bkPieceIds(sb) {
 const cutoffFor = (fragmentId, bkIds) => (bkIds.has(String(fragmentId)) ? bkClaimCutoff() : claimCutoff());
 /** Claims that still hold. */
 const holding = (claims, bkIds) => claims.filter(c => c.claimed_at > cutoffFor(c.fragment_id, bkIds));
+/** This player's claims, less the fragments they have already completed. A
+ *  save arriving just after Submit put the claim back, and two of those with
+ *  three started ones made five: the claim said "full" while the page counted
+ *  three, so Next and claim chased each other without end (Nseraf, reports
+ *  787 to 789, 2026-12-19). */
+async function unfinished(sb, me, claims) {
+  if (!claims.length) return claims;
+  const done = await sb(`ew_lost_fragments?user_id=${eq(me.id)}&fragment_id=in.(${claims.map(c => c.fragment_id).join(',')})&select=fragment_id`);
+  const ids = new Set(done.map(d => String(d.fragment_id)));
+  return claims.filter(c => !ids.has(String(c.fragment_id)));
+}
 
 // ── Points, a beta (Ames 2026-11-20: "we want players to start with larger
 // segs even though small ones would be easier"). Size pays more than in
@@ -517,7 +528,8 @@ async function fragmentsAction(action, args, io) {
     const all = await readAll(sb, 'ew_lost_fragments?select=fragment_id&order=id');
     const others = [...new Set(all.map(r => r.fragment_id))].filter(id => !mine.some(m => m.fragment_id === id));
     const claims = holding(await sb(`ew_lost_fragment_claims?claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,user_id,kept,claimed_at&order=claimed_at.desc&limit=20000`), await bkPieceIds(sb));
-    const mineClaims = claims.filter(c => String(c.user_id) === String(me.id));
+    const mineIds = new Set(mine.map(m => String(m.fragment_id)));
+    const mineClaims = claims.filter(c => String(c.user_id) === String(me.id) && !mineIds.has(String(c.fragment_id)));
     const myClaim = (mineClaims[0] || {}).fragment_id || null;
     // The progress columns are read for this player's claims only.
     const progress = mineClaims.length
@@ -587,7 +599,7 @@ async function fragmentsAction(action, args, io) {
     if (!ID.test(fragmentId)) throw bad('Not a fragment ID.');
     const mineNow = holding(await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,kept,claimed_at`), await bkPieceIds(sb));
     if (mineNow.some(c => c.fragment_id === fragmentId && c.kept)) return { kept: true };
-    const kept = mineNow.filter(c => c.kept).map(c => c.fragment_id);
+    const kept = (await unfinished(sb, me, mineNow.filter(c => c.kept))).map(c => c.fragment_id);
     if (kept.length >= KEEP_LIMIT) return { kept: false, reason: 'full', keptIds: kept };
     if (mineNow.some(c => c.fragment_id === fragmentId)) {
       await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}`, { method: 'PATCH', body: JSON.stringify({ kept: true }) });
@@ -608,6 +620,8 @@ async function fragmentsAction(action, args, io) {
     const mineNow = (await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}&select=fragment_id,kept`))[0];
     let kept = !!(mineNow && mineNow.kept);
     if (!mineNow) {
+      // Already completed by this player: a late save must not claim it again.
+      if (!(await unfinished(sb, me, [{ fragment_id: fragmentId }])).length) return { saved: false, reason: 'sent' };
       const c = started ? await fragmentsAction('fragments.keep', { fragmentId }, io) : await fragmentsAction('fragments.claim', { fragmentId }, io);
       if (started ? !c.kept : !c.claimed) return { saved: false, reason: c.reason, keptIds: c.keptIds };
       kept = started;
@@ -636,7 +650,7 @@ async function fragmentsAction(action, args, io) {
     if (holder && String(holder.user_id) !== String(me.id) && holder.claimed_at > cut) return { claimed: false, reason: 'held' };
     // Landing on a new one lets go of the last, unless that one was edited
     // (kept). With KEEP_LIMIT kept, finish or skip one first.
-    const keptIds = holding(await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&kept=eq.true&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,claimed_at`), bkIds)
+    const keptIds = (await unfinished(sb, me, holding(await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&kept=eq.true&claimed_at=gt.${encodeURIComponent(claimCutoff())}&select=fragment_id,claimed_at`), bkIds)))
       .map(c => c.fragment_id).filter(id => id !== fragmentId);
     const mineAlready = holder && String(holder.user_id) === String(me.id);
     if (!mineAlready && keptIds.length >= KEEP_LIMIT) return { claimed: false, reason: 'full', keptIds };

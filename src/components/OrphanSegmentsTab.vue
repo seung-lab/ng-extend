@@ -974,7 +974,12 @@ async function claimHere(row: OrphanSeg) {
     // Five started already: back to those.
     if (res && res.claimed === false && res.reason === 'full') {
       setHeldFragments(((res as any).keptIds || []).map((id: string) => ({ fragment_id: id, kept: true })));
-      if (active.value?.id === row.id && playing.value) playNext();
+      // Only with one to go back to: otherwise the page and the server count
+      // differently, and Next and claim chase each other (Nseraf, report 789).
+      if (active.value?.id === row.id && playing.value) {
+        if (nextKept()) void playNext();
+        else claimMsg.value = `You have ${FRAGMENT_LIMIT} Lost Fragments started. Complete or skip one first: they are in My Cells.`;
+      }
       return;
     }
     // Only a plain "someone has it" moves Play on; anything else plays on.

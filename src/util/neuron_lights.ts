@@ -95,6 +95,9 @@ export const MENORAH_VIEW = TREE_VIEW && (() => { try { return (new URLSearchPar
 /** The tree this share link opens on. */
 const LINK_TREE = () => MENORAH_VIEW ? MENORAH_TREE : FLY_TREE_VIEW ? FLY_TREE : BIG_TREE;
 if (TREE_VIEW) {
+  // Catch the first tap even while the direct forest link is loading.
+  // Embedded forests still wait for the curtain to lift.
+  if (FOREST_VIEW && window.self === window.top && !location.pathname.startsWith('/forest-embed')) startForestMusic();
   try {
     document.body?.classList.add('nge-tree-view');
     if (MENORAH_VIEW) document.body?.classList.add('nge-menorah-view');
