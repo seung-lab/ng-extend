@@ -120,7 +120,9 @@ const paragraphs = computed(() => words.value.split(/\n\s*\n/).map(p => p.trim()
  *  the stars, 2026-11-23). Everything is escaped first, so nothing else is HTML. */
 function boldOnly(p: string): string {
   const esc = p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  return esc.replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>');
+  // A link to the blog opens it in a new tab (Ames 2026-12-20: "For more info, check out the blog").
+  return esc.replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>')
+    .replace(/\[([^\]]+)\]\((https:\/\/connectome\.quest\/[^)\s]*)\)/g, '<a class="nge-tk-link" href="$2" target="_blank" rel="noopener">$1</a>');
 }
 
 function close() {
@@ -254,6 +256,8 @@ async function traceGlia(c: any) {
 .nge-tk-text { width: min(860px, 100%); text-align: center; color: #cfe4fa; }
 .nge-tk-title { margin: 0 0 10px; font: 700 26px/1.25 'Orbitron', Inter, sans-serif; letter-spacing: 0.03em; color: #fff; text-shadow: 0 0 16px rgba(126, 210, 255, 0.5); }
 .nge-tk-p { margin: 0 0 8px; font: 400 16px/1.55 Inter, system-ui, sans-serif; }
+.nge-tk-p :deep(.nge-tk-link) { color: #8fd6ff; text-decoration: underline; text-underline-offset: 3px; }
+.nge-tk-p :deep(.nge-tk-link:hover) { color: #fff; }
 .nge-tk-row { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .nge-tk-play { display: inline-flex; align-items: center; gap: 10px; padding: 14px 30px; border-radius: 12px; border: 1px solid rgba(255, 211, 90, 0.85);
   background: linear-gradient(180deg, #ffd35a, #e6a91f); color: #1a1203; font: 700 18px/1 Inter, system-ui, sans-serif; cursor: pointer;

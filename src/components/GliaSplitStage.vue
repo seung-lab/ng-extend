@@ -9,7 +9,7 @@
  * in Stage 1 may not: then the player marks one in each glia, before or after
  * cutting. Opening one holds it, so two players never cut the same segment.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Uint64 } from 'neuroglancer/util/uint64';
 import { currentSegLayer } from '../datasets';
 import { useProofreadingBackendStore, useUserStatsStore } from '../store';
@@ -58,7 +58,7 @@ const xyz = (at?: string) => (String(at || '').match(/\d+(?:\.\d+)?/g) || []).ma
 /** The one thing to do next, always on the bar (Ames 2026-12-20: "This is
  *  really confusing ... Is that how it's supposed to work?"). */
 const nextStep = computed(() => {
-  if (notFused.value) return 'Press Submit to send it as just one glia. Press Not fused again to change your mind.';
+  if (notFused.value) return 'Press Submit to send it as just one glia. Changed your mind? Press Not fused again.';
   if (known.value) return 'Cut them apart (C), then press Submit. The Glia buttons take you to each one.';
   const n = marks.value.length;
   if (!n) return 'Fused? Cut them apart (C), then put the crosshairs in each one and press Add glia. Just one glia? Press Not fused, then Submit.';
@@ -75,7 +75,11 @@ function goTo(p: number[]) {
 function showRoots(roots: string[]) {
   const gs = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value;
   if (!gs?.visibleSegments) { error.value = 'No segmentation layer is open.'; return; }
-  shown.value = [...new Set(roots)];
+  const next = [...new Set(roots)];
+  // The glia from the last one leave the segment list too, not only the view
+  // (Nseraf 2026-12-20: "it wont remove previously completed glias/cells").
+  for (const r of shown.value) if (!next.includes(r)) { try { gs.selectedSegments?.delete(Uint64.parseString(r)); } catch { /* not there */ } }
+  shown.value = next;
   gs.visibleSegments.clear();
   for (const r of shown.value) gs.visibleSegments.add(Uint64.parseString(r));
 }
@@ -111,11 +115,23 @@ async function next() {
       }
     }
     current.value = p;
-    showRoots(roots.length ? roots : [p.segmentId]);
+    // Glia added before a reload come back (Nseraf 2026-12-20: "added glias are lost if/when F5").
+    marks.value = loadMarks(p.segmentId);
+    showRoots([...(roots.length ? roots : [p.segmentId]), ...marks.value.map(m => m.root)]);
     goTo(xyz(p.glia[0]?.at || p.at));
     return;
   }
 }
+/** The glia added on each one, kept in this browser until it is sent or skipped. */
+const MARKS_KEY = 'nge-glia-split-marks-v1';
+function allMarks(): Record<string, { pt: [number, number, number]; root: string }[]> {
+  try { return JSON.parse(localStorage.getItem(MARKS_KEY) || '{}') || {}; } catch { return {}; }
+}
+function loadMarks(seg: string) { const m = allMarks()[seg]; return Array.isArray(m) ? m.filter(x => x && x.root && Array.isArray(x.pt)) : []; }
+function saveMarks(seg: string, m: { pt: [number, number, number]; root: string }[]) {
+  try { const all = allMarks(); if (m.length) all[seg] = m; else delete all[seg]; localStorage.setItem(MARKS_KEY, JSON.stringify(all)); } catch { /* storage blocked */ }
+}
+watch(marks, m => { if (current.value) saveMarks(current.value.segmentId, m); }, { deep: true });
 function onScreen(root: string): boolean {
   if (shown.value.includes(root)) return true;
   try { return !!currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments?.has(Uint64.parseString(root)); } catch { return false; }
@@ -146,6 +162,7 @@ async function skip() {
   busy.value = true; note.value = ''; error.value = '';
   try {
     if (gliaStage2ServerOn()) await gliaRelease(p.segmentId).catch(() => undefined);
+    saveMarks(p.segmentId, []);
     pairs.value = [...pairs.value.filter(x => x !== p), { ...p, mine: false }];
     await next();
   } catch (e: any) { error.value = e?.message || String(e); }
@@ -157,9 +174,10 @@ async function single() {
   busy.value = true; note.value = ''; error.value = '';
   try {
     const r = await gliaSingle(p.segmentId);
-    if (r.quest) document.dispatchEvent(new CustomEvent('nge:quest-confetti', { detail: {} }));
-    pairs.value = pairs.value.filter(x => x !== p);
-    note.value = r.quest ? 'Saved as one glia. It counts as a Quest.' : 'Saved as one glia.';
+    // One glia is a completed cell (Ames 2026-12-20: "one glia is always a completed cell").
+    if (!r.already) countCompleted(p, p.segmentId, xyz(p.at));
+    saveMarks(p.segmentId, []); pairs.value = pairs.value.filter(x => x !== p);
+    note.value = r.already ? 'Someone already answered that one. Here is the next.' : 'Saved as one glia. That counts as a completed cell.';
     await next();
   } catch (e: any) { error.value = e?.message || String(e); }
   finally { busy.value = false; }
@@ -188,7 +206,7 @@ async function check() {
         countCompleted(p, r.roots[0], known.value ? xyz(p.glia[0].at) : marks.value[0].pt);
         if (status.value) { status.value.split += 1; status.value.splitAll += 1; }
       }
-      pairs.value = pairs.value.filter(x => x !== p);
+      saveMarks(p.segmentId, []); pairs.value = pairs.value.filter(x => x !== p);
       note.value = r.already ? 'Someone already split that one. Here is the next.' : 'Split! That counts as a completed cell. Here is the next one.';
       await next();
     } else if (r.unreadable) error.value = 'Could not read the cell at one of the points. Try again in a moment.';
@@ -236,7 +254,7 @@ async function check() {
       </template>
     </div>
     <div v-if="error" class="nge-gsplit-msg nge-gsplit-msg--bad" role="alert">{{ error }}</div>
-    <div v-else-if="current" class="nge-gsplit-step" role="status"><span v-if="note" class="nge-gsplit-msg">{{ note }} </span>{{ nextStep }}</div>
+    <div v-else-if="current" class="nge-gsplit-step" role="status"><div v-if="note" class="nge-gsplit-msg">{{ note }}</div>{{ nextStep }}</div>
     <div v-else-if="note" class="nge-gsplit-msg" role="status">{{ note }}</div>
     <div v-if="!backend.userId" class="nge-gsplit-empty">Sign in to take a quest.</div>
     <div v-else-if="loading" class="nge-gsplit-empty">Finding fused glia…</div>

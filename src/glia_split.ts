@@ -51,5 +51,5 @@ export const gliaStatus = () => call<GliaStatus>('glia.status');
 export const gliaPairs = () => call<{ pairs: GliaPair[]; heldByOthers?: number; split: number }>('glia.pairs');
 export const gliaOpen = (pairSegment: string) => call<{ done: boolean; roots: (string | null)[] }>('glia.open', { pairSegment });
 export const gliaRelease = (pairSegment: string) => call('glia.release', { pairSegment });
-export const gliaSingle = (pairSegment: string) => call<{ saved: boolean; quest?: boolean }>('glia.single', { pairSegment });
+export const gliaSingle = (pairSegment: string) => call<{ saved: boolean; quest?: boolean ; already?: boolean }>('glia.single', { pairSegment });
 export const gliaCheck = (pairSegment: string, points?: number[][]) => call<{ split: boolean; already?: boolean; unreadable?: boolean; roots: (string | null)[] }>('glia.check', { pairSegment, points });

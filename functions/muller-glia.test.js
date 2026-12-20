@@ -77,9 +77,9 @@ test('Stage 2 has every glia nobody has called one or fused; the fused ones come
   const call = (who, action, args = {}) => gliaAction(action, args, {db, me: {id: U(who)}, somaRoots: async p => p.map(() => A)});
   assert.deepEqual((await call(1, 'glia.pairs')).pairs.map(p => [p.segmentId, p.sure]), [[C, true], [D, true], [A, false]]);
   await assert.rejects(call(1, 'glia.single', {pairSegment: B}), /not in the quest/);
-  assert.deepEqual(await call(1, 'glia.single', {pairSegment: A}), {saved: true, quest: true});
+  assert.deepEqual(await call(1, 'glia.single', {pairSegment: A}), {saved: true, quest: false});   // one glia is a completed cell now, not a Quest (Ames 2026-12-20)
   assert.equal(db._state.fused[0].glia_fused, 'one', 'and the lab hears it');
-  assert.equal(db._state.answers.length, 1, 'one Quest');
+  assert.equal(db._state.answers.length, 0, 'no Quest: it is a completed cell');
   assert.equal((await call(1, 'glia.status')).oneAll, 1);
   assert.deepEqual((await call(1, 'glia.pairs')).pairs.map(p => p.segmentId), [C, D]);
 });

@@ -159,8 +159,9 @@ async function gliaAction(action, args, {db, me, isAdmin = false, somaRoots}) {
       await db.putSplit({pair_segment: g.segmentId, user_id: meId, roots: [], outcome: 'single', checked_at: new Date().toISOString()});
       await db.dropHold(g.segmentId, meId);
       await db.sayFused(g.segmentId, 'one', meId);
-      // A look that ends in "one glia" is a Quest, once per glia and player.
-      return {saved: true, quest: await db.voteYes(g.segmentId, meId)};
+      // One glia is a completed cell, as a split is (Ames 2026-12-20: "one glia is always a
+      // completed cell"); the player's browser logs it. It is no longer a Quest.
+      return {saved: true, quest: false};
     }
     case 'glia.check': {
       const g = await stage2();
