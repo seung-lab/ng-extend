@@ -48,7 +48,7 @@ import {
 } from '../data/orphan-segments';
 import { noteFragmentGroup } from '../util/my_fragments';
 import { fragmentFocus, setFragmentFocus, BK_TITLE, ROGUE_TITLE, GLIA_CENSUS_TAB_TITLE } from '../util/fragment_focus';
-import { GLIA_CENSUS_ROWS, GLIA_SORTS, GLIA_HOWTO, gliaCensusServerOn, GLIA_CENSUS_PREVIEW_NOTE, type GliaSort } from '../util/glia_census';
+import { GLIA_CENSUS_ROWS, GLIA_CENSUS_IDS, GLIA_SORTS, GLIA_HOWTO, gliaCensusServerOn, GLIA_CENSUS_PREVIEW_NOTE, type GliaSort } from '../util/glia_census';
 import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
 import GliaStages from './GliaStages.vue';
 import { gliaStage2ServerOn, GLIA_STAGE2_PREVIEW_NOTE } from '../glia_split';
@@ -122,7 +122,7 @@ const GROUPS: { key: GroupKey; label: string; about: string; more?: string; blog
   // Glia Quest (Ames 2026-12-18): the lab's December glia, its own tab and
   // Play card. The list is in the game (util/glia_census.ts), not the pool.
   { key: 'gliadec', label: 'Glia Quest', color: '#7ee0c0', rows: GLIA_CENSUS_ROWS,
-    about: 'Stage 1: is it a glia, yes or no? Do not proofread yet.' },
+    about: 'Is it one glia, several fused together, or not a glia?' },
   { key: 'stashed', label: 'Stashed', color: '#ffd35a', rows: STASHED,
     about: 'Cells another player found attached to a fragment and saved for later. Proofread the whole cell.' },
 ];
@@ -138,6 +138,8 @@ function remember(g: GroupKey, row: OrphanSeg) {
   ROWS.set(row.id, { g, row });
   if (!isPool(g)) noteFragmentGroup(row.id, GROUPS.find(x => x.key === g)?.label || OLD_GROUPS.find(x => x.key === g)?.label || '');
 }
+// A glia is in Glia Quest only (Ames 2026-12-20: "they should only be in one category").
+for (const og of OLD_GROUPS) og.rows = og.rows.filter(r => !GLIA_CENSUS_IDS.has(r.id));
 for (const og of OLD_GROUPS) for (const row of og.rows) if (!ROWS.has(row.id)) ROWS.set(row.id, { g: og.key, row });
 for (const row of ROGUE_ROWS) { ROWS.set(row.id, { g: 'rogue', row }); noteFragmentGroup(row.id, ROGUE_TITLE); }
 for (const row of GLIA_CENSUS_ROWS) { ROWS.set(row.id, { g: 'gliadec', row }); noteFragmentGroup(row.id, GLIA_CENSUS_TAB_TITLE); }

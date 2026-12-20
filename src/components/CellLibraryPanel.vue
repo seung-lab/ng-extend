@@ -56,7 +56,7 @@ import RetinaCastTab from './RetinaCastTab.vue';
 // Orphan segments MOCKUP (Ames 2026-11-19): Retina, test sites only.
 import OrphanSegmentsTab from './OrphanSegmentsTab.vue';
 import GliaSplitStage from './GliaSplitStage.vue';
-import { gliaStage, setGliaStage } from '../glia_split';
+import { gliaStage } from '../glia_split';
 import { ON_TEST_SITE } from '../hunt';
 import { orphanName } from '../data/orphan-segments';
 import { fragmentsToDo } from '../util/fragment_milestones';
@@ -2682,7 +2682,7 @@ watch(rogueTabHere, here => { if (!here && !rogueHere() && fragmentFocus.group =
 /** Glia Quest (Ames 2026-12-18): its own tab too, on test sites until its server code is deployed. */
 const gliaCensusTabHere = computed(() => orphansHere.value && gliaCensusHere());
 watch(gliaCensusTabHere, here => { if (!here && !gliaCensusHere() && fragmentFocus.group === 'gliadec') setFragmentFocus(''); }, { immediate: true });
-const focusName = () => focusTitleOf(fragmentFocus.group);
+const focusName = () => fragmentFocus.group === 'gliadec' && gliaStage.n === 2 ? 'Glia Stage 2' : focusTitleOf(fragmentFocus.group);
 /** Lost Fragments or B/K Dendrites in front (util/fragment_focus.ts). */
 function openFragmentsTab(g: FragmentFocus) { setFragmentFocus(g); filter.value = 'orphans'; }
 /** The lab's fragments still to do (toknow #610: it showed the first sample
@@ -3660,7 +3660,7 @@ function playIfAsked() {
   if (!k) return;
   // Lost Fragments plays in its own tab, full size, not the slim row.
   // Play shows the slim bar, as for cells and quests (Ames 2026-11-13).
-  if (k === 'fragments') { setGliaStage(1); setSlimMode(true); filter.value = 'orphans'; slimOrphan.value = true; fragmentPlay.value++; void nextTick(clampPanelPos); return; }
+  if (k === 'fragments') { setSlimMode(true); filter.value = 'orphans'; slimOrphan.value = true; fragmentPlay.value++; void nextTick(clampPanelPos); return; }
   playOpening.value = true;
   if (playOpeningTimer) clearTimeout(playOpeningTimer);
   playOpeningTimer = setTimeout(playOpened, 20000);

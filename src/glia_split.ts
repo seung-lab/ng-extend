@@ -1,5 +1,5 @@
 /**
- * Glia Quest, Stage 2: split fused glia (Ames 2026-12-20: "Split fused
+ * Glia Stage 2: split fused glia (Ames 2026-12-20: "Split fused
  * glia"). Which stage the Glia Quest tab shows, and the calls to ewMullerGlia
  * (functions/muller-glia.js), which knows the player from their CAVE token.
  * Tables: supabase-muller-glia.sql and supabase-muller-glia-stage2.sql.
@@ -11,7 +11,7 @@ import { functionUrl } from './functions_base';
  *  the test site plays Stage 2 on the lab's own 121 groups only, and Stage 1
  *  does not send a Fused answer (it would be saved without that word). A
  *  headless test that answers the server itself sets window.__ngeGliaStage2Server. */
-export const GLIA_STAGE2_SERVER = false;
+export const GLIA_STAGE2_SERVER = true;
 export const gliaStage2ServerOn = (): boolean => GLIA_STAGE2_SERVER || !!(window as any).__ngeGliaStage2Server;
 export const GLIA_STAGE2_PREVIEW_NOTE = 'Preview: "Yes, fused" saves once its server part is live. Pick another answer, or Skip.';
 

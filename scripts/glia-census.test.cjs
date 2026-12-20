@@ -187,6 +187,16 @@ const raw = [];
     check('the Glia Quest tab does not show its form', !/nucleus/i.test(await rogueForm()) && await page.evaluate(() => /Glia Quest/i.test(document.querySelector('.nge-orph-title').textContent)), (await rogueForm()).slice(0, 200));
     g1 = await playGlia();
     check('and Play there plays a glia', onGlia(g1), g1);
+    // 3c. Playing a glia, then Rogue Nuclei from the Play menu (Ames 2026-12-20:
+    // "I clicked Rogue Nuclei and it sent me to lost fragments with glia question").
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } }))); await page.waitForTimeout(800);
+    await page.locator('.nge-cl-play-here').first().evaluate(el => el.click());
+    await page.waitForSelector('.nge-play-opt--rogue', { timeout: 10000 }); await page.waitForTimeout(1500);
+    await page.locator('.nge-play-opt--rogue').evaluate(el => el.click()); await page.waitForTimeout(300);
+    await page.locator('.nge-play-opt--rogue').evaluate(el => el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    await page.waitForTimeout(8000);
+    const rn = await page.evaluate(() => { const r = document.querySelector('.nge-orph-slimrow'); return { id: r && r.dataset.id, text: r && r.innerText.replace(/\s+/g, ' '), focus: localStorage.getItem('nge_fragment_focus') }; });
+    check('Rogue Nuclei from the menu plays a nucleus, with no glia question', rn.focus === 'rogue' && /Rogue Nuclei/i.test(rn.text || '') && !/glia/i.test(rn.text || '') && !GLIA.some(g => g[2] === rn.id), rn);
     // 4. Five Lost Fragments started: Glia Quest has nothing to keep, so it still plays.
     const ids5 = ['720575940557202527', '720575940577383550', '720575940555664066', '720575940571100225', '720575940553063743'];
     db.tables.ew_lost_fragment_claims.push(...ids5.map(fragment_id => ({ fragment_id, user_id: ME.id, kept: true, claimed_at: new Date().toISOString() })));
@@ -329,7 +339,14 @@ const raw = [];
     check('its numbers do not run into its words', await page.evaluate(() => { const c = document.querySelector('.nge-play-opt--gliadec'), g = c.querySelector('.nge-play-gauge').getBoundingClientRect(); return [...c.querySelectorAll('.nge-play-opt-where, .nge-play-you, .nge-play-acts button')].every(e => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return b.right <= g.left || b.bottom <= g.top || b.top >= g.bottom; }); }));
     await page.waitForTimeout(3500);
     await shot('06-play-menu');
-    const cards = await page.evaluate(() => [...document.querySelectorAll('.nge-play-opt')].filter(o => /Glia Quest/.test(o.textContent)).length);
+    const c2 = await page.locator('.nge-play-opt--gliasplit').innerText().catch(() => '');
+    check('Glia Stage 2 has its own card under Map neurons, with its count', /Glia Stage 2/.test(c2) && /Split fused glia/.test(c2) && await page.evaluate(() => Math.abs(document.querySelector('.nge-play-opt--gliasplit').getBoundingClientRect().left - document.querySelector('.nge-play-opt--rogue').getBoundingClientRect().left) < 2) && /\b1\s*open/i.test(c2), c2);
+    await page.evaluate(() => { const g = document.querySelector('.nge-play-opt--gliadec'); g.querySelectorAll('.nge-play-open b')[0].textContent = '1,007'; g.querySelectorAll('.nge-play-open b')[1].textContent = '1,822'; g.click(); });
+    await page.waitForTimeout(600);
+    const acts = await page.evaluate(() => { const g = document.querySelector('.nge-play-opt--gliadec'), a = g.querySelector('.nge-play-acts'); const r = document.createElement('button'); r.className = 'nge-play-resume'; r.textContent = 'Resume'; for (const n of a.getAttributeNames()) if (n.startsWith('data-v')) r.setAttribute(n, ''); if (a.children.length < 2) a.append(r); const k = [...a.children].map(x => x.getBoundingClientRect()), ga = g.querySelector('.nge-play-gauge').getBoundingClientRect(), out = { one: k.length === 2 && Math.abs(k[0].top - k[1].top) < 2, clear: k[1].right <= ga.left, in: ga.right <= g.getBoundingClientRect().right, n: k.length }; return out; });
+    check('How it works and Resume share a line, clear of the numbers', acts.one && acts.clear && acts.in, acts);
+    await shot('06b-play-menu-picked');
+    const cards = await page.evaluate(() => [...document.querySelectorAll('.nge-play-opt')].filter(o => /^\s*Glia Quest/.test(o.textContent)).length);
     check('one Glia Quest card, no Coming soon beside it', cards === 1 && !/Coming soon/i.test(card), cards);
 
     // Switch Dataset: one column, EyeWire II first, the Sandbox under the live datasets.
@@ -401,9 +418,16 @@ const raw = [];
     await page.evaluate(() => { for (const s of document.querySelectorAll('style')) if (/introductionStep \{ display: block/.test(s.textContent)) s.remove(); });
     const f3 = db.tables.ew_lost_fragments.find(r => r.fragment_id === GLIA[2][2]);
     gdb._state.fused.push({ ...f3, updated_at: f3.updated_at || f3.submitted_at });
+    // From the Play menu's Stage 2 card.
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } }))); await page.waitForTimeout(800);
+    await page.locator('.nge-cl-play-here').first().evaluate(el => el.click());
+    await page.waitForSelector('.nge-play-opt--gliasplit', { timeout: 10000 }); await page.waitForTimeout(1000);
+    await page.locator('.nge-play-opt--gliasplit').evaluate(el => el.click()); await page.waitForTimeout(300);
+    await page.locator('.nge-play-opt--gliasplit').evaluate(el => el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    await page.waitForSelector('.nge-gsplit--slim', { timeout: 30000 }).catch(() => {});
+    check('its Play card opens Stage 2', (await page.locator('.nge-gsplit--slim').count()) === 1);
     await page.evaluate(() => { const b = document.querySelector('.nge-cl-slim-expand'); if (b) b.click(); });
     await page.waitForTimeout(1500);
-    await page.locator('.nge-gstages button', { hasText: 'Split fused glia' }).evaluate(el => el.click());
     await page.waitForSelector('.nge-gsplit-check', { timeout: 60000 });
     const vis = () => page.evaluate(() => { const l = window.viewer.layerManager.managedLayers.find(m => m.layer?.displayState?.segmentationGroupState); return [...l.layer.displayState.segmentationGroupState.value.visibleSegments].map(String); });
     const posNow = () => page.evaluate(() => Array.from(window.viewer.navigationState.position.value).map(Math.round).join(','));

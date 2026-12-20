@@ -15,13 +15,13 @@ import { currentSegLayer } from '../datasets';
 import { useProofreadingBackendStore, useUserStatsStore } from '../store';
 import { cellAtCrosshair } from '../util/crosshair_cell';
 import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
-import { GLIA_CENSUS_TITLE } from '../util/glia_census';
+import { GLIA_SPLIT_TITLE, GLIA_SPLIT_HOWTO as HOW } from '../util/glia_census';
 import { ON_TEST_SITE } from '../hunt';
+import { NURRO_IMAGES } from '../widgets/lightbulb_service';
 import QuestInstructions from './QuestInstructions.vue';
 import GliaStages from './GliaStages.vue';
 import neuronIcon from '../../static/badges/pyr/neuron-icon-white.png';
 import bannerImg from '../images/lost-fragments-banner.jpg';
-import gliaImg from '../images/glia-quest-howto.png';
 import { gliaStatus, gliaPairs, gliaOpen, gliaRelease, gliaSingle, gliaCheck, gliaStage2ServerOn, setGliaStage, type GliaPair, type GliaStatus } from '../glia_split';
 
 defineProps<{ slim?: boolean }>();
@@ -39,19 +39,6 @@ const current = ref<GliaPair | null>(null);
 const marks = ref<[number, number, number][]>([]);
 const shown = ref<string[]>([]);
 
-const HOW = {
-  kicker: GLIA_CENSUS_TITLE, title: 'How to split fused glia',
-  lead: '<b>This is Stage 2: cut fused glia apart.</b> Each one is two or more glia stuck together. Your cuts are real edits.', leadKey: 'howto.glia_split.lead',
-  steps: [
-    '<b>Visit each glia.</b> Every glia is its own tall column, so count the columns. <a href="#" data-nge-action="see-glia-fused">See glia fused together</a>.',
-    '<b>Find the join.</b> Press <b>F</b> for Find Path, <b>Ctrl+click</b> one glia and then the other, and press <b>Enter</b>. The path runs through the join.',
-    '<b>Cut it.</b> Press <b>C</b> for Cut Mode. Put red points on one glia and blue on the other, near the join.',
-    '<b>Press Check.</b> Glia often join in more than one place. If they are still together, find the next join.',
-    '<b>New to this?</b> <a href="#" data-nge-action="glia-tutorial">Take the tutorial</a>.',
-  ], stepsKey: 'howto.glia_split',
-  imageKey: 'howto.glia_split.image', image: gliaImg, imageAlt: 'A Müller glia in 3D: one tall purple column with little projections all the way down',
-  legend: [] as { name: string; color: string }[], tall: true, circuit: true,
-};
 function onHow(name: string) {
   if (name === 'see-glia-fused') showGliaExample('fused');
   else if (name === 'see-glia') showGliaExample('one');
@@ -158,6 +145,8 @@ function countCompleted(p: GliaPair, root: string | null, at: number[]) {
     const stats = useUserStatsStore();
     stats.setStats({ cellsSubmitted: stats.stats.cellsSubmitted + 1 });
     stats.logDailyCellComplete();
+    // The completed cell celebration, not a Quest's (Ames 2026-12-20: "that counts toward cell complete").
+    backend.pendingCellCelebration = { totalCells: stats.stats.cellsSubmitted, imageUrl: NURRO_IMAGES[Math.floor(Math.random() * NURRO_IMAGES.length)], segId: root };
   } catch { /* the split is saved either way */ }
 }
 async function check() {
@@ -170,7 +159,6 @@ async function check() {
       if (!r.already) {
         countCompleted(p, r.roots[0], known.value ? xyz(p.glia[0].at) : marks.value[0]);
         if (status.value) { status.value.split += 1; status.value.splitAll += 1; }
-        document.dispatchEvent(new CustomEvent('nge:quest-confetti', { detail: {} }));
       }
       pairs.value = pairs.value.filter(x => x !== p);
       note.value = r.already ? 'Someone already split that one. Here is the next.' : 'Split! That counts as a completed cell. Here is the next one.';
@@ -190,15 +178,15 @@ async function check() {
   <div class="nge-gsplit" :class="{ 'nge-gsplit--slim': slim }">
     <QuestInstructions v-if="help" v-bind="HOW" @close="help = false" @action="onHow" />
     <template v-if="!slim">
-      <div class="nge-gsplit-banner" :style="{ backgroundImage: `url(${bannerImg})` }" role="img" aria-label="Blue cubes tumbling apart with gold neuron branches running through them"><span>{{ GLIA_CENSUS_TITLE }}</span></div>
+      <div class="nge-gsplit-banner" :style="{ backgroundImage: `url(${bannerImg})` }" role="img" aria-label="Blue cubes tumbling apart with gold neuron branches running through them"><span>{{ GLIA_SPLIT_TITLE }}</span></div>
       <GliaStages />
       <div v-if="ON_TEST_SITE" class="nge-gsplit-test">Test site: cuts and Check here are real.</div>
     </template>
     <div class="nge-gsplit-row">
       <img v-if="slim" :src="neuronIcon" class="nge-gsplit-icon" alt="" aria-hidden="true" />
       <div class="nge-gsplit-title">
-        <b>{{ slim ? GLIA_CENSUS_TITLE : 'Cut them apart, then press Check.' }}</b>
-        <button v-if="slim" class="nge-gsplit-link" title="Back to Stage 1: is it a glia?" @click="setGliaStage(1)">Stage 2. Split fused glia</button>
+        <b>{{ slim ? GLIA_SPLIT_TITLE : 'Cut them apart, then press Check.' }}</b>
+        <button v-if="slim" class="nge-gsplit-link" title="Back to Stage 1: is it a glia?" @click="setGliaStage(1)">Split fused glia</button>
       </div>
       <button class="nge-gsplit-q" :class="{ on: help }" title="How to split fused glia" aria-label="How to split fused glia" @click="help = !help">?</button>
       <template v-if="current">

@@ -159,6 +159,19 @@ export function loadGliaCensusStats(): Promise<void> {
   });
 }
 
+/** Glia Quest Stage 2, fused glia to cut apart. */
+export function loadGliaSplitStats(): Promise<void> {
+  return once('gliasplit', FRESH_MS, async () => {
+    const { gliaStatus, gliaPairs } = await import('../glia_split');
+    const st = await gliaStatus();
+    if (!st.installed) return;
+    if (!st.unlocked) { playStats.gliasplit = { mineLine: `Opens after ${st.unlockAfter} answers in Stage 1. You have ${st.answered}.` } as ModeStats; return; }
+    const r = await gliaPairs();
+    const mineNow = r.pairs.filter(p => p.mine).length, open = r.pairs.length - mineNow;
+    playStats.gliasplit = { open: open || (mineNow ? null : 0), done: st.splitAll, total: r.pairs.length + (r.heldByOthers || 0) + st.splitAll, mineDone: st.split, mineNow } as ModeStats;
+  });
+}
+
 /** A Cilia Quest. The list has a daily read cap, so it is read rarely. */
 export function loadQuestStats(mode: 'quests' | 'quests2'): Promise<void> {
   const quest: QuestKey = mode === 'quests2' ? QUEST_V2 : QUEST_KEY;

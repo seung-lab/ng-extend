@@ -16,8 +16,9 @@
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
-import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, loadGliaCensusStats, cellsKey, ciliaLead } from '../util/play_stats';
-import { gliaCensusHere, GLIA_HOWTO, GLIA_CENSUS_TITLE } from '../util/glia_census';
+import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, loadGliaCensusStats, loadGliaSplitStats, cellsKey, ciliaLead } from '../util/play_stats';
+import { gliaCensusHere, GLIA_HOWTO, GLIA_SPLIT_HOWTO, GLIA_CENSUS_TITLE } from '../util/glia_census';
+import { gliaStage } from '../glia_split';
 import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
 import { rogueHere, ROGUE_HOWTO_LINES, openRogueExample } from '../util/rogue_nuclei';
 import { ROGUE_TITLE } from '../util/fragment_focus';
@@ -44,7 +45,7 @@ const signedIn = computed(() => !!backend.userId);
 /** The Retina hub (test sites, Ames 2026-11-19) adds Lost Fragments and
  *  Glia Quest beside BC Challenge and Cilia Quest. Those two open their Cell
  *  Library tab; Play's next task loop covers the first two only for now. */
-type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'rogue' | 'gliadec' | 'away';
+type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'rogue' | 'gliadec' | 'gliasplit' | 'away';
 const picked = ref<HubPick>('cells');
 /** Which Cilia Quest its card is set to. */
 const cilia = ref<'quests' | 'quests2'>(QUEST_1_RETIRED ? 'quests2' : 'quests');
@@ -125,6 +126,7 @@ const howProps = computed<HowToProps | null>(() => {
   if (k === 'fragments' || k === 'bk') return fragmentHowTo(k === 'bk');
   if (k === 'rogue') return { kicker: ROGUE_TITLE, title: 'How to do a Rogue Nucleus', steps: ROGUE_HOWTO_LINES, stepsKey: 'howto.rogue_nuclei', imageKey: 'howto.rogue_nuclei.image', legend: [], banner: true, circuit: true };
   if (k === 'gliadec') return GLIA_HOWTO;
+  if (k === 'gliasplit') return GLIA_SPLIT_HOWTO;
   if (k === 'cells') return mappingHowTo(mapDs.value?.id) ?? { kicker: mapDs.value ? mappingName(mapDs.value) : 'Mapping', title: 'How to map a cell', steps: MAP_LINES, stepsKey: 'play.mapping', imageKey: 'play.mapping.image', legend: [] };
   if (k === 'glia') return { kicker: 'Glia Quest', title: 'How to do a Glia Quest', steps: GLIA_LINES, stepsKey: 'play.glia', imageKey: 'play.glia.image', legend: [] };
   return null;
@@ -162,7 +164,7 @@ function loadStats() {
   if (onRetina.value && hub.value && questsOk.value) {
     void loadFragmentStats();
     if (rogueOk.value) void loadRogueStats();
-    if (gliaCensusOk.value) void loadGliaCensusStats();
+    if (gliaCensusOk.value) { void loadGliaCensusStats(); void loadGliaSplitStats(); }
     // The card leads with Cilia Quest 2; with nothing open there it shows Quest 1.
     void loadQuestStats(cilia.value).then(() => {
       if (QUEST_1_RETIRED || ciliaTouched || cilia.value !== 'quests2' || playStats.quests2?.open !== 0) return;
@@ -276,7 +278,7 @@ watch(() => play.choosing, async open => {
   picked.value = k === 'quests' && questsOk.value ? (hub.value ? cilia.value : 'quests')
     : k === 'fragments' && questsOk.value && fragmentFocus.group === 'bk' ? 'bk'
     : k === 'fragments' && questsOk.value && rogueOk.value && fragmentFocus.group === 'rogue' ? 'rogue'
-    : k === 'fragments' && questsOk.value && gliaCensusOk.value && fragmentFocus.group === 'gliadec' ? 'gliadec'
+    : k === 'fragments' && questsOk.value && gliaCensusOk.value && fragmentFocus.group === 'gliadec' ? (gliaStage.n === 2 ? 'gliasplit' : 'gliadec')
     : k && k !== 'cells' && questsOk.value ? k : 'cells';
   how.value = null;
   away.value = null;
@@ -520,9 +522,20 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'gliadec' ? 'true' : 'false'"
                @click="pick('gliadec')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('gliadec')">
             <span class="nge-play-opt-name nge-play-opt-name--two"><span>Glia Quest <i class="nge-play-opt-new">New</i></span></span>
-            <span class="nge-play-opt-where">Stage 1: is it a glia?</span>
+            <span class="nge-play-opt-where">Stage 1. Is it a glia?</span>
             <PlayStats :s="statOf('gliadec')" has-how :picked="picked === 'gliadec'" :can-play="okFor('gliadec')" @how="toggleHow('gliadec')" @resume="resume('gliadec')" />
             <span class="nge-play-gauge"><span v-if="openNum('gliadec')" class="nge-play-open"><b>{{ openNum('gliadec') }}</b><small>open</small></span><span v-if="doneNum('gliadec')" class="nge-play-open nge-play-done"><b>{{ doneNum('gliadec') }}</b><small>done</small></span><span v-if="pctOf('gliadec') != null" class="nge-play-pct" :style="{ '--p': pctOf('gliadec') }" role="img" :title="ringTip('gliadec')" :aria-label="ringTip('gliadec')"><span>{{ pctOf('gliadec') }}<small>%</small></span></span></span>
+            <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
+          </div>
+          <!-- Glia Stage 2 splits fused glia: a completed cell, so under Map neurons (Ames 2026-12-20: "it's not a quest.. that counts toward cell complete"). -->
+          <div v-if="gliaCensusOk" role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--map nge-play-opt--gliasplit" style="grid-column: 1; grid-row: 6"
+               :class="{ 'nge-play-opt--on': picked === 'gliasplit', 'nge-play-opt--off': !questsOk || emptyNow('gliasplit') }"
+               :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'gliasplit' ? 'true' : 'false'"
+               @click="pick('gliasplit')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('gliasplit')">
+            <span class="nge-play-opt-name nge-play-opt-name--two"><span>Glia Stage 2 <i class="nge-play-opt-new">New</i></span></span>
+            <span class="nge-play-opt-where">Split fused glia on Retina</span>
+            <PlayStats :s="statOf('gliasplit')" has-how :picked="picked === 'gliasplit'" :can-play="okFor('gliasplit')" @how="toggleHow('gliasplit')" @resume="resume('gliasplit')" />
+            <span class="nge-play-gauge"><span v-if="openNum('gliasplit')" class="nge-play-open"><b>{{ openNum('gliasplit') }}</b><small>open</small></span><span v-if="doneNum('gliasplit')" class="nge-play-open nge-play-done"><b>{{ doneNum('gliasplit') }}</b><small>done</small></span><span v-if="pctOf('gliasplit') != null" class="nge-play-pct" :style="{ '--p': pctOf('gliasplit') }" role="img" :title="ringTip('gliasplit')" :aria-label="ringTip('gliasplit')"><span>{{ pctOf('gliasplit') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <!-- The old "Coming soon" card, only where the Glia Quest itself is not open yet. -->
@@ -727,7 +740,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 /* one gauge per row, same place on every row: percent done in the ring, the open count under it */
 .nge-play-opt > * { grid-column: 1; }
 .nge-play-opt > * + * { margin-top: 3px; }
-.nge-play-opt > .nge-play-gauge { grid-column: 2; grid-row: 1 / span 8; align-self: center; margin: 0; display: flex; align-items: center; gap: 14px; }
+.nge-play-opt > .nge-play-gauge { grid-column: 2; grid-row: 1 / span 8; align-self: center; margin: 0; display: flex; align-items: center; gap: 10px; }
 /* the open count: the number big, "open" small under it, right aligned */
 .nge-play-open { display: flex; flex-direction: column; align-items: flex-end; min-width: 64px; line-height: 1.1; }
 .nge-play-open b { font: 700 17px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; color: #3eecbe; text-shadow: 0 0 10px rgba(62, 236, 190, 0.4); }
@@ -740,7 +753,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-pct small { font-size: 9px; margin-left: 1px; }
 .nge-play-soon { font: 600 12px 'Inter', sans-serif; letter-spacing: 0.04em; color: #9fd6ff; white-space: nowrap; }
 .nge-play-which { display: flex; margin-top: 8px !important; }
-.nge-play-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.nge-play-acts { display: flex; flex-wrap: nowrap; gap: 8px; margin-top: 10px; }
 .nge-play-acts > button { flex: none; }
 .nge-play-pct::before { content: ''; position: absolute; inset: 0; border-radius: 50%;
   background: conic-gradient(rgb(var(--tint)) calc(var(--p) * 1%), rgba(126, 202, 255, 0.16) 0);

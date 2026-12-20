@@ -74,3 +74,19 @@ export const GLIA_HOWTO = {
   imageKey: 'howto.glia_census.image', image: gliaImg, imageAlt: 'A Müller glia in 3D: one tall purple column with little projections all the way down',
   legend: [] as { name: string; color: string }[], tall: true, circuit: true,
 };
+/** Stage 2's how to, the same from its screen and the Play menu. */
+/** Not a Quest: each split is a completed cell (Ames 2026-12-20). */
+export const GLIA_SPLIT_TITLE = 'Glia Stage 2';
+export const GLIA_SPLIT_HOWTO = {
+  kicker: 'Glia Stage 2', title: 'How to split fused glia',
+  lead: '<b>This is Stage 2: cut fused glia apart.</b> Each one is two or more glia stuck together. Your cuts are real edits, and each split counts as a completed cell.', leadKey: 'howto.glia_split.lead',
+  steps: [
+    '<b>Visit each glia.</b> Every glia is its own tall column, so count the columns. <a href="#" data-nge-action="see-glia-fused">See glia fused together</a>.',
+    '<b>Find the join.</b> Press <b>F</b> for Find Path, <b>Ctrl+click</b> one glia and then the other, and press <b>Enter</b>. The path runs through the join.',
+    '<b>Cut it.</b> Press <b>C</b> for Cut Mode. Put red points on one glia and blue on the other, near the join.',
+    '<b>Press Check.</b> Glia often join in more than one place. If they are still together, find the next join.',
+    '<b>New to this?</b> <a href="#" data-nge-action="glia-tutorial">Take the tutorial</a>.',
+  ], stepsKey: 'howto.glia_split',
+  imageKey: 'howto.glia_split.image', image: gliaImg, imageAlt: 'A Müller glia in 3D: one tall purple column with little projections all the way down',
+  legend: [] as { name: string; color: string }[], tall: true, circuit: true,
+};

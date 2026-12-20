@@ -1,5 +1,5 @@
 -- Glia Quest Stage 2: split fused glia (Ames 2026-12-20: "Split fused glia").
--- NOT APPLIED until Ames says deploy. Additive: nothing a live page reads changes.
+-- APPLIED 2026-12-20 (migration muller_glia_stage2; the No answers after the functions deploy). Additive: nothing a live page reads changes.
 --   outcome  'split'   a player cut it apart and Check agreed (a completed cell)
 --            'single'  a player said it is one glia after all
 --            'before'  it was already apart when somebody opened it (nobody's split)
