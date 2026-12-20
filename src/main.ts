@@ -29,6 +29,7 @@ import { startCellLinks } from './util/cell_link';
 import { startCalm } from './util/calm';
 import { startPointParticles } from './util/point_particles';
 import { startTurkey } from './util/turkey';
+import { startSanta } from './util/santa';
 import { startLeaves } from './util/leaves';
 import { startTabs } from './util/tabs';
 import { showOutageBanner } from './util/outage_banner';
@@ -506,6 +507,7 @@ function setupViewer() {
   startSignalController();
   startPointParticles();
   startTurkey();
+  startSanta();
   startLeaves();
   startInvalidSegmentWatch(viewer);
   startBoundsColor();

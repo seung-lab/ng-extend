@@ -228,6 +228,9 @@ let bulbsGlow: NgeGlow | null = null;
 let haloGlow: NgeGlow | null = null;
 let bulbColors: Float32Array | null = null;
 let haloColors: Float32Array | null = null;
+/** The Christmas Eve cell's candles (shape 2) and the warm light round each flame. */
+let candleGlow: NgeGlow | null = null;
+let candleHalo: NgeGlow | null = null;
 let showing = false;
 /** When the cell was first seen; when the string began to light. */
 let seenAt = 0;
@@ -310,6 +313,7 @@ function nmPerUnit(): [number, number, number] | null {
  *  like Christmas lights"), and a round soft glow round each. Both run from
  *  the lowest bulb to the highest, for the string to light up in that order. */
 function buildGlows(per: [number, number, number], tree: HolidayTree) {
+  buildCandles(per, tree);
   if (tree.flames) { buildFlames(per, tree); return; }
   const pts: number[][] = [];
   const BULB_NM = tree.bulbNm;
@@ -375,6 +379,74 @@ function buildGlows(per: [number, number, number], tree: HolidayTree) {
   const right: [number, number, number] = [1 / per[0], 0, 0];
   bulbsGlow = {positions: bp, colors: new Float32Array(bc), sizesNm: bs, count: n, nmRight: right, shape: 1};
   haloGlow = {positions: hp, colors: new Float32Array(hc), sizesNm: hs, count: n * 2, nmRight: right};
+}
+
+/** Candles standing on the branches of the Christmas Eve cell (Ames 2026-12-20: "something fun for Christmas Eve, maybe
+ *  like a candle lit neuron"). They light one after another from the lowest, then each flame flickers on its own. Only
+ *  where the cell is looked at alone: among the whole forest they burn still, so the view is not redrawn for them. */
+const CANDLES = 'holiday-candles', CANDLE_GLOW = 'holiday-candle-glow';
+const CANDLE_NM = 8500, CANDLE_GAP_NM = 5200, CANDLES_IN_MS = 4500;
+const FLAME = [1, 0.6, 0.16];
+let candleRaf = 0, candleLast = 0;
+function buildCandles(per: [number, number, number], tree: HolidayTree) {
+  candleGlow = candleHalo = null;
+  // Candles are wider apart than bulbs: one at each place with room for it.
+  const at: number[][] = [];
+  for (const p of tree.candles ?? []) {
+    if (at.every(q => Math.hypot(q[0] - p[0], q[1] - p[1], (q[2] - p[2]) * 0.4) > CANDLE_GAP_NM)) at.push(p);
+  }
+  if (!at.length) return;
+  at.sort((p, q) => q[1] - p[1]);
+  const n = at.length;
+  const cp = new Float32Array(n * 3), hp = new Float32Array(n * 6), cs = new Float32Array(n).fill(CANDLE_NM), hs = new Float32Array(n * 2);
+  at.forEach(([x, y, z], i) => {
+    cp.set([x / per[0], (y - CANDLE_NM * 0.46) / per[1], z / per[2]], i * 3);   // its foot on the branch
+    const flame = [x / per[0], (y - CANDLE_NM * 0.66) / per[1], z / per[2]];
+    hp.set(flame, i * 6); hp.set(flame, i * 6 + 3);
+    hs[i * 2] = CANDLE_NM * 1.5; hs[i * 2 + 1] = CANDLE_NM * 3.6;
+  });
+  const right: [number, number, number] = [1 / per[0], 0, 0];
+  candleGlow = {positions: cp, colors: new Float32Array(n * 4).fill(1), sizesNm: cs, count: n, nmRight: right, shape: 2};
+  candleHalo = {positions: hp, colors: new Float32Array(n * 8).fill(1), sizesNm: hs, count: n * 2, nmRight: right};
+  paintCandles(performance.now());
+}
+/** Each candle's light now. True while any is still to be lit. */
+function paintCandles(now: number): boolean {
+  if (!candleGlow || !candleHalo) return false;
+  const n = candleGlow.count, s = now / 1000;
+  const calm = document.body.classList.contains('nge-calm') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let waiting = false;
+  for (let i = 0; i < n; i++) {
+    const u = calm ? 1 : (now - stringAt - 300 - i / n * CANDLES_IN_MS) / 450;
+    if (u < 1) waiting = true;
+    const lit = u <= 0 ? 0 : u < 1 ? u * (1.5 - 0.5 * u) : 1;
+    const fl = calm || !forestFocus.value ? 1 : 0.87 + 0.08 * Math.sin(s * 6.1 + i * 2.1) + 0.05 * Math.sin(s * 11.7 + i * 5.3);
+    const f = lit * fl;
+    for (let k = 0; k < 3; k++) {
+      candleGlow.colors[i * 4 + k] = FLAME[k] * f;
+      candleHalo.colors[i * 8 + k] = [1, 0.62, 0.22][k] * 0.34 * f;
+      candleHalo.colors[i * 8 + 4 + k] = [1, 0.5, 0.16][k] * 0.13 * f;
+    }
+  }
+  return waiting || (!calm && !!forestFocus.value);
+}
+function candleFrame(now: number) {
+  candleRaf = 0;
+  if (!showing || !candleGlow) return;
+  if (now - candleLast >= 50) {
+    candleLast = now;
+    const more = paintCandles(now);
+    try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
+    if (!more) return;
+  }
+  candleRaf = requestAnimationFrame(candleFrame);
+}
+/** The candles go into the view, unlit ones unlit, and begin to burn. */
+function showCandles() {
+  paintCandles(performance.now());
+  setNgeGlow(candleHalo, CANDLE_GLOW);
+  setNgeGlow(candleGlow, CANDLES);
+  if (candleGlow && !candleRaf) candleRaf = requestAnimationFrame(candleFrame);
 }
 
 /** The menorah's flames: the shamash and tonight's candles, each a tall
@@ -458,6 +530,7 @@ function aim() {
   const cam = per && cameraAxes(per);
   if (!per || !cam) return;
   bulbsGlow.nmRight = haloGlow.nmRight = [cam.right[0] / per[0], cam.right[1] / per[1], cam.right[2] / per[2]];
+  if (candleGlow && candleHalo) candleGlow.nmRight = candleHalo.nmRight = bulbsGlow.nmRight;
 }
 
 /** One frame of the string lighting up: each bulb fades in, lowest first. */
@@ -546,6 +619,8 @@ function takeDown() {
   hideOrnaments();
   setNgeGlow(null, GROUP);
   setNgeGlow(null, GLOW_GROUP);
+  setNgeGlow(null, CANDLES);
+  setNgeGlow(null, CANDLE_GLOW);
 }
 function check() {
   if (document.hidden || !viewer) return;
@@ -580,6 +655,7 @@ function check() {
     aim();
     setNgeGlow(haloGlow, GLOW_GROUP);
     setNgeGlow(bulbsGlow, GROUP);
+    showCandles();
     try { viewer.display?.scheduleRedraw(); } catch { /* fine */ }
   }
   if (want === showing) { if (want) aim(); return; }
@@ -602,12 +678,14 @@ function check() {
     aim();
     setNgeGlow(haloGlow, GLOW_GROUP);
     setNgeGlow(bulbsGlow, GROUP);
+    showCandles();
     if (baublesUp() && cell.tree.hooks.length) showOrnaments(viewer, per, STRING_IN_MS + 200, cell.tree);
   } else {
     takeDown();
   }
   if (showing) liftTreeCurtain();
   (window as any).__ngeNeuronLights = showing ? bulbsGlow?.count ?? 0 : 0;
+  (window as any).__ngeCandles = showing ? candleGlow?.count ?? 0 : 0;
   (window as any).__ngeFlames = showing && shownTree?.flames ? flameCount : 0;
   try { viewer.display?.scheduleRedraw(); } catch { /* nothing to redraw */ }
 }

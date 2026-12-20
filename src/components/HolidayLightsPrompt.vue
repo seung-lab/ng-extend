@@ -124,7 +124,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
                 <img class="nge-glow-cal-frame" :src="frameArt" alt="">
                 <i v-for="n in 12" :key="n" class="nge-glow-cal-spark" :style="{ '--a': `${n * 30 + (n % 2) * 11}deg`, '--r': `${30 + (n * 37) % 26}px`, '--d': `${(n % 4) * 40}ms` }"></i>
               </span></span>
-              <span class="nge-glow-today-words"><span class="nge-glow-cal-kicker">{{ doorKnown ? `December ${doorDay}` : 'December' }}</span><b>Pyr Advent Calendar</b><span>{{ !doorKnown ? `A neuron is waiting behind the door` : doorIsToday ? `Today's neuron is waiting behind the door` : `The newest neuron is waiting behind the door` }}</span></span>
+              <span class="nge-glow-today-words"><span class="nge-glow-cal-kicker">{{ doorKnown ? `December ${doorDay}` : 'December' }}</span><b>Pyr Advent Calendar</b><span>{{ !doorKnown ? `A neuron is waiting behind the door` : doorIsToday && doorDay === 24 ? `A candlelit neuron for Christmas Eve` : doorIsToday ? `Today's neuron is waiting behind the door` : `The newest neuron is waiting behind the door` }}</span></span>
             </a>
             <span class="nge-glow-cal">
               <template v-for="d in calDays" :key="d.day">
