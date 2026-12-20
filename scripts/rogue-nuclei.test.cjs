@@ -260,6 +260,34 @@ const raw = [];
     await page.locator('.nge-orph-head').evaluate(el => el.scrollIntoView({ block: 'start' })).catch(() => {});
     await shot('06-sent');
 
+    // A merge or cut in the cell around a nucleus keeps the nucleus, though its
+    // own ID never changes: the player can move on without losing it (2026-12-18).
+    const claimOf = id => db.tables.ew_lost_fragment_claims.find(c => c.fragment_id === id && c.user_id === ME.id);
+    const onScreenId = async () => (await page.locator('.nge-orph-task-id').first().innerText()).trim();
+    const until = async f => { for (let i = 0; i < 25 && !f(); i++) await page.waitForTimeout(300); return !!f(); };
+    const press = async sel => { await page.locator(sel).first().evaluate(el => el.click()); };
+    const edited = () => page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:edit-logged', { detail: { operation: 'merge' } })));
+    const nextOne = async () => { const was = await onScreenId(); await page.locator('.nge-orph-controls button', { hasText: /^Next/ }).first().evaluate(el => el.click()); for (let i = 0; i < 40 && await onScreenId() === was; i++) await page.waitForTimeout(300); await page.waitForTimeout(2500); return onScreenId(); };
+    const n1 = await nextOne();
+    await page.waitForTimeout(4000);
+    check('just looking at a nucleus CAVE has a type for claims nothing', !claimOf(n1), claimOf(n1));
+    await press('.nge-orph-claimbtn'); await until(() => claimOf(n1));
+    check('a claimed nucleus nobody edited is not a started one', !!claimOf(n1) && !claimOf(n1).kept, claimOf(n1));
+    await edited();
+    check('a merge in the cell around it makes it a started one', await until(() => claimOf(n1) && claimOf(n1).kept), claimOf(n1));
+    await page.waitForTimeout(3000);
+    const n2 = await nextOne();
+    await press('.nge-orph-claimbtn'); await until(() => claimOf(n2));
+    check('claiming another nucleus leaves the edited one theirs', n2 !== n1 && !!claimOf(n2) && !!claimOf(n1), db.tables.ew_lost_fragment_claims);
+    const n3 = await nextOne();
+    await press('.nge-orph-claimbtn'); await until(() => claimOf(n3));
+    check('and one they never edited still goes back', !!claimOf(n3) && !claimOf(n2), db.tables.ew_lost_fragment_claims);
+    await page.waitForFunction(() => document.querySelector('.nge-orph-claimbtn')?.textContent.trim() === 'Release', null, { timeout: 10000 });
+    await page.evaluate(() => { document.dispatchEvent(new CustomEvent('nge:edit-logged', { detail: { operation: 'split' } })); document.querySelector('.nge-orph-claimbtn').click(); });
+    await page.waitForTimeout(4000);
+    check('an edit, then Release at once: it is let go, not taken back', !claimOf(n3), claimOf(n3));
+    db.tables.ew_lost_fragment_claims.length = 0;
+
     // What the sheet job would write to the lab's sheet, rows in the sheet's order.
     const sheetCalls = [];
     const colE = [[''], ['Nucleus ID'], ...ROGUE.map(r => [r.id])];
@@ -323,6 +351,27 @@ const raw = [];
     check('slim: the (i) text and links on the answers\' edge', same2([...sg.info, sg.ctl[0]]), sg);
     check('slim: heading, fused cell box and Add a note on the labels\' edge', same2([...sg.left, sg.lbl[0]]), sg);
     await shot('08-slim-checklist');
+    // Skip lets the cell go for everyone (Nseraf, chat 2026-12-18): the nucleus
+    // and the cell around it, its own segment, go in the activity log.
+    if (!await page.$('.nge-orph-skip')) {
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } })));
+      await page.waitForTimeout(800);
+      await page.locator('.nge-cl-play-here').first().evaluate(el => el.click());
+      await page.locator('.nge-play-opt--rogue').evaluate(el => el.click());
+      await page.locator('.nge-go:not(.nge-go--alt)').evaluate(el => el.click());
+      await page.waitForSelector('.nge-orph-skip', { timeout: 30000 });
+    }
+    await page.waitForTimeout(5000);
+    const skipId = await page.evaluate(() => document.querySelector('.nge-orph-slimrow').dataset.id);
+    const CELL = '720575940564483684';   // any real cell, shown beside the nucleus
+    await page.evaluate(id => { const ml = window.viewer.layerManager.managedLayers.find(m => m.layer && m.layer.displayState && m.layer.displayState.segmentationGroupState); const vs = ml.layer.displayState.segmentationGroupState.value.visibleSegments; const U = [...vs][0].constructor; vs.add(U.parseString(id)); }, CELL);
+    raw.length = 0;
+    await page.locator('.nge-orph-skip').first().evaluate(el => el.click());
+    await page.waitForTimeout(4000);
+    const gone = raw.find(x => x.includes('release_task'));
+    check('Skip logs the let go, with the nucleus and the cell on screen', !!gone && gone.includes(skipId) && gone.includes(CELL) && /"let_go":true/.test(gone), gone || raw.slice(0, 5));
+    const nextId = await page.evaluate(() => (document.querySelector('.nge-orph-slimrow') || { dataset: {} }).dataset.id);
+    check('and Play moves on to the next nucleus', !!nextId && nextId !== skipId, nextId);
   } catch (e) {
     check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
     await shot('zz-error').catch(() => {});

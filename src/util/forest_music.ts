@@ -2,7 +2,7 @@
  * The song of the holiday neurons (Ames 2026-12-07: "here is a new song for the
  * holiday neurons - turn it on ... when they go through the door"; "add this
  * music to the live link as well"): Microscopic Frost, her own track, plays on
- * the forest's share link once the forest is on screen, softly and round again.
+ * the forest's share link as it loads, softly and round again.
  *
  * A browser may hold sound back until the visitor has pressed something; then it
  * starts at their first press or key. The note button on the forest's bar turns
@@ -13,26 +13,39 @@ import {ref} from 'vue';
 
 const SRC = '/holidays/music/microscopic-frost.m4a';
 const KEY = 'nge_forest_music_off';
-export const forestMusicOn = ref((() => { try { return localStorage.getItem(KEY) !== '1'; } catch { return true; } })());
+let enabled = (() => { try { return localStorage.getItem(KEY) !== '1'; } catch { return true; } })();
 /** True once it is sounding. */
 export const forestMusicPlaying = ref(false);
+export const forestMusicWaiting = ref(false);
 
 let audio: HTMLAudioElement | null = null;
-let waiting = false;
+const gestures = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'];
+function waitForGesture(wait: boolean) {
+  if (forestMusicWaiting.value === wait) return;
+  forestMusicWaiting.value = wait;
+  for (const type of gestures) {
+    if (wait) window.addEventListener(type, resume, true);
+    else window.removeEventListener(type, resume, true);
+  }
+}
+function resume(event: Event) {
+  // Let the note handle its own click. Starting in capture would make the
+  // same tap pause the song and save a mute preference.
+  if (event.target instanceof Element && event.target.closest('[data-holiday-music]')) return;
+  if (event instanceof PointerEvent && event.type === 'pointerdown' && event.pointerType !== 'mouse') return;
+  if (event instanceof KeyboardEvent && (event.repeat || event.key === 'Escape')) return;
+  tryPlay();
+}
 function tryPlay() {
-  if (!audio || !forestMusicOn.value) return;
-  audio.play().then(() => { forestMusicPlaying.value = true; }).catch(() => {
-    // held back until a press: the first one starts it
-    if (waiting) return;
-    waiting = true;
-    const go = () => { waiting = false; window.removeEventListener('pointerdown', go, true); window.removeEventListener('keydown', go, true); tryPlay(); };
-    window.addEventListener('pointerdown', go, true);
-    window.addEventListener('keydown', go, true);
+  if (!audio || !enabled || !audio.paused) return;
+  waitForGesture(false);
+  audio.play().catch(error => {
+    if (enabled && audio?.paused && error.name === 'NotAllowedError') waitForGesture(true);
   });
 }
-/** The forest is on screen: the song begins. */
+/** Called at most once per player, even if the curtain lifts later. */
 export function startForestMusic() {
-  if (audio) return;
+  if (audio || !enabled) return;
   try {
     audio = new Audio(SRC);
     audio.loop = true;
@@ -45,8 +58,12 @@ export function startForestMusic() {
 }
 /** The note button. */
 export function toggleForestMusic() {
-  forestMusicOn.value = !forestMusicOn.value;
-  try { localStorage.setItem(KEY, forestMusicOn.value ? '0' : '1'); } catch { /* for this visit */ }
-  if (!audio) { if (forestMusicOn.value) startForestMusic(); return; }
-  if (forestMusicOn.value) tryPlay(); else audio.pause();
+  enabled = !audio || audio.paused;
+  try { localStorage.setItem(KEY, enabled ? '0' : '1'); } catch { /* for this visit */ }
+  if (!audio) { startForestMusic(); return; }
+  if (enabled) tryPlay();
+  else {
+    waitForGesture(false);
+    audio.pause();
+  }
 }
