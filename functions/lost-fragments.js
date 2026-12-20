@@ -729,6 +729,38 @@ async function fragmentsAction(action, args, io) {
     return { stashed: true };
   }
 
+  // Glia Quest recheck (Ames 2026-12-20: "Add the recheck"): the glia called
+  // Yes before One and Fused were two answers, each shown again for one press.
+  //   fragments.gliaRecheck            the ones still without the word
+  //   fragments.gliaFused {fragmentId, fused}   one, several, or null to take
+  //                                    back this player's own answer
+  // The Stage 1 row keeps its player and date; glia_fused_by says who answered
+  // here. A player's answer is their vote on that glia, so a Quest, once.
+  if (action === 'fragments.gliaRecheck') {
+    const rows = await readAll(sb, `ew_lost_fragments?group_key=eq.${GLIA_DEC}&kind=eq.glia&select=fragment_id,root_id,glia_fused&order=id`);
+    const said = new Set(rows.filter(r => r.glia_fused).map(r => String(r.fragment_id)));
+    const open = new Map();
+    for (const r of rows) if (!said.has(String(r.fragment_id)) && GLIA_DEC_ROW.has(String(r.fragment_id))) open.set(String(r.fragment_id), String(r.root_id || r.fragment_id));
+    return { open: [...open], done: (await readAll(sb, `ew_lost_fragments?group_key=eq.${GLIA_DEC}&glia_fused_by=not.is.null&select=fragment_id&order=id`)).length };
+  }
+  if (action === 'fragments.gliaFused') {
+    const fragmentId = String(args && args.fragmentId || '');
+    if (!GLIA_DEC_ROW.has(fragmentId)) throw bad('That segment is not on the Glia Quest list.');
+    const fused = args.fused === null ? null : args.fused === 'one' || args.fused === 'several' ? args.fused : undefined;
+    if (fused === undefined) throw bad('One glia, or fused?');
+    const rows = await sb(`ew_lost_fragments?group_key=eq.${GLIA_DEC}&kind=eq.glia&fragment_id=${eq(fragmentId)}&select=id,root_id,pt,glia_fused,glia_fused_by&order=id&limit=50`);
+    if (!rows.length) throw bad('That one is not tagged as a glia.', 404);
+    const mine = rows.some(r => r.glia_fused_by && String(r.glia_fused_by) === String(me.id));
+    if (!mine && (fused === null || rows.some(r => r.glia_fused))) return { saved: false, already: true, quest: false };
+    for (const r of rows) {
+      if (r.glia_fused_by && String(r.glia_fused_by) !== String(me.id)) continue;
+      if (r.glia_fused && !r.glia_fused_by) continue;
+      await sb(`ew_lost_fragments?id=eq.${r.id}`, { method: 'PATCH', body: JSON.stringify({ glia_fused: fused, glia_fused_by: fused ? me.id : null, sheet_dirty: true }) });
+    }
+    const quest = fused ? await gliaQuestYes(sb, me, { fragmentId, rootId: String(rows[0].root_id || fragmentId), pt: rows[0].pt, fused, now: new Date().toISOString(), from: 'Glia Quest' }) : false;
+    return { saved: true, already: false, quest };
+  }
+
   // Glia Quest Stage 1: is it a glia, yes or no; trunk points and, for a no,
   // the cell type are optional. Saved as a finished fragment; a glia is a Quest.
   if (action === 'fragments.sortGlia') {

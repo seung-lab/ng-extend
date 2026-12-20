@@ -56,7 +56,8 @@ import RetinaCastTab from './RetinaCastTab.vue';
 // Orphan segments MOCKUP (Ames 2026-11-19): Retina, test sites only.
 import OrphanSegmentsTab from './OrphanSegmentsTab.vue';
 import GliaSplitStage from './GliaSplitStage.vue';
-import { gliaStage } from '../glia_split';
+import { gliaStage, gliaStageTitle } from '../glia_split';
+import GliaRecheck from './GliaRecheck.vue';
 import { ON_TEST_SITE } from '../hunt';
 import { orphanName } from '../data/orphan-segments';
 import { fragmentsToDo } from '../util/fragment_milestones';
@@ -2692,7 +2693,7 @@ watch(rogueTabHere, here => { if (!here && !rogueHere() && fragmentFocus.group =
 /** Glia Quest (Ames 2026-12-18): its own tab too, on test sites until its server code is deployed. */
 const gliaCensusTabHere = computed(() => orphansHere.value && gliaCensusHere());
 watch(gliaCensusTabHere, here => { if (!here && !gliaCensusHere() && fragmentFocus.group === 'gliadec') setFragmentFocus(''); }, { immediate: true });
-const focusName = () => fragmentFocus.group === 'gliadec' && gliaStage.n === 2 ? 'Glia Stage 2' : focusTitleOf(fragmentFocus.group);
+const focusName = () => fragmentFocus.group === 'gliadec' ? gliaStageTitle() : focusTitleOf(fragmentFocus.group);
 /** Lost Fragments or B/K Dendrites in front (util/fragment_focus.ts). */
 function openFragmentsTab(g: FragmentFocus) { setFragmentFocus(g); filter.value = 'orphans'; }
 /** The lab's fragments still to do (toknow #610: it showed the first sample
@@ -4866,7 +4867,8 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
         <!-- ═══ ORPHAN SEGMENTS (mockup, test sites only) ═══ -->
         <div v-else-if="filter === 'orphans' && orphansHere" class="nge-cl-list">
           <!-- Glia Quest Stage 2 (Ames 2026-12-20: "Split fused glia") takes the tab's place. -->
-          <glia-split-stage v-if="fragmentFocus.group === 'gliadec' && gliaStage.n === 2" :slim="slimOrphan" />
+          <glia-recheck v-if="fragmentFocus.group === 'gliadec' && gliaStage.n === 3" :slim="slimOrphan" />
+          <glia-split-stage v-else-if="fragmentFocus.group === 'gliadec' && gliaStage.n === 2" :slim="slimOrphan" />
           <orphan-segments-tab v-else :play-tick="fragmentPlay" :slim="slimOrphan" />
           <button v-if="slimOrphan" class="nge-cl-slim-expand" title="Full view" aria-label="Full view" @click="expandAndStay">
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>

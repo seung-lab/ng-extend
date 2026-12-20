@@ -22,7 +22,7 @@
  */
 import { reactive } from 'vue';
 import { fragmentFocus, setFragmentFocus, focusTitleOf } from './fragment_focus';
-import { gliaStage, setGliaStage } from '../glia_split';
+import { setGliaStage, gliaStageTitle } from '../glia_split';
 import { DATASETS, findDatasetBySegName, findDatasetByCanonical, currentSegLayerName, onTrainingCopy, canonicalDataset, segLayerName, switchToDataset, type DatasetEntry } from '../datasets';
 import { datasetAccess, loadDatasetPermissions, refreshDatasetPermissions } from './dataset_access';
 import { startDatasetTransition, transitionDone } from './dataset_transition';
@@ -232,7 +232,7 @@ export function mappingName(ds: DatasetEntry | undefined): string {
 }
 function labelFor(k: PlayKind | null): string {
   if (k === 'quests') return questPicked.key === QUEST_V2 ? QUEST_V2_TITLE : QUEST_TITLE;
-  if (k === 'fragments') return (fragmentFocus.group === 'gliadec' && gliaStage.n === 2 ? 'Glia Stage 2' : focusTitleOf(fragmentFocus.group)) || 'Lost Fragments';
+  if (k === 'fragments') return (fragmentFocus.group === 'gliadec' ? gliaStageTitle() : focusTitleOf(fragmentFocus.group)) || 'Lost Fragments';
   return mappingName(mappingDataset());
 }
 /** What is being played, for the top bar: "BC Challenge", "Cilia Quest". */
@@ -261,13 +261,13 @@ export function onQuestDataset(): boolean { return isQuestDataset(datasetHere())
 
 /** Everything Play can start. The two Cilia Quests share the quests loop and
  *  B/K Dendrites the Lost Fragments one; which is the pick each keeps. */
-export type PlayMode = PlayKind | 'quests2' | 'bk' | 'rogue' | 'gliadec' | 'gliasplit';
+export type PlayMode = PlayKind | 'quests2' | 'bk' | 'rogue' | 'gliadec' | 'gliasplit' | 'gliarecheck';
 export function startMode(m: PlayMode, on?: DatasetEntry): Promise<boolean> {
   if (m === 'quests' || m === 'quests2') pickQuest(m === 'quests2' || QUEST_1_RETIRED ? QUEST_V2 : 'retina_cilia');
   // Glia Quest's two stages are two cards and one tab (Ames 2026-12-20: "Where should I see Glia stage 2?").
-  if (m === 'gliadec' || m === 'gliasplit') { setGliaStage(m === 'gliasplit' ? 2 : 1); setFragmentFocus('gliadec'); }
+  if (m === 'gliadec' || m === 'gliasplit' || m === 'gliarecheck') { setGliaStage(m === 'gliasplit' ? 2 : m === 'gliarecheck' ? 3 : 1); setFragmentFocus('gliadec'); }
   else if (m === 'bk' || m === 'rogue' || m === 'fragments') setFragmentFocus(m === 'fragments' ? '' : m);
-  return startPlay(m === 'quests2' ? 'quests' : m === 'bk' || m === 'rogue' || m === 'gliadec' || m === 'gliasplit' ? 'fragments' : m, on);
+  return startPlay(m === 'quests2' ? 'quests' : m === 'bk' || m === 'rogue' || m === 'gliadec' || m === 'gliasplit' || m === 'gliarecheck' ? 'fragments' : m, on);
 }
 
 /** The datasets with cells to map, for the Play menu's "On other datasets"

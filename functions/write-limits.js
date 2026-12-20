@@ -11,7 +11,7 @@ const ADMIN_WRITES = { perMin: 600, perDay: 200000 };
 // Secure function actions that only read (Nseraf, report 764): counted on
 // "read:secure", not the write allowance. fragments.next only reads too,
 // apart from marking an edited fragment stale.
-const READ_ACTIONS = new Set(["pilot.status", "fragments.list", "fragments.pool", "fragments.get", "fragments.next",
+const READ_ACTIONS = new Set(["pilot.status", "fragments.list", "fragments.pool", "fragments.get", "fragments.next", "fragments.gliaRecheck",
   "outbox.mine", "outbox.summary", "nicknames.list", "test.status", "test.tries", "test.try"]);
 
 /** Which allowance an action counts on. The claim timer reports every minute

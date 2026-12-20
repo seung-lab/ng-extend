@@ -16,9 +16,9 @@
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, playSets, setPlaySets, setsApply, SET_SIZE, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
-import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, loadGliaCensusStats, loadGliaSplitStats, cellsKey, ciliaLead } from '../util/play_stats';
+import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, loadGliaCensusStats, loadGliaSplitStats, loadGliaRecheckStats, cellsKey, ciliaLead } from '../util/play_stats';
 import { gliaCensusHere, GLIA_HOWTO, GLIA_SPLIT_HOWTO, GLIA_CENSUS_TITLE } from '../util/glia_census';
-import { gliaStage } from '../glia_split';
+import { gliaStage, gliaRecheckOn } from '../glia_split';
 import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
 import { rogueHere, ROGUE_HOWTO_LINES, openRogueExample } from '../util/rogue_nuclei';
 import { ROGUE_TITLE } from '../util/fragment_focus';
@@ -45,7 +45,7 @@ const signedIn = computed(() => !!backend.userId);
 /** The Retina hub (test sites, Ames 2026-11-19) adds Lost Fragments and
  *  Glia Quest beside BC Challenge and Cilia Quest. Those two open their Cell
  *  Library tab; Play's next task loop covers the first two only for now. */
-type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'rogue' | 'gliadec' | 'gliasplit' | 'away';
+type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'rogue' | 'gliadec' | 'gliasplit' | 'gliarecheck' | 'away';
 const picked = ref<HubPick>('cells');
 /** Which Cilia Quest its card is set to. */
 const cilia = ref<'quests' | 'quests2'>(QUEST_1_RETIRED ? 'quests2' : 'quests');
@@ -164,7 +164,7 @@ function loadStats() {
   if (onRetina.value && hub.value && questsOk.value) {
     void loadFragmentStats();
     if (rogueOk.value) void loadRogueStats();
-    if (gliaCensusOk.value) { void loadGliaCensusStats(); void loadGliaSplitStats(); }
+    if (gliaCensusOk.value) { void loadGliaCensusStats(); void loadGliaSplitStats(); if (gliaRecheckOn()) void loadGliaRecheckStats(); }
     // The card leads with Cilia Quest 2; with nothing open there it shows Quest 1.
     void loadQuestStats(cilia.value).then(() => {
       if (QUEST_1_RETIRED || ciliaTouched || cilia.value !== 'quests2' || playStats.quests2?.open !== 0) return;
@@ -287,7 +287,7 @@ watch(() => play.choosing, async open => {
   picked.value = k === 'quests' && questsOk.value ? (hub.value ? cilia.value : 'quests')
     : k === 'fragments' && questsOk.value && fragmentFocus.group === 'bk' ? 'bk'
     : k === 'fragments' && questsOk.value && rogueOk.value && fragmentFocus.group === 'rogue' ? 'rogue'
-    : k === 'fragments' && questsOk.value && gliaCensusOk.value && fragmentFocus.group === 'gliadec' ? (gliaStage.n === 2 ? 'gliasplit' : 'gliadec')
+    : k === 'fragments' && questsOk.value && gliaCensusOk.value && fragmentFocus.group === 'gliadec' ? (gliaStage.n === 2 ? 'gliasplit' : gliaStage.n === 3 && gliaRecheckOn() ? 'gliarecheck' : 'gliadec')
     : k && k !== 'cells' && questsOk.value ? k : 'cells';
   how.value = null;
   away.value = null;
@@ -534,6 +534,17 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-where">Stage 1. Is it a glia?</span>
             <PlayStats :s="statOf('gliadec')" has-how :picked="picked === 'gliadec'" :can-play="okFor('gliadec')" @how="toggleHow('gliadec')" @resume="resume('gliadec')" />
             <span class="nge-play-gauge"><span v-if="openNum('gliadec')" class="nge-play-open"><b>{{ openNum('gliadec') }}</b><small>open</small></span><span v-if="doneNum('gliadec')" class="nge-play-open nge-play-done"><b>{{ doneNum('gliadec') }}</b><small>done</small></span><span v-if="pctOf('gliadec') != null" class="nge-play-pct" :style="{ '--p': pctOf('gliadec') }" role="img" :title="ringTip('gliadec')" :aria-label="ringTip('gliadec')"><span>{{ pctOf('gliadec') }}<small>%</small></span></span></span>
+            <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
+          </div>
+          <!-- Its recheck (Ames 2026-12-20: "Add the recheck"), gone once none are left. -->
+          <div v-if="gliaCensusOk && (openNum('gliarecheck') || picked === 'gliarecheck')" role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note nge-play-opt--gliarecheck" style="grid-column: 2; grid-row: 4"
+               :class="{ 'nge-play-opt--on': picked === 'gliarecheck', 'nge-play-opt--off': !questsOk || emptyNow('gliarecheck') }"
+               :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'gliarecheck' ? 'true' : 'false'"
+               @click="pick('gliarecheck')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('gliarecheck')">
+            <span class="nge-play-opt-name nge-play-opt-name--two"><span>Glia Recheck <i class="nge-play-opt-new">New</i></span></span>
+            <span class="nge-play-opt-where">One glia, or fused?</span>
+            <PlayStats :s="statOf('gliarecheck')" :picked="picked === 'gliarecheck'" :can-play="okFor('gliarecheck')" @how="toggleHow('gliarecheck')" @resume="resume('gliarecheck')" />
+            <span class="nge-play-gauge"><span v-if="openNum('gliarecheck')" class="nge-play-open"><b>{{ openNum('gliarecheck') }}</b><small>open</small></span><span v-if="doneNum('gliarecheck')" class="nge-play-open nge-play-done"><b>{{ doneNum('gliarecheck') }}</b><small>done</small></span><span v-if="pctOf('gliarecheck') != null" class="nge-play-pct" :style="{ '--p': pctOf('gliarecheck') }" role="img" :title="ringTip('gliarecheck')" :aria-label="ringTip('gliarecheck')"><span>{{ pctOf('gliarecheck') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <!-- Glia Stage 2 splits fused glia: a completed cell, so under Map neurons (Ames 2026-12-20: "it's not a quest.. that counts toward cell complete"). -->

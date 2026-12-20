@@ -684,3 +684,33 @@ test('B/K pieces past the first 1,000 still lapse after 48 hours (report 787)', 
   const io = { sb, me: ME, isAdmin: false };
   assert.equal((await fragmentsAction('fragments.claim', { fragmentId: last }, io)).claimed, true);  // was refused as held: Next offered it again and again
 });
+
+test('Glia Quest recheck: one or fused, for the glia tagged Yes before that was asked', async () => {
+  const { tables, sb } = fakeDb();
+  const as = id => ({ sb, me: { id, display_name: id }, isAdmin: false });
+  const G2 = '720575940570607135';
+  const sort = (who, fragmentId, a) => fragmentsAction('fragments.sortGlia', { fragmentId, rootId: fragmentId, pt: [1, 2, 3], sort: 'yes', ...a }, as(who));
+  await sort('u1', GLIA1, {}); await sort('u1', G2, { fused: 'one' });
+  tables.ew_lost_fragments.forEach(r => { r.sheet_dirty = false; });
+  const list = who => fragmentsAction('fragments.gliaRecheck', {}, as(who));
+  const say = (who, fragmentId, fused) => fragmentsAction('fragments.gliaFused', { fragmentId, fused }, as(who));
+  assert.deepEqual(await list('u2'), { open: [[GLIA1, GLIA1]], done: 0 });
+  await assert.rejects(say('u2', GLIA1, 'maybe'), /One glia, or fused/);
+  await assert.rejects(say('u2', '720575940500000999', 'one'), /not on the Glia Quest list/);
+  assert.deepEqual(await say('u2', GLIA1, 'several'), { saved: true, already: false, quest: true });
+  const row = tables.ew_lost_fragments.find(r => r.fragment_id === GLIA1);
+  assert.deepEqual([row.user_id, row.glia_fused, row.glia_fused_by, row.sheet_dirty], ['u1', 'several', 'u2', true], 'the Stage 1 row keeps its player, and the sheet is written again');
+  assert.deepEqual(tables.muller_glia_answers.filter(a => a.user_id === 'u2').map(a => a.answer), ['yes'], 'a Quest for the player who rechecked it');
+  assert.deepEqual(await list('u2'), { open: [], done: 1 });
+  // Someone else got there first, or it was said in Stage 1: nothing changes.
+  assert.equal((await say('u3', GLIA1, 'one')).already, true);
+  assert.equal((await say('u3', G2, 'several')).already, true);
+  assert.equal((await say('u3', GLIA1, null)).already, true);
+  assert.equal(row.glia_fused === 'several' && tables.ew_lost_fragments.find(r => r.fragment_id === G2).glia_fused === 'one', true);
+  // The player's own answer can be changed, or taken back.
+  await say('u2', GLIA1, 'one');
+  assert.equal(tables.ew_lost_fragments.find(r => r.fragment_id === GLIA1).glia_fused, 'one');
+  await say('u2', GLIA1, null);
+  assert.deepEqual((await list('u1')).open, [[GLIA1, GLIA1]]);
+  assert.equal(tables.muller_glia_answers.filter(a => a.user_id === 'u2').length, 1, 'never a second Quest for the same glia');
+});

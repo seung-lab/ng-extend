@@ -16,9 +16,17 @@ export const gliaStage2ServerOn = (): boolean => GLIA_STAGE2_SERVER || !!(window
 export const GLIA_STAGE2_PREVIEW_NOTE = 'Preview: "Yes, fused" saves once its server part is live. Pick another answer, or Skip.';
 
 const KEY = 'nge_glia_stage';
-const load = (): 1 | 2 => { try { return sessionStorage.getItem(KEY) === '2' ? 2 : 1; } catch { return 1; } };
-export const gliaStage = reactive({ n: load() as 1 | 2 });
-export function setGliaStage(n: 1 | 2) {
+/** 1 is it a glia, 2 split fused glia, 3 the recheck: one or fused, for the glia
+ *  tagged Yes before that was asked (Ames 2026-12-20: "Add the recheck"). */
+export type GliaStageN = 1 | 2 | 3;
+const load = (): GliaStageN => { try { const v = Number(sessionStorage.getItem(KEY)); return v === 2 || v === 3 ? v : 1; } catch { return 1; } };
+export const gliaStage = reactive({ n: load() as GliaStageN, recheckLeft: null as number | null });
+/** The name of the stage in front, for the top bar and the Cell Library. */
+export const gliaStageTitle = () => gliaStage.n === 2 ? 'Glia Stage 2' : gliaStage.n === 3 ? 'Glia Recheck' : 'Glia Quest';
+/** The server knows the recheck (a headless test answers it itself). */
+export const GLIA_RECHECK_SERVER = true;
+export const gliaRecheckOn = (): boolean => GLIA_RECHECK_SERVER || !!(window as any).__ngeGliaRecheckServer;
+export function setGliaStage(n: GliaStageN) {
   gliaStage.n = n;
   try { sessionStorage.setItem(KEY, String(n)); } catch { /* private window */ }
 }

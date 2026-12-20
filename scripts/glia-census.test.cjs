@@ -161,6 +161,36 @@ const raw = [];
       return page.evaluate(() => { const r = document.querySelector('.nge-orph-slimrow'); return { id: r && r.dataset.id, text: r && r.innerText.replace(/\s+/g, ' '), focus: localStorage.getItem('nge_fragment_focus') }; });
     };
     const onGlia = x => !!x.id && GLIA.some(g => g[2] === x.id) && /Is it a glia/.test(x.text || '') && x.focus === 'gliadec';
+    // The recheck: one or fused, one press each (RECHECK_ONLY=1 runs just this).
+    if (process.env.RECHECK_ONLY) {
+      await context.addInitScript(() => { window.__ngeGliaRecheckServer = true; });
+      const R = GLIA.slice(0, 4).map(g => g[2]);
+      R.forEach((id, i) => db.tables.ew_lost_fragments.push({ id: 900 + i, user_id: 'someone', player_name: 'Someone', fragment_id: id, root_id: id, group_key: 'gliadec', kind: 'glia', glia_fused: null, pt: [1, 2, 3], submitted_at: '2026-12-20T16:30:00Z' }));
+      await boot();
+      await page.locator('.nge-cl-play-here').first().evaluate(el => el.click());
+      await page.waitForSelector('.nge-play-opt--gliarecheck', { timeout: 20000 }); await page.waitForTimeout(2500);
+      const rc = await page.locator('.nge-play-opt--gliarecheck').innerText();
+      check('the recheck has its own Play card under Glia Quest, with its count', /Glia Recheck/.test(rc) && /One glia, or fused\?/.test(rc) && /\b4\s*open/i.test(rc) && await page.evaluate(() => Math.abs(document.querySelector('.nge-play-opt--gliarecheck').getBoundingClientRect().left - document.querySelector('.nge-play-opt--gliadec').getBoundingClientRect().left) < 2), rc);
+      await shot('20-recheck-menu');
+      await page.locator('.nge-play-opt--gliarecheck').evaluate(el => el.click()); await page.waitForTimeout(300);
+      await page.locator('.nge-play-opt--gliarecheck').evaluate(el => el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+      await page.waitForSelector('.nge-grec--slim .nge-grec-one', { timeout: 30000 });
+      const onScreen = () => page.evaluate(() => { const l = window.viewer.layerManager.managedLayers.find(m => m.layer?.displayState?.segmentationGroupState); return [...l.layer.displayState.segmentationGroupState.value.visibleSegments].map(String).join(); });
+      const first = await onScreen(); const of = id => db.tables.ew_lost_fragments.find(r => r.fragment_id === id);
+      check('Play opens one of them, alone on screen, in one thin bar', R.includes(first) && await page.evaluate(() => document.querySelector('.nge-cl-panel').getBoundingClientRect().height <= 70), first);
+      await page.waitForTimeout(9000); await shot('21-recheck-slim');
+      const press = async t => { const was = await onScreen(); await page.locator('.nge-grec-btn', { hasText: t }).click(); for (let i = 0; i < 40 && (await onScreen()) === was; i++) await page.waitForTimeout(250); };
+      await press('Fused'); const second = await onScreen();
+      check('one press on Fused saves it and opens the next', of(first).glia_fused === 'several' && of(first).player_name === 'Someone' && second !== first && R.includes(second), of(first));
+      check('it is a Quest for this player', db.tables.muller_glia_answers.filter(a => a.user_id === ME.id).length === 1);
+      await press('Undo');
+      check('Undo takes it back and shows it again', of(first).glia_fused === null && (await onScreen()) === first, of(first));
+      await press('One'); await press('Skip'); await press('Fused'); await press('One');
+      await page.locator('.nge-grec-btn', { hasText: 'Fused' }).click(); await page.waitForTimeout(2500);
+      check('to the last one', R.every(id => of(id).glia_fused) && /Every glia is rechecked/.test(await page.locator('.nge-grec').innerText()), R.map(id => of(id).glia_fused));
+      check('one Quest each, no more', db.tables.muller_glia_answers.filter(a => a.user_id === ME.id).length === 4);
+      throw 'focus only';
+    }
     // 1. The pick survives a page load, as when Play switches dataset to get to Retina.
     await page.evaluate(() => { localStorage.setItem('nge_fragment_focus', 'gliadec'); sessionStorage.setItem('nge_fragment_focus', 'gliadec'); });
     await boot();

@@ -159,6 +159,14 @@ export function loadGliaCensusStats(): Promise<void> {
   });
 }
 
+/** The Glia Quest recheck: one or fused (Ames 2026-12-20). */
+export function loadGliaRecheckStats(): Promise<void> {
+  return once('gliarecheck', FRESH_MS, async () => {
+    const { secureWrite } = await import('../secure_write');
+    const r = await secureWrite<{ open: [string, string][]; done: number }>('fragments.gliaRecheck');
+    playStats.gliarecheck = { open: r.open.length, done: r.done, total: r.open.length + r.done } as ModeStats;
+  });
+}
 /** Glia Quest Stage 2, fused glia to cut apart. */
 export function loadGliaSplitStats(): Promise<void> {
   return once('gliasplit', FRESH_MS, async () => {
