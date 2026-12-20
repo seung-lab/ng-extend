@@ -8,9 +8,9 @@
  * the forest has grown in.
  *
  * He is drawn on one see-through canvas that ignores the mouse, so he is never
- * in the way and takes no clicks. The team gallops: the picture is drawn in
- * narrow upright slices, each a little higher or lower than the one before, so
- * a wave runs back along the reindeer while the sleigh rides nearly level.
+ * in the way and takes no clicks. The sleigh and team keep their shape and glide
+ * together on a gentle rise and fall (Ames 2026-12-20, of a gallop that bent the
+ * picture: "looks like made of jelly").
  * Gold sparks fall away behind, and Jingle Bells plays (santa_bells.ts).
  *
  * Cost: a look at the clock every 20 seconds in the week before, and nothing
@@ -28,9 +28,7 @@ import { seasonToday } from './season';
 import { santaBells, scheduleBells } from './santa_bells';
 
 const PICTURE = '/holidays/santa/santa.webp';
-const CROSS_MS = 15_000, SLICE = 10;
-/** Where the sleigh ends and the team begins, as a share of the picture. */
-const SLEIGH = 0.2;
+const CROSS_MS = 15_000;
 /** Rudolph's nose, as shares of the picture. */
 const NOSE: [number, number] = [0.958, 0.345];
 
@@ -116,21 +114,13 @@ export async function santaFlies(): Promise<boolean> {
         }
         c.globalCompositeOperation = 'source-over';
         if (u < 1) {
-          const lift = (k: number) => {
-            const team = Math.max(0, Math.min(1, (k - SLEIGH) / 0.12));
-            return Math.sin(s * 2.1) * h * 0.02 + team * Math.sin(s * 8.5 - k * 15) * h * 0.045;
-          };
+          const lift = Math.sin(s * 1.9) * h * 0.035;
           c.save();
-          c.translate(x + w / 2, y + h / 2);
+          c.translate(x + w / 2, y + h / 2 + lift);
           c.rotate(tilt);
           c.translate(-w / 2, -h / 2);
-          const n = Math.ceil(im.width / SLICE);
-          for (let i = 0; i < n; i++) {
-            const sx = i * SLICE, sw = Math.min(SLICE, im.width - sx), k = sx / im.width;
-            // half a pixel of overlap, so no seam shows between slices
-            c.drawImage(im, sx, 0, Math.min(sw + 1, im.width - sx), im.height, k * w, lift(k), Math.min(sw + 1, im.width - sx) / im.width * w, h);
-          }
-          const nx = NOSE[0] * w, ny = NOSE[1] * h + lift(NOSE[0]), R = h * (0.2 + 0.03 * Math.sin(s * 5));
+          c.drawImage(im, 0, 0, w, h);
+          const nx = NOSE[0] * w, ny = NOSE[1] * h, R = h * (0.2 + 0.03 * Math.sin(s * 5));
           const g = c.createRadialGradient(nx, ny, 0, nx, ny, R);
           g.addColorStop(0, 'rgba(255,90,70,0.85)'); g.addColorStop(0.25, 'rgba(255,50,40,0.4)'); g.addColorStop(1, 'rgba(255,30,20,0)');
           c.globalCompositeOperation = 'lighter';
