@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-20T14:01:00Z",
+      "title": "Music in the Holiday Neuron Forest",
+      "digest": "minor",
+      "items": [
+        "Microscopic Frost starts as the forest opens, or on your first tap if your browser waits for one.",
+        "Tap the music note to mute or resume the song."
+      ]
+    },
+    {
       "at": "2026-12-19T15:52:55Z",
       "title": "Lost Fragments and B/K: Next gives you one cell again",
       "items": [
