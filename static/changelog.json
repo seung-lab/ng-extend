@@ -2,7 +2,7 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
-      "at": "2026-12-20T17:44:00Z",
+      "at": "2026-12-20T17:49:00Z",
       "title": "Glia Stage 2: split fused glia",
       "digest": "headline",
       "items": [
@@ -10,6 +10,15 @@
         "Glia Quest answers are now One, Fused or No. Every answer counts as a Quest, No too, and the No answers already sent are counted.",
         "The quest you pick is the quest you get: Glia Quest, Rogue Nuclei and Lost Fragments no longer mix.",
         "The Play menu shows how many cells are done."
+      ]
+    },
+    {
+      "at": "2026-12-20T17:31:00Z",
+      "title": "Play in sets of 10",
+      "items": [
+        "New choice when you play BC Challenge: one cell after another, as before, or a set of 10 claimed at once. Annkri's idea!",
+        "Pick it in the Cell Library under Play BC Challenge, in the Play menu, or with Make it a set of 10 on the bar while you play.",
+        "The bar counts your way through the set, and finishing all 10 gets its own celebration. Sets are 8 cells in MEC."
       ]
     },
     {

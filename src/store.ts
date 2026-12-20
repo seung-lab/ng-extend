@@ -5825,7 +5825,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   /** Trigger badge celebration from notification click — AchievementToast watches this */
   const pendingBadgeCelebration = ref<{ title: string; body: string; imageUrl: string } | null>(null);
   /** kind 'axon': an MEC cell completed as Axon complete (its own wording). */
-  const pendingCellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string; kind?: 'axon' } | null>(null);
+  const pendingCellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string; kind?: 'axon' | 'set'; setCells?: number } | null>(null);
 
   /** Read, or an automatic Pyr Update (sent to everyone by the game, with
    *  no sender) more than 5 days old: those count as read, so the daily

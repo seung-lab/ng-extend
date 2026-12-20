@@ -15,7 +15,7 @@
  * admins can Edit them, and Ames gets a note when someone else does.
  */
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
-import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
+import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, playSets, setPlaySets, setsApply, SET_SIZE, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
 import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, loadGliaCensusStats, loadGliaSplitStats, cellsKey, ciliaLead } from '../util/play_stats';
 import { gliaCensusHere, GLIA_HOWTO, GLIA_SPLIT_HOWTO, GLIA_CENSUS_TITLE } from '../util/glia_census';
 import { gliaStage } from '../glia_split';
@@ -38,7 +38,7 @@ import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tou
 import { startLoader, type Live } from '../find_path_status';
 import { useProofreadingBackendStore, useUserPreferencesStore } from '../store';
 import EditableText from './EditableText.vue';
-import { canonicalDataset, currentDatasetTag, type DatasetEntry } from '../datasets';
+import { canonicalDataset, currentDatasetTag, segLayerName, type DatasetEntry } from '../datasets';
 
 const backend = useProofreadingBackendStore();
 const signedIn = computed(() => !!backend.userId);
@@ -177,6 +177,15 @@ function loadStats() {
   // quest list has a daily read cap, so its tile goes without a number.
   else if (hub.value && questsOk.value) void loadFragmentStats(false);
 }
+// Play in sets (Annkri in chat 2026-12-18): for mapping, a choice between a
+// new cell after every Complete and a set of 10 claimed at once, finished,
+// then the next set. It changes Play at once, also mid game.
+/** The dataset the picked mapping tile plays on, when sets apply to it. */
+const setsDs = computed<DatasetEntry | undefined>(() => {
+  const ds = picked.value === 'cells' ? mapDs.value : picked.value === 'away' && away.value?.mode === 'cells' ? away.value.ds : undefined;
+  return setsApply(ds) ? ds : undefined;
+});
+const setN = computed(() => setsDs.value ? Math.min(SET_SIZE, backend.claimLimitFor(segLayerName(setsDs.value))) : SET_SIZE);
 function resume(k: HubPick) { if (!okFor(k)) return; picked.value = k; void go(); }
 /** What the Play button would start: "BC Challenge" beside the word Play. */
 const nextLabel = ref('');
@@ -569,6 +578,14 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
           </div>
         </div>
 
+        <div v-if="setsDs" class="nge-play-sets">
+          <span class="nge-play-sets-q">New cells</span>
+          <div class="nge-play-sets-pick" role="radiogroup" aria-label="How Play hands you cells">
+            <button type="button" role="radio" :aria-checked="!playSets.on ? 'true' : 'false'" :class="{ on: !playSets.on }" @click="setPlaySets(false)">One after another</button>
+            <button type="button" role="radio" :aria-checked="playSets.on ? 'true' : 'false'" :class="{ on: playSets.on }" @click="setPlaySets(true)">A set of {{ setN }}</button>
+          </div>
+          <span class="nge-play-sets-why">{{ playSets.on ? `Claims ${setN} cells at once. Finish them all, then claim the next set.` : 'Each Complete takes you straight to a new cell.' }}</span>
+        </div>
         <div class="nge-intro-row nge-play-actions">
           <span class="nge-play-note">{{ away ? 'Switches to ' + (away.ds.shortLabel || away.ds.label) + ' and starts ' + away.name + '.' : play.on ? 'The cell you have in hand stays yours when you switch.' : 'Nothing starts until you press Start playing.' }}</span>
           <button v-if="play.on" class="nge-go nge-go--alt" type="button" @click="stopPlay(); play.choosing = false"><span class="nge-go-label">Stop playing</span></button>
@@ -854,6 +871,14 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-what { margin-left: 10px; font: 500 12px 'Inter', sans-serif; letter-spacing: 0.01em; text-transform: none; color: #b8e9dc; }
 .nge-play-dock--big .nge-play-what { font-size: 14px; }
 .nge-play-card .nge-edtext-btn { font-size: 12px; }
+.nge-play-sets { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; }
+.nge-play-sets-q { font: 600 12px 'Orbitron', Inter, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #cfe6ff; }
+.nge-play-sets-pick { display: inline-flex; border: 1px solid rgba(110, 190, 255, 0.4); border-radius: 999px; padding: 2px; background: rgba(8, 20, 40, 0.6); }
+.nge-play-card .nge-play-sets-pick button { all: unset; cursor: pointer; padding: 5px 14px; border-radius: 999px; font: 500 13px Inter, sans-serif; color: #9fc3e6; transition: background 0.2s, color 0.2s; }
+.nge-play-card .nge-play-sets-pick button:hover { color: #e6f4ff; }
+.nge-play-card .nge-play-sets-pick button.on { background: rgba(80, 170, 255, 0.28); color: #fff; box-shadow: 0 0 10px rgba(80, 170, 255, 0.35); }
+.nge-play-card .nge-play-sets-pick button:focus-visible { outline: 1px solid #6ec3ff; }
+.nge-play-sets-why { flex: 1 0 100%; font-size: 13px; color: #8fb0cc; }
 .nge-play-actions { margin-top: 18px; flex-wrap: wrap; row-gap: 10px; }
 /* The note on its own line, the two keys together below it on the right (Ames 2026-11-10: they were split across two lines). */
 .nge-play-note { flex: 1 0 100%; font-size: 14px; color: #8fb0cc; }
