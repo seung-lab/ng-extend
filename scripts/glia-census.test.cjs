@@ -15,6 +15,7 @@ const path = require('path'), fs = require('fs'), http = require('http'), os = r
 const { chromium } = require('C:/Users/amyle/hidden-worlds/node_modules/playwright');
 const lf = require('../functions/lost-fragments.js');
 const { fakeDb } = require('../functions/lost-fragments.fakedb.js');
+const { gliaAction, memDb, makeSomaRoots } = require('../functions/muller-glia.js');
 const GLIA = require('../functions/glia-dec.json');   // [rank, sheet row, segment ID]
 const CHROME = 'C:/Users/amyle/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe';
 const OUT = process.argv[2] || path.join(os.tmpdir(), 'glia-census');
@@ -38,6 +39,12 @@ const ME = { id: 'u-test', display_name: 'Test Player' };
 const calls = [];
 const blocked = { edits: [], other: [] };
 const cavePoints = [];
+// Stage 2: one of the lab's real fused pairs, and that kind of segment as a player called it in Stage 1.
+const LAB = { id: '720575940548399816', a: '40856,35011,2024', b: '39650,34032,421' };
+const gdb = memDb({ cells: [{ sheet_index: 'F560', stage: 2, pair_segment: LAB.id, soma_coords: LAB.a }, { sheet_index: 'E758', stage: 2, pair_segment: LAB.id, soma_coords: LAB.b }] });
+const realRoots = makeSomaRoots({ caveToken: TOKEN });
+let fakeRoots = null;
+const gme = { id: '00000000-0000-4000-8000-000000000001' };
 /** Every call to the game's server, as sent (without its token). */
 const raw = [];
 
@@ -45,7 +52,7 @@ const raw = [];
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const BASE = `http://localhost:${server.address().port}/`;
   const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
-  check('served build is this branch (bundle has Glia Quest)', fs.readFileSync(path.join(DIST, 'main.bundle.js'), 'utf8').includes('This is Stage 1: is it a glia') && html.length > 0);
+  check('served build is this branch (bundle has Glia Quest)', fs.readFileSync(path.join(DIST, 'main.bundle.js'), 'utf8').includes('Cut them apart, then press Check') && html.length > 0);
   const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ viewport: { width: 1500, height: 950 } });
   await context.addInitScript((tok) => {
@@ -97,6 +104,12 @@ const raw = [];
       try { const data = await lf.fragmentsAction(action, args.args || args, { sb: db.sb, me: ME, isAdmin: false, caveToken: null }); return r.fulfill(json({ ok: true, data })); }
       catch (e) { return r.fulfill(json({ error: e.message }, e.status || 500)); }
     }
+    if (input.action && /^glia\./.test(input.action)) {
+      const { action, token, ...args } = input;
+      calls.push({ action, args });
+      try { return r.fulfill(json({ ok: true, data: await gliaAction(action, args, { db: gdb, me: gme, isAdmin: true, somaRoots: (p, since) => fakeRoots ? fakeRoots(p, since) : realRoots(p, since) }) })); }
+      catch (e) { return r.fulfill(json({ error: e.message }, e.status || 500)); }
+    }
     const method = String(input.method || 'GET').toUpperCase(), single = /pgrst\.object/.test(String(input.accept || ''));
     if (method !== 'GET' && input.table) calls.push({ action: 'gateway ' + method + ' ' + input.table, args: input.body });
     const rows = input.table === 'users' && method === 'GET' ? [{ id: 'test-user', display_name: 'Test Player', username: 'testplayer', middleauth_email: 't@example.org' }] : [];
@@ -129,7 +142,7 @@ const raw = [];
     const how = await page.locator('[class*="nge-qi"]').first().innerText().catch(() => '');
     check('first visit opens the Glia Quest how to', /How to do a Glia Quest/i.test(how) && /yes or no/i.test(how), how.slice(0, 300));
     check('the how to has no dashes', !/[–—]| - /.test(how), how);
-    check('the how to leads with Stage 1, yes or no, do not proofread yet; Stage 2 is proofreading', /This is Stage 1: is it a glia, yes or no\?/.test(how) && /Do not proofread yet/.test(how) && /Stage 2, proofreading/.test(how), how.slice(0, 400));
+    check('the how to leads with Stage 1; fused glia are cut apart in Stage 2', /This is Stage 1: is it a glia, yes or no\?/.test(how) && /No cutting or proofreading here/.test(how) && /Stage 2, where players cut them apart/.test(how), how.slice(0, 400));
     const side = await page.evaluate(() => { const i = document.querySelector('.nge-qi-img').getBoundingClientRect(), t = document.querySelector('.nge-qi-text').getBoundingClientRect(); return { w: document.querySelector('.nge-qi-img').naturalWidth, imgRight: i.right, textLeft: t.left }; });
     check('the glia picture loads, left of the words', side.w === 440 && side.imgRight <= side.textLeft, side);
     await shot('01-howto');
@@ -152,15 +165,15 @@ const raw = [];
     for (let i = 0; i < 60 && !root; i++) { await page.waitForTimeout(1000); root = await page.evaluate(() => (document.querySelector('.nge-orph-task-id') || {}).textContent || ''); if (!/^\d{17,}$/.test(root.trim())) root = ''; }
     check('the segment on screen is the real one', root.trim() === FIRST.id, root);
     await page.waitForTimeout(8000);
-    await page.evaluate(() => { window.__ngeGliaCensusServer = true; });
+    await page.evaluate(() => { window.__ngeGliaCensusServer = true; window.__ngeGliaStage2Server = true; });
     const task = page.locator('.nge-orph-task');
     check('no proofreading checklist and no Glia switch', !(await task.locator('.nge-orph-check:not(.nge-orph-census)').count()) && !(await task.locator('.nge-orph-gliaswitch').count()));
-    check('the box asks one question, yes or no, and says not to proofread yet', (await task.locator('.nge-orph-censusyn button').allInnerTexts()).join('|') === 'Yes, glia|No' && /Is it a glia\?/.test(await task.innerText()) && /Do not proofread yet\. Proofreading is Stage 2\./.test(await task.innerText()));
+    check('the box asks one question, yes or no, and says not to proofread yet', (await task.locator('.nge-orph-censusyn button').allInnerTexts()).join('|') === 'Yes, one|Yes, fused|No' && /Is it a glia\?/.test(await task.innerText()) && /Do not cut or proofread yet\. Fused glia are cut apart in Stage 2\./.test(await task.innerText()));
     check('Submit waits for an answer', await task.locator('.nge-orph-submit').isDisabled());
     await task.locator('.nge-orph-census .nge-orph-info').click();
     const info = await task.locator('.nge-orph-censusinfo').innerText();
     check('the (i) says what a glia looks like, with the two examples', /column/.test(info) && /See a glia/.test(info) && /fused together/.test(info), info);
-    await task.locator('.nge-orph-censusyn button', { hasText: 'Yes, glia' }).click();
+    await task.locator('.nge-orph-censusyn button', { hasText: 'Yes, one' }).click();
     check('Yes alone is enough to submit', !(await task.locator('.nge-orph-submit').isDisabled()));
     const trunkCount = () => task.locator('.nge-orph-trunk').count();
     const addAt = async p => {
@@ -222,7 +235,7 @@ const raw = [];
     await task.locator('.nge-orph-submit').click();
     for (let i = 0; i < 30 && db.tables.ew_lost_fragments.length < 2; i++) await page.waitForTimeout(300);
     const ng = db.tables.ew_lost_fragments.find(r => r.fragment_id === SECOND.id);
-    check('not a glia is saved with its type and no Quest', ng && ng.kind === 'not_glia' && ng.glia_type === 'Bipolar' && db.tables.muller_glia_answers.length === 1, ng);
+    check('not a glia is saved with its type, and is a Quest too', ng && ng.kind === 'not_glia' && ng.glia_type === 'Bipolar' && db.tables.muller_glia_answers.length === 2 && db.tables.muller_glia_answers[1].answer === 'no', ng);
 
     // What the sheet job writes to "Pyr Glia Dec 2026".
     const sheetCalls = [];
@@ -284,12 +297,12 @@ const raw = [];
     });
     const thin = b => b.panel[1] <= 70 && b.overflow <= 0 && Math.max(...b.kids.map(k => k[3])) - Math.min(...b.kids.map(k => k[3])) <= 3 && b.kids.every((k, i) => !i || k[1] >= b.kids[i - 1][2]);
     let bb = await barBox();
-    check('slim is one thin bar with the question in it, nothing under it', thin(bb) && !(await page.locator('.nge-orph--slim .nge-orph-task').count()) && /Is it a glia\?/.test(await page.locator('.nge-orph-slimrow').innerText()) && /Do not proofread yet/.test(await page.locator('.nge-orph-slimrow').innerText()), bb);
+    check('slim is one thin bar with the question in it, nothing under it', thin(bb) && !(await page.locator('.nge-orph--slim .nge-orph-task').count()) && /Is it a glia\?/.test(await page.locator('.nge-orph-slimrow').innerText()) && /No cutting yet/.test(await page.locator('.nge-orph-slimrow').innerText()), bb);
     console.log('bar ' + JSON.stringify(bb));
     await dismiss();
     await shot('07-slim-before');
     check('Submit waits for an answer in the bar', await page.locator('.nge-orph-slimrow .nge-orph-complete').isDisabled());
-    await page.locator('.nge-orph--slim .nge-orph-censusyn button', { hasText: 'Yes, glia' }).click();
+    await page.locator('.nge-orph--slim .nge-orph-censusyn button', { hasText: 'Fused' }).click();
     await page.waitForTimeout(400);
     bb = await barBox();
     check('answering does not grow the bar', thin(bb), bb);
@@ -306,7 +319,7 @@ const raw = [];
     await page.locator('.nge-orph-complete').evaluate(el => el.click());
     for (let i = 0; i < 60 && (await slimId()) !== GLIA[3][2]; i++) await page.waitForTimeout(500);
     const t3 = db.tables.ew_lost_fragments.find(r => r.fragment_id === GLIA[2][2]);
-    check('Yes in the bar is saved as glia', t3 && t3.kind === 'glia' && t3.glia_fused === null && !(t3.glia_trunks || []).length, t3);
+    check('Yes, fused in the bar is one press, saved as several glia', t3 && t3.kind === 'glia' && t3.glia_fused === 'several' && !(t3.glia_trunks || []).length, t3);
     check('and the next segment opens by itself', (await slimId()) === GLIA[3][2], await slimId());
     // "Take the tutorial" in the how to opens Nseraf's glia tutorial.
     bb = await barBox();
@@ -320,6 +333,59 @@ const raw = [];
     await page.evaluate(() => { const x = document.createElement('style'); x.textContent = '.introductionStep { display: block !important; }'; document.head.appendChild(x); });
     await page.waitForTimeout(2500);
     await shot('09-tutorial');
+
+    // ── Stage 2: split fused glia ──
+    await page.evaluate(() => { for (const s of document.querySelectorAll('style')) if (/introductionStep \{ display: block/.test(s.textContent)) s.remove(); });
+    const f3 = db.tables.ew_lost_fragments.find(r => r.fragment_id === GLIA[2][2]);
+    gdb._state.fused.push({ ...f3, updated_at: f3.updated_at || f3.submitted_at });
+    await page.evaluate(() => { const b = document.querySelector('.nge-cl-slim-expand'); if (b) b.click(); });
+    await page.waitForTimeout(1500);
+    await page.locator('.nge-gstages button', { hasText: 'Split fused glia' }).evaluate(el => el.click());
+    await page.waitForSelector('.nge-gsplit-check', { timeout: 60000 });
+    const vis = () => page.evaluate(() => { const l = window.viewer.layerManager.managedLayers.find(m => m.layer?.displayState?.segmentationGroupState); return [...l.layer.displayState.segmentationGroupState.value.visibleSegments].map(String); });
+    const posNow = () => page.evaluate(() => Array.from(window.viewer.navigationState.position.value).map(Math.round).join(','));
+    const say = () => page.locator('.nge-gsplit').innerText();
+    check('Stage 2 lists both: the lab\'s pair, and the segment called fused in Stage 1', /\b2 to split/.test(await say()), await say());
+    check('it opens the Stage 1 segment first, alone on screen, with nothing marked', JSON.stringify(await vis()) === JSON.stringify([GLIA[2][2]]) && await page.locator('.nge-gsplit-check').isDisabled() && (await page.locator('.nge-gsplit-btn', { hasText: 'It is one glia' }).count()) === 1, await vis());
+    check('opening it holds it for this player', gdb._state.holds.length === 1 && gdb._state.holds[0].pair_segment === GLIA[2][2]);
+    await page.waitForTimeout(9000);
+    const markAt = async () => { const n = await page.locator('.nge-gsplit-mark').count(); await page.locator('.nge-gsplit-btn', { hasText: 'Mark a glia' }).click(); for (let i = 0; i < 40; i++) { await page.waitForTimeout(300); if ((await page.locator('.nge-gsplit-mark').count()) !== n || (await page.locator('.nge-gsplit-msg--bad').count())) break; } return (await page.locator('.nge-gsplit-mark').count()) > n; };
+    check('a point in the first glia is taken (real segmentation)', await markAt(), await say());
+    const base = (await posNow()).split(',').map(Number); let got = false;
+    for (const off of [[8, 0, 0], [-8, 0, 0], [0, 8, 0], [0, -8, 0], [16, 0, 0], [-16, 0, 0], [0, 16, 0], [0, -16, 0], [0, 0, 2], [0, 0, -2]]) {
+      if (got) break;
+      await page.evaluate(q => { window.viewer.navigationState.position.value = Float32Array.from(q); }, base.map((n, i) => n + off[i] + 0.5));
+      await page.waitForTimeout(500); got = await markAt();
+    }
+    check('and one in a second place; Check opens', got && !(await page.locator('.nge-gsplit-check').isDisabled()), await say());
+    await shot('10-stage2');
+    await page.locator('.nge-gsplit-check').click();
+    await page.waitForFunction(() => /still joined|not part|Could not/.test(document.querySelector('.nge-gsplit').innerText), null, { timeout: 40000 }).catch(() => {});
+    check('Check reads the real cell at both points: still one, so not split', /still joined/.test(await say()) && !gdb._state.splits.length, await say());
+    const doneBefore = raw.filter(x => x.includes('mark_complete')).length;
+    let seen = 0; fakeRoots = async (p, since) => p.includes(LAB.a) ? realRoots(p, since) : p.map((_, i) => since ? GLIA[2][2] : String(720575940500000000n + BigInt(++seen)));
+    await page.locator('.nge-gsplit-check').click();
+    await page.waitForFunction(() => /That counts as a completed cell/.test(document.querySelector('.nge-gsplit').innerText), null, { timeout: 40000 }).catch(() => {});
+    fakeRoots = null;
+    check('once they are apart it counts, and the next one opens', gdb._state.splits.length === 1 && gdb._state.splits[0].outcome === 'split' && /Split! That counts as a completed cell/.test(await say()), await say());
+    check('one completed cell is logged', raw.filter(x => x.includes('mark_complete')).length - doneBefore >= 1);
+    await page.waitForFunction(id => { const l = window.viewer.layerManager.managedLayers.find(m => m.layer?.displayState?.segmentationGroupState); return [...l.layer.displayState.segmentationGroupState.value.visibleSegments].map(String).includes(id); }, LAB.id, { timeout: 40000 }).catch(() => {});
+    check('the lab\'s pair has a button per glia, Check ready, and no It is one glia', (await page.locator('.nge-gsplit-glia').allInnerTexts()).join('|') === 'Glia A|Glia B' && !(await page.locator('.nge-gsplit-check').isDisabled()) && !(await page.locator('.nge-gsplit-btn', { hasText: 'It is one glia' }).count()), await say());
+    await page.locator('.nge-gsplit-glia', { hasText: 'Glia B' }).click();
+    check('Glia B goes to its soma', (await posNow()) === LAB.b, await posNow());
+    await dismiss(); await page.waitForTimeout(9000); await shot('11-stage2-lab');
+    await page.locator('.nge-gsplit-q').click(); await page.waitForTimeout(6000);
+    check('the how to is on screen, not faded out', await page.evaluate(() => { let o = 1; for (let e = document.querySelector('.nge-qi-text'); e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o > 0.95; }));
+    const how2 = await page.locator('.nge-qi').first().innerText().catch(() => '');
+    check('the how to says cuts are real, and has no dashes', /real edits/.test(how2) && /Find Path/.test(how2) && !/[–—]| - /.test(how2), how2.slice(0, 300));
+    await shot('12-stage2-howto');
+    await page.locator('button', { hasText: /^Close$/ }).first().evaluate(el => el.click()).catch(() => {});
+    await page.locator('.nge-cl-caret').first().evaluate(el => el.click()).catch(() => {});
+    await page.waitForTimeout(2500);
+    check('Stage 2 has a slim bar', (await page.locator('.nge-gsplit--slim').count()) === 1);
+    const h = await page.evaluate(() => { const p = document.querySelector('.nge-cl-panel'); return Math.round(p.getBoundingClientRect().height); });
+    check('and it is thin', h <= 110, h);
+    await page.waitForTimeout(4000); await shot('13-stage2-slim');
   } catch (e) {
     check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
     await shot('zz-error').catch(() => {});

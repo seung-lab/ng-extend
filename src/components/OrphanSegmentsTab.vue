@@ -50,6 +50,8 @@ import { noteFragmentGroup } from '../util/my_fragments';
 import { fragmentFocus, setFragmentFocus, BK_TITLE, ROGUE_TITLE, GLIA_CENSUS_TAB_TITLE } from '../util/fragment_focus';
 import { GLIA_CENSUS_ROWS, GLIA_SORTS, GLIA_HOWTO, gliaCensusServerOn, GLIA_CENSUS_PREVIEW_NOTE, type GliaSort } from '../util/glia_census';
 import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
+import GliaStages from './GliaStages.vue';
+import { gliaStage2ServerOn, GLIA_STAGE2_PREVIEW_NOTE } from '../glia_split';
 import { ROGUE_ROWS, ROGUE_TYPES, ROGUE_HOWTO_LINES, rogueTypeLabel, openRogueExample, rogueServerOn, ROGUE_PREVIEW_NOTE } from '../util/rogue_nuclei';
 import { rebindToolSoon } from '../util/keep_tool_across_views';
 
@@ -1350,11 +1352,12 @@ async function submitCensus() {
   const row = active.value;
   if (!row || censusMissing.value.length || sending.value) return;
   if (!gliaCensusServerOn()) { sendError.value = GLIA_CENSUS_PREVIEW_NOTE; return; }
+  if (census.sort === 'several' && !gliaStage2ServerOn()) { sendError.value = GLIA_STAGE2_PREVIEW_NOTE; return; }
   sending.value = true; sendError.value = ''; lastSent.value = '';
-  const glia = census.sort === 'yes';
+  const glia = census.sort !== 'no';
   try {
     const res = await secureWrite<{ saved: boolean; first: boolean; quest: boolean }>('fragments.sortGlia', {
-      fragmentId: row.id, rootId: shownRoot.value || row.id, sort: census.sort,
+      fragmentId: row.id, rootId: shownRoot.value || row.id, sort: glia ? 'yes' : 'no', fused: glia ? census.sort : undefined,
       trunks: glia ? census.trunks : [], pt: row.pt, labUm3: row.um3, note: form.note.trim(),
       type: glia ? undefined : census.type || undefined, typeOther: !glia && census.type === 'Unknown' ? census.typeOther.trim() || undefined : undefined,
     });
@@ -1370,7 +1373,8 @@ async function submitCensus() {
     dropHeld(row.id);
     freshNext = true;
     if (res && res.quest && res.first) document.dispatchEvent(new CustomEvent('nge:quest-confetti', { detail: {} }));
-    lastSent.value = glia ? (res && res.quest ? 'Tagged as glia. It counts as a Quest, and goes on to Stage 2, proofreading.' : 'Sent to the lab.') : 'Sent to the lab. Thank you!';
+    const fusedNow = census.sort === 'several' || (glia && census.trunks.length > 1);
+    lastSent.value = !(res && res.quest) ? 'Sent to the lab. Thank you!' : fusedNow ? 'Tagged as fused glia. It counts as a Quest, and goes on to Stage 2.' : glia ? 'Tagged as glia. It counts as a Quest.' : 'Not a glia. It counts as a Quest.';
   } catch (e: any) {
     sendError.value = String((e && e.message) || 'Could not send it. Try again in a moment.');
     return;
@@ -1798,6 +1802,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <!-- Glia Quest counts its own list (Ames 2026-12-18). -->
       <div v-else-if="gliaOnly" class="nge-orph-countdown">Together we have sorted <b>{{ fmt(gliaDone) }}</b> of {{ fmt(GLIA_CENSUS_ROWS.length) }}. <b class="nge-orph-countdown-num">{{ fmt(gliaLeft) }}</b> to go!</div>
       <div v-else-if="!bkOnly && fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
+      <GliaStages v-if="gliaOnly" />
       <div v-if="rogueOnly && !rogueServerOn()" class="nge-orph-mock">{{ ROGUE_PREVIEW_NOTE }}</div>
       <div v-else-if="gliaOnly && !gliaCensusServerOn()" class="nge-orph-mock">{{ GLIA_CENSUS_PREVIEW_NOTE }}</div>
       <div v-else-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
@@ -1836,7 +1841,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <div class="nge-orph-slimtop"><span class="nge-orph-slimlabel">{{ focusTitle }}</span></div>
         <!-- No Easy, Medium or Hard on the bar (Ames 2026-12-01): they are for picking a group. -->
         <div v-if="group === 'stashed'" class="nge-orph-slimmeta" :style="{ color: cur.color }">{{ cur.label }}</div>
-        <div v-if="active.gliaCensus" class="nge-orph-slimmeta nge-orph-slimstage" title="Proofreading is Stage 2">Stage 1. Do not proofread yet</div>
+        <div v-if="active.gliaCensus" class="nge-orph-slimmeta nge-orph-slimstage" title="Fused glia are cut apart in Stage 2">Stage 1. No cutting yet</div>
       </div>
       <!-- Glia Quest's one question is in the bar itself, nothing under it (Ames
            2026-12-18: "Slim is supposed to be like a very slim bar"). Trunks,
@@ -1844,8 +1849,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <template v-if="active.gliaCensus">
         <b class="nge-orph-slimq">Is it a glia?</b>
         <span class="nge-orph-censusyn" role="radiogroup" aria-label="Is it a glia?">
-          <button v-for="o in GLIA_SORTS" :key="o.key" type="button" role="radio" :aria-checked="census.sort === o.key ? 'true' : 'false'" :class="{ on: census.sort === o.key }" :disabled="form.saved"
-                  @click="census.sort = o.key; census.msg = ''">{{ o.label }}</button>
+          <button v-for="o in GLIA_SORTS" :key="o.key" type="button" role="radio" :aria-checked="census.sort === o.key ? 'true' : 'false'" :class="{ on: census.sort === o.key }" :title="o.tip" :disabled="form.saved"
+                  @click="census.sort = o.key; census.msg = ''">{{ o.short }}</button>
         </span>
         <button class="nge-orph-help-btn" :class="{ on: helpOpen }" title="How to do a Glia Quest" aria-label="How to do a Glia Quest" @click="helpOpen = !helpOpen">?</button>
       </template>
@@ -1961,21 +1966,21 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <div class="nge-orph-censusq">
           <b>Is it a glia?</b>
           <span class="nge-orph-censusyn" role="radiogroup" aria-label="Is it a glia?">
-            <button v-for="o in GLIA_SORTS" :key="o.key" type="button" role="radio" :aria-checked="census.sort === o.key ? 'true' : 'false'" :class="{ on: census.sort === o.key }"
+            <button v-for="o in GLIA_SORTS" :key="o.key" type="button" role="radio" :aria-checked="census.sort === o.key ? 'true' : 'false'" :class="{ on: census.sort === o.key }" :title="o.tip"
                     @click="census.sort = o.key; census.msg = ''">{{ o.label }}</button>
           </span>
           <button class="nge-orph-help-btn nge-orph-info" :class="{ on: census.info }" :aria-expanded="census.info ? 'true' : 'false'" title="What a glia looks like" @click="census.info = !census.info">i</button>
         </div>
-        <div class="nge-orph-censusno">Do not proofread yet. Proofreading is Stage 2.</div>
+        <div class="nge-orph-censusno">Do not cut or proofread yet. Fused glia are cut apart in Stage 2.</div>
         <div v-if="census.info" class="nge-orph-censusinfo">
-          A glia is one tall column, covered in little barb-like projections. Several glia fused together still count as Yes.
+          A glia is one tall column, covered in little barb-like projections. Two or more columns stuck together are fused glia.
           <div class="nge-orph-rlinks">
             <button class="nge-orph-link" @click="showGliaExample('one')" title="Opens a Müller glia in a new tab">See a glia</button>
             <button class="nge-orph-link" @click="showGliaExample('fused')" title="Opens Müller glia fused together, in a new tab">See glia fused together</button>
           </div>
         </div>
         <!-- Optional: a point in each glia's trunk. -->
-        <div v-if="census.sort === 'yes'" class="nge-orph-censusmore">
+        <div v-if="census.sort === 'one' || census.sort === 'several'" class="nge-orph-censusmore">
           <div class="nge-orph-censusrow">
             <span class="nge-orph-censuslbl">Trunks <i>optional</i></span>
             <button class="nge-orph-btn nge-orph-addtrunk" :disabled="form.checking" @click="addTrunk"

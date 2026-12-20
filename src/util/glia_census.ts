@@ -45,19 +45,22 @@ writeGuards.push((action, args) => {
 /** Stage 1 is one question, is it a glia (Ames 2026-12-18: "we are looking for
  *  just saying, is it Glia, yes or no? Do not proofread yet"). The trunks and
  *  the cell type are extra, for those who can tell. */
-export type GliaSort = '' | 'yes' | 'no';
-export const GLIA_SORTS: { key: Exclude<GliaSort, ''>; label: string }[] = [
-  { key: 'yes', label: 'Yes, glia' },
-  { key: 'no', label: 'No' },
+export type GliaSort = '' | 'one' | 'several' | 'no';
+/** One press each (Ames 2026-12-20: "Split fused glia"): the fused ones go on to Stage 2. */
+export const GLIA_SORTS: { key: Exclude<GliaSort, ''>; label: string; short: string; tip: string }[] = [
+  { key: 'one', label: 'Yes, one', short: 'One', tip: 'One glia. Not sure how many? Pick this.' },
+  { key: 'several', label: 'Yes, fused', short: 'Fused', tip: 'Two or more glia stuck together. They go on to Stage 2, to be cut apart.' },
+  { key: 'no', label: 'No', short: 'No', tip: 'Not a glia' },
 ];
 
 /** The how to's first lines (Ames 2026-12-18: "is it Glia, yes or no? Do not
- *  proofread yet. This is Glia quest stage 1", "Stage 2 is proofreading"). */
-export const GLIA_CENSUS_HOWTO_LEAD = '<b>This is Stage 1: is it a glia, yes or no?</b> Do not proofread yet. The ones you tag as glia go on to Stage 2, proofreading.';
+ *  proofread yet. This is Glia quest stage 1", "Stage 2 is proofreading"; since 2026-12-20
+ *  "Split fused glia"). */
+export const GLIA_CENSUS_HOWTO_LEAD = '<b>This is Stage 1: is it a glia, yes or no?</b> No cutting or proofreading here. Fused glia go on to Stage 2, where players cut them apart.';
 /** The how to (admins edit it in the game, howto.glia_census). */
 export const GLIA_CENSUS_HOWTO_LINES = [
   '<b>Look at it in 3D.</b> A glia is one tall column, covered in little barb-like projections. <a href="#" data-nge-action="see-glia">See a glia</a>.',
-  '<b>Yes or No?</b> Several glia fused together still count as Yes. <a href="#" data-nge-action="see-glia-fused">See glia fused together</a>.',
+  '<b>One, or fused?</b> Count the columns. Two or more stuck together are fused. <a href="#" data-nge-action="see-glia-fused">See glia fused together</a>.',
   '<b>Press Submit.</b> The next one opens.',
   '<b>Want to add more?</b> Mark each glia\'s trunk, or say what kind of cell it is if it is not a glia. Both are optional.',
   '<b>New to glia?</b> <a href="#" data-nge-action="glia-tutorial">Take the tutorial</a>.',

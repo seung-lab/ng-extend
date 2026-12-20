@@ -55,6 +55,8 @@ import AnnotationQuestsTab from './AnnotationQuestsTab.vue';
 import RetinaCastTab from './RetinaCastTab.vue';
 // Orphan segments MOCKUP (Ames 2026-11-19): Retina, test sites only.
 import OrphanSegmentsTab from './OrphanSegmentsTab.vue';
+import GliaSplitStage from './GliaSplitStage.vue';
+import { gliaStage, setGliaStage } from '../glia_split';
 import { ON_TEST_SITE } from '../hunt';
 import { orphanName } from '../data/orphan-segments';
 import { fragmentsToDo } from '../util/fragment_milestones';
@@ -3657,7 +3659,7 @@ function playIfAsked() {
   if (!k) return;
   // Lost Fragments plays in its own tab, full size, not the slim row.
   // Play shows the slim bar, as for cells and quests (Ames 2026-11-13).
-  if (k === 'fragments') { setSlimMode(true); filter.value = 'orphans'; slimOrphan.value = true; fragmentPlay.value++; void nextTick(clampPanelPos); return; }
+  if (k === 'fragments') { setGliaStage(1); setSlimMode(true); filter.value = 'orphans'; slimOrphan.value = true; fragmentPlay.value++; void nextTick(clampPanelPos); return; }
   playOpening.value = true;
   if (playOpeningTimer) clearTimeout(playOpeningTimer);
   playOpeningTimer = setTimeout(playOpened, 20000);
@@ -4176,7 +4178,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
               </button>
               <!-- Glia Quest (Ames 2026-12-18): the lab's December glia, sorted, a point in each trunk. -->
               <button v-if="gliaCensusTabHere" :class="{ active: filter === 'orphans' && fragmentFocus.group === 'gliadec', 'nge-cl-orphans-tab': true, 'nge-cl-bk-tab': true, 'nge-cl-gliadec-tab': true }" @click="openFragmentsTab('gliadec')"
-                      title="Glia Quest, Stage 1: is it a glia, yes or no?">
+                      title="Glia Quest: is it a glia, then cut the fused ones apart">
                 {{ GLIA_CENSUS_TAB_TITLE }} <b v-if="fragmentFocus.gliaOpen" title="Still to do">{{ fragmentFocus.gliaOpen.toLocaleString('en-US') }}</b>
               </button>
               <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->
@@ -4696,7 +4698,9 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
 
         <!-- ═══ ORPHAN SEGMENTS (mockup, test sites only) ═══ -->
         <div v-else-if="filter === 'orphans' && orphansHere" class="nge-cl-list">
-          <orphan-segments-tab :play-tick="fragmentPlay" :slim="slimOrphan" />
+          <!-- Glia Quest Stage 2 (Ames 2026-12-20: "Split fused glia") takes the tab's place. -->
+          <glia-split-stage v-if="fragmentFocus.group === 'gliadec' && gliaStage.n === 2" :slim="slimOrphan" />
+          <orphan-segments-tab v-else :play-tick="fragmentPlay" :slim="slimOrphan" />
           <button v-if="slimOrphan" class="nge-cl-slim-expand" title="Full view" aria-label="Full view" @click="expandAndStay">
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
