@@ -171,6 +171,8 @@ const raw = [];
       await page.waitForSelector('.nge-play-opt--gliarecheck', { timeout: 20000 }); await page.waitForTimeout(2500);
       const rc = await page.locator('.nge-play-opt--gliarecheck').innerText();
       check('the recheck has its own Play card under Glia Quest, with its count', /Glia Recheck/.test(rc) && /One glia, or fused\?/.test(rc) && /\b4\s*open/i.test(rc) && await page.evaluate(() => Math.abs(document.querySelector('.nge-play-opt--gliarecheck').getBoundingClientRect().left - document.querySelector('.nge-play-opt--gliadec').getBoundingClientRect().left) < 2), rc);
+      const reach = await page.evaluate(() => { const sc = document.querySelector('.nge-play-screen'), c = document.querySelector('.nge-play-card'); sc.scrollTop = 0; const top = c.getBoundingClientRect().top; sc.scrollTop = 1e5; return { top, bottom: c.getBoundingClientRect().bottom, h: innerHeight }; });
+      check('the whole menu can be reached, Start playing too', reach.top >= 0 && reach.bottom <= reach.h, reach);
       await shot('20-recheck-menu');
       await page.locator('.nge-play-opt--gliarecheck').evaluate(el => el.click()); await page.waitForTimeout(300);
       await page.locator('.nge-play-opt--gliarecheck').evaluate(el => el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));

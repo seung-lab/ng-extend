@@ -739,7 +739,9 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 }
 /* only a very short window gets a scroll, and then the page does it */
 /* auto margins keep it centered when it fits and let it start at the top when it doesn't */
-@media (max-height: 860px) { .nge-play-screen { align-items: flex-start; overflow-y: auto; } .nge-play-card { margin: auto 0; } }
+/* at any height: the card grew past the old 860px limit and Start playing was cut off (2026-12-20) */
+.nge-play-screen { align-items: flex-start; overflow-y: auto; }
+.nge-play-card { margin: auto 0; }
 .nge-play-card .nge-intro-x { margin-left: auto; }
 .nge-play-sub { font-size: 17px; color: #d6e8fb; }
 .nge-play-card > .nge-edtext { margin-bottom: 14px; }
