@@ -10,11 +10,12 @@
  * plays; closing it marks it read. It stays in the bell like any other.
  * Without edit access on Retina it says so and points to the access form.
  */
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
+import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { takeTurn } from '../util/popup_queue';
 import { useProofreadingBackendStore } from '../store';
 import { startPlay, startMode, canQuest, settleAccess } from '../util/play';
 import { flyNurroAcross } from '../util/nurro_fly';
+import { runPanelTrace } from '../util/holo_trace';
 import { RACE_ENDS } from '../data/race-the-lab';
 import ConfettiCelebration from 'components/ConfettiCelebration.vue';
 
@@ -146,7 +147,18 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && current.value) { e.
 watch(current, c => {
   if (c) window.addEventListener('keydown', onKey, true); else window.removeEventListener('keydown', onKey, true);
   if (c && ciliaQuest.value) celebrate(); else stopBursts();
+  if (c && glia.value) void traceGlia(c);
 });
+/** Glia Stage 2's picture gets the scifi-ui particle trace (Ames 2026-12-20: "make sure there is a
+ *  particle trace on the popup"): once the picture has loaded and finished arriving, an arc of light
+ *  runs its edge once and breaks into particles (holo_trace.ts). */
+async function traceGlia(c: any) {
+  await nextTick();
+  const img = pictureEl.value?.querySelector('img');
+  if (img && !img.complete) await new Promise(r => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); });
+  await new Promise(r => setTimeout(r, 650));
+  if (current.value === c && pictureEl.value) runPanelTrace(pictureEl.value, 14);
+}
 </script>
 
 <template>
@@ -168,7 +180,7 @@ watch(current, c => {
                 <ul v-for="n in 4" :key="n" :aria-hidden="n > 1 ? 'true' : undefined"><li v-for="name in rollLeft" :key="name">{{ name }}</li></ul>
               </div>
             </div>
-          <button ref="pictureEl" class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race, 'nge-tk-picture--award': ciliaQuest }" :title="race ? 'Race the Lab' : playName" @click="race ? goRace() : play()">
+          <button ref="pictureEl" class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race, 'nge-tk-picture--award': ciliaQuest, 'nge-tk-picture--glia': glia }" :title="race ? 'Race the Lab' : playName" @click="race ? goRace() : play()">
             <img :src="current.image_url || current.thumbnail_url" :alt="current.title" />
           </button>
             <div v-if="roll.length" class="nge-tk-roll nge-tk-roll--side">
@@ -314,6 +326,9 @@ watch(current, c => {
 @keyframes nge-tk-spin { to { transform: rotate(360deg); } }
 @keyframes nge-tk-icepulse { 50% { filter: drop-shadow(0 0 24px rgba(160, 225, 255, 0.95)) drop-shadow(0 6px 28px rgba(74, 158, 255, 0.6)); } }
 @media (prefers-reduced-motion: reduce) { .nge-tk-play--rogue, .nge-tk-play--rogue::after, .nge-tk-flakeicon { animation: none; } }
+/* Glia Stage 2: the picture's box hugs the image, so the particle trace runs its real edge. */
+.nge-tk-picture--glia { position: relative; width: auto; max-width: 100%; border-radius: 6px; }
+.nge-tk-picture--glia img { width: auto; max-width: 100%; border-radius: 6px; }
 /* Cilia Quest 2's button, in the Achievement's colors: blue into violet, a gold
    edge and a gleam (Ames 2026-12-18: "make the button cooler"). */
 .nge-tk-picture--award img { max-height: min(46vh, calc(100vh - 400px)); }
