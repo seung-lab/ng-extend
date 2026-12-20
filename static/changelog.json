@@ -3,11 +3,20 @@
   "entries": [
     {
       "at": "2026-12-20T18:14:00Z",
-      "title": "Glia Recheck: one glia, or fused?",
+      "title": "Glia Quest is complete!",
+      "digest": "headline",
       "items": [
-        "Glia tagged Yes before Fused was an answer need one more look. Play Glia Recheck, under Quests in the Play menu: one press for One or Fused, and the next one opens.",
+        "All 1,833 glia are sorted. Everyone who helped gets the new Glia Quest Achievement, and the celebration has lightning.",
+        "Next up is Glia Recheck: glia tagged Yes before Fused was an answer need one more look. Play it under Quests in the Play menu: one press for One or Fused, and the next one opens.",
         "Each one counts as a Quest, unless you tagged that glia yourself. Fused ones go on to Glia Stage 2.",
         "The Play menu scrolls on smaller windows, so Start playing is never cut off."
+      ]
+    },
+    {
+      "at": "2026-12-20T18:17:00Z",
+      "title": "New Sonar Array art",
+      "items": [
+        "The Sonar Array Achievement at 4,250 cells has new art: a glowing sonar beam hologram."
       ]
     },
     {
