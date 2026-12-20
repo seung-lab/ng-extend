@@ -40,7 +40,7 @@ export function scheduleBells(ac: BaseAudioContext, len: number, into = 0) {
   const t0 = ac.currentTime + 0.05 - into, now = ac.currentTime + 0.05;
   const master = ac.createGain(), pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
   // nearer, then farther
-  const loud = (t: number) => 0.3 + 0.7 * Math.sin(Math.PI * Math.min(1, Math.max(0, t / len)));
+  const loud = (t: number) => 2.1 * (0.3 + 0.7 * Math.sin(Math.PI * Math.min(1, Math.max(0, t / len))));
   master.gain.setValueAtTime(0.0001, now);
   master.gain.linearRampToValueAtTime(loud(into), now + 0.12);
   for (let t = Math.ceil(into) + 1; t <= len; t++) master.gain.linearRampToValueAtTime(loud(t), t0 + t);
