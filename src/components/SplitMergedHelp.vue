@@ -16,6 +16,7 @@
 import { onMounted, onUnmounted } from 'vue';
 import { findDatasetByCanonical } from '../datasets';
 import splitImg from '../images/cilium-split.jpg';
+import EditableText from './EditableText.vue';
 
 const emit = defineEmits<{ (e: 'close'): void }>();
 
@@ -55,7 +56,7 @@ const pic = (i: number) => ({ backgroundImage: `url(${splitImg})`, backgroundSiz
         <div class="nge-sm-body">
           <div class="nge-sm-card">
             <div class="nge-sm-name">Split</div>
-            <p class="nge-sm-text">Part or all of the cilium is detached from the cell. Click the cell and the cilium, or part of it, stays out: missing in 3D, gray in EM.</p>
+            <EditableText text-key="quest.split_merged.split" original="Part or all of the cilium is detached from the cell. Click the cell and the cilium, or part of it, stays out: missing in 3D, gray in EM." text-class="nge-sm-text" notify label="Split, in the Split or Merged? window" />
             <div class="nge-sm-pics">
               <figure class="nge-sm-fig">
                 <div class="nge-sm-pic" :style="pic(0)" role="img" aria-label="3D: a blue cell with its cilium in purple, a separate segment lying on it"><span class="nge-sm-tag">3D</span></div>
@@ -72,7 +73,7 @@ const pic = (i: number) => ({ backgroundImage: `url(${splitImg})`, backgroundSiz
           </div>
           <div class="nge-sm-card">
             <div class="nge-sm-name">Merged</div>
-            <p class="nge-sm-text">All of the cilium is attached to the cell. Click the cell and the whole cilium comes with it, in 3D and in EM.</p>
+            <EditableText text-key="quest.split_merged.merged" original="All of the cilium is attached to the cell. Click the cell and the whole cilium comes with it, in 3D and in EM." text-class="nge-sm-text" notify label="Merged, in the Split or Merged? window" />
           </div>
         </div>
       </section>
@@ -91,6 +92,8 @@ const pic = (i: number) => ({ backgroundImage: `url(${splitImg})`, backgroundSiz
 .nge-sm-card { padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(126, 202, 255, 0.16); background: rgba(126, 202, 255, 0.03); }
 .nge-sm-name { font-weight: 700; font-size: 15px; color: #f2f8ff; }
 .nge-sm-text { margin: 2px 0 0; font-size: 13.5px; color: #b9cbe0; }
+:deep(.nge-sm-text) { margin: 2px 0 0; font-size: 13.5px; color: #b9cbe0; }
+:deep(.nge-sm-text p) { margin: 0; }
 .nge-sm-pics { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .nge-sm-fig { flex: 1 1 240px; min-width: 0; margin: 0; }
 .nge-sm-pic { position: relative; width: 100%; aspect-ratio: 3 / 2; border-radius: 8px; overflow: hidden; background-color: #05080f; background-repeat: no-repeat; }

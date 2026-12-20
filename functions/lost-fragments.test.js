@@ -543,3 +543,15 @@ test('Rogue Nuclei: the draft keeps the three answers', () => {
   const bad = cleanProgress({ draft: { note: '', rogueNucleus: 'maybe', rogueType: 'Starburst', rogueLook: 'odd' } }).draft;
   assert.deepEqual([bad.rogueNucleus, bad.rogueType, bad.rogueLook], [undefined, undefined, undefined]);
 });
+
+test('B/K pieces past the first 1,000 still lapse after 48 hours (report 787)', async () => {
+  require('./lost-fragments')._resetBkIds();
+  const { tables, sb } = fakeDb();
+  const mk = (n) => ({ fragment_id: String(720575940600000000n + BigInt(n)), rank: 30000 + n, difficulty: 'bk3', cls: 'orphan', split_from: '', sheet_index: '', likely_soma: false,
+    vol_ipl_um3: 100, vol_total_um3: 100, dist_um: 0, anchor: [1, 2, n], stale: false, bk: false });
+  for (let n = 0; n < 1300; n++) tables.ew_lost_fragment_pool.push(mk(n));
+  const last = mk(1299).fragment_id;
+  tables.ew_lost_fragment_claims.push({ fragment_id: last, user_id: 'u-7', kept: true, claimed_at: new Date(Date.now() - 50 * 36e5).toISOString() });
+  const io = { sb, me: ME, isAdmin: false };
+  assert.equal((await fragmentsAction('fragments.claim', { fragmentId: last }, io)).claimed, true);  // was refused as held: Next offered it again and again
+});

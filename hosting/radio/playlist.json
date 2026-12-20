@@ -58,6 +58,13 @@
       "bytes": 2460004
     },
     {
+      "id": "dendrite-drops",
+      "title": "Dendrite Drops",
+      "file": "dendrite-drops.5eac4b34.m4a",
+      "duration": 180,
+      "bytes": 2979305
+    },
+    {
       "id": "fresh-curiosity",
       "title": "Fresh Curiosity",
       "file": "fresh-curiosity.eaecd490.m4a",
@@ -100,6 +107,13 @@
       "bytes": 1944071
     },
     {
+      "id": "microscopic-frost",
+      "title": "Microscopic Frost",
+      "file": "microscopic-frost.3011dab8.m4a",
+      "duration": 240,
+      "bytes": 3900626
+    },
+    {
       "id": "perfect-puzzle",
       "title": "Perfect Puzzle",
       "file": "perfect-puzzle.b8592949.m4a",
@@ -126,6 +140,13 @@
       "file": "relaxion-potential.c4fc09e8.m4a",
       "duration": 149,
       "bytes": 2443893
+    },
+    {
+      "id": "savannah-serenity",
+      "title": "Savannah Serenity",
+      "file": "savannah-serenity.31a5146c.m4a",
+      "duration": 239,
+      "bytes": 3925671
     },
     {
       "id": "soma-swing",

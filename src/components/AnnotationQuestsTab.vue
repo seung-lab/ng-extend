@@ -860,7 +860,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                   <button v-for="s in SPLIT_MERGED_CHOICES" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
                   <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
                 </div>
-                <div class="nge-aq-status-hint">Split: part or all of the cilium is detached from the cell. Merged: all of the cilium is attached to the cell.</div>
+                <EditableText text-key="quest.split_merged" original="Split: part or all of the cilium is detached from the cell. Merged: all of the cilium is attached to the cell." text-class="nge-aq-status-hint" notify label="Split or Merged, on the Submit form" />
               </template>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
@@ -946,7 +946,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
                   <button v-for="s in SPLIT_MERGED_CHOICES" :key="s" class="nge-aq-pill" :class="{ 'nge-aq-pill--on': form.splitMerged === s }" @click="form.splitMerged = s" :title="SPLIT_MERGED_HINT[s]">{{ s }}</button>
                   <button class="nge-aq-pill-info" title="What do Split and Merged mean?" aria-label="What do Split and Merged mean?" @click="showSplitMerged = true">i</button>
                 </div>
-                <div class="nge-aq-status-hint">Split: part or all of the cilium is detached from the cell. Merged: all of the cilium is attached to the cell.</div>
+                <EditableText text-key="quest.split_merged" original="Split: part or all of the cilium is detached from the cell. Merged: all of the cilium is attached to the cell." text-class="nge-aq-status-hint" notify label="Split or Merged, on the Submit form" />
               </template>
               <div class="nge-aq-form-label">Notes</div>
               <textarea v-model="form.notes" class="nge-aq-notes" rows="1" placeholder="Anything the reviewers should know" @keydown.stop @keyup.stop @keypress.stop></textarea>
@@ -1171,6 +1171,9 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 .nge-aq-select option { background: #0c1020; color: #cfdcef; }
 /* when to use the status chosen, in the lab's words */
 .nge-aq-status-hint { font-size: 13px; line-height: 1.45; color: #a9c4dd; padding: 2px 2px 0; }
+/* The Split or Merged line is an EditableText (Ames 2026-12-15: "admin edit button ... Celia can just make edits there too"). */
+:deep(.nge-aq-status-hint) { font-size: 13px; line-height: 1.45; color: #a9c4dd; padding: 2px 2px 0; }
+:deep(.nge-aq-status-hint p) { margin: 0; }
 .nge-aq-need { color: #ffc98a; font-weight: 600; }
 .nge-aq-select:hover { border-color: rgba(74, 158, 255, 0.35); }
 .nge-aq-select:focus { outline: none; border-color: rgba(68, 170, 255, 0.5); }

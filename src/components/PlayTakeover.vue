@@ -65,6 +65,18 @@ watch(waiting, n => {
 const words = computed(() => String(current.value?.body || '')
   .split('\n').filter(l => !isLink(l)).join('\n').trim());
 const race = computed(() => String(current.value?.body || '').includes(RACE_LINK));
+/** Rogue Nuclei's announcement: its own button words, and it snows (Ames 2026-12-18: "can you make it snow in the notification"). */
+const rogue = computed(() => String(current.value?.body || '').includes(ROGUE_LINK));
+const playName = computed(() => rogue.value ? 'Play Rogue Nuclei' : 'Play Lost Fragments');
+/** Snowflakes, placed once: across the screen, of three sizes, each falling at its own pace and drifting. */
+const FLAKES = Array.from({ length: 140 }, (_, i) => {
+  const r = (n: number) => { const x = Math.sin((i + 1) * 9301 + n * 49297) * 233280; return x - Math.floor(x); };
+  const size = 3 + Math.round(r(1) * r(1) * 8);
+  return { style: { left: `${(r(2) * 100).toFixed(2)}%`, width: `${size}px`, height: `${size}px`,
+    opacity: (0.45 + r(3) * 0.5).toFixed(2), filter: size > 6 ? 'blur(0.6px)' : 'none',
+    animationDuration: `${(7 + r(4) * 9).toFixed(1)}s, ${(3 + r(5) * 3).toFixed(1)}s`,
+    animationDelay: `-${(r(6) * 16).toFixed(1)}s, -${(r(7) * 6).toFixed(1)}s` } };
+});
 const raceLeft = computed(() => { const ms = Math.max(0, RACE_ENDS - Date.now()); const h = Math.floor(ms / 3600000); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : `${h}h left`; });
 function goRace() {
   close();
@@ -112,8 +124,11 @@ watch(current, c => {
         <button class="nge-tk-close" aria-label="Close" title="Close" @click="close">
           <svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
+        <div v-if="rogue" class="nge-tk-snow" aria-hidden="true">
+          <span v-for="(f, i) in FLAKES" :key="i" class="nge-tk-flake" :style="f.style"></span>
+        </div>
         <div class="nge-tk-inner">
-          <button class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race }" :title="race ? 'Race the Lab' : 'Play Lost Fragments'" @click="race ? goRace() : play()">
+          <button class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race }" :title="race ? 'Race the Lab' : playName" @click="race ? goRace() : play()">
             <img :src="current.image_url || current.thumbnail_url" :alt="current.title" />
           </button>
           <div class="nge-tk-text">
@@ -133,7 +148,7 @@ watch(current, c => {
             <button class="nge-tk-later" @click="close">Later</button>
           </div>
           <div v-else-if="blocked" class="nge-tk-blocked" role="alert">
-            <b>Lost Fragments is open to players with edit access on Retina.</b>
+            <b>{{ rogue ? 'Rogue Nuclei' : 'Lost Fragments' }} is open to players with edit access on Retina.</b>
             <span>To get it, send your test edits through the Dataset Access form. A reviewer checks them, and Retina opens for you.</span>
             <div class="nge-tk-row">
               <button class="nge-tk-go" @click="openAccessForm">Open the access form</button>
@@ -141,9 +156,15 @@ watch(current, c => {
             </div>
           </div>
           <div v-else class="nge-tk-row">
-            <button class="nge-tk-play" :disabled="busy" @click="play">
+            <button v-if="rogue" class="nge-tk-play nge-tk-play--rogue" :disabled="busy" @click="play">
+              <svg class="nge-tk-flakeicon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10"/><path d="M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M3.6 10.2l3.4-1 -1-3.4M20.4 13.8l-3.4 1 1 3.4M3.6 13.8l3.4 1-1 3.4M20.4 10.2l-3.4-1 1-3.4"/></g></svg>
+              <span>{{ playName }}</span>
+              <svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2l7 4-7 4z" fill="currentColor"/></svg>
+            </button>
+            <button v-else class="nge-tk-play" :disabled="busy" @click="play">
               <svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2l7 4-7 4z" fill="currentColor"/></svg>
-              Play Lost Fragments
+              {{ playName }}
             </button>
             <button class="nge-tk-later" @click="close">Later</button>
           </div>
@@ -156,7 +177,7 @@ watch(current, c => {
 <style scoped>
 /* Above every bar and panel (merge bar, Training Sim), and it scrolls: on a
    1920x1080 screen the bottom with the Play button was out of reach (Kfay, report 633). */
-.nge-tk { position: fixed; inset: 0; z-index: 100002; display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px; box-sizing: border-box;
+.nge-tk { position: fixed; inset: 0; z-index: 2147482500; display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px; box-sizing: border-box;
   background: radial-gradient(ellipse at 50% 40%, rgba(10, 24, 54, 0.88), rgba(2, 5, 14, 0.96)); backdrop-filter: blur(6px); overflow-y: auto; }
 .nge-tk-inner { margin: auto 0; width: min(1100px, 100%); display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .nge-tk-picture { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0;
@@ -213,5 +234,38 @@ watch(current, c => {
 .nge-tk-race-go b { padding: 8px 18px; font: 700 13px 'Orbitron', Inter, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #1a1430;
   background: linear-gradient(90deg, #ffd36e, #ffb36e); clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
 @media (max-width: 600px) { .nge-tk-race-go { display: none; } .nge-tk-race-name { font-size: 19px; } }
+/* Rogue Nuclei's button: frosted ice, a gleam across it, a slow glow (Ames 2026-12-18: "can you make the button styled cool"). */
+.nge-tk-play--rogue { position: relative; overflow: hidden; gap: 12px; padding: 17px 34px; border: 0; border-radius: 0;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  background:
+    radial-gradient(circle at 9% 28%, rgba(255, 255, 255, 0.95) 0 1.6px, transparent 2.2px) 0 0 / 150px 54px,
+    radial-gradient(circle at 34% 78%, rgba(255, 255, 255, 0.7) 0 1px, transparent 1.6px) 0 0 / 150px 54px,
+    radial-gradient(circle at 57% 18%, rgba(255, 255, 255, 0.85) 0 1.3px, transparent 1.9px) 0 0 / 150px 54px,
+    radial-gradient(circle at 81% 64%, rgba(255, 255, 255, 0.6) 0 2px, transparent 2.8px) 0 0 / 150px 54px,
+    radial-gradient(circle at 93% 12%, rgba(255, 255, 255, 0.8) 0 0.9px, transparent 1.5px) 0 0 / 150px 54px,
+    linear-gradient(100deg, #f2fbff 0%, #a9e6ff 38%, #5fb8ff 72%, #3d86f5 100%);
+  color: #061430; font: 700 17px/1 'Orbitron', Inter, sans-serif; letter-spacing: 0.12em; text-transform: uppercase;
+  box-shadow: none; filter: drop-shadow(0 0 14px rgba(126, 210, 255, 0.75)) drop-shadow(0 6px 22px rgba(74, 158, 255, 0.45));
+  animation: nge-tk-icepulse 2.6s ease-in-out infinite; }
+.nge-tk-play--rogue::before { content: ''; position: absolute; inset: 2px; pointer-events: none;
+  clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.85), inset 0 -10px 18px rgba(30, 90, 200, 0.25); }
+.nge-tk-play--rogue::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.85) 50%, transparent 65%); background-size: 250% 100%;
+  animation: nge-tk-gleam 3.2s ease-in-out infinite; }
+.nge-tk-play--rogue > * { position: relative; z-index: 1; }
+.nge-tk-play--rogue:hover:not(:disabled) { transform: translateY(-2px) scale(1.02); }
+.nge-tk-flakeicon { animation: nge-tk-spin 9s linear infinite; }
+@keyframes nge-tk-spin { to { transform: rotate(360deg); } }
+@keyframes nge-tk-icepulse { 50% { filter: drop-shadow(0 0 24px rgba(160, 225, 255, 0.95)) drop-shadow(0 6px 28px rgba(74, 158, 255, 0.6)); } }
+@media (prefers-reduced-motion: reduce) { .nge-tk-play--rogue, .nge-tk-play--rogue::after, .nge-tk-flakeicon { animation: none; } }
+/* Rogue Nuclei: snow falls behind the picture and words, never in the way of a click. */
+.nge-tk-snow { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.nge-tk-inner { position: relative; z-index: 1; }
+.nge-tk-flake { position: absolute; top: -10px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 1px rgba(220, 238, 255, 0.7);
+  animation-name: nge-tk-fall, nge-tk-sway; animation-timing-function: linear, ease-in-out; animation-iteration-count: infinite, infinite; animation-direction: normal, alternate; }
+@keyframes nge-tk-fall { to { top: calc(100% + 10px); } }
+@keyframes nge-tk-sway { from { margin-left: -18px; } to { margin-left: 18px; } }
+@media (prefers-reduced-motion: reduce) { .nge-tk-snow { display: none; } }
 @media (prefers-reduced-motion: reduce) { .nge-tk-race::after, .nge-tk-race-live, .nge-tk-cape { animation: none; } }
 </style>

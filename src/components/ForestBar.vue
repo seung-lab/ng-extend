@@ -12,7 +12,7 @@ import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { FOREST_FIRST, FOREST_LAST, forestAll, forestCells, forestFocus, forestNotYet, forestToday } from '../util/forest';
 import { forestFly, forestIsWhole, forestLightsOn, toggleForestLights } from '../util/neuron_lights';
-import { forestMusicOn, toggleForestMusic } from '../util/forest_music';
+import { forestMusicPlaying as forestMusicOn, forestMusicWaiting, toggleForestMusic } from '../util/forest_music';
 
 const arrived = ref(false);
 const embedded = location.pathname === '/forest-embed';
@@ -100,8 +100,8 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
       <div class="nge-forest-head">
         <div class="nge-forest-title">{{ title }}</div>
         <!-- the forest's song on and off (Ames 2026-12-07) -->
-        <button type="button" class="nge-forest-fold nge-forest-music" :class="{ 'nge-forest-music--off': !forestMusicOn }" :aria-pressed="forestMusicOn"
-                :title="forestMusicOn ? 'Music on: Microscopic Frost. Press to turn it off' : 'Music off. Press to turn it on'" :aria-label="forestMusicOn ? 'Turn the music off' : 'Turn the music on'" @click="toggleForestMusic">
+        <button type="button" data-holiday-music class="nge-forest-fold nge-forest-music" :class="{ 'nge-forest-music--off': !forestMusicOn && !forestMusicWaiting }" :aria-pressed="forestMusicOn"
+                :title="forestMusicOn ? 'Pause Microscopic Frost' : 'Play Microscopic Frost'" :aria-label="forestMusicOn ? 'Pause music' : 'Play music'" @click="toggleForestMusic">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><circle cx="4.2" cy="12.2" r="1.9" fill="currentColor" /><circle cx="11.2" cy="10.4" r="1.9" fill="currentColor" /></svg>
         </button>
         <!-- the cells' lights off and on, to see them plain (toknow, report 715) -->

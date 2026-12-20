@@ -96,6 +96,12 @@ const backendStore = useProofreadingBackendStore();
 
 // ── Viewing another user's profile ────────────────────────────────────────────
 const viewingOtherUser = computed(() => !!props.viewUserId && props.viewUserId !== backendStore.userId);
+/** Admins: this player's card on the Access page (Admin Stats), in its own tab (Celia D, report 778;
+ *  Ames 2026-12-16: "add a link from each user profile to Admin Stats"). Found by account id. */
+const adminStatsUrl = computed(() => {
+  const id = props.viewUserId || backendStore.userId;
+  return backendStore.isAdmin && id ? `${window.location.origin}${window.location.pathname}?triage=access&uid=${encodeURIComponent(id)}` : '';
+});
 
 // ── More datasets: optional volumes this player turned on ───────────────────
 const extraOn = (id: string) => (prefsStore.prefs.extraDatasets || []).includes(id);
@@ -2054,6 +2060,8 @@ onUnmounted(() => clearTimeout(stageTimer));
                    you by in chat (Ames 2026-10-11). The display name is the tooltip. -->
               <div class="nge-profile-name" :title="profileUsername ? profileName : undefined">{{ profileUsername || profileName }}</div>
 
+              <a v-if="adminStatsUrl" class="nge-profile-admin-stats" :href="adminStatsUrl" target="_blank" rel="noopener"
+                 title="Admins: open this player on the Access page, with their stats, in a new tab">Admin Stats ↗</a>
               <button v-if="!viewingOtherUser" class="nge-profile-edit-btn"
                       @click="activeTab = 'settings'"
                       title="Edit Profile — set bio, flag, and more">⚙</button>
@@ -3979,6 +3987,8 @@ body:not(.nge-mobile) .nge-profile-modal { font-size: 1.05em; }
 .nge-flag-picker-leave-to      { opacity: 0; transform: translateY(-6px) scale(0.96); }
 
 /* Name */
+.nge-profile-admin-stats { flex: none; padding: 3px 9px; border-radius: 6px; border: 1px solid rgba(255, 210, 110, 0.45); color: #ffd36e; font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.nge-profile-admin-stats:hover { background: rgba(255, 210, 110, 0.14); color: #fff1c9; }
 .nge-profile-name {
   font-size: 1.45em;
   font-weight: 700;
