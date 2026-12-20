@@ -16,7 +16,8 @@ import { useProofreadingBackendStore } from '../store';
 import { skipNextViewRestoreOffer } from '../util/view_autosave';
 import { basicsDone } from '../util/start_playing';
 import { startPlay, openMyCell, retinaHub, canQuest, startMode, mappingName, type PlayMode } from '../util/play';
-import { playStats, loadCellStats, loadFragmentStats, cellsKey, ciliaLead, type ModeStats } from '../util/play_stats';
+import { gliaCensusHere, GLIA_CENSUS_TITLE } from '../util/glia_census';
+import { playStats, loadCellStats, loadFragmentStats, loadGliaCensusStats, cellsKey, ciliaLead, type ModeStats } from '../util/play_stats';
 import RequestAccessButton from './RequestAccessButton.vue';
 import lockIcon from '../images/lock-icon.png';
 import { needsRetinaFirst } from '../dataset_access_request';
@@ -57,7 +58,7 @@ onMounted(() => {
     // The counts on each card's play rows: small reads, and never the quest
     // list (it has a daily cap), whose number shows only when the page has it.
     for (const ds of DATASETS) if (ds.cellTasks && ds.section !== 'sandbox' && canClaim(ds)) void loadCellStats(ds, false);
-    if (canQuest() && retinaHub()) void loadFragmentStats(false);
+    if (canQuest() && retinaHub()) { void loadFragmentStats(false); if (gliaCensusHere()) void loadGliaCensusStats(); }
   });
 });
 /** After Merge and Cut the Sandbox card's button is "Start playing": a
@@ -87,6 +88,8 @@ function cardModes(ds: DatasetEntry): CardMode[] {
     // at a grid of 4").
     if (ciliaLead() === 'quests2') add('quests2', 'Cilia Quest', playStats.quests2);
     else add('quests', 'Cilia Quest', playStats.quests ?? (questState.loaded ? { open: questOpenCount() } : undefined));
+    // Glia Quest makes the four (Ames 2026-12-18: "I don't see it here"); View dataset moved to the card's corner.
+    if (retinaHub() && gliaCensusHere()) add('gliadec', GLIA_CENSUS_TITLE, playStats.gliadec);
   }
   return out;
 }
@@ -146,8 +149,9 @@ const cards = computed<Card[]>(() => {
   }
   return out;
 });
-// ── Sections (Ames 2026-09-30): Sandbox and View Only on the left,
-// Production on the right, each with a ? that explains it ──────────────────
+// ── Sections, one under the other (Ames 2026-12-18: "sandbox is at the
+// bottom. It doesn't need like a whole column"): the live datasets with
+// EyeWire II on top, then the Sandbox, then View Only, folded ──────────────
 const sectionOf = (c: Card): DatasetSection =>
   (c.kind === 'group' ? DATASET_GROUPS[c.key].section : c.ds.section) ?? 'production';
 const SECTIONS: Record<DatasetSection, { title: string; kicker: string; help: string }> = {
@@ -170,7 +174,11 @@ const SECTIONS: Record<DatasetSection, { title: string; kicker: string; help: st
 // View Only sits below the other two as one folded strip (Ames 2026-12-14:
 // "tuck away view only datasets in a smaller section so we can dedicate more
 // space to active datasets"). It opens by itself when you are in one of them.
-const COLUMNS: DatasetSection[][] = [['sandbox'], ['production'], ['viewonly']];
+const COLUMNS: DatasetSection[][] = [['production', 'sandbox', 'viewonly']];
+/** EyeWire II, then MEC, then FlyWire (Ames 2026-12-18); anything else after, as listed. */
+const ORDER = ['stroeh_mouse_retina', 'pni_mec', 'flywire_fafb_production'];
+const placeOf = (c: Card) => { const i = c.kind === 'one' ? ORDER.indexOf(c.ds.id) : -1; return i < 0 ? ORDER.length : i; };
+const TOP = ORDER[0];
 const viewOpen = ref(false);
 const folded = (s: DatasetSection) => s === 'viewonly' && !viewOpen.value;
 onMounted(() => {
@@ -178,7 +186,7 @@ onMounted(() => {
   const sec = here && (here.section ?? (here.group ? DATASET_GROUPS[here.group]?.section : undefined));
   if (sec === 'viewonly') viewOpen.value = true;
 });
-const cardsIn = (s: DatasetSection) => cards.value.filter(c => sectionOf(c) === s);
+const cardsIn = (s: DatasetSection) => cards.value.filter(c => sectionOf(c) === s).sort((a, b) => placeOf(a) - placeOf(b));
 const helpOpen = ref<DatasetSection | null>(null);
 /** The dataset's numbers live in DatasetStatsPanel; ExtensionBar listens,
  *  closes this panel and opens that one. */
@@ -302,7 +310,7 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
           <button class="nge-ds-close" aria-label="Close" @click="emit('hide')">×</button>
         </div>
         <div class="nge-ds-columns">
-          <div v-for="(col, ci) in COLUMNS" :key="ci" class="nge-ds-col" :class="{ 'nge-ds-col--prod': ci === 1, 'nge-ds-col--wide': ci === 2 }">
+          <div v-for="(col, ci) in COLUMNS" :key="ci" class="nge-ds-col">
             <section v-for="sec in col" :key="sec" class="nge-ds-section" :class="['nge-ds-section--' + sec, { 'nge-ds-section--folded': folded(sec) }]">
               <header class="nge-ds-section-head" :class="{ 'nge-ds-section-head--fold': sec === 'viewonly' }"
                       :role="sec === 'viewonly' ? 'button' : undefined" :tabindex="sec === 'viewonly' ? 0 : undefined"
@@ -375,6 +383,7 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
                   :key="ds.id"
                   class="nge-ds-card"
                   :class="{
+                    'nge-ds-card--top': ds.id === TOP,
                     'nge-ds-active': ds.id === currentDatasetId,
                     'nge-ds-switching': switching,
                     'nge-ds-locked': accessOf(ds) === 'none',
@@ -412,7 +421,7 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
                       Quests<b v-if="questCount" class="nge-ds-task-n">{{ questCount }} open</b><span class="nge-ds-task-arrow" aria-hidden="true">›</span>
                     </button>
                     <!-- Go there without playing (Ames 2026-12-08); with a cell claimed there, straight to it (2026-12-14). The card itself does the same. -->
-                    <button v-if="ds.id !== currentDatasetId" class="nge-ds-task nge-ds-task--view" @click.stop="view(ds)"
+                    <button v-if="ds.id !== currentDatasetId" class="nge-ds-task nge-ds-task--view nge-ds-task--corner" @click.stop="view(ds)"
                             :title="claimsOn(ds) ? 'Go there, to the cell you have claimed. Play stays off.' : 'Go there to look around. Nothing is claimed and Play stays off.'">View dataset</button>
                   </div>
                   </div>
@@ -452,7 +461,7 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 @keyframes nge-ds-fade { from { opacity: 0; } to { opacity: 1; } }
 .nge-dataset-panel {
   position: relative;
-  width: min(1240px, 100%);
+  width: min(920px, 100%);
   max-height: 100%;
   display: flex;
   flex-direction: column;
@@ -486,20 +495,17 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 .nge-ds-sub { font-size: 12px; color: rgba(190, 215, 245, 0.6); }
 .nge-ds-columns {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.7fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px 22px;
   padding: 18px 22px 22px;
   overflow-y: auto;
   min-height: 0;
 }
-.nge-ds-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.nge-ds-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 @media (max-width: 820px) {
   .nge-ds-screen { padding: 0; }
   .nge-dataset-panel { max-height: 100%; border-radius: 0; }
   .nge-ds-columns { grid-template-columns: minmax(0, 1fr); padding: 12px; }
-  /* Production first on a phone: it is where the work is. */
-  .nge-ds-col--prod { order: -1; }
-
 }
 .nge-ds-section {
   --sec: 79, 207, 255;
@@ -512,7 +518,6 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 .nge-ds-section--sandbox { --sec: 61, 220, 151; }
 .nge-ds-section--viewonly { --sec: 232, 196, 106; }
 /* View Only: one folded strip across the foot; open, small cards side by side. */
-.nge-ds-col--wide { grid-column: 1 / -1; }
 .nge-ds-section-head--fold { cursor: pointer; }
 .nge-ds-section--folded { padding-top: 9px; padding-bottom: 9px; }
 .nge-ds-section--folded .nge-ds-section-head { margin-bottom: 0; }
@@ -805,6 +810,10 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 @keyframes nge-ds-task-in { from { opacity: 0; } to { opacity: 0.9; } }
 @media (prefers-reduced-motion: reduce) { .nge-ds-task, .nge-ds-task-arrow { transition: none; } .nge-ds-task--in { animation: none; } }
 
+/* View dataset sits in the card's corner, so the play buttons are a grid of four. */
+.nge-ds-tasks--grid .nge-ds-task--corner { position: absolute; top: 12px; right: 12px; height: 26px; padding: 0 10px; font-size: 10px; }
+.nge-ds-card:has(.nge-ds-task--corner) .nge-ds-card-label { padding-right: 130px; }
+
 /* Section card sizes. Last in the file on purpose: they override the base
    card grid above (same specificity, so order decides). */
 .nge-ds-section .nge-ds-card:has(.nge-ds-card-thumb) { grid-template-columns: 132px minmax(0, 1fr); }
@@ -812,7 +821,16 @@ async function openTask(ds: DatasetEntry, tab: TaskTab) {
 .nge-ds-section--production .nge-ds-card:has(.nge-ds-card-thumb) { grid-template-columns: 200px minmax(0, 1fr); padding: 16px; gap: 18px; }
 .nge-ds-section--production .nge-ds-card-thumb { width: 200px; }
 .nge-ds-section--production .nge-ds-list { gap: 10px; }
+/* EyeWire II leads (Ames 2026-12-18: "highlighting" it at the top): bigger, lit. */
+.nge-ds-section--production .nge-ds-card--top:has(.nge-ds-card-thumb) { grid-template-columns: 250px minmax(0, 1fr); border-color: rgba(79, 207, 255, 0.5);
+  background: linear-gradient(100deg, rgba(74, 158, 255, 0.16), rgba(74, 158, 255, 0.04)); box-shadow: 0 0 24px rgba(79, 207, 255, 0.14), inset 0 0 30px rgba(79, 207, 255, 0.05); }
+.nge-ds-section--production .nge-ds-card--top .nge-ds-card-thumb { width: 250px; }
+.nge-ds-section--production .nge-ds-card--top .nge-ds-card-label { font-size: 16px; color: #fff; }
+.nge-ds-section--production .nge-ds-card:not(.nge-ds-card--top):has(.nge-ds-card-thumb) { grid-template-columns: 150px minmax(0, 1fr); padding: 12px; gap: 16px; }
+.nge-ds-section--production .nge-ds-card:not(.nge-ds-card--top) .nge-ds-card-thumb { width: 150px; }
 @media (max-width: 820px) {
+  .nge-ds-section--production .nge-ds-card.nge-ds-card--top:has(.nge-ds-card-thumb), .nge-ds-section--production .nge-ds-card:not(.nge-ds-card--top):has(.nge-ds-card-thumb) { grid-template-columns: 96px minmax(0, 1fr); padding: 10px; gap: 12px; }
+  .nge-ds-section--production .nge-ds-card.nge-ds-card--top .nge-ds-card-thumb, .nge-ds-section--production .nge-ds-card:not(.nge-ds-card--top) .nge-ds-card-thumb { width: 96px; }
   .nge-ds-section .nge-ds-card:has(.nge-ds-card-thumb),
   .nge-ds-section--production .nge-ds-card:has(.nge-ds-card-thumb) { grid-template-columns: 96px minmax(0, 1fr); padding: 10px; gap: 12px; }
   .nge-ds-section .nge-ds-card-thumb,

@@ -16,15 +16,19 @@ import { useProofreadingBackendStore } from '../store';
 import { startPlay, startMode, canQuest, settleAccess } from '../util/play';
 import { flyNurroAcross } from '../util/nurro_fly';
 import { RACE_ENDS } from '../data/race-the-lab';
+import ConfettiCelebration from 'components/ConfettiCelebration.vue';
 
 const backend = useProofreadingBackendStore();
 const PLAY_LINK = '#nge-play=lost-fragments';
 /** Rogue Nuclei's announcement (Ames 2026-12-18): the same takeover, Play opens Rogue Nuclei. */
 const ROGUE_LINK = '#nge-play=rogue-nuclei';
+/** Cilia Quest 1 retired, on to Quest 2 (Ames 2026-12-18: "launch confetti with the
+ *  achievement and make the button cooler"): confetti bursts from behind the Achievement. */
+const CILIA_LINK = '#nge-play=cilia-quest-2';
 /** Race the Lab (Ames 2026-11-30: "make the notif cool!"): the same full screen
  *  notification, with caped Nurro and the Race the Lab button, which opens its card. */
 const RACE_LINK = '#nge-race-the-lab';
-const isLink = (b: string) => b.includes(PLAY_LINK) || b.includes(ROGUE_LINK) || b.includes(RACE_LINK);
+const isLink = (b: string) => b.includes(PLAY_LINK) || b.includes(ROGUE_LINK) || b.includes(CILIA_LINK) || b.includes(RACE_LINK);
 const SHOWN_KEY = 'nge-takeover-shown-v1';
 function shownIds(): number[] {
   try { return JSON.parse(localStorage.getItem(SHOWN_KEY) || '[]'); } catch { return []; }
@@ -63,11 +67,35 @@ watch(waiting, n => {
 
 /** The words above the button: the body without its play link line. */
 const words = computed(() => String(current.value?.body || '')
-  .split('\n').filter(l => !isLink(l)).join('\n').trim());
+  .split('\n').filter(l => !isLink(l) && !l.startsWith(ROLL)).join('\n').trim());
+/** The Pioneer Roll Call (Ames 2026-12-18): a line "Pioneer Roll Call: name, name" in the
+ *  body rises beside the Achievement like movie credits; under it on a narrow screen. */
+const ROLL = 'Pioneer Roll Call:';
+const roll = computed(() => (String(current.value?.body || '').split('\n').find(l => l.startsWith(ROLL)) || '')
+  .slice(ROLL.length).split(',').map(n => n.trim()).filter(Boolean));
+const rollLeft = computed(() => roll.value.filter((_, i) => i % 2 === 0));
+const rollRight = computed(() => roll.value.filter((_, i) => i % 2 === 1));
 const race = computed(() => String(current.value?.body || '').includes(RACE_LINK));
 /** Rogue Nuclei's announcement: its own button words, and it snows (Ames 2026-12-18: "can you make it snow in the notification"). */
 const rogue = computed(() => String(current.value?.body || '').includes(ROGUE_LINK));
-const playName = computed(() => rogue.value ? 'Play Rogue Nuclei' : 'Play Lost Fragments');
+const ciliaQuest = computed(() => String(current.value?.body || '').includes(CILIA_LINK));
+const modeName = computed(() => rogue.value ? 'Rogue Nuclei' : ciliaQuest.value ? 'Cilia Quest 2' : 'Lost Fragments');
+const playName = computed(() => 'Play ' + modeName.value);
+/** Confetti for the Achievement, from behind its picture: three bursts in its own colors, none with motion reduced. */
+const confetti = ref<InstanceType<typeof ConfettiCelebration> | null>(null);
+const pictureEl = ref<HTMLElement | null>(null);
+let bursts: ReturnType<typeof setTimeout>[] = [];
+function stopBursts() { bursts.forEach(clearTimeout); bursts = []; }
+function celebrate() {
+  stopBursts();
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const burst = (palette: string, intensity: number) => {
+    const b = pictureEl.value?.getBoundingClientRect();
+    confetti.value?.trigger(palette, intensity, b && b.height ? { x: b.left + b.width / 2, y: b.top + b.height * 0.45 } : undefined);
+  };
+  bursts = [setTimeout(() => burst('champions', 3), 350), setTimeout(() => burst('gold', 2), 900), setTimeout(() => burst('champions', 2.5), 1600)];
+}
+onUnmounted(stopBursts);
 /** Snowflakes, placed once: across the screen, of three sizes, each falling at its own pace and drifting. */
 const FLAKES = Array.from({ length: 140 }, (_, i) => {
   const r = (n: number) => { const x = Math.sin((i + 1) * 9301 + n * 49297) * 233280; return x - Math.floor(x); };
@@ -101,10 +129,10 @@ async function play() {
   try {
     if (!canQuest()) await settleAccess().catch(() => undefined);
     if (!canQuest()) { blocked.value = true; return; }
-    const rogue = String(current.value.body || '').includes(ROGUE_LINK);
+    const mode = rogue.value ? 'rogue' : ciliaQuest.value ? 'quests2' : 'fragments';
     close();
     void flyNurroAcross();
-    void (rogue ? startMode('rogue') : startPlay('fragments'));
+    void (mode === 'fragments' ? startPlay('fragments') : startMode(mode));
   } finally { busy.value = false; }
 }
 function openAccessForm() {
@@ -114,6 +142,7 @@ function openAccessForm() {
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && current.value) { e.stopPropagation(); close(); } }
 watch(current, c => {
   if (c) window.addEventListener('keydown', onKey, true); else window.removeEventListener('keydown', onKey, true);
+  if (c && ciliaQuest.value) celebrate(); else stopBursts();
 });
 </script>
 
@@ -127,10 +156,29 @@ watch(current, c => {
         <div v-if="rogue" class="nge-tk-snow" aria-hidden="true">
           <span v-for="(f, i) in FLAKES" :key="i" class="nge-tk-flake" :style="f.style"></span>
         </div>
+        <ConfettiCelebration v-if="ciliaQuest" ref="confetti" inline />
         <div class="nge-tk-inner">
-          <button class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race }" :title="race ? 'Race the Lab' : playName" @click="race ? goRace() : play()">
+          <div class="nge-tk-stage" :class="{ 'nge-tk-stage--roll': roll.length }">
+            <div v-if="roll.length" class="nge-tk-rollname">Pioneer Roll Call</div>
+            <div v-if="roll.length" class="nge-tk-roll nge-tk-roll--side">
+              <div class="nge-tk-roll-track" :style="{ animationDuration: rollLeft.length * 2.6 + 's' }">
+                <ul v-for="n in 4" :key="n" :aria-hidden="n > 1 ? 'true' : undefined"><li v-for="name in rollLeft" :key="name">{{ name }}</li></ul>
+              </div>
+            </div>
+          <button ref="pictureEl" class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race, 'nge-tk-picture--award': ciliaQuest }" :title="race ? 'Race the Lab' : playName" @click="race ? goRace() : play()">
             <img :src="current.image_url || current.thumbnail_url" :alt="current.title" />
           </button>
+            <div v-if="roll.length" class="nge-tk-roll nge-tk-roll--side">
+              <div class="nge-tk-roll-track" :style="{ animationDuration: rollRight.length * 2.6 + 's' }">
+                <ul v-for="n in 4" :key="n" :aria-hidden="n > 1 ? 'true' : undefined"><li v-for="name in rollRight" :key="name">{{ name }}</li></ul>
+              </div>
+            </div>
+            <div v-if="roll.length" class="nge-tk-roll nge-tk-roll--strip">
+              <div class="nge-tk-roll-track" :style="{ animationDuration: roll.length * 2.6 + 's' }">
+                <ul v-for="n in 4" :key="n" :aria-hidden="n > 1 ? 'true' : undefined"><li v-for="name in roll" :key="name">{{ name }}</li></ul>
+              </div>
+            </div>
+          </div>
           <div class="nge-tk-text">
             <h2 class="nge-tk-title">{{ current.title }}</h2>
             <p v-for="(p, i) in paragraphs" :key="i" class="nge-tk-p" v-html="boldOnly(p)"></p>
@@ -148,7 +196,7 @@ watch(current, c => {
             <button class="nge-tk-later" @click="close">Later</button>
           </div>
           <div v-else-if="blocked" class="nge-tk-blocked" role="alert">
-            <b>{{ rogue ? 'Rogue Nuclei' : 'Lost Fragments' }} is open to players with edit access on Retina.</b>
+            <b>{{ modeName }} is open to players with edit access on Retina.</b>
             <span>To get it, send your test edits through the Dataset Access form. A reviewer checks them, and Retina opens for you.</span>
             <div class="nge-tk-row">
               <button class="nge-tk-go" @click="openAccessForm">Open the access form</button>
@@ -159,6 +207,10 @@ watch(current, c => {
             <button v-if="rogue" class="nge-tk-play nge-tk-play--rogue" :disabled="busy" @click="play">
               <svg class="nge-tk-flakeicon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                 <path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10"/><path d="M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M3.6 10.2l3.4-1 -1-3.4M20.4 13.8l-3.4 1 1 3.4M3.6 13.8l3.4 1-1 3.4M20.4 10.2l-3.4-1 1-3.4"/></g></svg>
+              <span>{{ playName }}</span>
+              <svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2l7 4-7 4z" fill="currentColor"/></svg>
+            </button>
+            <button v-else-if="ciliaQuest" class="nge-tk-play nge-tk-play--cilia" :disabled="busy" @click="play">
               <span>{{ playName }}</span>
               <svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2l7 4-7 4z" fill="currentColor"/></svg>
             </button>
@@ -259,6 +311,59 @@ watch(current, c => {
 @keyframes nge-tk-spin { to { transform: rotate(360deg); } }
 @keyframes nge-tk-icepulse { 50% { filter: drop-shadow(0 0 24px rgba(160, 225, 255, 0.95)) drop-shadow(0 6px 28px rgba(74, 158, 255, 0.6)); } }
 @media (prefers-reduced-motion: reduce) { .nge-tk-play--rogue, .nge-tk-play--rogue::after, .nge-tk-flakeicon { animation: none; } }
+/* Cilia Quest 2's button, in the Achievement's colors: blue into violet, a gold
+   edge and a gleam (Ames 2026-12-18: "make the button cooler"). */
+.nge-tk-picture--award img { max-height: min(46vh, calc(100vh - 400px)); }
+.nge-tk-stage { display: contents; }
+.nge-tk-stage--roll + .nge-tk-text .nge-tk-p { text-wrap: balance; }
+/* The Pioneer Roll Call: names rise on both sides of the Achievement and fade at the ends. */
+.nge-tk-stage--roll { display: grid; width: 100%; grid-template-columns: 1fr auto 1fr; column-gap: 20px; row-gap: 8px; }
+.nge-tk-stage--roll .nge-tk-picture { width: auto; }
+.nge-tk-stage--roll .nge-tk-picture img { width: auto; max-width: 100%; max-height: min(44vh, calc(100vh - 430px)); }
+.nge-tk-rollname { grid-column: 1 / -1; text-align: center; font: 700 15px/1.3 'Orbitron', Inter, sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #ffd35a; text-shadow: 0 0 14px rgba(255, 211, 90, 0.5); }
+.nge-tk-roll { position: relative; overflow: hidden; min-width: 0;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 24%, #000 76%, transparent); mask-image: linear-gradient(180deg, transparent, #000 24%, #000 76%, transparent); }
+.nge-tk-roll-track { position: absolute; inset: 0 0 auto; animation: nge-tk-credits 20s linear infinite; }
+.nge-tk-roll ul { list-style: none; margin: 0; padding: 0; }
+.nge-tk-roll li { height: 54px; display: flex; align-items: center; justify-content: center; text-align: center; font: 600 20px/1.2 Inter, system-ui, sans-serif; color: #fff;
+  text-shadow: 0 0 14px rgba(110, 170, 255, 0.95), 0 0 30px rgba(170, 90, 255, 0.6); overflow-wrap: anywhere; }
+.nge-tk-roll--strip { display: none; }
+@keyframes nge-tk-credits { to { transform: translateY(-25%); } }
+@media (max-width: 800px) {
+  .nge-tk-stage--roll { grid-template-columns: 100%; justify-items: center; }
+  .nge-tk-roll--side { display: none; }
+  .nge-tk-roll--strip { display: block; width: 100%; height: 96px; }
+  .nge-tk-roll--strip li { height: 32px; font-size: 17px; }
+  .nge-tk-stage--roll .nge-tk-picture img { max-height: min(36vh, calc(100vh - 520px)); }
+}
+/* With motion reduced the names stand still, all of them readable. */
+@media (prefers-reduced-motion: reduce) {
+  .nge-tk-stage--roll { grid-template-columns: 100%; justify-items: center; }
+  .nge-tk-roll--side { display: none; }
+  .nge-tk-roll--strip { display: block; width: min(760px, 100%); height: auto; -webkit-mask-image: none; mask-image: none; }
+  .nge-tk-roll-track { position: static; animation: none; }
+  .nge-tk-roll ul[aria-hidden] { display: none; }
+  .nge-tk-roll ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; }
+  .nge-tk-roll li, .nge-tk-roll--strip li { height: auto; font-size: 15px; }
+  .nge-tk-stage--roll .nge-tk-picture img { max-height: min(36vh, calc(100vh - 520px)); }
+}
+.nge-tk-play--cilia { position: relative; overflow: hidden; gap: 14px; padding: 15px 30px; border: 0; border-radius: 0;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  background: linear-gradient(100deg, #ffe9a0, #ffb92e 50%, #ffe9a0); color: #fff; font: 700 17px/1 'Orbitron', Inter, sans-serif; letter-spacing: 0.1em; text-transform: uppercase;
+  text-shadow: 0 1px 3px rgba(5, 12, 50, 0.6); box-shadow: none; filter: drop-shadow(0 0 14px rgba(90, 130, 255, 0.8)) drop-shadow(0 6px 24px rgba(170, 60, 230, 0.5));
+  animation: nge-tk-ciliapulse 2.6s ease-in-out infinite; }
+.nge-tk-play--cilia::before { content: ''; position: absolute; inset: 2px; pointer-events: none;
+  clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 45%), linear-gradient(100deg, #0a62c9 0%, #3f46df 52%, #a022cf 100%); }
+.nge-tk-play--cilia::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 38%, rgba(160, 240, 255, 0.55) 50%, transparent 62%); background-size: 250% 100%;
+  animation: nge-tk-gleam 3.2s ease-in-out infinite; }
+.nge-tk-play--cilia > * { position: relative; z-index: 1; }
+.nge-tk-play--cilia:hover:not(:disabled) { transform: translateY(-2px) scale(1.03); }
+.nge-tk-play--cilia:focus-visible::before { inset: 4px; }
+@keyframes nge-tk-ciliapulse { 50% { filter: drop-shadow(0 0 24px rgba(110, 170, 255, 0.95)) drop-shadow(0 6px 30px rgba(200, 80, 250, 0.7)); } }
+@media (max-width: 600px) { .nge-tk-play--cilia { font-size: 14px; padding: 13px 20px; gap: 10px; } }
+@media (prefers-reduced-motion: reduce) { .nge-tk-play--cilia, .nge-tk-play--cilia::after { animation: none; } }
 /* Rogue Nuclei: snow falls behind the picture and words, never in the way of a click. */
 .nge-tk-snow { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
 .nge-tk-inner { position: relative; z-index: 1; }

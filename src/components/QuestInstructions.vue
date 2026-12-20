@@ -34,8 +34,10 @@ const props = withDefaults(defineProps<{
    *  Fragments: "Put this image across the top ... and use our cool circuit
    *  UI box from the rocket"). */
   banner?: boolean; circuit?: boolean;
+  /** A tall, narrow picture beside the steps (Glia Quest's column, Ames 2026-12-18). */
+  tall?: boolean;
 }>(), {
-  banner: false, circuit: false,
+  banner: false, circuit: false, tall: false,
   lead: '', kicker: QUEST_TITLE, title: 'How to do a Cilia Quest',
   leadKey: 'quest.retina_cilia.lead', stepsKey: 'quest.retina_cilia.steps',
   imageKey: 'quest.retina_cilia.image', image: QUEST_INSTRUCTIONS_IMAGE, imageAlt: QUEST_INSTRUCTIONS_IMAGE_ALT,
@@ -78,7 +80,7 @@ onUnmounted(() => { ro?.disconnect(); ro = null; });
 <template>
   <Teleport to="body">
     <div class="nge-qi-backdrop" @click.self="emit('close')">
-      <div ref="boxEl" class="nge-qi" :class="{ 'nge-qi--picture': showFigure && !props.banner, 'nge-qi--banner': props.banner, 'nge-qi--circuit': props.circuit }" role="dialog" aria-modal="true" aria-labelledby="nge-qi-title">
+      <div ref="boxEl" class="nge-qi" :class="{ 'nge-qi--picture': showFigure && !props.banner, 'nge-qi--banner': props.banner, 'nge-qi--circuit': props.circuit, 'nge-qi--tall': props.tall && showFigure }" role="dialog" aria-modal="true" aria-labelledby="nge-qi-title">
         <span v-if="props.circuit" class="nge-qi-frame" aria-hidden="true" v-html="frame"></span>
         <span class="nge-qi-bracket nge-qi-bracket--tl" aria-hidden="true"></span>
         <span class="nge-qi-bracket nge-qi-bracket--br" aria-hidden="true"></span>
@@ -148,6 +150,9 @@ onUnmounted(() => { ro?.disconnect(); ro = null; });
   animation: nge-qi-in 720ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 .nge-qi--picture { width: min(1120px, calc(94 * var(--nge-vw, 1vw))); }
+/* A tall, narrow picture: a slim column on the left, the words keep the room. */
+.nge-qi--tall { width: min(900px, calc(94 * var(--nge-vw, 1vw))); }
+.nge-qi--tall .nge-qi-figure { width: 200px; }
 /* The picture across the top (banner). */
 .nge-qi--banner { width: min(820px, calc(94 * var(--nge-vw, 1vw))); }
 .nge-qi--banner .nge-qi-layout { flex-direction: column; gap: 18px; }
@@ -266,7 +271,8 @@ onUnmounted(() => { ro?.disconnect(); ro = null; });
 /* Narrow windows and phones: the picture above the words. */
 @media (max-width: 760px) {
   .nge-qi-layout { flex-direction: column; }
-  .nge-qi-figure { width: 100%; position: static; }
+  .nge-qi-figure, .nge-qi--tall .nge-qi-figure { width: 100%; position: static; }
+  .nge-qi--tall :deep(.nge-qi-img) { max-height: 220px; }
   .nge-qi-scroll { padding: 16px; }
 }
 </style>

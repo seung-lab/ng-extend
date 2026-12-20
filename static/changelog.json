@@ -2,6 +2,25 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-20T16:06:00Z",
+      "title": "Glia Quest is open",
+      "digest": "headline",
+      "items": [
+        "Play Glia Quest in Retina: look at a cell and say if it is a glia, Yes or No. There are 1,833 to sort, and each one you tag as glia counts as a Quest.",
+        "New tutorial: Müller Glia Proofreading, from Nseraf's guide. Find it in the tutorials menu or in the Glia Quest how to.",
+        "Switch Dataset now lists the datasets in one column, EyeWire II first."
+      ]
+    },
+    {
+      "at": "2026-12-20T15:46:00Z",
+      "title": "Cilia Quest 1 is retired, on to Cilia Quest 2",
+      "items": [
+        "Cilia Quest 1 is closed to new cells. Thank you to everyone who took part!",
+        "Play and the Quests tab now lead to Cilia Quest 2, where the lab needs your help.",
+        "If you still hold a Cilia Quest 1 cell, you can submit it or release it."
+      ]
+    },
+    {
       "at": "2026-12-20T14:01:00Z",
       "title": "Music in the Holiday Neuron Forest",
       "digest": "minor",

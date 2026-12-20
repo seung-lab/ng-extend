@@ -1684,6 +1684,7 @@ async function onHtmlClick(e: MouseEvent) {
 .chip .html .nge-tour-cell-embed iframe { display: block; width: 100%; height: 300px; border: 0; }
 .chip .html .nge-tour-cell-img { margin: 0 0 10px; line-height: 0; text-align: center; }
 .chip .html .nge-tour-cell-img img { max-width: 100%; max-height: 190px; width: auto; height: auto; }
+.chip .html .nge-tour-cell-img--tall img { max-height: 300px; }
 .chip .html .nge-tour-cell-text p { margin: 0 0 10px; }
 .chip .html .nge-tour-more { margin-top: 8px; }
 .chip .html .nge-tour-more-btn {
