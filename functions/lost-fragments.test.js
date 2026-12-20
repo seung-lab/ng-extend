@@ -438,6 +438,16 @@ test('Rogue Nuclei: the last nucleus gives everyone who helped the Achievement a
   assert.equal(tables.notifications.length, 5); assert.equal(tables.special_badge_awards.length, 4); assert.equal(tables.community_milestones.length, 1);
 });
 
+test('A Rogue Nucleus left alone for 48 hours is free again, as a B/K piece is', async () => {
+  const { tables, sb } = fakeDb();
+  const { ROGUE_IDS } = require('./lost-fragments');
+  const [a, b] = [...ROGUE_IDS], ago = h => new Date(Date.now() - h * 36e5).toISOString();
+  tables.ew_lost_fragment_claims.push({ fragment_id: a, user_id: 'u-9', claimed_at: ago(49), kept: true }, { fragment_id: b, user_id: 'u-9', claimed_at: ago(47), kept: false });
+  const io = { sb, me: ME, isAdmin: false };
+  assert.equal((await fragmentsAction('fragments.claim', { fragmentId: b }, io)).reason, 'held');
+  assert.equal((await fragmentsAction('fragments.claim', { fragmentId: a }, io)).claimed, true);
+});
+
 test('B/K second set answers reach their own tab of the shared sheet', async () => {
   const { tables, sb } = fakeDb();
   tables.ew_lost_fragment_pool.push({ fragment_id: '720575940500000311', difficulty: 'bk2', bk: false, rank: 1 });

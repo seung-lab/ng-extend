@@ -280,7 +280,7 @@ async function bkPieceIds(sb) {
   return ids;
 }
 /** When a claim on this fragment lapses, as an ISO cutoff: claimed_at must be after it. */
-const cutoffFor = (fragmentId, bkIds) => (bkIds.has(String(fragmentId)) ? bkClaimCutoff() : claimCutoff());
+const cutoffFor = (fragmentId, bkIds) => (bkIds.has(String(fragmentId)) || ROGUE_IDS.has(String(fragmentId)) ? bkClaimCutoff() : claimCutoff());
 /** Claims that still hold. */
 const holding = (claims, bkIds) => claims.filter(c => c.claimed_at > cutoffFor(c.fragment_id, bkIds));
 /** This player's claims, less the fragments they have already completed. A
