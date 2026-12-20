@@ -1698,11 +1698,19 @@ async function submitComplete(cell: CellRow) {
     // Straight on to your next claim. With none left, the next cell is
     // claimed and you are taken there: the cell you land on is yours (Ames
     // 2026-11-09: "it should just take you there").
-    if (await nextClaimAfter(cell, claimsBefore)) showStartNote('Your next cell');
+    // Playing in sets: the finished cell counts toward the set, and the last
+    // one ends it with no new claim (Annkri 2026-12-18).
+    const inSet = setsHere.value && cell.taskId != null && !!playSetRec.value?.ids.includes(cell.taskId as number);
+    if (inSet) markSetDone(cell.taskId as number);
+    const p = inSet ? countSet() : null;
+    if (p && !p.left) finishSet(p.total);
+    else if (await nextClaimAfter(cell, claimsBefore)) showStartNote(p ? `${p.done} of ${p.total} done. Your next cell` : 'Your next cell');
     // Only Play claims a new cell for you (annkri, report 652; Ames
     // 2026-11-30 "ok"): Mark complete outside Play leaves you with no claim,
     // for a break or another dataset.
     else if (!play.on) { if (slim.value) { slimSeg.value = null; slimEmpty.value = true; } }
+    // Sets turned on mid game: the cell in hand was the last one, so a set starts.
+    else if (setsHere.value) await playNextSet();
     else {
       await claimNewCell();
       if (myOpenClaims.value.length) showStartNote('Your new cell');
@@ -1754,13 +1762,15 @@ async function completeCell(cell: CellRow, done: { finalSegId: string; coords: s
   void backend.loadTasks();  // incremental, in the background
   // Celebration! Axon complete counts as a completed cell, so it gets its
   // own (Ames 2026-11-14). Can't Complete stays quiet.
-  if (proofread) triggerCellCelebration(done.finalSegId);
+  // The last cell of a set gets the set's own celebration instead (finishSet).
+  const endsSet = closesSet(cell.taskId);
+  if (proofread && !endsSet) triggerCellCelebration(done.finalSegId);
   if (!proofread && cell.questCategory === RACE_NAME) void announceRaceEnded();
   // Race the Lab: confetti for everyone in the game (Ames 2026-11-30).
   if (proofread && cell.questCategory === 'Race the Lab' && raceNumber(cell.segId)) {
     void announceRaceDone(backend.chatHandle, Number(raceNumber(cell.segId)));
   }
-  else if (done.status === AXON_COMPLETE) triggerCellCelebration(done.finalSegId, 'axon');
+  else if (done.status === AXON_COMPLETE && !endsSet) triggerCellCelebration(done.finalSegId, 'axon');
 }
 
 async function writeCaveCompletion(cell: CellRow, done: { finalSegId: string; coords: string }): Promise<boolean> {
@@ -1795,7 +1805,7 @@ import nurroCelebrate2 from '../../static/nurro/nurro-celebrate2.png';
 import nurroPopcorn from '../../static/nurro/nurro-popcorn.png';
 import nurroCelebrate3 from '../../static/nurro/nurro-celebrate3.png';
 import nurroExperiment from '../../static/nurro/nurro-experiment.png';
-import { play, takePlayEnter, askEnter, startPlay, stopPlay, choosePlay, datasetHere, fragmentTester, mappingName, canQuest, type PlayKind } from '../util/play';
+import { play, takePlayEnter, askEnter, startPlay, stopPlay, choosePlay, datasetHere, fragmentTester, mappingName, canQuest, type PlayKind, playSets, setPlaySets, setsApply, loadPlaySet, savePlaySet, SET_SIZE, type PlaySet } from '../util/play';
 import { heldFragments, keptFragmentIds, FRAGMENT_LIMIT, refreshHeldFragments, fragmentGroup, openHeldFragment, releaseHeldFragment, draftSteps, bestDraft, bestRoot, bestLink, activeFragment, autosaveFragmentView } from '../util/my_fragments';
 import { hasReview, startReview, showReview } from '../sandbox_match';
 import OrbitDot from './OrbitDot.vue';
@@ -3686,14 +3696,24 @@ function playIfAsked() {
     const live = await liveDatasetName();
     if (live && canonicalDataset(live) !== canonicalDataset(activeDataset.value)) await loadCellsForActiveDataset();
     const here = (c: CellRow | null | undefined) => !!c && (!c.dataset || !live || canonicalDataset(c.dataset) === canonicalDataset(live));
+    // Playing in sets: with no set under way here, claim one first (Annkri 2026-12-18).
+    let newSet = false;
+    if (setsHere.value && !setProgress.value?.left) {
+      showStartNote(`Claiming a set of ${setSize()}`, 20000, '', 'Play in sets');
+      newSet = await startSet();
+    }
     const cur = currentCell();
-    const mine = cur && isMyClaim(cur) && cur.status !== 'completed' && here(cur) ? cur : myOpenClaims.value.find(here);
+    const inSet = (c: CellRow) => !setsHere.value || !playSetRec.value || playSetRec.value.ids.includes(c.taskId as number);
+    const mine = cur && isMyClaim(cur) && cur.status !== 'completed' && here(cur) && inSet(cur) ? cur
+      : myOpenClaims.value.find(c => here(c) && inSet(c)) ?? myOpenClaims.value.find(here);
     if (mine) {
       await stepToClaim(mine);
       await collapseTo(mine);
     } else await claimNewCell();
-    if (!myOpenClaims.value.length) { await collapseTo(null); return; }  // nothing claimed: the reason shows already
-    showStartNote(mine ? 'Your cell' : 'Your new cell');
+    if (!myOpenClaims.value.length) { startNote.value = ''; await collapseTo(null); return; }  // nothing claimed: the reason shows already
+    const p = setProgress.value;
+    if (setsHere.value && p) showStartNote(newSet ? `Your set of ${p.total}: cell 1` : `Your set: ${p.done} of ${p.total} done`, 4200, undefined, newSet ? 'Set claimed' : 'Teleport complete');
+    else showStartNote(mine ? 'Your cell' : 'Your new cell');
     await nextTick();
     clampPanelPos();
   };
@@ -3714,7 +3734,7 @@ const playBar = computed<{ label: string; hint: string; go: () => void } | null>
   const f = filter.value;
   if (f === 'available' && !viewOnlyDataset.value && availableCount.value > 0) {
     const ds = datasetHere();
-    return { label: ds ? 'Play ' + mappingName(ds) : 'Play here', hint: 'Claims a cell and takes you there. After each Complete, the next one.', go: () => playHere('cells') };
+    return { label: ds ? 'Play ' + mappingName(ds) : 'Play here', hint: setsPickable.value && playSets.on ? setHint.value : 'Claims a cell and takes you there. After each Complete, the next one.', go: () => playHere('cells') };
   }
   if (f === 'quests' && questsHere.value && canQuest()) {
     return { label: 'Play ' + (questPicked.key === QUEST_V2 ? 'Cilia Quest 2' : 'Cilia Quest'), hint: 'Opens a quest cell for you. After each Submit, the next one.', go: () => { void startPlay('quests'); } };
@@ -3737,6 +3757,15 @@ async function playSkip(which?: CellRow) {
     const skipped = new Set(playSkipped.value); skipped.add(cell.segId); playSkipped.value = skipped;
     await releaseCell(cell, true);
     if (myOpenClaims.value.some(c => c.segId === cell.segId)) return;  // not released: the reason shows
+    // Playing in sets: Skip swaps the cell for a fresh one, so the set stays whole.
+    if (setsHere.value && cell.taskId != null && playSetRec.value?.ids.includes(cell.taskId as number)) {
+      await claimNewCell();
+      const fresh = myOpenClaims.value.find(c => c.segId === slimSeg.value);
+      swapInSet(cell.taskId as number, fresh?.taskId as number | undefined);
+      if (fresh) showStartNote('A fresh cell for your set');
+      else await collapseTo(null);
+      return;
+    }
     const rest = myOpenClaims.value[0];
     if (rest) { await stepToClaim(rest); await collapseTo(rest); }
     else await claimNewCell();
@@ -3764,6 +3793,138 @@ onBeforeUnmount(() => document.removeEventListener('nge:play-stopped', onPlaySto
 /** Your open claims in this dataset, in list order: what "next" steps through. */
 const myOpenClaims = computed(() => datasetScopedCells.value.filter(c => isMyClaim(c) && c.status !== 'completed'));
 const slimClaimIndex = computed(() => myOpenClaims.value.findIndex(c => c.segId === slimSeg.value));
+
+// ── Play in sets (Annkri in chat 2026-12-18) ────────────────────────────
+// Play claims a set of cells at once and works through them; the last
+// Complete ends the set instead of claiming the next cell. util/play.ts keeps
+// the choice and the set (its claims and the ones completed) per dataset.
+const setDs = computed(() => canonicalDataset(activeDataset.value || getCurrentDatasetName() || ''));
+const playSetRec = ref<PlaySet | null>(null);
+watch(setDs, ds => { playSetRec.value = ds ? loadPlaySet(ds) : null; }, { immediate: true });
+function keepSet(s: PlaySet | null) {
+  playSetRec.value = s;
+  if (setDs.value) savePlaySet(s, setDs.value);
+}
+/** Playing mapping in sets on this dataset. */
+const setsHere = computed(() => playSets.on && play.on === 'cells' && !!setDs.value && setsApply(datasetHere()));
+/** Sets can be chosen on this dataset, playing or not: the choice under the
+ *  library's Play bar, and "Make it a set" on the playing bar (Ames
+ *  2026-12-18: "where should I see it? We have a new unified cell library/play
+ *  system"). */
+const setsPickable = computed(() => isLoggedIn.value && !!setDs.value && setsApply(datasetHere()));
+const setHint = computed(() => {
+  const p = countSet();
+  return p?.left ? `Takes you back to your set: ${p.done} of ${p.total} done.` : `Claims a set of ${setSize()} and takes you to the first. Finish them all, then claim the next set.`;
+});
+/** The playing bar offers a set while you play one after another. */
+const setOffer = computed(() => slim.value && play.on === 'cells' && !playSets.on && setsPickable.value && !completing.value
+  && !slimEmpty.value && !!slimCell.value && isMyClaim(slimCell.value) && slimCell.value.status !== 'completed' && !slimCell.value.quest
+  && (canClaimNew.value || !!countSet()?.left || !!setClaiming.value));
+/** "Make it a set": the cell in hand and the others held stay, new ones fill
+ *  the set up, and you stay where you are. */
+async function makeSet() {
+  if (setClaiming.value) return;
+  if (!countSet()?.left && !await startSet()) return;
+  setPlaySets(true);
+}
+/** How many cells a set holds here: 10, or the claim limit when lower. */
+const setSize = () => Math.min(SET_SIZE, backend.claimLimitFor());
+/** The set's count: done of total, and how many are still open. A claim
+ *  released from the full library leaves the set. Held still while the
+ *  claims reload, so the count never blinks. */
+let lastSetProgress: { done: number; total: number; left: number } | null = null;
+const setProgress = computed(() => {
+  const s = playSetRec.value;
+  if (!s || !setsHere.value) return (lastSetProgress = null);
+  if (backend.loading && lastSetProgress) return lastSetProgress;
+  return (lastSetProgress = countSet());
+});
+/** The set counted right now, also while the claims reload. */
+function countSet(): { done: number; total: number; left: number } | null {
+  const s = playSetRec.value;
+  if (!s) return null;
+  const open = new Set(myOpenClaims.value.map(c => c.taskId));
+  const left = s.ids.filter(id => !s.done.includes(id) && open.has(id)).length;
+  return { done: s.done.length, total: s.done.length + left, left };
+}
+/** Is this the set's last open cell? Asked as it completes, when the list may
+ *  or may not have dropped it yet. */
+function closesSet(id: number | string | null | undefined): boolean {
+  const s = playSetRec.value;
+  if (id == null || !s || !setsHere.value || !s.ids.includes(id as number)) return false;
+  return !myOpenClaims.value.some(c => c.taskId !== id && s.ids.includes(c.taskId as number) && !s.done.includes(c.taskId as number));
+}
+const setFinished = computed(() => !!setProgress.value && setProgress.value.total > 0 && setProgress.value.left === 0);
+watch(setProgress, p => { playSets.done = p?.done ?? 0; playSets.total = p?.total ?? 0; }, { immediate: true });
+function markSetDone(id: number) {
+  const s = playSetRec.value;
+  if (!s || s.done.includes(id)) return;
+  keepSet({ ...s, done: [...s.done, id] });
+}
+function swapInSet(old: number, fresh: number | undefined) {
+  const s = playSetRec.value;
+  if (!s) return;
+  keepSet({ ...s, ids: fresh != null && !s.ids.includes(fresh) ? s.ids.map(id => id === old ? fresh : id) : s.ids.filter(id => id !== old) });
+}
+/** Claiming a set: how far along, for the bar's button. */
+const setClaiming = ref<{ done: number; total: number } | null>(null);
+/** Start a set: the cells already held here, then the top of Available up to
+ *  the set's size, as Claim 10 does (a cell taken meanwhile is passed over). */
+async function startSet(): Promise<boolean> {
+  if (!isLoggedIn.value || setClaiming.value) return false;
+  const size = setSize();
+  const held = heldHere(await backend.loadMyActiveClaims());
+  const n = size - held.length;
+  if (n > 0) {
+    const pick = () => libraryCells.value.filter(c => claimable(c) && !playSkipped.value.has(c.segId));
+    for (let i = 0; i < 5 && pick().length < n + 2 && backend.tasksPaged && !backend.taskPages.available.done; i++) await backend.loadMoreTasks('available');
+    const pool = pick().slice(0, n + 10);
+    const want = Math.min(n, pool.length);
+    setClaiming.value = { done: 0, total: want };
+    let ok = 0, lastError = '';
+    try {
+      for (const c of pool) {
+        if (ok >= want) break;
+        const point = (c.claimPoint ?? parseCoords(c.somaCoords || c.nucCoords)) as ClaimPoint;
+        const r = c.taskId ? { ok: await backend.claimTask(c.taskId), reason: backend.error } : await backend.claimCell(point, c.segId);
+        if (r.ok) {
+          ok++;
+          syncCellToSheet('claim', c.segId, undefined, c.dataset).catch(showSheetError);
+          setClaiming.value = { done: ok, total: want };
+        } else {
+          lastError = r.reason || 'Claim failed';
+          if (/max \d+ claims/i.test(lastError)) break;
+        }
+      }
+    } finally { setClaiming.value = null; }
+    await backend.loadTasks();
+    if (ok < want && lastError) claimError.value = ok ? `Claimed ${ok} of ${want} for your set. ${lastError}` : `No cells were claimed: ${lastError}`;
+  }
+  await nextTick();
+  const ids = myOpenClaims.value.filter(c => !c.quest && c.taskId != null).map(c => c.taskId as number).slice(0, size);
+  if (!ids.length) { keepSet(null); return false; }
+  keepSet({ ds: setDs.value, ids, done: [], at: Date.now() });
+  return true;
+}
+/** The last cell of the set is done: no new claim, and a celebration of its
+ *  own (Ames 2026-12-18: "we need some celebration for completing the set of
+ *  10"), drawn by AchievementToast, which offers the next set. */
+function finishSet(cells: number) {
+  if (slim.value) { slimSeg.value = null; slimEmpty.value = true; }
+  backend.pendingCellCelebration = {
+    totalCells: useUserStatsStore().stats.cellsSubmitted, imageUrl: nurroTrophy, segId: 'set-' + (playSetRec.value?.at ?? 0), kind: 'set', setCells: cells,
+  };
+}
+/** "Claim the next set" on the empty bar. */
+async function playNextSet() {
+  if (!await startSet()) return;
+  const first = myOpenClaims.value.find(c => playSetRec.value?.ids.includes(c.taskId as number));
+  if (!first) return;
+  await stepToClaim(first);
+  await collapseTo(first);
+  const p = setProgress.value;
+  showStartNote(p ? `Your set of ${p.total}: cell 1` : 'Your new cell', 4200, undefined, 'Set claimed');
+}
 /** Slim view: go to your next claimed cell without opening the library
  *  (Ames 2026-10-01). switchToClaim saves the claim being left first. */
 const steppingClaim = ref(false);
@@ -4233,6 +4394,11 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
             <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>{{ playBar.label }}
           </button>
           <span class="nge-cl-play-here-hint">{{ playBar.hint }}</span>
+        </div>
+        <!-- One at a time, or a set of 10: the same choice as the Play menu's (Annkri, Ames 2026-12-18). -->
+        <div v-if="playBar && filter === 'available' && setsPickable && availableCount > 0 && !viewOnlyDataset" class="nge-cl-setpick" role="radiogroup" aria-label="How Play hands you cells">
+          <button type="button" role="radio" :aria-checked="!playSets.on ? 'true' : 'false'" :class="{ on: !playSets.on }" @click="setPlaySets(false)">One after another</button>
+          <button type="button" role="radio" :aria-checked="playSets.on ? 'true' : 'false'" :class="{ on: playSets.on }" @click="setPlaySets(true)">A set of {{ setSize() }}</button>
         </div>
 
         <!-- Search (not shown on Help / Links tabs) -->
@@ -5107,7 +5273,12 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
           <!-- The empty slim bar: nothing to work on, so offer the next cell. -->
-          <div v-if="slimEmpty && !myOpenClaims.length" class="nge-cl-slim-claim-row">
+          <div v-if="slimEmpty && setsHere && (setFinished || !myOpenClaims.length)" class="nge-cl-slim-claim-row">
+            <button class="nge-cl-btn nge-cl-btn--claim nge-cl-slim-claim" :disabled="!canClaimNew || !!setClaiming || !isLoggedIn"
+                    :title="canClaimNew ? `Claims ${setSize()} cells from the top of the ${availableLabel} tab and takes you to the first` : `No unclaimed cells left in ${currentDatasetLabel}. Open the full view to switch datasets.`"
+                    @click="playNextSet">{{ setClaiming ? `Claiming ${setClaiming.done} of ${setClaiming.total}…` : canClaimNew ? `＋ Claim the next ${setSize()}` : 'No cells left to claim here' }}</button>
+          </div>
+          <div v-else-if="slimEmpty && !myOpenClaims.length" class="nge-cl-slim-claim-row">
             <button class="nge-cl-btn nge-cl-btn--claim nge-cl-slim-claim" :disabled="!canClaimNew || claimingNew || !isLoggedIn"
                     :title="!isLoggedIn ? 'Sign in to claim cells'
                       : canClaimNew ? `Claims the next unclaimed cell in ${currentDatasetLabel} (the top of the ${availableLabel} tab) and takes you to it. Not for you? Release it from My Cells.`
@@ -5226,7 +5397,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                 class="nge-cl-btn nge-cl-btn--skip"
                 :disabled="skipping || releasing.has(releaseKey(cell))"
                 @click="playSkip(cell)"
-                title="Not this one: it goes back on the list for someone else, and Pyr takes you to your next cell"
+                :title="setsHere ? 'Not this one: it goes back on the list for someone else, and a fresh cell takes its place in your set' : 'Not this one: it goes back on the list for someone else, and Pyr takes you to your next cell'"
               >{{ skipping ? 'Skipping…' : 'Skip' }}</button>
 
               <button
@@ -5342,7 +5513,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                 :disabled="!!completeBlocked(cell) && !statusMissing(cell)"
                 :title="completeBlocked(cell) || undefined"
                 @click="submitComplete(cell)"
-              ><span v-if="completing.submitting" class="nge-cl-spin" />{{ completing.submitting ? (completing.checking ? 'Checking crosshairs…' : 'Saving…') : hasReview(cell.taskId) ? 'Complete and Review' : play.on ? 'Complete and next' : 'Mark complete' }}</button>
+              ><span v-if="completing.submitting" class="nge-cl-spin" />{{ completing.submitting ? (completing.checking ? 'Checking crosshairs…' : 'Saving…') : hasReview(cell.taskId) ? 'Complete and Review' : closesSet(cell.taskId) ? 'Complete the set' : play.on ? 'Complete and next' : 'Mark complete' }}</button>
               <!-- Not finished yet: keep it for later (Ames 2026-11-13). -->
               <button v-if="cell.taskId && isMyClaim(cell)" class="nge-cl-btn" :disabled="completing.submitting || savingView === cell.taskId"
                       title="Saves your view and keeps this cell claimed for you, so you can finish it later"
@@ -5355,6 +5526,18 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
             <div v-if="completeWhy(cell) && !completing.submitting && !completing.checking" class="nge-cl-complete-msg nge-cl-complete-why">{{ completeWhy(cell) }}</div>
           </div>
           </template>
+          <!-- Playing in sets: how far along, as pips (Annkri 2026-12-18). -->
+          <div v-if="setOffer" class="nge-cl-setoffer">
+            <span>One after another</span>
+            <button type="button" class="nge-cl-btn" :disabled="!!setClaiming" :title="`Claims more cells until you hold ${setSize()}, this one included. Finish them all to complete the set.`"
+                    @click="makeSet">{{ setClaiming ? `Claiming ${setClaiming.done} of ${setClaiming.total}…` : countSet()?.left ? 'Back to your set' : `Make it a set of ${setSize()}` }}</button>
+          </div>
+          <div v-if="slim && setProgress && !slimQuest && !slimOrphan" class="nge-cl-set" :class="{ 'nge-cl-set--done': setFinished }"
+               :title="setFinished ? 'Set complete. Claim the next set when you are ready.' : `Your set: ${setProgress.done} of ${setProgress.total} cells done. To go back to one after another, open the full view.`">
+            <span class="nge-cl-set-label">{{ setFinished ? 'Set complete' : 'Your set' }}</span>
+            <span class="nge-cl-set-pips" aria-hidden="true"><i v-for="i in setProgress.total" :key="i" :class="{ on: i <= setProgress.done }" /></span>
+            <b class="nge-cl-set-n">{{ setProgress.done }} of {{ setProgress.total }}</b>
+          </div>
           <div v-if="!slimCell && (filteredCells.length > shownCells.length || (serverHasMore && !search.trim()))" class="nge-cl-more">
             <span>Showing {{ shownCells.length.toLocaleString() }} of {{ Math.max(tabTotal, filteredCells.length).toLocaleString() }}. Search finds any of them.</span>
             <button class="nge-cl-btn" :disabled="!!backend.loadingMore" @click="loadMore"><span v-if="backend.loadingMore" class="nge-cl-spin" />{{ backend.loadingMore ? 'Loading…' : 'Load more' }}</button>
@@ -7598,6 +7781,20 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-panel--slim .nge-cl-list > :not(.nge-cl-row):not(.nge-cl-slim-expand):not(.nge-cl-slim-next):not(.nge-cl-slim-icon):not(.nge-cl-slim-claim-row) { margin-left: -76px; margin-right: calc(-1 * var(--slim-r, 14px)); cursor: default; }
 /* "Claim a new cell" on the empty slim bar: the library's own Claim button,
    a little stronger, so it reads as the next thing to do (Ames 2026-10-21). */
+.nge-cl-setpick { display: inline-flex; align-self: flex-start; width: max-content; margin: 8px 10px 4px; border: 1px solid rgba(110, 190, 255, 0.4); border-radius: 999px; padding: 2px; background: rgba(8, 20, 40, 0.6); }
+.nge-cl-setpick button { all: unset; cursor: pointer; padding: 4px 13px; border-radius: 999px; font: 500 12.5px Inter, sans-serif; color: #9fc3e6; transition: background 0.2s, color 0.2s; }
+.nge-cl-setpick button:hover { color: #e6f4ff; }
+.nge-cl-setpick button.on { background: rgba(80, 170, 255, 0.28); color: #fff; }
+.nge-cl-setpick button:focus-visible { outline: 1px solid #6ec3ff; }
+.nge-cl-setoffer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 18px 9px 20px; border-top: 1px solid rgba(110, 190, 255, 0.14); font-size: 13px; color: #8fb0cc; }
+.nge-cl-set { display: flex; align-items: center; gap: 10px; padding: 8px 18px 10px 20px; border-top: 1px solid rgba(110, 190, 255, 0.14); font-size: 13px; color: #8fb0cc; }
+.nge-cl-set-label { letter-spacing: 0.04em; }
+.nge-cl-set-pips { display: inline-flex; gap: 4px; }
+.nge-cl-set-pips i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(110, 190, 255, 0.55); background: transparent; transition: background 0.3s, box-shadow 0.3s; }
+.nge-cl-set-pips i.on { background: #6ec3ff; border-color: #6ec3ff; box-shadow: 0 0 6px rgba(110, 195, 255, 0.7); }
+.nge-cl-set-n { margin-left: auto; color: #cfe8ff; font-weight: 600; }
+.nge-cl-set--done .nge-cl-set-label, .nge-cl-set--done .nge-cl-set-n { color: #ffd76e; }
+.nge-cl-set--done .nge-cl-set-pips i.on { background: #ffd76e; border-color: #ffd76e; box-shadow: 0 0 7px rgba(255, 215, 110, 0.75); }
 .nge-cl-slim-claim-row { display: flex; align-items: center; min-height: 52px; padding-left: 4px; }
 .nge-cl-btn.nge-cl-slim-claim {
   padding: 6px 14px; color: #6fcf8f;
