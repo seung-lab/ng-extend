@@ -21,6 +21,10 @@ import imgCiliaAnnotated from './images/cilia-annotated.jpg';
 export const QUEST_KEY = 'retina_cilia';
 export const QUEST_DATASET = 'stroeh_mouse_retina';
 export const QUEST_TITLE = 'Cilia Quest';
+/** Cilia Quest 1 is retired (Ames 2026-12-18): Play, the Play window and the Quests
+ *  tab lead to Cilia Quest 2 only. A Quest 1 cell already held can still be
+ *  submitted or released from its tab; no new Quest 1 cells are claimed. */
+export const QUEST_1_RETIRED = true;
 /** The quests in the Quests tab. Cilia Quest 2 (Ames 2026-12-01): a model's
  *  centriole predictions come with each cell, and the player checks them
  *  before marking the cilium as in the first one. */
@@ -384,6 +388,7 @@ export const questWork = reactive({
  *  cell in hand stays the player's and is one click away. */
 const PICK_KEY = 'nge_quest_pick_v2';
 export const questPicked = reactive({ key: ((): QuestKey => {
+  if (QUEST_1_RETIRED) return QUEST_V2;
   try { return localStorage.getItem(PICK_KEY) === 'cilia' ? QUEST_KEY : QUEST_V2; } catch { return QUEST_V2; }
 })() });
 export function pickQuest(key: QuestKey) {

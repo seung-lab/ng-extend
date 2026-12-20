@@ -31,7 +31,7 @@ import CentrioleDifference from './CentrioleDifference.vue';
 import { questHowTo, fragmentHowTo, mappingHowTo, type HowToProps } from '../util/play_howto';
 import { openQuestExamples } from '../annotation_quest_examples';
 import { startCiliaTutorial } from '../tutorial-cilia';
-import { QUEST_KEY, QUEST_V2 } from '../annotation_quests';
+import { QUEST_KEY, QUEST_V2, QUEST_1_RETIRED } from '../annotation_quests';
 import { fragmentFocus } from '../util/fragment_focus';
 import { ensureIntroStyle, introFrameSvg, introPending } from '../util/intro_tour';
 import { startLoader, type Live } from '../find_path_status';
@@ -47,7 +47,7 @@ const signedIn = computed(() => !!backend.userId);
 type HubPick = PlayKind | 'glia' | 'quests2' | 'bk' | 'rogue' | 'gliadec' | 'away';
 const picked = ref<HubPick>('cells');
 /** Which Cilia Quest its card is set to. */
-const cilia = ref<'quests' | 'quests2'>('quests');
+const cilia = ref<'quests' | 'quests2'>(QUEST_1_RETIRED ? 'quests2' : 'quests');
 let ciliaTouched = false;
 function choose(k: 'quests' | 'quests2') { if (!questsOk.value) return; ciliaTouched = true; cilia.value = k; picked.value = k; void loadQuestStats(k); }
 const questsOk = computed(() => canQuest());
@@ -120,7 +120,7 @@ const how = ref<HubPick | null>(null);
 const toggleHow = (k: HubPick) => { how.value = k; };
 const howProps = computed<HowToProps | null>(() => {
   const k = how.value;
-  if (k === 'quests') return questHowTo(QUEST_KEY);
+  if (k === 'quests') return questHowTo(QUEST_1_RETIRED ? QUEST_V2 : QUEST_KEY);
   if (k === 'quests2') return questHowTo(QUEST_V2);
   if (k === 'fragments' || k === 'bk') return fragmentHowTo(k === 'bk');
   if (k === 'rogue') return { kicker: ROGUE_TITLE, title: 'How to do a Rogue Nucleus', steps: ROGUE_HOWTO_LINES, stepsKey: 'howto.rogue_nuclei', imageKey: 'howto.rogue_nuclei.image', legend: [], banner: true, circuit: true };
@@ -163,7 +163,7 @@ function loadStats() {
     if (gliaCensusOk.value) void loadGliaCensusStats();
     // The card leads with Cilia Quest 2; with nothing open there it shows Quest 1.
     void loadQuestStats(cilia.value).then(() => {
-      if (ciliaTouched || cilia.value !== 'quests2' || playStats.quests2?.open !== 0) return;
+      if (QUEST_1_RETIRED || ciliaTouched || cilia.value !== 'quests2' || playStats.quests2?.open !== 0) return;
       cilia.value = 'quests';
       if (picked.value === 'quests2') picked.value = 'quests';
       void loadQuestStats('quests');
@@ -269,9 +269,9 @@ watch(() => play.choosing, async open => {
   frameObs?.disconnect(); frameObs = null;
   if (!open) { how.value = null; showDiff.value = false; return; }
   const k = savedKind();
-  cilia.value = hub.value ? ciliaLead() : 'quests';
+  cilia.value = hub.value || QUEST_1_RETIRED ? ciliaLead() : 'quests';
   ciliaTouched = false;
-  picked.value = k === 'quests' && questsOk.value ? cilia.value
+  picked.value = k === 'quests' && questsOk.value ? (hub.value ? cilia.value : 'quests')
     : k === 'fragments' && questsOk.value && fragmentFocus.group === 'bk' ? 'bk'
     : k === 'fragments' && questsOk.value && rogueOk.value && fragmentFocus.group === 'rogue' ? 'rogue'
     : k === 'fragments' && questsOk.value && gliaCensusOk.value && fragmentFocus.group === 'gliadec' ? 'gliadec'
@@ -438,8 +438,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
                :aria-disabled="!questsOk ? 'true' : undefined" :aria-checked="picked === 'quests' ? 'true' : 'false'"
                @click="pick('quests')" @dblclick="questsOk && go()" @keydown.enter.self="questsOk && go()" @keydown.space.self.prevent="pick('quests')">
             <span class="nge-play-opt-kind">Annotation</span>
-            <span class="nge-play-opt-name">Cilia Quest</span>
-            <span class="nge-play-opt-where">Starburst cells on Retina</span>
+            <span class="nge-play-opt-name">{{ QUEST_1_RETIRED ? 'Cilia Quest 2' : 'Cilia Quest' }}</span>
+            <span class="nge-play-opt-where">{{ QUEST_1_RETIRED ? 'Amacrine cells on Retina' : 'Starburst cells on Retina' }}</span>
             <EditableText text-key="play.quests" :original="QUEST_LINES" list-class="nge-play-opt-lines" notify quiet label="Play card: Cilia Quest" />
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
@@ -493,7 +493,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
               <span class="nge-play-gauge"><span v-if="openNum('quests2')" class="nge-play-open"><b>{{ openNum('quests2') }}</b><small>open</small></span><span v-if="pctOf('quests2') != null" class="nge-play-pct" :style="{ '--p': pctOf('quests2') }" role="img" :title="ringTip('quests2')" :aria-label="ringTip('quests2')"><span>{{ pctOf('quests2') }}<small>%</small></span></span></span>
             </template>
             <!-- Which Cilia Quest (Ames 2026-12-01), on a line of its own so the name is never squeezed. -->
-            <span class="nge-play-which">
+            <span v-if="!QUEST_1_RETIRED" class="nge-play-which">
               <span class="nge-play-two" role="group" aria-label="Which Cilia Quest">
                 <button type="button" :class="{ on: cilia === 'quests' }" :disabled="!questsOk" :aria-pressed="cilia === 'quests'" @click.stop="choose('quests')">Quest 1</button>
                 <button type="button" :class="{ on: cilia === 'quests2' }" :disabled="!questsOk" :aria-pressed="cilia === 'quests2'" @click.stop="choose('quests2')">Quest 2 <i>New</i></button>

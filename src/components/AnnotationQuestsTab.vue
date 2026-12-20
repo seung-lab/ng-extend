@@ -13,7 +13,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { play, startPlay, choosePlay } from '../util/play';
 import { useProofreadingBackendStore } from '../store';
 import { onTextEditAsked } from '../text_edit_links';
-import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, type QuestKey, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
+import { QUEST_TITLE, QUEST_LEAD, QUEST_KEY, QUEST_V2, QUEST_V2_TITLE, QUEST_V2_LEAD, workId, activeWorkId, checksFor, checksProblem, placeConfirmed, ownMarks, type QuestKey, QUEST_GUIDE_URL, QUEST_VIDEO_URL, QUEST_STATUSES, QUEST_SPLIT_MERGED, QUEST_CLAIM_LIMIT, QUEST_1_RETIRED, pickQuest, listQuests, claimQuest, releaseQuest, submitQuest, annotationCountInView, dressQuestLayers, layerSnapshot, nameKey, cellTypeForPlayers, type QuestRow, type QuestCounts } from '../annotation_quests';
 import { questNickname } from '../util/quest_nickname';
 import { StatusMessage } from 'neuroglancer/status';
 import { openStartLink } from '../util/start_link';
@@ -88,6 +88,8 @@ const myKeys = computed(() => new Set([you.value, backend.userName, backend.user
 const isMine = (r: QuestRow) => !!r.annotator && myKeys.value.has(nameKey(r.annotator));
 const isDone = (r: QuestRow) => !!r.status;
 const mine = computed(() => rows.value.filter(r => isMine(r) && !isDone(r)));
+/** Cilia Quest 1 is retired (Ames 2026-12-18): cells held can be submitted or released, none claimed. */
+const retired = computed(() => QUEST_1_RETIRED && props.quest === QUEST_KEY);
 const mineShown = computed(() => {
   if (!props.slim) return mine.value;
   const pick = mine.value.find(isActive) ?? mine.value.find(r => r.segmentId === current.value) ?? mine.value[0];
@@ -527,6 +529,7 @@ async function again(r: QuestRow) {
   startSubmit(r);
 }
 async function take(r: QuestRow) {
+  if (retired.value) return;
   busy.value = r.segmentId; error.value = ''; message.value = '';
   current.value = r.segmentId;
   try {
@@ -544,7 +547,7 @@ const nextRoom = computed(() => Math.max(0, Math.min(QUEST_CLAIM_LIMIT - mine.va
  *  passed over for the one after it. The first one claimed opens. */
 async function takeNext() {
   const want = nextRoom.value;
-  if (want <= 0 || busy.value) return;
+  if (retired.value || want <= 0 || busy.value) return;
   busy.value = 'next'; error.value = ''; message.value = '';
   const got: QuestRow[] = [];
   let problem = '';
@@ -735,13 +738,17 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
       </div>
     </div>
 
+    <div v-if="retired" class="nge-aq-retired" data-nge-retired>
+      <b>Cilia Quest 1 is retired.</b> Thank you to everyone who hunted cilia here! The hunt goes on in Cilia Quest 2. If you still hold a Quest 1 cell, you can submit or release it below.
+      <button class="nge-aq-btn nge-aq-btn--take" @click="pickQuest(QUEST_V2)">Go to Cilia Quest 2</button>
+    </div>
     <div v-if="!backend.userId" class="nge-aq-empty">Sign in to take a quest.</div>
     <template v-else>
       <div v-if="error" class="nge-aq-error">{{ error }}</div>
       <div v-if="loading && !hasCells" class="nge-aq-empty">Reading the quest sheet…</div>
       <template v-else-if="hasCells">
         <div v-if="noneLeft && !slim" class="nge-aq-noneleft"><span aria-hidden="true">✦</span>{{ noneLeftLine }}</div>
-        <div v-if="firstTen && !slim" class="nge-aq-review-note" data-nge-first-ten>
+        <div v-if="firstTen && !slim && !retired" class="nge-aq-review-note" data-nge-first-ten>
           <b>Your first {{ FIRST_QUESTS }} quests are sent for expert review.</b>
           You'll get a note with feedback and tips. Sent so far: <b>{{ sentSoFar }}</b> of {{ FIRST_QUESTS }}. You can do as many quests as you like: only your first {{ FIRST_QUESTS }} are reviewed.
         </div>
@@ -883,6 +890,8 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         </template>
 
         <template v-if="!slim">
+        <!-- Quest 1 is retired: nothing open to claim. -->
+        <template v-if="!retired">
         <!-- Open: nobody's yet -->
         <div class="nge-aq-section">Open <span class="nge-aq-count">{{ openCount }}</span>
           <button v-if="nextRoom > 0" class="nge-aq-btn nge-aq-btn--take nge-aq-btn--next" :disabled="!!busy" @click="takeNext"
@@ -906,6 +915,7 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
         </div>
 
         <div v-if="openCount > availableShown.length" class="nge-aq-empty nge-aq-empty--tight">And {{ openCount - availableShown.length }} more. The next ones show as these are claimed.</div>
+        </template>
 
         <!-- Taken by other players: counted, not listed -->
         <div v-if="takenCount" class="nge-aq-section">Taken by other players <span class="nge-aq-count">{{ takenCount }}</span></div>
@@ -1170,6 +1180,9 @@ const noPoints = computed(() => points.value === 0 && form.value.status.startsWi
 }
 .nge-aq-select option { background: #0c1020; color: #cfdcef; }
 /* when to use the status chosen, in the lab's words */
+.nge-aq-retired { margin: 8px 12px 4px; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(126, 202, 255, 0.35); background: rgba(74, 158, 255, 0.1); color: #dbe8f7; font-size: 13px; line-height: 1.5; }
+.nge-aq-retired b { color: #f2f8ff; }
+.nge-aq-retired .nge-aq-btn { display: block; margin-top: 8px; }
 .nge-aq-status-hint { font-size: 13px; line-height: 1.45; color: #a9c4dd; padding: 2px 2px 0; }
 /* The Split or Merged line is an EditableText (Ames 2026-12-15: "admin edit button ... Celia can just make edits there too"). */
 :deep(.nge-aq-status-hint) { font-size: 13px; line-height: 1.45; color: #a9c4dd; padding: 2px 2px 0; }

@@ -13,7 +13,7 @@
  */
 import { reactive } from 'vue';
 import { canonicalDataset, segLayerName, type DatasetEntry } from '../datasets';
-import { listQuests, nameKey, QUEST_KEY, QUEST_V2, type QuestKey } from '../annotation_quests';
+import { listQuests, nameKey, QUEST_KEY, QUEST_V2, QUEST_1_RETIRED, type QuestKey } from '../annotation_quests';
 import { heldFragments, refreshHeldFragments, fragmentGroup, draftSteps, bestDraft } from './my_fragments';
 import { BK_TITLE, ROGUE_TITLE, GLIA_CENSUS_TAB_TITLE } from './fragment_focus';
 import { ROGUE_IDS } from './rogue_nuclei';
@@ -181,6 +181,7 @@ export function loadQuestStats(mode: 'quests' | 'quests2'): Promise<void> {
  *  (Ames 2026-12-14: "Default the view to Cilia Quest 2"), unless the player
  *  is in Quest 1 right now or Quest 2 has nothing open. */
 export function ciliaLead(): 'quests' | 'quests2' {
+  if (QUEST_1_RETIRED) return 'quests2';
   if (play.on === 'quests') return questPicked.key === QUEST_V2 ? 'quests2' : 'quests';
   return playStats.quests2?.open === 0 ? 'quests' : 'quests2';
 }

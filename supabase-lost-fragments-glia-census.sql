@@ -1,6 +1,6 @@
 -- Glia Quest (Ames 2026-12-18: "Glia are ready!"): the lab's 1,833 December
 -- glia candidates as a Lost Fragments group, 'gliadec' (functions/lost-fragments.js
--- fragments.sortGlia). NOT APPLIED until Ames says deploy.
+-- fragments.sortGlia). APPLIED 2026-12-20 (migration lost_fragments_glia_census).
 --   kind 'not_glia': the player said it is not a glia and picked its type.
 --   glia_trunks: a point in each glia's trunk, [[x, y, z], ...] (Ames: "A point in each trunk").
 --   glia_type, glia_type_other: not a glia, the lab's word for its type, and Other's words.
