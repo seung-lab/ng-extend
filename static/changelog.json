@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-20T16:14:00Z",
+      "title": "Christmas in Pyr",
+      "items": [
+        "Complete a cell on December 24 or 25, Eastern time, to earn the Christmas 2026 Achievement, given out on Christmas Day.",
+        "Keep an eye on the sky on Christmas Eve: Santa and his sleigh fly by at the top of every hour.",
+        "The December 24 neuron in the Magical Forest is lit by candles."
+      ]
+    },
+    {
       "at": "2026-12-20T16:06:00Z",
       "title": "Glia Quest is open",
       "digest": "headline",
