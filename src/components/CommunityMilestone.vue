@@ -21,6 +21,8 @@
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import ConfettiCelebration from 'components/ConfettiCelebration.vue';
+import LightningStorm from './LightningStorm.vue';
+import gliaArt from '../../static/images/champions/glia-quest.png';
 import { useProofreadingBackendStore } from '../store';
 import { secureWrite } from '../secure_write';
 import { ON_TEST_SITE } from '../hunt';
@@ -29,11 +31,12 @@ import { flyNurroAcross } from '../util/nurro_fly';
 import { fragmentsDone, setFragmentsDone } from '../util/fragment_milestones';
 import {
   celebration, communityCounts, loadCommunityCounts, loadCommunityMilestones, markSeen, milestoneParts,
-  nextMilestoneAfter, reopen, summaryStats, isTrack, BK_SET_AWARD, ROGUE_AWARD, type Track,
+  nextMilestoneAfter, reopen, summaryStats, isTrack, BK_SET_AWARD, ROGUE_AWARD, GLIA_AWARD, type Track,
 } from '../util/community_milestones';
 
 const backend = useProofreadingBackendStore();
 const confetti = ref<InstanceType<typeof ConfettiCelebration> | null>(null);
+const storm = ref<InstanceType<typeof LightningStorm> | null>(null);
 const boxEl = ref<HTMLElement | null>(null);
 const frame = ref('');
 let preview = false;
@@ -59,9 +62,9 @@ const done = computed(() => {
   const n = Math.max(communityCounts.value[c.track] ?? 0, c.track === 'fragments' ? fragmentsDone.value ?? 0 : 0);
   return Math.max(n, c.value);
 });
-const next = computed(() => shown.value && known.value && !isSummary.value && shown.value.track !== 'bk' && shown.value.track !== 'rogue' ? nextMilestoneAfter(shown.value.track, done.value) : 0);
+const next = computed(() => shown.value && known.value && !isSummary.value && shown.value.track !== 'bk' && shown.value.track !== 'rogue' && shown.value.track !== 'glia' ? nextMilestoneAfter(shown.value.track, done.value) : 0);
 /** A finished B/K set, or Rogue Nuclei, names its Achievement under the line. */
-const bkAward = computed(() => (shown.value?.track === 'bk' ? BK_SET_AWARD[shown.value.value] || '' : shown.value?.track === 'rogue' ? ROGUE_AWARD : ''));
+const bkAward = computed(() => (shown.value?.track === 'bk' ? BK_SET_AWARD[shown.value.value] || '' : shown.value?.track === 'rogue' ? ROGUE_AWARD : shown.value?.track === 'glia' ? GLIA_AWARD : ''));
 const toGo = computed(() => Math.max(0, next.value - done.value));
 /** How far along to the next milestone. */
 const progress = computed(() => next.value > 0 ? Math.min(1, done.value / next.value) : 0);
@@ -131,6 +134,15 @@ watch(celebration, async (c, old) => {
     { x: W * 0.32, y: Math.min(H - 60, below + H * 0.12), at: 3300 },
     { x: W * 0.68, y: Math.min(H - 60, below + H * 0.16), at: 3550 },
   ]);
+  // Glia Quest: lightning, three more rounds of fireworks and Nurro back for a loop.
+  if (c.track === 'glia') {
+    storm.value?.storm();
+    const at = (x: number, y: number, ms: number) => ({ x: W * x, y: Math.max(below + 30, H * y), at: ms });
+    confetti.value?.fireworks('cyan', [at(0.12, 0.5, 4600), at(0.88, 0.46, 4900), at(0.35, 0.62, 5500), at(0.65, 0.58, 5800)]);
+    confetti.value?.fireworks('gold', [at(0.2, 0.44, 6600), at(0.8, 0.42, 6850), at(0.5, 0.6, 7300)]);
+    confetti.value?.fireworks('champions', [at(0.1, 0.6, 8200), at(0.9, 0.58, 8350), at(0.3, 0.45, 8600), at(0.7, 0.45, 8800), at(0.5, 0.5, 9100)]);
+    setTimeout(() => { if (celebration.value === c) void flyNurroAcross(undefined, 'loop'); }, 7600);
+  }
 });
 function close() {
   const c = celebration.value;
@@ -180,7 +192,7 @@ onMounted(() => {
   timer = window.setInterval(loadCommunity, 20 * 60 * 1000);
   if (ON_TEST_SITE) {
     const q = new URLSearchParams(location.search);
-    const cm = (q.get('cmMilestone') || '').match(/^(cells|edits|players|fragments|summary|quests):(\d+)$/);
+    const cm = (q.get('cmMilestone') || '').match(/^(cells|edits|players|fragments|summary|quests|glia):(\d+)$/);
     const lf = Number(q.get('lfMilestone'));
     const pick: [Track, number] | null = cm ? [cm[1] as Track, Number(cm[2])] : lf > 0 ? ['fragments', lf] : null;
     if (pick && pick[1] > 0) {
@@ -199,11 +211,13 @@ onUnmounted(() => {
 
 <template>
   <ConfettiCelebration ref="confetti" behind />
+  <LightningStorm ref="storm" />
   <transition name="nge-cm" type="transition">
     <div v-if="shown" :key="shown.track + shown.value" ref="boxEl" class="nge-cm" role="status" aria-live="polite"
          :aria-label="'Congrats! ' + (isSummary ? 'Pyr so far: ' + stats.map(s => fmt(s.n) + ' ' + s.label).join(', ') : parts.join(''))">
       <span class="nge-cm-frame" v-html="frame"></span>
       <div class="nge-cm-kicker"><i></i>Pyr community<i></i></div>
+      <img v-if="shown.track === 'glia'" class="nge-cm-art" :src="gliaArt" alt="A glowing blue and violet glia with gold lightning running through it" />
       <div class="nge-cm-congrats" aria-hidden="true"><span
         v-for="(ch, i) in LETTERS" :key="i" :class="{ 'nge-cm-bang': ch === '!' }" :style="{ '--i': i }">{{ ch }}</span></div>
       <template v-if="isSummary">
@@ -261,6 +275,7 @@ onUnmounted(() => {
   animation: nge-cm-sweep 1100ms 1500ms ease-in-out both; }
 @keyframes nge-cm-sweep { to { transform: translateX(120%); } }
 
+.nge-cm-art { display: block; width: 190px; height: 190px; margin: 4px auto -6px; filter: drop-shadow(0 0 18px rgba(120, 170, 255, 0.6)); animation: nge-cm-pop 700ms 300ms cubic-bezier(.3,1.5,.5,1) both; }
 .nge-cm-sub { margin-top: 8px; font: 500 17px/1.35 Inter, sans-serif; color: #dff4ff; animation: nge-cm-rise 500ms 1350ms ease-out both; }
 .nge-cm-sub b { font: 700 19px Orbitron, Inter, sans-serif; color: #ffd35a; text-shadow: 0 0 10px rgba(255, 211, 90, 0.4); }
 @keyframes nge-cm-rise { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }

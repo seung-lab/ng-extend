@@ -15,11 +15,11 @@
 import { ref } from 'vue';
 import { takeTurn } from './popup_queue';
 
-export type Track = 'cells' | 'edits' | 'players' | 'fragments' | 'summary' | 'quests' | 'bk' | 'rogue';
+export type Track = 'cells' | 'edits' | 'players' | 'fragments' | 'summary' | 'quests' | 'bk' | 'rogue' | 'glia';
 /** The tracks the server counts that the banner knows. 'quests' is every
  *  Cilia Quest and Glia Quest answer, at every 2,500 (Ames 2026-12-04, reports
  *  680 and 681: the server sent 2,500 Quests before the game knew the track). */
-export const TRACKS: Track[] = ['cells', 'edits', 'players', 'fragments', 'summary', 'quests', 'bk', 'rogue'];
+export const TRACKS: Track[] = ['cells', 'edits', 'players', 'fragments', 'summary', 'quests', 'bk', 'rogue', 'glia'];
 /** B/K Dendrites (Ames 2026-12-10, "a game celebration when set 1 is finished"):
  *  value 1 or 2 is the set, sent once by the server (functions/lost-fragments.js
  *  awardSetIfDone) when nothing playable is left in it. Not a ladder: no countdown. */
@@ -27,6 +27,9 @@ export const BK_SET_AWARD: Record<number, string> = { 1: 'Walk the Line', 2: 'Wh
 /** Rogue Nuclei (Ames 2026-12-20, "a site-wide celebration"): value is how many
  *  nuclei there were, sent once by the server when the last one is done. */
 export const ROGUE_AWARD = 'Rogue Nuclei';
+/** Glia Quest finished (Ames 2026-12-20, "a super celebration"): value is how
+ *  many glia there were. Its art, lightning, more fireworks, and Nurro twice. */
+export const GLIA_AWARD = 'Glia Quest';
 export const isTrack = (t: unknown): t is Track => TRACKS.includes(t as Track);
 /** Tracks read from community_progress (Lost Fragments counts on Firebase). */
 const COUNTED = ['cells', 'edits', 'players', 'quests'] as const;
@@ -70,6 +73,7 @@ export function milestoneLine(track: Track, m: number): string {
   if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   if (track === 'summary') return 'Everything Pyr has done so far, together.';
   if (track === 'rogue') return `Together we finished all ${fmt(m)} Rogue Nuclei.`;
+  if (track === 'glia') return `Together we sorted all ${fmt(m)} glia in Glia Quest.`;
   if (track === 'bk') return `Together we finished every B/K Dendrite in the ${m === 3 ? 'third' : m === 2 ? 'second' : 'first'} set.`;
   if (track === 'quests') return `Together we just completed ${fmt(m)} Quests.`;
   return `Together we just completed ${fmt(m)} Lost Fragments.`;
@@ -80,7 +84,7 @@ export function milestoneParts(track: Track, m: number, own?: string): [string, 
   if (track === 'summary' || at < 0) return [line, '', ''];
   return [line.slice(0, at), num, line.slice(at + num.length)];
 }
-export const TRACK_NAME: Record<Track, string> = { cells: 'cells', edits: 'edits', players: 'players', fragments: 'Lost Fragments', summary: 'Pyr so far', quests: 'Quests', bk: 'B/K Dendrites', rogue: 'Rogue Nuclei' };
+export const TRACK_NAME: Record<Track, string> = { cells: 'cells', edits: 'edits', players: 'players', fragments: 'Lost Fragments', summary: 'Pyr so far', quests: 'Quests', bk: 'B/K Dendrites', rogue: 'Rogue Nuclei', glia: 'Glia Quest' };
 
 /** Counts per track, once read. */
 export const communityCounts = ref<Partial<Record<Track, number>>>({});
