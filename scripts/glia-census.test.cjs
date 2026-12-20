@@ -52,7 +52,7 @@ const raw = [];
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const BASE = `http://localhost:${server.address().port}/`;
   const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
-  check('served build is this branch (bundle has Glia Quest)', fs.readFileSync(path.join(DIST, 'main.bundle.js'), 'utf8').includes('Cut them apart, then press Submit') && html.length > 0);
+  check('served build is this branch (bundle has Glia Quest)', fs.readFileSync(path.join(DIST, 'main.bundle.js'), 'utf8').includes('Fused? Cut them apart (C)') && html.length > 0);
   const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const context = await browser.newContext({ viewport: { width: 1500, height: 950 } });
   await context.addInitScript((tok) => {
@@ -165,7 +165,7 @@ const raw = [];
     if (process.env.STAGE2_ONLY) {
       // Two real glia that were cut apart (the tutorial's pair), as if called fused in Stage 1.
       const A = [29860, 53806, 1338], B = [30108, 54118, 1338], WAS = '720575940542676088';
-      gdb._state.cells.length = 0; gdb._state.fused.push({ root_id: WAS, pt: A, glia_trunks: null, submitted_at: '2026-12-20T17:00:00Z', updated_at: '2026-12-20T17:00:00Z' });
+      gdb._state.cells.length = 0; gdb._state.fused.push({ root_id: WAS, pt: A, glia_trunks: null, glia_fused: null, submitted_at: '2026-12-20T17:00:00Z', updated_at: '2026-12-20T17:00:00Z' });
       fakeRoots = (p, since) => since ? p.map(() => WAS) : realRoots(p);
       await page.evaluate(() => { localStorage.setItem('nge_fragment_focus', 'gliadec'); sessionStorage.setItem('nge_fragment_focus', 'gliadec'); sessionStorage.setItem('nge_glia_stage', '2'); });
       await boot(); await page.locator('.nge-cl-gliadec-tab').evaluate(el => el.click());

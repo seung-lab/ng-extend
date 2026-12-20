@@ -61,17 +61,27 @@ test('verdicts: 3 yes confirms, 2 no flags; then the cell leaves the queue', asy
   assert.equal(st.flagged, 1);
 });
 
-test(`Stage 2 opens after ${UNLOCK_AFTER} answers, or for admins`, async () => {
+test('Stage 2 is open to everyone (Ames 2026-12-20)', async () => {
   const {call} = world();
-  await assert.rejects(call(1, 'glia.pairs'), /opens after/);
-  await assert.rejects(call(1, 'glia.check', {pairSegment: SEG_A}), /opens after/);
-  assert.equal((await call(9, 'glia.pairs', {}, true)).pairs.length, 2);
-  const {cells} = await call(1, 'glia.next', {n: UNLOCK_AFTER});
-  for (const c of cells) await call(1, 'glia.answer', {cellId: c.id, answer: 'yes'});
-  const st = await call(1, 'glia.status');
-  assert.equal(st.unlocked, true);
+  assert.equal(UNLOCK_AFTER, 0);
+  assert.equal((await call(1, 'glia.status')).unlocked, true);
   const {pairs} = await call(1, 'glia.pairs');
   assert.deepEqual(pairs.map(p => p.glia.length), [2, 3], 'pairs first, then bigger groups');
+});
+
+test('Stage 2 has every glia nobody has called one or fused; the fused ones come first', async () => {
+  const [A, B, C, D] = ['1', '2', '3', '4'].map(n => '72057594051111111' + n);
+  const f = (root_id, glia_fused) => ({root_id, glia_fused, pt: [5, 5, 5], glia_trunks: null, submitted_at: '2026-12-20T17:00:00Z', updated_at: '2026-12-20T17:00:00Z'});
+  // B was called one; C one by a player and several by another: that one still needs a look.
+  const db = memDb({cells: [{sheet_index: 'x', stage: 1, segment_id: A}], fused: [f(A, null), f(B, 'one'), f(B, null), f(C, 'one'), f(C, 'several'), f(D, 'several')]});
+  const call = (who, action, args = {}) => gliaAction(action, args, {db, me: {id: U(who)}, somaRoots: async p => p.map(() => A)});
+  assert.deepEqual((await call(1, 'glia.pairs')).pairs.map(p => [p.segmentId, p.sure]), [[C, true], [D, true], [A, false]]);
+  await assert.rejects(call(1, 'glia.single', {pairSegment: B}), /not in the quest/);
+  assert.deepEqual(await call(1, 'glia.single', {pairSegment: A}), {saved: true, quest: true});
+  assert.equal(db._state.fused[0].glia_fused, 'one', 'and the lab hears it');
+  assert.equal(db._state.answers.length, 1, 'one Quest');
+  assert.equal((await call(1, 'glia.status')).oneAll, 1);
+  assert.deepEqual((await call(1, 'glia.pairs')).pairs.map(p => p.segmentId), [C, D]);
 });
 
 test('Stage 2 check: split only when every soma has its own root; recorded once', async () => {

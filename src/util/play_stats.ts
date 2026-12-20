@@ -176,7 +176,7 @@ export function loadGliaSplitStats(): Promise<void> {
     if (!st.unlocked) { playStats.gliasplit = { mineLine: `Opens after ${st.unlockAfter} answers in Stage 1. You have ${st.answered}.` } as ModeStats; return; }
     const r = await gliaPairs();
     const mineNow = r.pairs.filter(p => p.mine).length, open = r.pairs.length - mineNow;
-    playStats.gliasplit = { open: open || (mineNow ? null : 0), done: st.splitAll, total: r.pairs.length + (r.heldByOthers || 0) + st.splitAll, mineDone: st.split, mineNow } as ModeStats;
+    playStats.gliasplit = { open: open || (mineNow ? null : 0), done: st.splitAll + (st.oneAll || 0), total: r.pairs.length + (r.heldByOthers || 0) + st.splitAll + (st.oneAll || 0), mineDone: st.split, mineNow } as ModeStats;
   });
 }
 

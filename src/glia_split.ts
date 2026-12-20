@@ -19,20 +19,21 @@ const KEY = 'nge_glia_stage';
 /** 1 is it a glia, 2 split fused glia, 3 the recheck: one or fused, for the glia
  *  tagged Yes before that was asked (Ames 2026-12-20: "Add the recheck"). */
 export type GliaStageN = 1 | 2 | 3;
-const load = (): GliaStageN => { try { const v = Number(sessionStorage.getItem(KEY)); return v === 2 || v === 3 ? v : 1; } catch { return 1; } };
+const load = (): GliaStageN => { try { const v = Number(sessionStorage.getItem(KEY)); return v === 2 || (v === 3 && (window as any).__ngeGliaRecheckServer) ? v as GliaStageN : v === 3 ? 2 : 1; } catch { return 1; } };
 export const gliaStage = reactive({ n: load() as GliaStageN, recheckLeft: null as number | null });
 /** The name of the stage in front, for the top bar and the Cell Library. */
 export const gliaStageTitle = () => gliaStage.n === 2 ? 'Glia Stage 2' : gliaStage.n === 3 ? 'Glia Recheck' : 'Glia Quest';
-/** The server knows the recheck (a headless test answers it itself). */
-export const GLIA_RECHECK_SERVER = true;
+/** The recheck is off: its glia went straight into Stage 2 (Ames 2026-12-20:
+ *  "Yes, all in Stage 2"). The screen stays only for its test. */
+export const GLIA_RECHECK_SERVER = false;
 export const gliaRecheckOn = (): boolean => GLIA_RECHECK_SERVER || !!(window as any).__ngeGliaRecheckServer;
 export function setGliaStage(n: GliaStageN) {
   gliaStage.n = n;
   try { sessionStorage.setItem(KEY, String(n)); } catch { /* private window */ }
 }
 
-export interface GliaPair { segmentId: string; glia: { index: string; at: string }[]; from?: 'lab' | 'quest'; at?: string; mine?: boolean }
-export interface GliaStatus { installed: boolean; answered: number; unlockAfter: number; unlocked: boolean; split: number; splitAll: number }
+export interface GliaPair { segmentId: string; glia: { index: string; at: string }[]; from?: 'lab' | 'quest'; sure?: boolean; at?: string; mine?: boolean }
+export interface GliaStatus { installed: boolean; answered: number; unlockAfter: number; unlocked: boolean; split: number; splitAll: number; oneAll?: number }
 
 async function call<T>(action: string, body: Record<string, unknown> = {}): Promise<T> {
   let token: string | null = null;
@@ -50,5 +51,5 @@ export const gliaStatus = () => call<GliaStatus>('glia.status');
 export const gliaPairs = () => call<{ pairs: GliaPair[]; heldByOthers?: number; split: number }>('glia.pairs');
 export const gliaOpen = (pairSegment: string) => call<{ done: boolean; roots: (string | null)[] }>('glia.open', { pairSegment });
 export const gliaRelease = (pairSegment: string) => call('glia.release', { pairSegment });
-export const gliaSingle = (pairSegment: string) => call<{ saved: boolean }>('glia.single', { pairSegment });
+export const gliaSingle = (pairSegment: string) => call<{ saved: boolean; quest?: boolean }>('glia.single', { pairSegment });
 export const gliaCheck = (pairSegment: string, points?: number[][]) => call<{ split: boolean; already?: boolean; unreadable?: boolean; roots: (string | null)[] }>('glia.check', { pairSegment, points });

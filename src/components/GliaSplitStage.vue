@@ -61,7 +61,7 @@ const nextStep = computed(() => {
   if (notFused.value) return 'Press Submit to send it as just one glia. Press Not fused again to change your mind.';
   if (known.value) return 'Cut them apart (C), then press Submit. The Glia buttons take you to each one.';
   const n = marks.value.length;
-  if (!n) return 'Cut them apart (C). Then put the crosshairs in each finished glia and press Add glia.';
+  if (!n) return 'Fused? Cut them apart (C), then put the crosshairs in each one and press Add glia. Just one glia? Press Not fused, then Submit.';
   if (n === 1) return 'One added. Put the crosshairs in the next one and add it too.';
   return `${n} glia added. Add any others, then press Submit.`;
 });
@@ -156,9 +156,10 @@ async function single() {
   if (!p || busy.value) return;
   busy.value = true; note.value = ''; error.value = '';
   try {
-    await gliaSingle(p.segmentId);
+    const r = await gliaSingle(p.segmentId);
+    if (r.quest) document.dispatchEvent(new CustomEvent('nge:quest-confetti', { detail: {} }));
     pairs.value = pairs.value.filter(x => x !== p);
-    note.value = 'Saved as one glia. On to the next one!';
+    note.value = r.quest ? 'Saved as one glia. It counts as a Quest.' : 'Saved as one glia.';
     await next();
   } catch (e: any) { error.value = e?.message || String(e); }
   finally { busy.value = false; }
@@ -212,7 +213,7 @@ async function check() {
     <div class="nge-gsplit-row">
       <img v-if="slim" :src="neuronIcon" class="nge-gsplit-icon" alt="" aria-hidden="true" />
       <div class="nge-gsplit-title">
-        <b>{{ slim ? GLIA_SPLIT_TITLE : 'Cut them apart, then press Submit.' }}</b>
+        <b>{{ slim ? GLIA_SPLIT_TITLE : 'One glia, or fused?' }}</b>
         <button v-if="slim" class="nge-gsplit-link" title="Back to Stage 1: is it a glia?" @click="setGliaStage(1)">Split fused glia</button>
       </div>
       <button class="nge-gsplit-q" :class="{ on: help }" title="How to split fused glia" aria-label="How to split fused glia" @click="help = !help">?</button>
@@ -240,8 +241,8 @@ async function check() {
     <div v-if="!backend.userId" class="nge-gsplit-empty">Sign in to take a quest.</div>
     <div v-else-if="loading" class="nge-gsplit-empty">Finding fused glia…</div>
     <div v-else-if="status && !status.unlocked" class="nge-gsplit-empty">Stage 2 opens after {{ status.unlockAfter }} answers in Stage 1. You have {{ status.answered }}.</div>
-    <div v-else-if="status && !current && !error" class="nge-gsplit-empty">{{ heldByOthers ? `The ${fmt(heldByOthers)} left ${heldByOthers === 1 ? 'is' : 'are'} with other players. Thank you!` : 'Every fused glia is split. Thank you!' }}</div>
-    <div v-if="!slim && status?.unlocked" class="nge-gsplit-foot"><b>{{ fmt(pairs.length) }}</b> to split. You split {{ fmt(status.split) }}, everyone {{ fmt(status.splitAll) }}.</div>
+    <div v-else-if="status && !current && !error" class="nge-gsplit-empty">{{ heldByOthers ? `The ${fmt(heldByOthers)} left ${heldByOthers === 1 ? 'is' : 'are'} with other players. Thank you!` : 'Every glia is done. Thank you!' }}</div>
+    <div v-if="!slim && status?.unlocked" class="nge-gsplit-foot"><b>{{ fmt(pairs.length) }}</b> to go. You split {{ fmt(status.split) }}, everyone {{ fmt(status.splitAll) }}.</div>
   </div>
 </template>
 

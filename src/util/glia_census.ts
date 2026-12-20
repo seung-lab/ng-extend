@@ -79,7 +79,7 @@ export const GLIA_HOWTO = {
 export const GLIA_SPLIT_TITLE = 'Glia Stage 2';
 export const GLIA_SPLIT_HOWTO = {
   kicker: 'Glia Stage 2', title: 'How to split fused glia',
-  lead: '<b>This is Stage 2: cut fused glia apart.</b> Each one is two or more glia stuck together. Your cuts are real edits, and each split counts as a completed cell.', leadKey: 'howto.glia_split.lead',
+  lead: '<b>This is Stage 2: cut fused glia apart.</b> Many of these are two or more glia stuck together. Some are just one: press Not fused, then Submit, and it counts as a Quest. Your cuts are real edits, and each split counts as a completed cell.', leadKey: 'howto.glia_split.lead',
   steps: [
     '<b>Visit each glia.</b> Every glia is its own tall column, so count the columns. <a href="#" data-nge-action="see-glia-fused">See glia fused together</a>.',
     '<b>Find the join.</b> Press <b>F</b> for Find Path, <b>Ctrl+click</b> one glia and then the other, and press <b>Enter</b>. The path runs through the join.',

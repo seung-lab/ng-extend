@@ -15,7 +15,8 @@
  *   glia.pairs             Stage 2: merged segments not split yet (opens after UNLOCK_AFTER answers).
  *                          The lab's own groups, and since 2026-12-20 (Ames: "Split fused
  *                          glia") every segment a player called several fused glia in
- *                          Stage 1 or Lost Fragments
+ *                          Stage 1 or Lost Fragments; then (Ames: "Yes, all in Stage 2")
+ *                          every glia of Glia Quest nobody has called one or fused
  *   glia.open {pairSegment}   hold it for this player (HOLD_HOURS after their last touch)
  *                          and read which cells it is in now
  *   glia.release {pairSegment}  give it back
@@ -30,7 +31,8 @@
  * gliaAction(action, args, {db, me, isAdmin, somaRoots}) is the whole surface;
  * `db` is restDb (service key) or memDb (tests).
  */
-const UNLOCK_AFTER = 10;
+/** Open to everyone (Ames 2026-12-20): Stage 1 is finished, so nobody new could earn the way in. */
+const UNLOCK_AFTER = 0;
 /** The pair Glia Split Training practises on (src/tutorial-glia-split.ts):
  *  held out of the quest so it stays fused for every new player. */
 const TRAINING_PAIR = '720575940552463731';
@@ -53,7 +55,7 @@ const pointText = p => Array.isArray(p) && p.length === 3 && p.every(n => Number
  *  who splits it marks them. */
 function fusedGroup(f) {
   const trunks = (Array.isArray(f.glia_trunks) ? f.glia_trunks : []).map(pointText).filter(Boolean);
-  return {segmentId: String(f.root_id), from: 'quest', at: pointText(f.pt) || '', since: f.updated_at || f.submitted_at,
+  return {segmentId: String(f.root_id), from: 'quest', sure: f.glia_fused === 'several', at: pointText(f.pt) || '', since: f.updated_at || f.submitted_at,
     glia: trunks.length > 1 ? trunks.map((at, i) => ({index: `Glia ${i + 1}`, at})) : []};
 }
 
@@ -128,7 +130,7 @@ async function gliaAction(action, args, {db, me, isAdmin = false, somaRoots}) {
       const held = new Map(holds.filter(fresh).map(h => [h.pair_segment, String(h.user_id).toLowerCase()]));
       const pairs = [...groups.values()].filter(p => !held.has(p.segmentId) || held.get(p.segmentId) === meId)
         .map(({since, ...p}) => ({...p, mine: held.get(p.segmentId) === meId}))
-        .sort((a, b) => b.mine - a.mine || a.glia.length - b.glia.length || a.segmentId.localeCompare(b.segmentId));
+        .sort((a, b) => b.mine - a.mine || (b.sure !== false) - (a.sure !== false) || a.glia.length - b.glia.length || a.segmentId.localeCompare(b.segmentId));
       return {pairs, heldByOthers: groups.size - pairs.length, split: await db.countSplits(meId)};
     }
     case 'glia.open': {
@@ -156,7 +158,9 @@ async function gliaAction(action, args, {db, me, isAdmin = false, somaRoots}) {
       await mineNow(g.segmentId);
       await db.putSplit({pair_segment: g.segmentId, user_id: meId, roots: [], outcome: 'single', checked_at: new Date().toISOString()});
       await db.dropHold(g.segmentId, meId);
-      return {saved: true};
+      await db.sayFused(g.segmentId, 'one', meId);
+      // A look that ends in "one glia" is a Quest, once per glia and player.
+      return {saved: true, quest: await db.voteYes(g.segmentId, meId)};
     }
     case 'glia.check': {
       const g = await stage2();
@@ -180,6 +184,7 @@ async function gliaAction(action, args, {db, me, isAdmin = false, somaRoots}) {
       if (split) {
         await db.putSplit({pair_segment: g.segmentId, user_id: meId, roots, points: places, outcome: 'split', checked_at: new Date().toISOString()});
         await db.dropHold(g.segmentId, meId);
+        await db.sayFused(g.segmentId, 'several', meId);
       }
       return {split, roots};
     }
@@ -254,16 +259,26 @@ function makeSomaRoots({caveToken, server = 'https://minnie.microns-daf.com', ta
   }));
 }
 
-const FUSED = 'kind=eq.glia&glia_fused=eq.several';
+// Stage 2's glia: called several anywhere, or in Glia Quest with no word yet.
+const FUSED = 'kind=eq.glia&or=(glia_fused.eq.several,group_key.eq.gliadec)';
+const FUSED_COLS = 'root_id,pt,glia_trunks,glia_fused,submitted_at,updated_at';
+/** The rows still to look at: a glia anyone called one is out, unless it was also called several. */
+function toSplit(all) {
+  const several = new Set(all.filter(r => r.glia_fused === 'several').map(r => String(r.root_id)));
+  const one = new Set(all.filter(r => r.glia_fused === 'one').map(r => String(r.root_id)));
+  return all.filter(r => { const id = String(r.root_id); return several.has(id) ? r.glia_fused === 'several' : !one.has(id); });
+}
 function restDb(sb, rpc) {
   const rows = path => sb(path);
+  // The database gives 1,000 rows at most a request.
+  const every = async path => { const out = []; for (let off = 0; off < 100000; off += 1000) { const p = await sb(`${path}&limit=1000&offset=${off}`); out.push(...p); if (p.length < 1000) break; } return out; };
   return {
     countAnswers: async id => (await rows(`muller_glia_answers?user_id=eq.${id}&select=cell_id&limit=10000`)).length,
     countSplits: async id => (await rows(`muller_glia_splits?user_id=eq.${id}&outcome=eq.split&select=pair_segment&limit=1000`)).length,
     totals: async () => {
       const t = await rows('muller_glia_tally?select=verdict&verdict=neq.open&limit=10000');
-      const s = await rows('muller_glia_splits?outcome=eq.split&select=pair_segment&limit=1000');
-      return {confirmed: t.filter(x => x.verdict === 'confirmed').length, flagged: t.filter(x => x.verdict === 'flagged').length, splitAll: s.length};
+      const s = await every('muller_glia_splits?outcome=in.(split,single)&select=pair_segment,outcome&order=pair_segment');
+      return {confirmed: t.filter(x => x.verdict === 'confirmed').length, flagged: t.filter(x => x.verdict === 'flagged').length, splitAll: s.filter(x => x.outcome === 'split').length, oneAll: s.filter(x => x.outcome === 'single').length};
     },
     next: async (id, n) => { const r = await rpc('muller_glia_next', {p_user: id, p_n: n}); if (r.status >= 400) throw new Error(`supabase ${r.status}`); return r.body || []; },
     tally: async cellId => (await rows(`muller_glia_tally?id=eq.${cellId}&limit=1`))[0] || null,
@@ -278,10 +293,18 @@ function restDb(sb, rpc) {
       return a.map(x => ({...x, ...(by.get(String(x.cell_id)) || {})}));
     },
     stage2Cells: () => rows('muller_glia_cells?stage=eq.2&select=sheet_index,soma_coords,pair_segment&order=sheet_index&limit=2000'),
-    splitSegments: async () => (await rows('muller_glia_splits?select=pair_segment&limit=2000')).map(x => x.pair_segment),
+    splitSegments: async () => (await every('muller_glia_splits?select=pair_segment&order=pair_segment')).map(x => x.pair_segment),
     groupCells: seg => rows(`muller_glia_cells?stage=eq.2&pair_segment=eq.${seg}&select=sheet_index,soma_coords&order=sheet_index`),
-    fusedAll: () => rows(`ew_lost_fragments?${FUSED}&select=root_id,pt,glia_trunks,submitted_at,updated_at&order=submitted_at&limit=1000`),
-    fusedOne: async seg => (await rows(`ew_lost_fragments?${FUSED}&root_id=eq.${seg}&select=root_id,pt,glia_trunks,submitted_at,updated_at&limit=1`))[0] || null,
+    fusedAll: async () => toSplit(await every(`ew_lost_fragments?${FUSED}&select=${FUSED_COLS}&order=id`)),
+    fusedOne: async seg => toSplit(await rows(`ew_lost_fragments?${FUSED}&root_id=eq.${seg}&select=${FUSED_COLS}&order=id&limit=50`))[0] || null,
+    // What it turned out to be, for the lab's sheet; an answer already there stays.
+    sayFused: (seg, word, id) => sb(`ew_lost_fragments?kind=eq.glia&group_key=eq.gliadec&glia_fused=is.null&root_id=eq.${seg}`, {method: 'PATCH', body: JSON.stringify({glia_fused: word, glia_fused_by: id, sheet_dirty: true}), headers: {Prefer: 'return=minimal'}}),
+    voteYes: async (seg, id) => {
+      const c = (await rows(`muller_glia_cells?stage=eq.1&segment_id=eq.${seg}&select=id&order=id&limit=1`))[0];
+      if (!c || (await rows(`muller_glia_answers?cell_id=eq.${c.id}&user_id=eq.${id}&select=cell_id&limit=1`)).length) return false;
+      await sb('muller_glia_answers?on_conflict=cell_id,user_id', {method: 'POST', body: JSON.stringify({cell_id: c.id, user_id: id, answer: 'yes', answered_at: new Date().toISOString()}), headers: {Prefer: 'resolution=ignore-duplicates,return=minimal'}});
+      return true;
+    },
     holds: () => rows('muller_glia_holds?select=pair_segment,user_id,held_at&limit=1000'),
     getHold: async seg => (await rows(`muller_glia_holds?pair_segment=eq.${seg}&limit=1`))[0] || null,
     putHold: row => sb('muller_glia_holds?on_conflict=pair_segment', {method: 'POST', body: JSON.stringify(row), headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}}),
@@ -303,7 +326,7 @@ function memDb({cells = [], fused = []} = {}) {
     _state: s,
     countAnswers: async id => s.answers.filter(a => a.user_id === id).length,
     countSplits: async id => s.splits.filter(x => x.user_id === id && x.outcome === 'split').length,
-    totals: async () => { const t = s.cells.filter(c => c.stage === 1).map(tally); return {confirmed: t.filter(x => x.verdict === 'confirmed').length, flagged: t.filter(x => x.verdict === 'flagged').length, splitAll: s.splits.filter(x => x.outcome === 'split').length}; },
+    totals: async () => { const t = s.cells.filter(c => c.stage === 1).map(tally); return {confirmed: t.filter(x => x.verdict === 'confirmed').length, flagged: t.filter(x => x.verdict === 'flagged').length, splitAll: s.splits.filter(x => x.outcome === 'split').length, oneAll: s.splits.filter(x => x.outcome === 'single').length}; },
     next: async (id, n) => s.cells.filter(c => c.stage === 1).map(tally)
       .filter(t => t.verdict === 'open' && !s.answers.some(a => a.cell_id === t.id && a.user_id === id))
       .sort((a, b) => b.answers - a.answers || a.id - b.id).slice(0, n),
@@ -315,8 +338,10 @@ function memDb({cells = [], fused = []} = {}) {
     stage2Cells: async () => s.cells.filter(c => c.stage === 2),
     splitSegments: async () => s.splits.map(x => x.pair_segment),
     groupCells: async seg => s.cells.filter(c => c.stage === 2 && c.pair_segment === seg),
-    fusedAll: async () => s.fused,
-    fusedOne: async seg => s.fused.find(f => String(f.root_id) === seg) || null,
+    fusedAll: async () => toSplit(s.fused),
+    fusedOne: async seg => toSplit(s.fused).find(f => String(f.root_id) === seg) || null,
+    sayFused: async (seg, word, id) => { for (const f of s.fused) if (String(f.root_id) === seg && !f.glia_fused) Object.assign(f, {glia_fused: word, glia_fused_by: id}); },
+    voteYes: async (seg, id) => { const c = s.cells.find(x => x.stage === 1 && x.segment_id === seg); if (!c || s.answers.some(a => a.cell_id === c.id && a.user_id === id)) return false; s.answers.push({cell_id: c.id, user_id: id, answer: 'yes'}); return true; },
     holds: async () => s.holds,
     getHold: async seg => s.holds.find(h => h.pair_segment === seg) || null,
     putHold: async row => { s.holds = s.holds.filter(h => h.pair_segment !== row.pair_segment).concat(row); },
