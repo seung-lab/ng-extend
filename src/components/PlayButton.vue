@@ -148,6 +148,8 @@ const pctOf = (k: HubPick) => { const s = statOf(k); return s?.total && s.done !
 const ringTip = (k: HubPick) => { const s = statOf(k); return s?.total && s.done != null ? `${s.done.toLocaleString('en-US')} of ${s.total.toLocaleString('en-US')} done` : ''; };
 /** The count in a row's stat area: a number, or "Always" for the Sim. */
 const openNum = (k: HubPick) => { const s = statOf(k); return s?.always ? 'Always' : s?.open ? s.open.toLocaleString('en-US') : ''; };
+/** How many are done, beside the ring (Ames 2026-12-20: "add how many have been done in this menu instead of just the percentage"). */
+const doneNum = (k: HubPick) => { const s = statOf(k); return s?.total && s.done ? s.done.toLocaleString('en-US') : ''; };
 const openText = (k: HubPick) => { const s = statOf(k); return s?.always ? 'Always open' : s?.open ? `${s.open.toLocaleString('en-US')} open` : ''; };
 function readMenu() {
   onRetina.value = onQuestDataset();
@@ -420,7 +422,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-name nge-play-opt-name--two">{{ mappingName(mapDs) }}</span>
             <span class="nge-play-opt-where">{{ where }}</span>
             <PlayStats :s="statOf('cells')" has-how :picked="picked === 'cells'" :can-play="okFor('cells')" @how="toggleHow('cells')" @resume="resume('cells')" />
-            <span class="nge-play-gauge"><span v-if="openNum('cells')" class="nge-play-open"><b>{{ openNum('cells') }}</b><small>open</small></span><span v-if="pctOf('cells') != null" class="nge-play-pct" :style="{ '--p': pctOf('cells') }" role="img" :title="ringTip('cells')" :aria-label="ringTip('cells')"><span>{{ pctOf('cells') }}<small>%</small></span></span></span>
+            <span class="nge-play-gauge"><span v-if="openNum('cells')" class="nge-play-open"><b>{{ openNum('cells') }}</b><small>open</small></span><span v-if="doneNum('cells')" class="nge-play-open nge-play-done"><b>{{ doneNum('cells') }}</b><small>done</small></span><span v-if="pctOf('cells') != null" class="nge-play-pct" :style="{ '--p': pctOf('cells') }" role="img" :title="ringTip('cells')" :aria-label="ringTip('cells')"><span>{{ pctOf('cells') }}<small>%</small></span></span></span>
           </div>
         </div>
 
@@ -454,7 +456,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-name nge-play-opt-name--two">BC Challenge</span>
             <span class="nge-play-opt-where">{{ where }}</span>
             <PlayStats :s="statOf('cells')" has-how :picked="picked === 'cells'" :can-play="okFor('cells')" @how="toggleHow('cells')" @resume="resume('cells')" />
-            <span class="nge-play-gauge"><span v-if="openNum('cells')" class="nge-play-open"><b>{{ openNum('cells') }}</b><small>open</small></span><span v-if="pctOf('cells') != null" class="nge-play-pct" :style="{ '--p': pctOf('cells') }" role="img" :title="ringTip('cells')" :aria-label="ringTip('cells')"><span>{{ pctOf('cells') }}<small>%</small></span></span></span>
+            <span class="nge-play-gauge"><span v-if="openNum('cells')" class="nge-play-open"><b>{{ openNum('cells') }}</b><small>open</small></span><span v-if="doneNum('cells')" class="nge-play-open nge-play-done"><b>{{ doneNum('cells') }}</b><small>done</small></span><span v-if="pctOf('cells') != null" class="nge-play-pct" :style="{ '--p': pctOf('cells') }" role="img" :title="ringTip('cells')" :aria-label="ringTip('cells')"><span>{{ pctOf('cells') }}<small>%</small></span></span></span>
           </div>
           <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--map" style="grid-column: 1; grid-row: 3"
                :class="{ 'nge-play-opt--on': picked === 'fragments', 'nge-play-opt--off': !questsOk || emptyNow('fragments') }"
@@ -463,7 +465,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-name nge-play-opt-name--two">Lost Fragments</span>
             <span class="nge-play-opt-where">Untraced pieces of Retina</span>
             <PlayStats :s="statOf('fragments')" has-how :picked="picked === 'fragments'" :can-play="okFor('fragments')" @how="toggleHow('fragments')" @resume="resume('fragments')" />
-            <span class="nge-play-gauge"><span v-if="openNum('fragments')" class="nge-play-open"><b>{{ openNum('fragments') }}</b><small>open</small></span><span v-if="pctOf('fragments') != null" class="nge-play-pct" :style="{ '--p': pctOf('fragments') }" role="img" :title="ringTip('fragments')" :aria-label="ringTip('fragments')"><span>{{ pctOf('fragments') }}<small>%</small></span></span></span>
+            <span class="nge-play-gauge"><span v-if="openNum('fragments')" class="nge-play-open"><b>{{ openNum('fragments') }}</b><small>open</small></span><span v-if="doneNum('fragments')" class="nge-play-open nge-play-done"><b>{{ doneNum('fragments') }}</b><small>done</small></span><span v-if="pctOf('fragments') != null" class="nge-play-pct" :style="{ '--p': pctOf('fragments') }" role="img" :title="ringTip('fragments')" :aria-label="ringTip('fragments')"><span>{{ pctOf('fragments') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <!-- B/K Dendrites (Ames 2026-12-09): its own card, the Lost Fragments loop with B/K in front. -->
@@ -474,7 +476,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-name nge-play-opt-name--two"><span>B/K Dendrites <i class="nge-play-opt-new">New</i></span></span>
             <span class="nge-play-opt-where">Giant amacrine cells on Retina</span>
             <PlayStats :s="statOf('bk')" has-how :picked="picked === 'bk'" :can-play="okFor('bk')" @how="toggleHow('bk')" @resume="resume('bk')" />
-            <span class="nge-play-gauge"><span v-if="openNum('bk')" class="nge-play-open"><b>{{ openNum('bk') }}</b><small>open</small></span><span v-if="pctOf('bk') != null" class="nge-play-pct" :style="{ '--p': pctOf('bk') }" role="img" :title="ringTip('bk')" :aria-label="ringTip('bk')"><span>{{ pctOf('bk') }}<small>%</small></span></span></span>
+            <span class="nge-play-gauge"><span v-if="openNum('bk')" class="nge-play-open"><b>{{ openNum('bk') }}</b><small>open</small></span><span v-if="doneNum('bk')" class="nge-play-open nge-play-done"><b>{{ doneNum('bk') }}</b><small>done</small></span><span v-if="pctOf('bk') != null" class="nge-play-pct" :style="{ '--p': pctOf('bk') }" role="img" :title="ringTip('bk')" :aria-label="ringTip('bk')"><span>{{ pctOf('bk') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <div role="radio" :tabindex="questsOk ? 0 : -1" class="nge-play-opt nge-play-opt--note" style="grid-column: 2; grid-row: 2"
@@ -485,12 +487,12 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <template v-if="cilia === 'quests'">
               <span class="nge-play-opt-where">Starburst cells on Retina</span>
               <PlayStats :s="statOf('quests')" has-how :picked="picked === 'quests'" :can-play="okFor('quests')" @how="toggleHow('quests')" @resume="resume('quests')" />
-              <span class="nge-play-gauge"><span v-if="openNum('quests')" class="nge-play-open"><b>{{ openNum('quests') }}</b><small>open</small></span><span v-if="pctOf('quests') != null" class="nge-play-pct" :style="{ '--p': pctOf('quests') }" role="img" :title="ringTip('quests')" :aria-label="ringTip('quests')"><span>{{ pctOf('quests') }}<small>%</small></span></span></span>
+              <span class="nge-play-gauge"><span v-if="openNum('quests')" class="nge-play-open"><b>{{ openNum('quests') }}</b><small>open</small></span><span v-if="doneNum('quests')" class="nge-play-open nge-play-done"><b>{{ doneNum('quests') }}</b><small>done</small></span><span v-if="pctOf('quests') != null" class="nge-play-pct" :style="{ '--p': pctOf('quests') }" role="img" :title="ringTip('quests')" :aria-label="ringTip('quests')"><span>{{ pctOf('quests') }}<small>%</small></span></span></span>
             </template>
             <template v-else>
               <span class="nge-play-opt-where">Amacrine cells on Retina</span>
               <PlayStats :s="statOf('quests2')" has-how :picked="picked === 'quests2'" :can-play="okFor('quests2')" @how="toggleHow('quests2')" @resume="resume('quests2')" />
-              <span class="nge-play-gauge"><span v-if="openNum('quests2')" class="nge-play-open"><b>{{ openNum('quests2') }}</b><small>open</small></span><span v-if="pctOf('quests2') != null" class="nge-play-pct" :style="{ '--p': pctOf('quests2') }" role="img" :title="ringTip('quests2')" :aria-label="ringTip('quests2')"><span>{{ pctOf('quests2') }}<small>%</small></span></span></span>
+              <span class="nge-play-gauge"><span v-if="openNum('quests2')" class="nge-play-open"><b>{{ openNum('quests2') }}</b><small>open</small></span><span v-if="doneNum('quests2')" class="nge-play-open nge-play-done"><b>{{ doneNum('quests2') }}</b><small>done</small></span><span v-if="pctOf('quests2') != null" class="nge-play-pct" :style="{ '--p': pctOf('quests2') }" role="img" :title="ringTip('quests2')" :aria-label="ringTip('quests2')"><span>{{ pctOf('quests2') }}<small>%</small></span></span></span>
             </template>
             <!-- Which Cilia Quest (Ames 2026-12-01), on a line of its own so the name is never squeezed. -->
             <span v-if="!QUEST_1_RETIRED" class="nge-play-which">
@@ -509,7 +511,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-name nge-play-opt-name--two"><span>Rogue Nuclei <i class="nge-play-opt-new">New</i></span></span>
             <span class="nge-play-opt-where">Nuclei with no cell on Retina</span>
             <PlayStats :s="statOf('rogue')" has-how :picked="picked === 'rogue'" :can-play="okFor('rogue')" @how="toggleHow('rogue')" @resume="resume('rogue')" />
-            <span class="nge-play-gauge"><span v-if="openNum('rogue')" class="nge-play-open"><b>{{ openNum('rogue') }}</b><small>open</small></span><span v-if="pctOf('rogue') != null" class="nge-play-pct" :style="{ '--p': pctOf('rogue') }" role="img" :title="ringTip('rogue')" :aria-label="ringTip('rogue')"><span>{{ pctOf('rogue') }}<small>%</small></span></span></span>
+            <span class="nge-play-gauge"><span v-if="openNum('rogue')" class="nge-play-open"><b>{{ openNum('rogue') }}</b><small>open</small></span><span v-if="doneNum('rogue')" class="nge-play-open nge-play-done"><b>{{ doneNum('rogue') }}</b><small>done</small></span><span v-if="pctOf('rogue') != null" class="nge-play-pct" :style="{ '--p': pctOf('rogue') }" role="img" :title="ringTip('rogue')" :aria-label="ringTip('rogue')"><span>{{ pctOf('rogue') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <!-- Glia Quest (Ames 2026-12-18): the lab's December glia, sorted and a point in each trunk. A Quest, so under Quests. -->
@@ -520,7 +522,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
             <span class="nge-play-opt-name nge-play-opt-name--two"><span>Glia Quest <i class="nge-play-opt-new">New</i></span></span>
             <span class="nge-play-opt-where">Stage 1: is it a glia?</span>
             <PlayStats :s="statOf('gliadec')" has-how :picked="picked === 'gliadec'" :can-play="okFor('gliadec')" @how="toggleHow('gliadec')" @resume="resume('gliadec')" />
-            <span class="nge-play-gauge"><span v-if="openNum('gliadec')" class="nge-play-open"><b>{{ openNum('gliadec') }}</b><small>open</small></span><span v-if="pctOf('gliadec') != null" class="nge-play-pct" :style="{ '--p': pctOf('gliadec') }" role="img" :title="ringTip('gliadec')" :aria-label="ringTip('gliadec')"><span>{{ pctOf('gliadec') }}<small>%</small></span></span></span>
+            <span class="nge-play-gauge"><span v-if="openNum('gliadec')" class="nge-play-open"><b>{{ openNum('gliadec') }}</b><small>open</small></span><span v-if="doneNum('gliadec')" class="nge-play-open nge-play-done"><b>{{ doneNum('gliadec') }}</b><small>done</small></span><span v-if="pctOf('gliadec') != null" class="nge-play-pct" :style="{ '--p': pctOf('gliadec') }" role="img" :title="ringTip('gliadec')" :aria-label="ringTip('gliadec')"><span>{{ pctOf('gliadec') }}<small>%</small></span></span></span>
             <span v-if="!questsOk" class="nge-play-opt-lock">Unlocks with edit access on Retina</span>
           </div>
           <!-- The old "Coming soon" card, only where the Glia Quest itself is not open yet. -->
@@ -730,6 +732,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey, true); frameO
 .nge-play-open { display: flex; flex-direction: column; align-items: flex-end; min-width: 64px; line-height: 1.1; }
 .nge-play-open b { font: 700 17px 'Orbitron', Inter, sans-serif; letter-spacing: 0.02em; color: #3eecbe; text-shadow: 0 0 10px rgba(62, 236, 190, 0.4); }
 .nge-play-open small { margin-top: 3px; font: 600 10.5px 'Inter', sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #8fb4d4; }
+.nge-play-done { min-width: 44px; }
+.nge-play-done b { color: #8fd0ff; text-shadow: 0 0 10px rgba(74, 158, 255, 0.4); }
 /* the ring: percent done, one line inside */
 .nge-play-pct { position: relative; flex: none; width: 52px; height: 52px; display: grid; place-items: center; }
 .nge-play-pct > span { position: relative; font: 700 13px 'Orbitron', Inter, sans-serif; color: #e6f3ff; white-space: nowrap; }

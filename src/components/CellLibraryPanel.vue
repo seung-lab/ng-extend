@@ -2677,10 +2677,11 @@ watch(orphansHere, here => { if (!here && filter.value === 'orphans') filter.val
 const orphanTitle = orphanName().title;
 /** Rogue Nuclei (Ames 2026-12-18): its own tab, on test sites until its server code is deployed. */
 const rogueTabHere = computed(() => orphansHere.value && rogueHere());
-watch(rogueTabHere, here => { if (!here && fragmentFocus.group === 'rogue') setFragmentFocus(''); }, { immediate: true });
+// Only where the quest does not exist at all: while the page loads, access is not known yet and the pick must survive it.
+watch(rogueTabHere, here => { if (!here && !rogueHere() && fragmentFocus.group === 'rogue') setFragmentFocus(''); }, { immediate: true });
 /** Glia Quest (Ames 2026-12-18): its own tab too, on test sites until its server code is deployed. */
 const gliaCensusTabHere = computed(() => orphansHere.value && gliaCensusHere());
-watch(gliaCensusTabHere, here => { if (!here && fragmentFocus.group === 'gliadec') setFragmentFocus(''); }, { immediate: true });
+watch(gliaCensusTabHere, here => { if (!here && !gliaCensusHere() && fragmentFocus.group === 'gliadec') setFragmentFocus(''); }, { immediate: true });
 const focusName = () => focusTitleOf(fragmentFocus.group);
 /** Lost Fragments or B/K Dendrites in front (util/fragment_focus.ts). */
 function openFragmentsTab(g: FragmentFocus) { setFragmentFocus(g); filter.value = 'orphans'; }

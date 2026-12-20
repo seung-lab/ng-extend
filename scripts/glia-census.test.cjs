@@ -137,6 +137,66 @@ const raw = [];
     await page.waitForSelector('.nge-cl-panel', { timeout: 15000 });
     await page.waitForSelector('.nge-cl-gliadec-tab', { timeout: 15000 });
     check('Glia Quest tab is in the Cell Library (test site)', true);
+    // Picking Glia Quest always plays Glia Quest (Ames 2026-12-20: "trying to
+    // play glia quest still sends me to lost fragments somehow").
+    const LOST = '720575940557202527';   // a Lost Fragment, Large
+    const boot = async () => {
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForFunction(() => { const a = document.querySelector('#app'); return !!(a && a.__vue_app__ && window.viewer); }, null, { timeout: 120000 });
+      const early = await page.evaluate(() => { document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } })); return localStorage.getItem('nge_fragment_focus'); });
+      await identity(); await page.waitForTimeout(4000); await identity();
+      await page.evaluate(() => { window.__ngeGliaCensusServer = true; window.__ngeGliaStage2Server = true; });
+      if (!await page.$('.nge-cl-panel')) await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } })));
+      await page.waitForSelector('.nge-cl-panel', { timeout: 15000 }); await page.waitForTimeout(1500);
+      return early;
+    };
+    const focusNow = () => page.evaluate(() => localStorage.getItem('nge_fragment_focus'));
+    const playGlia = async () => {
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'mine' } }))); await page.waitForTimeout(800);
+      await page.locator('.nge-cl-play-here').first().evaluate(el => el.click());
+      await page.waitForSelector('.nge-play-opt--gliadec', { timeout: 10000 }); await page.waitForTimeout(1500);
+      await page.locator('.nge-play-opt--gliadec').evaluate(el => el.click()); await page.waitForTimeout(300);
+      await page.locator('.nge-play-opt--gliadec').evaluate(el => el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+      await page.waitForSelector('.nge-orph-slimrow', { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(6000);
+      return page.evaluate(() => { const r = document.querySelector('.nge-orph-slimrow'); return { id: r && r.dataset.id, text: r && r.innerText.replace(/\s+/g, ' '), focus: localStorage.getItem('nge_fragment_focus') }; });
+    };
+    const onGlia = x => !!x.id && GLIA.some(g => g[2] === x.id) && /Is it a glia/.test(x.text || '') && x.focus === 'gliadec';
+    // 1. The pick survives a page load, as when Play switches dataset to get to Retina.
+    await page.evaluate(() => { localStorage.setItem('nge_fragment_focus', 'gliadec'); sessionStorage.setItem('nge_fragment_focus', 'gliadec'); });
+    await boot();
+    check('the Glia Quest pick survives a page load', (await focusNow()) === 'gliadec', await focusNow());
+    // 2. A Lost Fragment left open comes back with the page; Glia Quest is picked.
+    const seed = async (group, id, focus) => { await page.evaluate(([g, i, f]) => { window.__seed = true; localStorage.setItem('nge_fragment_focus', f); sessionStorage.setItem('nge_fragment_focus', f); sessionStorage.setItem('nge_fragment_draft', ''); for (const k of Object.keys(sessionStorage)) if (/orph|fragment/.test(k) && /draft/i.test(k)) sessionStorage.removeItem(k); sessionStorage.setItem('nge_orph_draft_v1', JSON.stringify({ group: g, id: i, root: i, form: null })); }, [group, id, focus]); };
+    await seed('large', LOST, ''); await boot();
+    let g1 = await playGlia();
+    check('a Lost Fragment left from last time does not take over', onGlia(g1), g1);
+    // 3. A Lost Fragment open right now.
+    await page.evaluate(() => { const b = document.querySelector('.nge-cl-slim-expand'); if (b) b.click(); }); await page.waitForTimeout(1200);
+    await page.locator('.nge-cl-orphans-tab').first().evaluate(el => el.click()); await page.waitForTimeout(1000);
+    await page.locator('.nge-orph-group', { hasText: 'Large' }).first().evaluate(el => el.click()).catch(() => {}); await page.waitForTimeout(600);
+    await page.locator('.nge-orph-item').first().evaluate(el => el.click()).catch(() => {}); await page.waitForTimeout(3000);
+    g1 = await playGlia();
+    check('a Lost Fragment open right now does not take over', onGlia(g1), g1);
+    // 3b. A Rogue Nucleus open, then the Glia Quest tab (illy 2026-12-20).
+    await page.evaluate(() => { const b = document.querySelector('.nge-cl-slim-expand'); if (b) b.click(); }); await page.waitForTimeout(1200);
+    await page.locator('.nge-cl-rogue-tab').evaluate(el => el.click()); await page.waitForTimeout(1000);
+    await page.locator('.nge-orph-item').first().evaluate(el => el.click()); await page.waitForTimeout(2500);
+    const rogueForm = () => page.locator('.nge-orph-task').innerText().catch(() => '');
+    check('a Rogue Nucleus is open, while playing', /nucleus/i.test(await rogueForm()) && await page.evaluate(() => /Rogue Nuclei/i.test(document.querySelector('.nge-orph-title').textContent)), (await rogueForm()).slice(0, 200));
+    await page.locator('.nge-cl-gliadec-tab').evaluate(el => el.click()); await page.waitForTimeout(1200);
+    check('the Glia Quest tab does not show its form', !/nucleus/i.test(await rogueForm()) && await page.evaluate(() => /Glia Quest/i.test(document.querySelector('.nge-orph-title').textContent)), (await rogueForm()).slice(0, 200));
+    g1 = await playGlia();
+    check('and Play there plays a glia', onGlia(g1), g1);
+    // 4. Five Lost Fragments started: Glia Quest has nothing to keep, so it still plays.
+    const ids5 = ['720575940557202527', '720575940577383550', '720575940555664066', '720575940571100225', '720575940553063743'];
+    db.tables.ew_lost_fragment_claims.push(...ids5.map(fragment_id => ({ fragment_id, user_id: ME.id, kept: true, claimed_at: new Date().toISOString() })));
+    await boot(); g1 = await playGlia();
+    check('five started Lost Fragments do not take over', onGlia(g1), g1);
+    if (process.env.FOCUS_ONLY) throw 'focus only';
+    // Back to a clean player for the rest.
+    for (const t of Object.values(db.tables)) t.length = 0; calls.length = 0; raw.length = 0;
+    await page.evaluate(() => { const keep = {}; for (const k of Object.keys(localStorage)) if (/auth_token|autoplayed|intro-seen|howto-seen/.test(k)) keep[k] = localStorage[k]; localStorage.clear(); Object.assign(localStorage, keep); sessionStorage.clear(); localStorage.removeItem('nge-glia-census-howto-seen'); });
+    await boot(); await page.evaluate(() => { window.__ngeGliaCensusServer = false; window.__ngeGliaStage2Server = false; });
     await page.locator('.nge-cl-gliadec-tab').evaluate(el => el.click());
     await page.waitForTimeout(1500);
     const how = await page.locator('[class*="nge-qi"]').first().innerText().catch(() => '');
@@ -265,6 +325,9 @@ const raw = [];
       return { g: L(g), cq: L(cq) };
     });
     check('the Play menu has a Glia Quest card under Quests, with its count', /Glia Quest/.test(card) && /1,831/.test(card) && menu.g === menu.cq, { card, menu });
+    check('the card says how many are done', /2\s*done/i.test(await page.locator('.nge-play-opt--gliadec .nge-play-done').innerText().catch(() => '')));
+    check('its numbers do not run into its words', await page.evaluate(() => { const c = document.querySelector('.nge-play-opt--gliadec'), g = c.querySelector('.nge-play-gauge').getBoundingClientRect(); return [...c.querySelectorAll('.nge-play-opt-where, .nge-play-you, .nge-play-acts button')].every(e => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return b.right <= g.left || b.bottom <= g.top || b.top >= g.bottom; }); }));
+    await page.waitForTimeout(3500);
     await shot('06-play-menu');
     const cards = await page.evaluate(() => [...document.querySelectorAll('.nge-play-opt')].filter(o => /Glia Quest/.test(o.textContent)).length);
     check('one Glia Quest card, no Coming soon beside it', cards === 1 && !/Coming soon/i.test(card), cards);
@@ -387,7 +450,7 @@ const raw = [];
     check('and it is thin', h <= 110, h);
     await page.waitForTimeout(4000); await shot('13-stage2-slim');
   } catch (e) {
-    check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
+    if (e !== 'focus only') check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
     await shot('zz-error').catch(() => {});
   }
   check('no merge, cut, undo or redo was sent', blocked.edits.length === 0, blocked.edits);

@@ -546,8 +546,12 @@ async function restoreDraft() {
   try {
     const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
     if (!d) return;
-    if (GROUPS.some(g => g.key === d.group)) group.value = d.group;
     const f = d.id ? await ensureRow(d.id) : null;
+    // Left open in another quest than the one now picked: it stays in My Cells
+    // and does not take over (Ames 2026-12-20: "trying to play glia quest
+    // still sends me to lost fragments").
+    if (f ? !inFocus(f) : !GROUPS.some(g => g.key === d.group) || (gliaOnly.value && d.group !== 'gliadec') || (rogueOnly.value && d.group !== 'rogue') || (bkOnly.value && !isBkKey(d.group))) return;
+    if (GROUPS.some(g => g.key === d.group)) group.value = d.group;
     if (!f || active.value) return;
     group.value = f.g;
     const row = f.row;
@@ -1039,7 +1043,9 @@ function nextKept(): { g: GroupKey; row: OrphanSeg } | null {
     if (inFocus(f)) return f;
     other = other || f;
   }
-  return other;
+  // Glia Quest is one press each and keeps nothing, so a full set of started
+  // Lost Fragments does not stop it (Ames 2026-12-20).
+  return gliaOnly.value ? null : other;
 }
 /** A B/K fragment this player holds and has not sent, if any. */
 function heldBk(): { g: GroupKey; row: OrphanSeg } | null {
@@ -1050,8 +1056,8 @@ function heldBk(): { g: GroupKey; row: OrphanSeg } | null {
   return null;
 }
 const isBk = (f: { g: GroupKey; row: OrphanSeg }) => isBkKey(f.g) || !!f.row.bk;
-/** In the group in front: B/K on the B/K tab, Rogue Nuclei on its tab, anything on Lost Fragments. */
-const inFocus = (f: { g: GroupKey; row: OrphanSeg }) => bkOnly.value ? isBk(f) : rogueOnly.value ? f.g === 'rogue' : gliaOnly.value ? f.g === 'gliadec' : true;
+/** In the group in front: B/K on the B/K tab, Rogue Nuclei and Glia Quest on theirs, the rest on Lost Fragments. */
+const inFocus = (f: { g: GroupKey; row: OrphanSeg }) => bkOnly.value ? isBk(f) : rogueOnly.value ? f.g === 'rogue' : gliaOnly.value ? f.g === 'gliadec' : f.g !== 'rogue' && f.g !== 'gliadec';
 function heldInFocus(): { g: GroupKey; row: OrphanSeg } | null {
   for (const h of heldFragments.list) {
     const f = findRow(h.id);
@@ -1169,7 +1175,8 @@ async function playResume() {
     await Promise.race([listLoad, new Promise(res => setTimeout(res, 6000))]);
   }
   const a = active.value;
-  if (a && !saves[a.id]) {
+  const af = a ? findRow(a.id) : null;
+  if (a && !saves[a.id] && (!af || inFocus(af))) {
     void claimHere(a);
     // Back on it after a reload: it autosaves again and My Cells says Active (report 705).
     if (activeFragment.id !== a.id && fragmentInView(a.id)) { activeFragment.id = a.id; firstViewSave(a.id, false); }
@@ -1180,7 +1187,9 @@ async function playResume() {
   // On B/K, a B/K one: an Easy/Medium/Hard claim does not pull the player out of B/K (Nseraf, report 737).
   let mine = myClaim.value ? findRow(myClaim.value) : null;
   if (bkOnly.value && mine && !isBk(mine)) mine = heldBk();
-  else if (listOnly.value && mine && !inFocus(mine)) mine = heldInFocus();
+  else if (mine && !inFocus(mine)) mine = heldInFocus();
+  // The list to play from is the picked quest's own.
+  if (gliaOnly.value) group.value = 'gliadec'; else if (rogueOnly.value) group.value = 'rogue';
   if (mine && !saves[mine.row.id]) {
     group.value = bkOnly.value && isBk(mine) ? bkGroupOf(mine) : mine.g;
     void open(mine.row);
@@ -1252,9 +1261,18 @@ function pickGroup(g: GroupKey) {
   if (active.value && !playing.value && !GROUPS.find(x => x.key === g)!.rows.some(r => r.id === active.value!.id)) active.value = null;
 }
 onMounted(() => { const g = group.value; if (isPool(g)) void loadPage(g); });
-watch(bkOnly, on => {
-  if (on && !isBkKey(group.value)) pickGroup(firstOpenBk());
-  else if (!on && isBkKey(group.value)) pickGroup('easy');
+// The picked quest sets the list, in one step. It was one watcher per quest:
+// from Rogue Nuclei to Glia Quest the first put the list on Easy before the
+// second could set it, which read as "Lost Fragments picked" (Ames and illy
+// 2026-12-20: "trying to play glia quest still sends me to lost fragments").
+// What is open in another quest closes with it, also while playing; it stays
+// yours, in My Cells.
+watch(() => fragmentFocus.group, f => {
+  if (f === 'bk') { if (!isBkKey(group.value)) pickGroup(firstOpenBk()); }
+  else if (f) { if (group.value !== f) pickGroup(f); }
+  else if (isBkKey(group.value) || group.value === 'rogue' || group.value === 'gliadec') pickGroup('easy');
+  const a = active.value, at = a ? findRow(a.id) : null;
+  if (at && !inFocus(at)) { void flushProgress(); active.value = null; }
 }, { immediate: true });
 // The first B/K set has nothing left to play: the tab opens on the second.
 watch(() => [pool.counts.bk, pool.counts.bk2, pool.counts.bk3], () => {
@@ -1262,16 +1280,10 @@ watch(() => [pool.counts.bk, pool.counts.bk2, pool.counts.bk3], () => {
 });
 // A fragment from another group opened here (My Cells, a reload): Lost Fragments is in front again.
 watch(group, g => { if ((bkOnly.value && !isBkKey(g)) || (rogueOnly.value && g !== 'rogue') || (gliaOnly.value && g !== 'gliadec')) setFragmentFocus(''); });
-watch(rogueOnly, on => {
-  if (on && group.value !== 'rogue') pickGroup('rogue');
-  else if (!on && group.value === 'rogue') pickGroup('easy');
-}, { immediate: true });
 watch(rogueLeft, n => { fragmentFocus.rogueOpen = n; }, { immediate: true });
-watch(gliaOnly, on => {
-  if (on && group.value !== 'gliadec') pickGroup('gliadec');
-  else if (!on && group.value === 'gliadec') pickGroup('easy');
-}, { immediate: true });
 watch(gliaLeft, n => { fragmentFocus.gliaOpen = n; }, { immediate: true });
+// One of these opened from My Cells: its own quest is in front, not Lost Fragments.
+watch(group, g => { if (!fragmentFocus.group && (g === 'rogue' || g === 'gliadec')) setFragmentFocus(g); });
 
 /** Complete opens the checklist and reads the crosshairs straight away, so
  *  the point is filled in if they already sit in the fragment (Ames
