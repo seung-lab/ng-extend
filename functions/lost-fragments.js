@@ -109,6 +109,50 @@ const ROGUE_TAB = 'Sheet1';
 const ROGUE_NUCLEUS = { real: 'Real nucleus', none: 'No nucleus' };
 const ROGUE_LOOK = { normal: 'Normal', abnormal: 'Not normal' };
 const ROGUE_TYPES = ['Amacrine', 'dRGC', 'Bipolar', 'Muller', 'Vessel-related', 'Unknown', 'Glia', 'Horizontal', 'SAC'];
+/** Rogue Nuclei finished (Ames 2026-12-20: "once they are all completed send a
+ *  site-wide celebration and award achievements"): every playable nucleus has
+ *  an answer, so everyone who sent one in, and Ames, gets the Achievement with
+ *  a notice of their own, and the whole site gets one banner and one
+ *  notification (track 'rogue', value = how many nuclei). Safe to run again:
+ *  nobody gets it twice, and the milestone row is the record. */
+const ROGUE_AWARD = 'rogue-nuclei';
+async function awardRogueIfDone(sb) {
+  const ids = [...ROGUE_IDS];
+  const done = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    done.push(...await sb(`ew_lost_fragments?fragment_id=in.(${ids.slice(i, i + 50).join(',')})&select=fragment_id,user_id&limit=1000`));
+  }
+  const doneIds = new Set(done.map(r => String(r.fragment_id)));
+  if (ids.some(id => !doneIds.has(id))) return 0;
+  const badge = (await sb(`special_badges?slug=eq.${ROGUE_AWARD}&select=id,name,description,image_url,thumbnail_url&limit=1`))[0];
+  if (!badge) return 0;
+  const users = [...new Set([...done.map(r => String(r.user_id)), AMES])];
+  const had = new Set((await sb(`special_badge_awards?badge_id=eq.${badge.id}&select=user_id&limit=1000`)).map(a => String(a.user_id)));
+  const fresh = users.filter(u => !had.has(u));
+  const art = badge.image_url || badge.thumbnail_url || null;
+  if (fresh.length) {
+    await sb('special_badge_awards?on_conflict=badge_id,user_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+      body: JSON.stringify(fresh.map(user_id => ({ badge_id: badge.id, user_id, reason: 'Rogue Nuclei: every nucleus done' }))) });
+    await sb('notifications', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(fresh.map(target_id => ({
+      title: `🏆 New Achievement: ${badge.name}`,
+      body: `You helped finish Rogue Nuclei and earned the "${badge.name}" achievement. ${badge.description || ''}`.trim(),
+      image_url: art, thumbnail_url: badge.thumbnail_url || art, target_type: 'user', target_id, send_at: new Date().toISOString(), post_to_chat: false,
+    }))) }).catch(e => console.warn('[fragments] Rogue Nuclei award notes:', e && e.message));
+  }
+  await celebrateRogue(sb, ids.length, badge, art).catch(e => console.warn('[fragments] Rogue Nuclei celebration:', e && e.message));
+  return users.length;
+}
+async function celebrateRogue(sb, n, badge, art) {
+  if ((await sb(`community_milestones?track=eq.rogue&value=eq.${n}&select=value&limit=1`)).length) return false;
+  const note = (await sb('notifications', { method: 'POST', body: JSON.stringify({
+    title: '🎊 Congrats! Rogue Nuclei is complete',
+    body: `Together we finished all ${n} Rogue Nuclei. Everyone who helped gets the ${badge.name} Achievement.\n\n[See the celebration again](#nge-milestone=rogue:${n})`,
+    image_url: art, thumbnail_url: art, target_type: 'all', target_id: null, send_at: new Date().toISOString(), post_to_chat: false,
+  }) }))[0];
+  await sb('community_milestones?on_conflict=track,value', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+    body: JSON.stringify({ track: 'rogue', value: n, reached_at: new Date().toISOString(), banner: true, notification_id: note ? note.id : null }) });
+  return true;
+}
 /** The player's answer to "Does it look like a long, straight dendrite?" */
 const BK_STRAIGHT = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
 const POOL_COLS = 'fragment_id,rank,difficulty,cls,split_from,sheet_index,likely_soma,vol_ipl_um3,vol_total_um3,dist_um,anchor,bk,bk_tier';
@@ -743,6 +787,10 @@ async function fragmentsAction(action, args, io) {
         if (bkSetOf(p)) award = await awardSetIfDone(sb, bkSetOf(p));
       } catch (e) { console.warn('[fragments] B/K award:', e && e.message); }
     }
+    // The last Rogue Nucleus gives everyone who helped theirs.
+    if (row && ROGUE_IDS.has(String(answer.fragment_id))) {
+      try { award = await awardRogueIfDone(sb); } catch (e) { console.warn('[fragments] Rogue Nuclei award:', e && e.message); }
+    }
     return { saved: true, first: !had, points, award: award > 0, sheet: row ? 'queued' : 'failed', merges: counts.merges, cuts: counts.cuts, um3Added: counts.um3_added, um3Removed: counts.um3_removed };
   }
 
@@ -874,4 +922,4 @@ async function syncSheet({ sb, sheets }) {
   return { waiting: rows.length, written, failed, wac };
 }
 
-module.exports = { rogueCells, writeRogueSheet, ROGUE_IDS, ROGUE_TYPES, wacCells, poolRow, awardSetIfDone, celebrateSet, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, BK_CLAIM_HOURS, OTHER, KEEP_LIMIT, _resetBkIds: () => { bkIdCache = null; } };
+module.exports = { rogueCells, writeRogueSheet, ROGUE_IDS, ROGUE_TYPES, wacCells, poolRow, awardSetIfDone, celebrateSet, awardRogueIfDone, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, BK_CLAIM_HOURS, OTHER, KEEP_LIMIT, _resetBkIds: () => { bkIdCache = null; } };

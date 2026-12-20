@@ -827,10 +827,16 @@ async function flushProgress() {
   await sendProgress(p.id, { draft: p.draft, anchorSv: anchors[p.id], rootId: active.value?.id === p.id && shownRoot.value !== p.id ? shownRoot.value || undefined : undefined });
 }
 /** Saves on the claim; working on a fragment claims it, as Play would. */
+/** When each was skipped or released here. */
+const letGoAt = new Map<string, number>();
 async function sendProgress(id: string, body: { draft?: FragmentDraft; anchorSv?: string; rootId?: string | null }) {
+  const sentAt = performance.now();
   try {
     const res = await secureWrite<{ saved: boolean; kept?: boolean; reason?: string; keptIds?: string[] }>('fragments.progress', { fragmentId: id, ...body });
     if (res && res.saved) {
+      // Skipped or released while this save was on its way: the server took it
+      // for a new claim, so it is given back again (found 2026-12-20).
+      if ((letGoAt.get(id) ?? -1) > sentAt) { void secureWrite('fragments.release', { fragmentId: id }).catch(() => undefined); return; }
       if (!heldOf(id)) heldFragments.list.push({ id, kept: !!res.kept, at: new Date().toISOString() });
       const h = heldOf(id)!;
       if (res.kept) markKept(id);
@@ -893,7 +899,7 @@ async function step(d: number) {
 }
 // ── Play (util/play.ts): Submit, then the next one not yet done ─────
 /** Fragments skipped on this page: Play does not hand them back. */
-const skippedHere = new Set<string>();
+const skippedHere = reactive(new Set<string>());
 /** The next fragment: a stashed one first when playing Stashed, else the
  *  server's most central one not done, held or edited, from this difficulty
  *  on (fragments.next). */
@@ -922,6 +928,21 @@ async function nextUndone(): Promise<{ g: GroupKey; row: OrphanSeg } | null | 'e
   return null;
 }
 const allDone = ref(false);
+/** Why Play has none to give. Rogue Nuclei said "You have answered every
+ *  fragment here" with 8 of 97 still held by players (Ames 2026-12-20). */
+const noneLeft = computed(() => {
+  if (group.value !== 'rogue') {
+    const n = heldLeft.value;
+    return n > 0 ? `The ${fmt(n)} left here ${n === 1 ? 'is' : 'are'} being worked on by other players. Thank you!` : 'You have answered every fragment here. Thank you!';
+  }
+  const left = ROGUE_ROWS.filter(r => !saves[r.id] && !taken.has(r.id) && !isMine(r.id));
+  const skipped = left.filter(r => skippedHere.has(r.id) && !held.has(r.id)).length;
+  const others = left.length - skipped;
+  if (others && skipped) return `No new ones right now: ${fmt(others)} ${others === 1 ? 'is' : 'are'} with other players, and you skipped ${fmt(skipped)}.`;
+  if (others) return `The ${fmt(others)} left here ${others === 1 ? 'is' : 'are'} being worked on by other players. Thank you!`;
+  if (skipped) return `Only the ${skipped === 1 ? 'one' : fmt(skipped)} you skipped ${skipped === 1 ? 'is' : 'are'} left. The full view lists ${skipped === 1 ? 'it' : 'them'}.`;
+  return 'You have answered every fragment here. Thank you!';
+});
 /** Play could not ask the server for the next one: it asks again shortly. */
 const waitNote = ref('');
 /** Play landed here: hold it for this player. If someone got there first,
@@ -988,6 +1009,7 @@ async function releaseActive() {
   pending = null; clearTimeout(saveTimer);
   logLetGo(a.id, shownRoot.value);
   keepingNuclei.delete(a.id);
+  letGoAt.set(a.id, performance.now());
   dropHeld(a.id);
   freshNext = true;
   await secureWrite('fragments.release', { fragmentId: a.id }).catch(() => undefined);
@@ -1026,6 +1048,14 @@ function heldInFocus(): { g: GroupKey; row: OrphanSeg } | null {
   }
   return null;
 }
+/** One this player started in the group in front, other than the one open and the ones skipped here. */
+function startedInFocus(): { g: GroupKey; row: OrphanSeg } | null {
+  for (const h of heldFragments.list) {
+    const f = findRow(h.id);
+    if (f && inFocus(f) && !saves[f.row.id] && !taken.has(f.row.id) && !held.has(f.row.id) && f.row.id !== active.value?.id && !skippedHere.has(f.row.id)) return f;
+  }
+  return null;
+}
 /** The group a fragment shows in on the B/K tab: its own set. */
 const bkGroupOf = (f: { g: GroupKey; row: OrphanSeg }): GroupKey => (isBkKey(f.g) ? f.g : bkKeyOf(f.row));
 const fullNote = ref('');
@@ -1050,7 +1080,29 @@ async function playNext() {
     return;
   }
   waitNote.value = ''; retryDone('next');
-  if (!n) { allDone.value = true; return; }
+  if (!n) {
+    if (active.value?.id !== at) return;
+    // Nothing new, but one you started is still yours: back to that one.
+    const mine = startedInFocus();
+    if (mine) {
+      allDone.value = false;
+      group.value = bkOnly.value && isBk(mine) ? bkGroupOf(mine) : mine.g;
+      void open(mine.row);
+      void claimHere(mine.row);
+      document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title: 'Your Cell', cell: 'Cell ID: ' + idNow(mine.row.id) } }));
+      return;
+    }
+    allDone.value = true;
+    // Skipped, or another player's: it closes. It stayed on the bar, and Skip
+    // looked dead (Ames 2026-12-20: "I can't skip", Rogue Nuclei).
+    const a = active.value;
+    if (a && !saves[a.id] && !isMine(a.id)) {
+      if (activeFragment.id === a.id) activeFragment.id = null;
+      active.value = null;
+      finishing.value = false;
+    }
+    return;
+  }
   allDone.value = false;
   group.value = n.g;
   void open(n.row);
@@ -1098,6 +1150,7 @@ function skip() {
     if (pending?.id === a.id) { pending = null; clearTimeout(saveTimer); }
     logLetGo(a.id, shownRoot.value);
     keepingNuclei.delete(a.id);
+  letGoAt.set(a.id, performance.now());
     dropHeld(a.id);
     freshNext = true;
     skippedHere.add(a.id);
@@ -1734,14 +1787,13 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <div v-if="cur.more && aboutMore" class="nge-orph-aboutmore">{{ cur.more }}</div>
     </div>
     <!-- Start playing is the Cell Library's one Play bar now, in the same place on every tab (Ames 2026-12-14). -->
-    <div v-if="slim && !active" class="nge-orph-note nge-orph-slim-empty">No fragment open. Open the full view to pick one.</div>
+    <div v-if="slim && !active && !(playing && allDone)" class="nge-orph-note nge-orph-slim-empty">No fragment open. Open the full view to pick one.</div>
 
     <!-- Nothing left to hand out is not the same as nothing left (Nseraf 2026-12-11:
          B/K said "answered every fragment" with some still to go, held by other players). -->
     <!-- Only once the server has answered: a refused read is not "all done" (Nseraf, report 764). -->
     <div v-if="playing && waitNote && !allDone" class="nge-orph-note">{{ waitNote }}</div>
-    <div v-if="playing && allDone && countsKnown && heldLeft > 0" class="nge-orph-note nge-orph-note--ok">The {{ fmt(heldLeft) }} left here {{ heldLeft === 1 ? 'is' : 'are' }} being worked on by other players. Thank you!</div>
-    <div v-else-if="playing && allDone && countsKnown" class="nge-orph-note nge-orph-note--ok">You have answered every fragment here. Thank you!</div>
+    <div v-if="playing && allDone && countsKnown" class="nge-orph-note nge-orph-note--ok" :class="{ 'nge-orph-noneleft': slim && !active }">{{ noneLeft }}</div>
     <!-- The slim bar's header (Ames 2026-11-19: "needs a header"). -->
     <!-- Slim: one row, like the BC Challenge slim row (Ames 2026-11-19: "make
          it styled ACTUALLY slim"); Complete opens the checklist under it. -->
@@ -2058,6 +2110,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 <style scoped>
 .nge-orph--slim .nge-orph-task { margin-top: 8px; }
 .nge-orph-slim-empty { padding: 10px 12px; }
+/* Alone on the slim bar: as tall as the bar's round buttons need. */
+.nge-orph-noneleft { display: flex; align-items: center; min-height: 58px; margin: 0; padding: 4px 12px; box-sizing: border-box; }
 .nge-orph--slim .nge-orph-task { margin: 4px 6px 6px; padding: 7px 9px; gap: 5px; }
 /* The checklist runs under the open caret too, no empty strip beside it (Ames 2026-12-06: "this is wasted space"). */
 .nge-orph--slim .nge-orph-task { margin-left: -40px; }

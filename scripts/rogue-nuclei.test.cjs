@@ -372,6 +372,45 @@ const raw = [];
     check('Skip logs the let go, with the nucleus and the cell on screen', !!gone && gone.includes(skipId) && gone.includes(CELL) && /"let_go":true/.test(gone), gone || raw.slice(0, 5));
     const nextId = await page.evaluate(() => (document.querySelector('.nge-orph-slimrow') || { dataset: {} }).dataset.id);
     check('and Play moves on to the next nucleus', !!nextId && nextId !== skipId, nextId);
+
+    // Nothing new to give (Ames 2026-12-20, "I can't skip"): the nuclei left are
+    // other players', but for one open and one this player started.
+    const left = ROGUE.filter(r => !r.example && !db.tables.ew_lost_fragments.some(f => f.fragment_id === r.id)).map(r => r.id);
+    const openId = nextId, mineId = left.find(id => id !== openId), others = left.filter(id => id !== openId && id !== mineId);
+    const now = new Date().toISOString();
+    db.tables.ew_lost_fragment_claims.length = 0;
+    db.tables.ew_lost_fragment_claims.push({ fragment_id: openId, user_id: ME.id, claimed_at: now, kept: false }, { fragment_id: mineId, user_id: ME.id, claimed_at: now, kept: true },
+      ...others.map(id => ({ fragment_id: id, user_id: 'u-other', claimed_at: now, kept: false })));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => { const a = document.querySelector('#app'); return !!(a && a.__vue_app__ && window.viewer); }, null, { timeout: 120000 });
+    await page.evaluate(() => { window.__ngeRogueServer = true; });
+    await identity(); await page.waitForTimeout(4000); await identity();
+    if (!await page.$('.nge-orph-skip')) {
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:open-cell-library', { detail: { tab: 'orphans' } })));
+      await page.waitForSelector('.nge-orph-skip', { timeout: 30000 });
+    }
+    await page.waitForTimeout(6000);
+    const onBar = () => page.evaluate(() => (document.querySelector('.nge-orph-slimrow') || { dataset: {} }).dataset.id || null);
+    check('none left: the open nucleus is on the bar', (await onBar()) === openId, { bar: await onBar(), openId });
+    await page.locator('.nge-orph-skip').first().evaluate(el => el.click());
+    await page.waitForTimeout(6000);
+    check('none left: Skip goes to the one this player started', (await onBar()) === mineId, { bar: await onBar(), mineId, openId });
+    check('none left: the skipped one is free again', !db.tables.ew_lost_fragment_claims.some(c => c.fragment_id === openId), 'still held');
+    if (await page.$('.nge-orph-skip')) await page.locator('.nge-orph-skip').first().evaluate(el => el.click());
+    await page.waitForTimeout(6000);
+    const endTxt = await page.locator('.nge-orph--slim').innerText().catch(() => '');
+    check('none left: skipping that one too closes it', (await onBar()) === null, await onBar());
+    check('none left: the line counts other players\' nuclei and the skips', endTxt.includes(`No new ones right now: ${others.length} are with other players, and you skipped 2.`) && !/answered every/.test(endTxt) && !/No fragment open/.test(endTxt), endTxt);
+    check('none left: nothing is held by this player', !db.tables.ew_lost_fragment_claims.some(c => c.user_id === ME.id), db.tables.ew_lost_fragment_claims.filter(c => c.user_id === ME.id));
+    const fit = await page.evaluate(() => { const R = s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right]; }; return { panel: R('.nge-cl-panel'), open: R('.nge-cl-slim-expand'), x: R('.nge-cl-slim-close'), line: R('.nge-orph-noneleft') }; });
+    check('none left: both round buttons fit inside the bar', [fit.open, fit.x].every(b => b[0] >= fit.panel[0] && b[1] <= fit.panel[1]), fit);
+    await shot('09-none-left');
+    // The celebration, as its notification plays it.
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('nge:milestone', { detail: { track: 'rogue', value: 97 } })));
+    await page.waitForTimeout(3500);
+    const cm = await page.locator('.nge-cm').first().innerText().catch(() => '');
+    check('the celebration names all 97 and the Achievement, with no countdown', /finished all 97 Rogue Nuclei/.test(cm) && /gets the\s+Rogue Nuclei\s+Achievement/.test(cm) && !/to go/.test(cm), cm);
+    await shot('10-celebration');
   } catch (e) {
     check('no exception in the run', false, String(e && e.stack || e).slice(0, 600));
     await shot('zz-error').catch(() => {});

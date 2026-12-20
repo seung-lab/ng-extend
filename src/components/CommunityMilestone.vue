@@ -29,7 +29,7 @@ import { flyNurroAcross } from '../util/nurro_fly';
 import { fragmentsDone, setFragmentsDone } from '../util/fragment_milestones';
 import {
   celebration, communityCounts, loadCommunityCounts, loadCommunityMilestones, markSeen, milestoneParts,
-  nextMilestoneAfter, reopen, summaryStats, isTrack, BK_SET_AWARD, type Track,
+  nextMilestoneAfter, reopen, summaryStats, isTrack, BK_SET_AWARD, ROGUE_AWARD, type Track,
 } from '../util/community_milestones';
 
 const backend = useProofreadingBackendStore();
@@ -59,9 +59,9 @@ const done = computed(() => {
   const n = Math.max(communityCounts.value[c.track] ?? 0, c.track === 'fragments' ? fragmentsDone.value ?? 0 : 0);
   return Math.max(n, c.value);
 });
-const next = computed(() => shown.value && known.value && !isSummary.value && shown.value.track !== 'bk' ? nextMilestoneAfter(shown.value.track, done.value) : 0);
-/** A finished B/K set names its Achievement under the line. */
-const bkAward = computed(() => (shown.value?.track === 'bk' ? BK_SET_AWARD[shown.value.value] || '' : ''));
+const next = computed(() => shown.value && known.value && !isSummary.value && shown.value.track !== 'bk' && shown.value.track !== 'rogue' ? nextMilestoneAfter(shown.value.track, done.value) : 0);
+/** A finished B/K set, or Rogue Nuclei, names its Achievement under the line. */
+const bkAward = computed(() => (shown.value?.track === 'bk' ? BK_SET_AWARD[shown.value.value] || '' : shown.value?.track === 'rogue' ? ROGUE_AWARD : ''));
 const toGo = computed(() => Math.max(0, next.value - done.value));
 /** How far along to the next milestone. */
 const progress = computed(() => next.value > 0 ? Math.min(1, done.value / next.value) : 0);

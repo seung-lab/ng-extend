@@ -413,6 +413,31 @@ test('B/K Dendrites second set: its own group, Next goes on from set 1, tiers, a
   assert.ok(!/[\u2013\u2014]/.test(tables.notifications.map(n => n.title + n.body).join('')), 'no dashes');
 });
 
+test('Rogue Nuclei: the last nucleus gives everyone who helped the Achievement and the site one celebration (Ames 2026-12-20)', async () => {
+  const { tables, sb } = fakeDb();
+  const { awardRogueIfDone, ROGUE_IDS } = require('./lost-fragments');
+  const ids = [...ROGUE_IDS];
+  assert.equal(ids.length, 97);
+  tables.special_badges.push({ id: 9, slug: 'rogue-nuclei', name: 'Rogue Nuclei', description: '97 nuclei went rogue. You brought them in.', image_url: 'r.png' });
+  ids.slice(0, 95).forEach((id, i) => tables.ew_lost_fragments.push({ fragment_id: id, user_id: i < 90 ? 'u-3' : 'u-4' }));
+  const io = { sb, me: ME, isAdmin: false };
+  const send = id => fragmentsAction('fragments.submit', { ...ANSWER, fragmentId: id, rootId: id, group: 'rogue', rogueNucleus: 'real', rogueLook: 'normal' }, io);
+  // One still to go: nothing is given and nothing is sent.
+  assert.equal((await send(ids[95])).award, false);
+  assert.equal(tables.special_badge_awards.length + tables.notifications.length + tables.community_milestones.length, 0);
+  assert.equal((await send(ids[96])).award, true);
+  assert.deepEqual(tables.special_badge_awards.map(a => a.user_id).sort(), ['146a3fec-ee5c-46f9-b1ac-b1ea57501f81', 'u-1', 'u-3', 'u-4']);
+  assert.deepEqual(tables.community_milestones.map(m => [m.track, m.value, m.banner]), [['rogue', 97, true]]);
+  const all = tables.notifications.filter(n => n.target_type === 'all'), own = tables.notifications.filter(n => n.target_type === 'user');
+  assert.equal(all.length, 1); assert.equal(own.length, 4);
+  assert.match(all[0].body, /all 97 Rogue Nuclei\. Everyone who helped gets the Rogue Nuclei Achievement\.[\s\S]*#nge-milestone=rogue:97\)$/);
+  assert.equal(own[0].body, 'You helped finish Rogue Nuclei and earned the "Rogue Nuclei" achievement. 97 nuclei went rogue. You brought them in.');
+  assert.ok(!/[\u2013\u2014]/.test(tables.notifications.map(n => n.title + n.body).join('')), 'no dashes');
+  // An answer sent again, or a second run, sends nothing more.
+  await send(ids[96]); await awardRogueIfDone(sb);
+  assert.equal(tables.notifications.length, 5); assert.equal(tables.special_badge_awards.length, 4); assert.equal(tables.community_milestones.length, 1);
+});
+
 test('B/K second set answers reach their own tab of the shared sheet', async () => {
   const { tables, sb } = fakeDb();
   tables.ew_lost_fragment_pool.push({ fragment_id: '720575940500000311', difficulty: 'bk2', bk: false, rank: 1 });
