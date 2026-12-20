@@ -17,7 +17,7 @@ import ScreenshotDialog from 'components/ScreenshotDialog.vue';
 import { mintShortStateLink } from '../util/state_link';
 import { supabase } from '../supabase';
 import pinNeurons from '../../static/images/neurons/pyramidal-neurons.jpg';
-import pinForest from '../../static/images/holidays/forest-tile.jpg';
+import pinForest from '../../static/images/holidays/forest-banner.jpg';
 import nurroAvatar from '../../static/nurro/nurro-original.png';
 
 const DAILY_MEDALS = ['🥇', '🥈', '🥉'];
@@ -2481,7 +2481,7 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
 .nge-chat-pinpop-fig { position: relative; margin: 0; line-height: 0; }
 .nge-chat-pinpop-pic { display: block; width: 100%; height: 210px; object-fit: cover; object-position: center 45%; border-radius: 14px 14px 0 0; }
 /* The holidays: the forest, its snow kept clear of the fade (Ames 2026-12-20). */
-.nge-chat-pinpop-pic--forest { object-position: center 60%; }
+.nge-chat-pinpop-pic--forest { object-position: center 55%; }
 .nge-chat-pinpop-fig::after { content: ''; position: absolute; inset: 0; border-radius: 14px 14px 0 0; pointer-events: none;
   background: linear-gradient(to bottom, rgba(7, 13, 30, 0) 45%, rgba(7, 13, 30, 0.88) 100%); }
 .nge-chat-pinpop-body { padding: 16px 22px 18px; }

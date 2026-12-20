@@ -92,7 +92,7 @@ export function forestDress(cell: ForestCell | null) {
   const move = (p: number[]) => p.map((x, k) => x + ct1!.lo[k] - 20000);
   tree.strands = (ct1 ? FLY_TREE.strands.map(s => ({taut: s.taut, p: s.p.map(move)})) : []) as HolidayTree['strands'];
   tree.bulbs = cells.flatMap(c => c.key === 'ct1' || c.candles ? [] : c.bulbs);
-  tree.candles = cells.flatMap(c => c.candles ? c.bulbs : []);
+  tree.candles = cells.flatMap(c => c.candles ? c.snow : []);   // the places facing up: a candle stands there
   tree.hooks = cells.flatMap(c => c.hooks);
   tree.snow = cells.flatMap(c => c.snow);
 }

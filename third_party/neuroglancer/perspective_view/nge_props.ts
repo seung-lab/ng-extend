@@ -373,7 +373,7 @@ void main() {
     // a candle: cream wax below, warmer toward the flame; a teardrop of flame with a pale heart above
     float lit = max(vColor.r, max(vColor.g, vColor.b));
     float wax = smoothstep(0.15, 0.10, abs(p.x)) * smoothstep(0.02, 0.07, p.y) * smoothstep(0.99, 0.94, p.y);
-    vec3 c = vec3(0.95, 0.86, 0.68) * wax * (0.30 + 0.45 * lit * exp(-2.6 * max(p.y, 0.0))) * (1.0 - 2.2 * abs(p.x));
+    vec3 c = vec3(1.0, 0.88, 0.68) * wax * (0.42 + 0.5 * lit * exp(-2.6 * max(p.y, 0.0))) * (1.0 - 2.2 * abs(p.x));
     float fy = (p.y + 0.42) / 0.46;                      // -1 its tip, 1 its foot
     float fw = 0.20 * sqrt(max(0.0, 1.0 - fy * fy)) * (0.62 + 0.38 * fy);
     float fl = abs(fy) < 1.0 ? smoothstep(fw, fw * 0.35, abs(p.x)) : 0.0;
