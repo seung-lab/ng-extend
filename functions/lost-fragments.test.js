@@ -2,7 +2,7 @@
 // node --test functions/lost-fragments.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { fragmentsAction, cleanAnswer, sheetRow, syncSheet, fragmentPoints, sizePoints } = require('./lost-fragments');
+const { gliaDecCells, fragmentsAction, cleanAnswer, sheetRow, syncSheet, fragmentPoints, sizePoints } = require('./lost-fragments');
 
 const ANSWER = { fragmentId: '720575940562452709', group: 'smaller', rootId: '720575940565514656', labFlag: 'no flag', labUm3: 153.37,
   fixed: true, ends: true, pointIn: 'dendrite', pt: [20849, 53747, 1111], nucleusId: '', noNucleus: false, note: 'odd tip', caveAnnotationId: 42 };
@@ -577,6 +577,87 @@ test('Rogue Nuclei: the draft keeps the three answers', () => {
   assert.deepEqual([d.rogueNucleus, d.rogueType, d.rogueLook], ['none', 'Glia', 'abnormal']);
   const bad = cleanProgress({ draft: { note: '', rogueNucleus: 'maybe', rogueType: 'Starburst', rogueLook: 'odd' } }).draft;
   assert.deepEqual([bad.rogueNucleus, bad.rogueType, bad.rogueLook], [undefined, undefined, undefined]);
+});
+
+// ── Glia Quest (Ames 2026-12-18) ──────────────────────────────────────────
+const GLIA1 = '720575940564969697';   // Final Rank 1, sheet row 3
+test('Glia Quest: the list is the lab\'s 1,833 segments, each on its sheet row', () => {
+  const { GLIA_DEC_ROW } = require('./lost-fragments');
+  assert.equal(GLIA_DEC_ROW.size, 1833);
+  assert.equal(GLIA_DEC_ROW.get(GLIA1), 3);
+  assert.equal(GLIA_DEC_ROW.get('720575940570607135'), 4);
+});
+
+test('Glia Quest Stage 1: yes or no is enough; trunks and the type are extra', async () => {
+  const { tables, sb } = fakeDb();
+  const io = { sb, me: ME, isAdmin: false };
+  const go = a => fragmentsAction('fragments.sortGlia', { fragmentId: GLIA1, rootId: GLIA1, pt: [37329, 40669, 1674], ...a }, io);
+  await assert.rejects(go({}), /yes or no/);
+  await assert.rejects(go({ sort: 'one' }), /yes or no/);
+  await assert.rejects(go({ sort: 'no', type: 'Starburst' }), /from the list/);
+  await assert.rejects(go({ sort: 'yes', trunks: [[1, 2]] }), /not a place/);
+  await assert.rejects(fragmentsAction('fragments.sortGlia', { fragmentId: '720575940500000999', sort: 'no', pt: [1, 2, 3] }, io), /not on the Glia Quest list/);
+  assert.equal(tables.ew_lost_fragments.length, 0);
+  // Several: every trunk kept, and a Quest in the Glia Quest's first stage.
+  const r = await go({ sort: 'yes', trunks: [[10, 20, 30], [11.4, 21, 31], [12, 22, 32]], note: ' big one ' });
+  assert.deepEqual([r.saved, r.first, r.quest], [true, true, true]);
+  const row = tables.ew_lost_fragments[0];
+  assert.deepEqual([row.group_key, row.kind, row.glia_fused, row.glia_count, row.point_in, row.sheet_dirty, row.note], ['gliadec', 'glia', 'several', 3, 'glia', true, 'big one']);
+  assert.deepEqual(row.glia_trunks, [[10, 20, 30], [11, 21, 31], [12, 22, 32]]);
+  assert.deepEqual(row.pt, [10, 20, 30]);
+  assert.equal(tables.muller_glia_cells.length, 1);
+  assert.equal(tables.muller_glia_cells[0].guess, 'Glia Quest: several cells fused');
+  assert.equal(tables.muller_glia_answers[0].answer, 'yes');
+  // Changed to not a glia: the same row, its type, no trunks; no new Quest.
+  const r2 = await go({ sort: 'no', type: 'Unknown', typeOther: ' a pericyte ' });
+  assert.deepEqual([r2.first, r2.quest], [false, false]);
+  assert.equal(tables.ew_lost_fragments.length, 1);
+  const n = tables.ew_lost_fragments[0];
+  assert.deepEqual([n.kind, n.glia_fused, n.glia_trunks, n.glia_type, n.glia_type_other, n.point_in], ['not_glia', null, null, 'Unknown', 'a pericyte', 'soma']);
+  assert.deepEqual(n.pt, [37329, 40669, 1674]);
+  // Just yes, and just no: nothing else needed. The lab's own point is kept.
+  await go({ sort: 'yes' });
+  const y = tables.ew_lost_fragments[0];
+  assert.deepEqual([y.kind, y.glia_fused, y.glia_count, y.glia_trunk, y.glia_trunks, y.pt], ['glia', null, null, false, null, [37329, 40669, 1674]]);
+  assert.deepEqual(gliaDecCells({ ...y, player_name: 'Kim' }).hk, ['', '', 'Glia', 'Kim']);
+  await go({ sort: 'no' });
+  assert.deepEqual([tables.ew_lost_fragments[0].kind, tables.ew_lost_fragments[0].glia_type], ['not_glia', null]);
+});
+
+test('Glia Quest: the sheet row gets H to K, N, O, R and S, and only if column F still holds the segment', async () => {
+  const { tables, sb } = fakeDb();
+  const base = { group_key: 'gliadec', player_name: 'Kim', sheet_dirty: true, updated_at: '2026-12-18T15:00:00Z', submitted_at: '2026-12-18T15:00:00Z', fixed: false, ends: false };
+  tables.ew_lost_fragments.push({ id: 1, fragment_id: GLIA1, root_id: '720575940564969000', kind: 'glia', glia_fused: 'several', glia_count: 2,
+    glia_trunks: [[1, 2, 3], [4, 5, 6]], note: 'two columns', pt: [1, 2, 3], point_in: 'glia', ...base });
+  tables.ew_lost_fragments.push({ id: 2, fragment_id: '720575940570607135', root_id: null, kind: 'not_glia', glia_type: 'Bipolar', note: '', pt: [7, 8, 9], point_in: 'soma', ...base });
+  const calls = [];
+  const sheets = async (path, init = {}) => {
+    calls.push([decodeURIComponent(path), init.method || 'GET', init.body ? JSON.parse(init.body) : null]);
+    if (/Sheet1!F1:F2000/.test(decodeURIComponent(path))) return { values: [[''], ['Segment ID'], [GLIA1], ['720575940570607135']] };
+    if (path.startsWith('17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4/')) return {};
+    throw new Error('the Lost Fragments Results sheet is not written for Glia Quest');
+  };
+  const out = await syncSheet({ sb, sheets });
+  assert.deepEqual([out.written, out.failed], [2, 0]);
+  const batches = calls.filter(c => /values:batchUpdate/.test(c[0]));
+  assert.equal(batches.length, 2);
+  assert.ok(batches.every(b => b[0].startsWith('17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4/')));
+  const [g, ng] = batches.map(b => b[2].data);
+  assert.deepEqual(g.map(d => d.range), ['Sheet1!H3:K3', 'Sheet1!N3:O3', 'Sheet1!R3:S3']);
+  assert.deepEqual(g[0].values[0], ['2', '', 'Several glia merged', 'Kim']);
+  assert.deepEqual(g[1].values[0], ['Complete', '2026-12-18']);
+  assert.deepEqual(g[2].values[0], ["'720575940564969000", 'Trunk points: (1, 2, 3); (4, 5, 6). two columns']);
+  assert.deepEqual(ng.map(d => d.range), ['Sheet1!H4:K4', 'Sheet1!N4:O4', 'Sheet1!R4:S4']);
+  assert.deepEqual(ng[0].values[0], ['0', 'Bipolar', 'Not a glia', 'Kim']);
+  assert.deepEqual(ng[1].values[0], ['Wrong Type', '2026-12-18']);
+  assert.deepEqual(tables.ew_lost_fragments.map(r => r.sheet_dirty), [false, false]);
+  // A row that no longer holds the segment is never written over: the answer waits.
+  const t2 = fakeDb();
+  t2.tables.ew_lost_fragments.push({ ...tables.ew_lost_fragments[0], sheet_dirty: true });
+  const sheets2 = async (path) => /F1:F2000/.test(decodeURIComponent(path)) ? { values: [[''], [''], ['720575940500000001']] } : assert.fail('wrote a moved row');
+  const out2 = await syncSheet({ sb: t2.sb, sheets: sheets2 });
+  assert.deepEqual([out2.written, out2.failed], [0, 1]);
+  assert.equal(t2.tables.ew_lost_fragments[0].sheet_dirty, true);
 });
 
 test('B/K pieces past the first 1,000 still lapse after 48 hours (report 787)', async () => {
