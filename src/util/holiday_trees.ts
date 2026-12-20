@@ -49,6 +49,8 @@ export interface HolidayTree {
   colors?: Record<string, number>;
   /** Bulbs at these places as they are, with no strings to hang them on. */
   bulbs?: V3[];
+  /** Candles standing on the branches at these places, in place of bulbs (the Christmas Eve cell, December 24). */
+  candles?: V3[];
 }
 
 const SANDBOX: HolidayTree = {

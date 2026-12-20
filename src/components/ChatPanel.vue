@@ -16,7 +16,8 @@ import pyrGemUrl from '../../static/badges/pyr/pyr-icon.png';
 import ScreenshotDialog from 'components/ScreenshotDialog.vue';
 import { mintShortStateLink } from '../util/state_link';
 import { supabase } from '../supabase';
-import pinPicture from '../../static/images/neurons/pyramidal-neurons.jpg';
+import pinNeurons from '../../static/images/neurons/pyramidal-neurons.jpg';
+import pinForest from '../../static/images/holidays/forest-banner.jpg';
 import nurroAvatar from '../../static/nurro/nurro-original.png';
 
 const DAILY_MEDALS = ['🥇', '🥈', '🥉'];
@@ -1740,7 +1741,8 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
             <div class="nge-chat-pinpop" role="dialog" aria-modal="true" aria-label="Pinned message">
               <button type="button" class="nge-chat-pinpop-x" aria-label="Close" @click="pinOpen = false">×</button>
               <figure class="nge-chat-pinpop-fig">
-                <img :src="pinPicture" class="nge-chat-pinpop-pic" alt="Pyramidal neurons up close, in blues and violets" />
+                <img v-if="holidaySeason()" :src="pinForest" class="nge-chat-pinpop-pic nge-chat-pinpop-pic--forest" alt="The Magical Forest: neurons strung with lights and ornaments, standing in the snow" />
+                <img v-else :src="pinNeurons" class="nge-chat-pinpop-pic" alt="Pyramidal neurons up close, in blues and violets" />
               </figure>
               <div class="nge-chat-pinpop-body">
                 <span class="nge-chat-pinpop-chip">
@@ -2478,6 +2480,8 @@ watch(() => chatMessages.value[chatMessages.value.length - 1], () => {
 @keyframes nge-chat-pinpop-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
 .nge-chat-pinpop-fig { position: relative; margin: 0; line-height: 0; }
 .nge-chat-pinpop-pic { display: block; width: 100%; height: 210px; object-fit: cover; object-position: center 45%; border-radius: 14px 14px 0 0; }
+/* The holidays: the forest, its snow kept clear of the fade (Ames 2026-12-20). */
+.nge-chat-pinpop-pic--forest { object-position: center 55%; }
 .nge-chat-pinpop-fig::after { content: ''; position: absolute; inset: 0; border-radius: 14px 14px 0 0; pointer-events: none;
   background: linear-gradient(to bottom, rgba(7, 13, 30, 0) 45%, rgba(7, 13, 30, 0.88) 100%); }
 .nge-chat-pinpop-body { padding: 16px 22px 18px; }

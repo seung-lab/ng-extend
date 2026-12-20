@@ -24,6 +24,8 @@ export interface ForestCell {
   color: number; bulbs: V3[]; hooks: V3[]; snow: V3[]; lo: V3; hi: V3;
   /** Its cell body (for more than one cell, the middle of them): where it grows from as it arrives. */
   soma?: V3;
+  /** Lit by candles, not bulbs (Ames 2026-12-20, for Christmas Eve: "maybe like a candle lit neuron"). */
+  candles?: boolean;
   /** What its line rests on: a title and an address (the science-reviewed list). */
   src?: [string, string];
 }
@@ -89,7 +91,8 @@ export function forestDress(cell: ForestCell | null) {
   const ct1 = cells.find(c => c.key === 'ct1');
   const move = (p: number[]) => p.map((x, k) => x + ct1!.lo[k] - 20000);
   tree.strands = (ct1 ? FLY_TREE.strands.map(s => ({taut: s.taut, p: s.p.map(move)})) : []) as HolidayTree['strands'];
-  tree.bulbs = cells.flatMap(c => c.key === 'ct1' ? [] : c.bulbs);
+  tree.bulbs = cells.flatMap(c => c.key === 'ct1' || c.candles ? [] : c.bulbs);
+  tree.candles = cells.flatMap(c => c.candles ? c.snow : []);   // the places facing up: a candle stands there
   tree.hooks = cells.flatMap(c => c.hooks);
   tree.snow = cells.flatMap(c => c.snow);
 }
