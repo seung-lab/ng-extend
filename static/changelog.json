@@ -2,7 +2,7 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
-      "at": "2026-12-20T18:58:00Z",
+      "at": "2026-12-20T19:05:00Z",
       "title": "Glia Stage 2 is open to everyone",
       "items": [
         "Nearly 1,400 more glia are in Glia Stage 2: every one from Glia Quest that nobody has called one or fused yet. You no longer need 10 Glia Quest answers to play it.",
