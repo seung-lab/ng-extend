@@ -18,7 +18,6 @@ import { mintShortStateLink } from '../util/state_link';
 import { supabase } from '../supabase';
 import pinNeurons from '../../static/images/neurons/pyramidal-neurons.jpg';
 import pinForest from '../../static/images/holidays/forest-tile.jpg';
-import { holidaySeason } from '../util/season';
 import nurroAvatar from '../../static/nurro/nurro-original.png';
 
 const DAILY_MEDALS = ['🥇', '🥈', '🥉'];
