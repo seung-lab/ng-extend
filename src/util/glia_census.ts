@@ -22,13 +22,13 @@ import gliaImg from '../images/glia-quest-howto.png';
 
 export const GLIA_CENSUS_TITLE = 'Glia Quest';
 /** Off the test site only once its server code is deployed (Ames's "deploy"). */
-export const GLIA_CENSUS_OPEN = false;
+export const GLIA_CENSUS_OPEN = true;
 export const gliaCensusHere = (): boolean => ON_TEST_SITE || GLIA_CENSUS_OPEN;
 /** The live server knows Glia Quest (ewSecureWrite and the sheet job deployed,
  *  the SQL applied). Until then the test site is a preview: nothing about one
  *  of these segments is sent anywhere. A headless test that answers the server
  *  itself sets window.__ngeGliaCensusServer. */
-export const GLIA_CENSUS_SERVER = false;
+export const GLIA_CENSUS_SERVER = true;
 export const gliaCensusServerOn = (): boolean => GLIA_CENSUS_SERVER || !!(window as any).__ngeGliaCensusServer;
 export const GLIA_CENSUS_PREVIEW_NOTE = 'Preview: Glia Quest saves nothing yet. Claim and Submit start working once its server part is live.';
 
