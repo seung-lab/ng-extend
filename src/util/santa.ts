@@ -11,7 +11,7 @@
  * in the way and takes no clicks. The team gallops: the picture is drawn in
  * narrow upright slices, each a little higher or lower than the one before, so
  * a wave runs back along the reindeer while the sleigh rides nearly level.
- * Gold sparks fall away behind.
+ * Gold sparks fall away behind, and Jingle Bells plays (santa_bells.ts).
  *
  * Cost: a look at the clock every 20 seconds in the week before, and nothing
  * on any other day. The
@@ -25,6 +25,7 @@
 import { useUserPreferencesStore } from '../store';
 import { isCalm } from './calm';
 import { seasonToday } from './season';
+import { santaBells, scheduleBells } from './santa_bells';
 
 const PICTURE = '/holidays/santa/santa.webp';
 const CROSS_MS = 15_000, SLICE = 10;
@@ -61,6 +62,7 @@ export async function santaFlies(): Promise<boolean> {
   if (flying) return false;
   flying = true;
   let cv: HTMLCanvasElement | null = null;
+  let bellsEnd = () => {};
   try {
     const im = await load();
     const W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -75,12 +77,14 @@ export async function santaFlies(): Promise<boolean> {
     document.body.append(cv);
     const c = cv.getContext('2d')!;
     const sparks: Spark[] = [];
+    bellsEnd = santaBells(CROSS_MS / 1000);
     const t0 = performance.now();
-    let last = t0, owed = 0;
+    let last = t0, owed = 0, landed = false;
     await new Promise<void>(done => {
       const step = (now: number) => {
         const t = now - t0, u = t / CROSS_MS, dt = Math.min(0.05, (now - last) / 1000);
         last = now;
+        if (u >= 1 && !landed) { landed = true; bellsEnd(); bellsEnd = () => {}; }
         if (!cv!.isConnected || isCalm() || (u >= 1 && !sparks.length) || t > CROSS_MS + 4000) { done(); return; }
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
         c.clearRect(0, 0, W, tall);
@@ -141,6 +145,7 @@ export async function santaFlies(): Promise<boolean> {
     return true;
   } catch { return false; } finally {
     cv?.remove();
+    bellsEnd();
     flying = false;
   }
 }
@@ -160,6 +165,7 @@ export function startSanta() {
   if (started) return;
   started = true;
   (window as any).__ngeSanta = santaFlies;
+  (window as any).__ngeSantaBells = scheduleBells;   // for hearing them on their own, and for tests
   let asked = false;
   try { asked = new URLSearchParams(location.search).has('santa'); } catch { /* no */ }
   if (asked || (onForest() && christmasEve())) {

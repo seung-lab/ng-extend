@@ -384,6 +384,10 @@ onUnmounted(() => {
   audio?.pause(); audio = null;
 });
 watch(volume, v => { if (audio) audio.volume = v; });
+// The song drops low while Santa's bells go by (src/util/santa_bells.ts).
+function onDuck(e: Event) { if (audio) audio.volume = volume.value * ((e as CustomEvent).detail ? 0.12 : 1); }
+window.addEventListener('nge-music-duck', onDuck);
+onUnmounted(() => window.removeEventListener('nge-music-duck', onDuck));
 // The Intro test panel can switch it on and off, also on a phone where the
 // control is hidden (Ames 2026-11-09: music for a screen recording on a phone).
 function onRadioAsk() { toggle(); }

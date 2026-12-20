@@ -56,6 +56,21 @@ export function startForestMusic() {
     tryPlay();
   } catch { /* the forest is silent */ }
 }
+/** Has the visitor switched the song off? */
+export function forestMusicOff(): boolean { return !enabled; }
+/** The song drops low while something else sounds (Santa's bells), then comes back. */
+let duckTimer: ReturnType<typeof setInterval> | null = null;
+export function duckForestMusic(on: boolean) {
+  if (!audio) return;
+  if (duckTimer) clearInterval(duckTimer);
+  const to = on ? 0.05 : 0.45;
+  duckTimer = setInterval(() => {
+    if (!audio) return;
+    const left = to - audio.volume;
+    audio.volume = Math.abs(left) < 0.03 ? to : Math.min(1, Math.max(0, audio.volume + Math.sign(left) * 0.03));
+    if (audio.volume === to || Math.abs(to - audio.volume) < 0.001) { clearInterval(duckTimer!); duckTimer = null; }
+  }, 60);
+}
 /** The note button. */
 export function toggleForestMusic() {
   enabled = !audio || audio.paused;
