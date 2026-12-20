@@ -84,7 +84,8 @@ export interface NgeGlow {
   through?: boolean;
   /** 1: each point an oblong Christmas bulb hanging from its top, round
    *  at the shoulder and coming to a point below (the holiday lights);
-   *  0 or left out: a round glow. */
+   *  2: a whole candle, standing, its flame on top; 0 or left out: a round
+   *  glow. */
   shape?: number;
 }
 const glows = new Map<string, NgeGlow>();
@@ -368,6 +369,19 @@ layout(location = 0) out vec4 out_color;
 uniform float uShape;
 void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0;   // y runs down the screen
+  if (uShape > 1.5) {
+    // a candle: cream wax below, warmer toward the flame; a teardrop of flame with a pale heart above
+    float lit = max(vColor.r, max(vColor.g, vColor.b));
+    float wax = smoothstep(0.15, 0.10, abs(p.x)) * smoothstep(0.02, 0.07, p.y) * smoothstep(0.99, 0.94, p.y);
+    vec3 c = vec3(1.0, 0.88, 0.68) * wax * (0.42 + 0.5 * lit * exp(-2.6 * max(p.y, 0.0))) * (1.0 - 2.2 * abs(p.x));
+    float fy = (p.y + 0.42) / 0.46;                      // -1 its tip, 1 its foot
+    float fw = 0.20 * sqrt(max(0.0, 1.0 - fy * fy)) * (0.62 + 0.38 * fy);
+    float fl = abs(fy) < 1.0 ? smoothstep(fw, fw * 0.35, abs(p.x)) : 0.0;
+    float heart = exp(-(p.x * p.x * 130.0 + (fy - 0.35) * (fy - 0.35) * 4.0));
+    c += vColor.rgb * fl + vec3(1.0, 0.95, 0.75) * heart * fl * lit * 0.7;
+    out_color = vec4(c * vColor.a, vColor.a * max(wax, fl));
+    return;
+  }
   if (uShape > 0.5) {
     // a C9 bulb: wide near its top, narrowing to a point at the bottom
     float w = 0.5 - 0.2 * p.y;

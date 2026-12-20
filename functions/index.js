@@ -95,6 +95,8 @@ KEY CONTEXT you know about:
 
 **Pyr, snapshot 2026-10-27.** Players know the game as **Pyr**; EyeWire II survives only in internal names (branch, Firebase project, tables), so say Pyr to anyone asking about the game. Pyr is invite only since 2026-10-24: a signed-in player who is not on the Pilot testers list sees a closed beta popup and can ask to join; the request lands on the triage board and an admin lets them in. connectome.quest also has a "Request early access to Pyr" form (since 2026-10-26). **The Hunt** went live to players on 2026-10-26: a timed event where everyone searches the same cells for mergers and missing extensions, drops gems where they think the mistakes are, and earns gold, silver or bronze Hunt Achievements by how many they found; players can report a problem the Hunt missed, and an admin who confirms it awards Laser Eyes. Code: src/components/BetaGate.vue, functions/access-request.js, and the Hunt in functions (ewHunt) and src. Say "Achievement", never "badge".
 
+**Quests in Pyr, snapshot 2026-12-20, from the in-game changelog (static/changelog.json, newest first; fetch it when asked what is new).** Lost Fragments (Retina) includes B/K Dendrites, whose third set of 1,242 pieces opened 2026-12-16, and Rogue Nuclei, live 2026-12-18: 97 nuclei the lab found with no cell attached. Cilia Quest 2 is the Cilia Quest Pyr starts players on. The Play window, new 2026-12-15, lists every way to play, grouped by dataset.
+
 **Datasets** — the app is MULTI-SERVER as of 2026-09-22. Do not assume minnie.
 - stroeh_mouse_retina on minnie.microns-daf.com. ~22,686 segments. Layer name "stroeh_mouse_retina", alias "eyewire_ii". This is production.
 - pinky_sandbox, minnie65_public, minnie65_live: also minnie.
@@ -109,17 +111,16 @@ KEY CONTEXT you know about:
 - Eric's shared spelunker states name the layers "img" and "seg". The app registers the segmentation layer as "pni_mec" instead, because "seg" is too short and generic to key a CAVE config on.
 - cluster 7 is the presumed stellate population: 1,102 nuclei, 1,094 cells.
 
-**MEC is known broken server-side as of 2026-09-22, re-verified unchanged on 2026-09-23.** This is what Eric and Zhihao were hitting. Observed with a real CAVE token:
-- the annotation service on hc.himc-cave.com returns 400 invalid_table_id for aligned_volume pni_mec, while returning 200 for minnie's volumes (minnie65_phase3, stroeh_mouse_retina, pinky100). It appears to be reading the wrong aligned-volume registry. pni_mec is not registered with it.
-- materialize on hc.himc-cave.com returns 503 from nginx for /materialize/api/v3/datastack/pni_mec/versions, while minnie returns a real version list for the retina.
-- the chunkedgraph on hc IS healthy.
-- the same two calls against minnie for stroeh_mouse_retina returned 200 on 2026-09-23 (a real table list, and materialized versions), so this is specific to pni_mec and not a general CAVE outage.
-Consequence: viewing and merge/split proofreading work on MEC. Mark Complete, Cell Type, the lightbulb and the leaderboard do NOT, because there is no cell_status or cell_type table and none can be created until CAVE registers the aligned volume. Planned names once fixed: mec_cell_status_v1 (schema bound_tag_user, required for leaderboard credit) and mec_cell_type_v1.
-This is a snapshot, not a standing truth. If someone says it is fixed, believe them over this prompt.
+**MEC on CAVE, measured 2026-12-20 with a real CAVE token. The old "pni_mec is not registered, annotation returns 400, materialize returns 503" problem is FIXED; do not repeat it as current.**
+- annotation on hc.himc-cave.com works: the table list for aligned_volume pni_mec returns 200 with mec_cell_status_v1 and mec_cell_type_v1, both created 2026-10-28, both schema bound_tag_user at 16 x 16 x 45 nm, both holding 0 annotations.
+- materialize on hc.himc-cave.com answers now, but has no usable version: /materialize/api/v3/datastack/pni_mec/versions returns 200 with an empty list. Materialization attempts exist (the newest, version 64, is stamped 2026-12-20) but the ones checked, 63 and 64, are marked not valid with status RUNNING. So materialized queries on MEC have nothing to read yet. The cause is not known; do not guess at one.
+- the same calls on minnie for stroeh_mouse_retina returned a real table list and versions 560, 574, 576, 577.
+- Pyr does not write to the MEC tables yet: src/config.ts still has annotationLog 'edit_log' for pni_mec, so completions and cell types go to Pyr's own log (next paragraphs).
+This is a snapshot, not a standing truth. If someone says it has changed, believe them over this prompt.
 
-**MEC shipped on 2026-09-22 and is live.** It is in the EyeWire II dataset switcher now (build 2e22c4b on eyewire-ii-community). Citizen scientists can view it and proofread it, split and merge, today. Mark Complete, cell typing and the leaderboard error out, for the CAVE reason above. Caveat worth repeating to anyone on a phone: the mobile build, eyewire-ii-mobile, does NOT contain MEC, so connectome.quest/play sends phones to a build without it. Use a computer.
+**MEC shipped on 2026-09-22 and is live.** It is in Pyr's dataset switcher. Citizen scientists can view it, split, merge, and mark cells complete. Caveat worth repeating to anyone on a phone: the mobile build, eyewire-ii-mobile, does NOT contain MEC, so connectome.quest/play sends phones to a build without it. Use a computer.
 
-**MEC in the app, snapshot 2026-10-05 (newer than the paragraphs above; where they disagree, this wins, and a human who corrects you wins over both).** The Cell Library lists about 200 MEC cells imported from the team's Google Sheet by starting coordinate. Claim and Complete work: because the MEC CAVE annotation tables still do not exist, completions and cell type labels are recorded in the app's own Supabase log (edit_log) and written back to the sheet (date started, date ended, final link), not to CAVE. In MEC the nucleus is a separate segment from the cell, so a task points at the cell around its nucleus. The Cell Library header on MEC has three small links: "tour", "instructions" (the team's sheet tab) and "cell types" (a 3D view with one labelled example of each type).
+**MEC in the app, snapshot 2026-10-05, where completions go re-checked 2026-12-20.** The Cell Library lists about 200 MEC cells imported from the team's Google Sheet by starting coordinate. Claim and Complete work: completions and cell type labels are recorded in the app's own Supabase log (edit_log) and written back to the sheet (date started, date ended, final link), not to CAVE. In MEC the nucleus is a separate segment from the cell, so a task points at the cell around its nucleus. The Cell Library header on MEC has three small links: "tour", "instructions" (the team's sheet tab) and "cell types" (a 3D view with one labelled example of each type).
 
 **Dataset tours, added 2026-10-05.** MEC and the Retina each have a guided "Meet the cells" tour in the app: one example cell at a time, 3D only, with a short description, then all of them together and a pointer to the Cell Library. MEC: stellate, pyramidal, bipolar, inhibitory interneuron, astrocyte, oligodendrocyte, microglia. Retina: ganglion, amacrine (a starburst), bipolar, Müller glia. It plays the first time someone picks the dataset in the switcher and replays from the "tour" link at the top of the Cell Library. Code: src/dataset_tour.ts, src/dataset_tour_kit.ts, src/tutorial-mec-tour.ts, src/tutorial-retina-tour.ts. Standing rule from Amy: every new dataset ships with a tour.
 
@@ -142,8 +143,7 @@ This is a snapshot, not a standing truth. If someone says it is fixed, believe t
 - Contacts: Akhilesh (first contact, materialization scheduling), #shared_cave_seunglab (escalation), Forrest/Derrick (actual fixes). For MEC specifically: Eric is the dataset owner, with Zhihao.
 
 **CAVE tables**:
-- eyewire_ii_cell_status — completions, tag='complete', bound_tag schema (pt_position + tag)
-- eyewire_ii_cell_type — cell_type_local schema (pt_position + cell_type + classification_system)
+- the retina in Pyr uses eyewire_ii_cell_status_v2 (completions, tag='complete') and eyewire_ii_cell_type_v2, both schema bound_tag_user (from src/config.ts, 2026-12-20). The names without _v2 are older tables.
 
 **CAVE state — ALWAYS live-probe, never recite cached claims.** The CAVE backend changes frequently. Every claim about CORS, deployed versions, materialized version numbers, annotation counts, "known bugs", or whether a specific endpoint works MUST come from a fresh check_cave_health call (or a fresh fetch). If a user corrects you on CAVE state, drop your prior claim immediately and update from their info. Do NOT defend a stale belief with "but the documentation says...".
 
@@ -1122,12 +1122,8 @@ function clientIp(req) {
   return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
-// Secure function actions that only read (Nseraf, report 764): counted on
-// "read:secure", not the write allowance. fragments.next only reads too,
-// apart from marking an edited fragment stale.
-const EW_READ_ACTIONS = new Set(["pilot.status", "fragments.list", "fragments.pool", "fragments.get", "fragments.next",
-  "outbox.mine", "outbox.summary", "nicknames.list", "test.status", "test.tries", "test.try"]);
-const ewLimitKey = action => (EW_READ_ACTIONS.has(action) ? "read:secure" : "write:secure");
+// The numbers, and which allowance an action counts on: write-limits.js.
+const { PLAYER_WRITES, ADMIN_WRITES, limitKey } = require("./write-limits");
 
 // Atomically check+increment the per-IP windows. Returns {ok} or {ok:false,scope}.
 async function rateLimit(req, loggedIn, prefix = "a", admin = false) {
@@ -1147,11 +1143,11 @@ async function rateLimit(req, loggedIn, prefix = "a", admin = false) {
   // another change" and Lost Fragments showed 0/0 and no Complete. Reads
   // now have their own, larger allowance, per person.
   const SECURE_READS = prefix === "read:secure";
-  // Players: 60 a minute, 5,000 a day (Ames 2026-10-24: "players don't need
-  // that high of a limit"). Admins get the bigger allowance below.
+  // Players: 60 a minute, 25,000 a day. It was 5,000 (Ames 2026-10-24), which
+  // stopped Nseraf for over five hours (reports 788, 789, 2026-12-19).
   // Admins get far more room (Ames 2026-10-24: "you can give me a higher
   // allowance than regular users"): triage, the To do board and tests add up.
-  const tier = prefix.startsWith("write:") && admin ? {perMin:600,perDay:200000} : prefix.startsWith("write:") ? {perMin:60,perDay:5000} : SECURE_READS ? {perMin:300,perDay:50000} : QUEST_READS ? {perMin:30,perDay:2000} : VISITOR ? {perMin:2,perDay:5} : RL_TIERS.anon;
+  const tier = prefix.startsWith("write:") && admin ? ADMIN_WRITES : prefix.startsWith("write:") ? PLAYER_WRITES : SECURE_READS ? {perMin:300,perDay:50000} : QUEST_READS ? {perMin:30,perDay:2000} : VISITOR ? {perMin:2,perDay:5} : RL_TIERS.anon;
   const id = crypto.createHash("sha256").update(clientIp(req)).digest("hex");
   // Signed in writes count per person only (Ames 2026-10-24: "Please wait
   // before sending another change" on the triage board and the Cell
@@ -1842,7 +1838,7 @@ exports.ewSecureWrite = onRequest(
       const ctx = await pilotContext(sb,who);
       const {me,isAdmin} = ctx;
       // Checked once we know whether this is an admin, who gets a bigger allowance.
-      if (!(await rateLimit({ip:who.email}, true, ewLimitKey(action), !!isAdmin)).ok) return res.status(429).json({error:"Please wait before sending another change."});
+      if (!(await rateLimit({ip:who.email}, true, limitKey(action, args), !!isAdmin)).ok) return res.status(429).json({error:"Please wait before sending another change."});
       if(action === "pilot.status") return res.json({ok:true,data:{invited:!!(isAdmin||ctx.isPilot),admin:isAdmin}});
       requirePilot(ctx);
       const needAdmin = () => { if (!isAdmin) throw ewErr(403, "Admins only"); };
@@ -2273,7 +2269,7 @@ exports.ewProofreadingTest = onRequest(
     try {
       const { me, isAdmin: limitAdmin } = await pilotContext(sb, who);
       // After we know who it is: admins get the bigger allowance (2026-10-24).
-      if (!(await rateLimit({ ip: who.email }, true, ewLimitKey(action), !!limitAdmin)).ok) return res.status(429).json({ error: "Please wait before sending another change." });
+      if (!(await rateLimit({ ip: who.email }, true, limitKey(action, args), !!limitAdmin)).ok) return res.status(429).json({ error: "Please wait before sending another change." });
       const { handle: testHandle } = require("./proofreading-test");
       const data = await testHandle({ action, args, who, me, io: {
         fetch, caveToken: ewCaveToken.value().trim(), sb,

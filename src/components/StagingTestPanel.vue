@@ -42,6 +42,12 @@ function raceNotif() {
   document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif: { id: -1, title: 'Race the Lab is on!', image_url: RACE_IMAGE,
     body: "The proofreading manager is on vacation! Map as many as you can before she's back on **Wednesday at 10 am Eastern** and sends these off to the Princeton Tracers.\n\n[Race the Lab](#nge-race-the-lab)" } } }));
 }
+/** The Cilia Quest 1 retired announcement, as it will open full screen (Ames 2026-12-18). Its art comes from this build. */
+function ciliaNotif() {
+  document.dispatchEvent(new CustomEvent('nge:play-takeover', { detail: { notif: { id: -1, title: 'Cilia Quest 1 is retired. Thank you!', image_url: ciliaPioneerArt,
+    body: 'Together, players checked **3,192 cells** for cilia. That is a huge help to the lab. Everyone who took part earns the **Cilia Pioneer** Achievement.\n\n**Now we need your help on Cilia Quest 2.** A model has marked the centrioles in each cell. Check them, then trace the cilium.\n\nPioneer Roll Call: Amy R. Sterling, Andrearwen, AzureJay, Celia D, Giedrius Trakimas, Iliyan Georgiev, Jingkai_Li, Kim Fenley, Krzysztof Kruk, Nseraf, st0ck53y, synapse123, tiikerikani, toknow, wolfryder101, 양동호\n\n[Play Cilia Quest 2](#nge-play=cilia-quest-2)' } } }));
+}
+import ciliaPioneerArt from '../../static/images/champions/cilia-quest-1.png';
 import { steps as advancedSteps } from '../tutorial-2';
 import { steps as mergeSteps } from '../tutorial-3';
 import { steps as cutSteps } from '../tutorial-cut';
@@ -201,6 +207,7 @@ function resetTutorials() {
     <button class="nge-hud-btn nge-stt-launch" @click="flyNurro"><img class="nge-stt-nurro-ic" :src="nurroFlyingArt" alt="" /> Fly Nurro across</button>
     <button class="nge-hud-btn nge-stt-launch" @click="openRace">Race the Lab</button>
     <button class="nge-hud-btn nge-stt-launch" @click="raceNotif">Race the Lab notification</button>
+    <button class="nge-hud-btn nge-stt-launch" @click="ciliaNotif">Cilia Quest 1 retired</button>
     <button class="nge-hud-btn nge-stt-launch" @click="raceCheer">Race the Lab cheer</button>
     <button class="nge-hud-btn nge-stt-launch" @click="raceWon">Race the Lab fireworks</button>
     <button class="nge-hud-btn nge-stt-launch" @click="jumpToIntroChoice">Jump to Choose your next adventure</button>

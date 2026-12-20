@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import QuestInstructions from './QuestInstructions.vue';
-import { fragmentFocus, setFragmentFocus, BK_TITLE, ROGUE_TITLE, type FragmentFocus } from '../util/fragment_focus';
+import { fragmentFocus, setFragmentFocus, BK_TITLE, ROGUE_TITLE, GLIA_CENSUS_TAB_TITLE, focusTitleOf, type FragmentFocus } from '../util/fragment_focus';
 import { rogueHere } from '../util/rogue_nuclei';
+import { gliaCensusHere } from '../util/glia_census';
 import NicknameField from './NicknameField.vue';
 import { nicknameOf } from '../util/nicknames';
 import { inProgress, activityVersion } from '../util/cell_activity';
@@ -2685,7 +2686,10 @@ const orphanTitle = orphanName().title;
 /** Rogue Nuclei (Ames 2026-12-18): its own tab, on test sites until its server code is deployed. */
 const rogueTabHere = computed(() => orphansHere.value && rogueHere());
 watch(rogueTabHere, here => { if (!here && fragmentFocus.group === 'rogue') setFragmentFocus(''); }, { immediate: true });
-const focusName = () => (fragmentFocus.group === 'bk' ? BK_TITLE : fragmentFocus.group === 'rogue' ? ROGUE_TITLE : '');
+/** Glia Quest (Ames 2026-12-18): its own tab too, on test sites until its server code is deployed. */
+const gliaCensusTabHere = computed(() => orphansHere.value && gliaCensusHere());
+watch(gliaCensusTabHere, here => { if (!here && fragmentFocus.group === 'gliadec') setFragmentFocus(''); }, { immediate: true });
+const focusName = () => focusTitleOf(fragmentFocus.group);
 /** Lost Fragments or B/K Dendrites in front (util/fragment_focus.ts). */
 function openFragmentsTab(g: FragmentFocus) { setFragmentFocus(g); filter.value = 'orphans'; }
 /** The lab's fragments still to do (toknow #610: it showed the first sample
@@ -4331,6 +4335,11 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
                       title="Rogue Nuclei: nuclei with no cell attached. Find each one's cell and tell the lab what it is (test site preview)">
                 {{ ROGUE_TITLE }} <b v-if="fragmentFocus.rogueOpen" title="Still to do">{{ fragmentFocus.rogueOpen }}</b>
               </button>
+              <!-- Glia Quest (Ames 2026-12-18): the lab's December glia, sorted, a point in each trunk. -->
+              <button v-if="gliaCensusTabHere" :class="{ active: filter === 'orphans' && fragmentFocus.group === 'gliadec', 'nge-cl-orphans-tab': true, 'nge-cl-bk-tab': true, 'nge-cl-gliadec-tab': true }" @click="openFragmentsTab('gliadec')"
+                      title="Glia Quest, Stage 1: is it a glia, yes or no?">
+                {{ GLIA_CENSUS_TAB_TITLE }} <b v-if="fragmentFocus.gliaOpen" title="Still to do">{{ fragmentFocus.gliaOpen.toLocaleString('en-US') }}</b>
+              </button>
               <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->
               <button v-if="castHere && raceShown" class="nge-cl-race-tab" @click="openRace"
                       title="Race the Lab: 18 Mystery Cells in the ganglion cell layer, until Wednesday">
@@ -4830,8 +4839,9 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
         <!-- ═══ QUESTS TAB (annotate a cell, apart from completing it) ═══ -->
         <div v-else-if="filter === 'quests'" class="nge-cl-list">
           <div v-if="questsHere && !slimQuest" class="nge-cl-questpick">
-            <button :class="{ on: questPicked.key !== QUEST_V2 }" @click="showQuest('retina_cilia')">Cilia Quest</button>
-            <button :class="{ on: questPicked.key === QUEST_V2 }" @click="showQuest(QUEST_V2)">Cilia Quest 2 <span class="nge-cl-questpick-new">New</span></button>
+            <!-- Quest 1 is retired (Ames 2026-12-18): Quest 2 leads; Quest 1 stays one click away for a cell still held. -->
+            <button :class="{ on: questPicked.key === QUEST_V2 }" @click="showQuest(QUEST_V2)">Cilia Quest 2</button>
+            <button :class="{ on: questPicked.key !== QUEST_V2 }" class="nge-cl-questpick-old" @click="showQuest('retina_cilia')">Cilia Quest 1 <span class="nge-cl-questpick-new">Retired</span></button>
           </div>
           <annotation-quests-tab v-if="questsHere" :key="questPicked.key" :quest="questPicked.key" :slim="slimQuest" :play-enter="questPlay" />
           <div v-else class="nge-cl-empty nge-cl-quests-elsewhere">
@@ -7901,5 +7911,6 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
 .nge-cl-questpick { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; padding: 8px 12px 6px; background: rgba(9, 13, 28, 0.97); }
 .nge-cl-questpick button { flex: 1; padding: 7px 10px; border-radius: 7px; cursor: pointer; border: 1px solid rgba(120, 140, 255, 0.18); background: transparent; color: #a9b8cc; font: 600 13px 'Inter', sans-serif; }
 .nge-cl-questpick button.on { border-color: rgba(74, 158, 255, 0.7); background: rgba(74, 158, 255, 0.12); color: #e6f0ff; }
+.nge-cl-questpick .nge-cl-questpick-old { flex: 0 1 auto; color: #7f8ea3; }
 .nge-cl-questpick-new { margin-left: 4px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #9fc4ff; }
 </style>

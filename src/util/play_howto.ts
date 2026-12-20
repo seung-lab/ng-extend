@@ -57,7 +57,7 @@ export const FRAGMENT_HOWTO_IMAGE_ALT = 'Blue cubes tumbling apart with gold neu
 export interface HowToProps {
   lead?: string; steps: string[]; kicker?: string; title?: string;
   leadKey?: string; stepsKey?: string; imageKey?: string; image?: string; imageAlt?: string;
-  legend?: { name: string; color: string }[]; banner?: boolean; circuit?: boolean;
+  legend?: { name: string; color: string }[]; banner?: boolean; circuit?: boolean; tall?: boolean;
 }
 
 /** A quest's box, as its Cell Library tab shows it. */

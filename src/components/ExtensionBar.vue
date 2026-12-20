@@ -1888,6 +1888,13 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
             <span class="nge-menu-num nge-menu-num--icon">🔬</span><span>Cilia Quest Training</span><span v-if="tutorialsDone.has(14)" class="nge-menu-done" title="Finished: you have this one's Achievement">✓</span>
           </div>
         </li>
+        <!-- Nseraf's guide to proofreading Müller glia (forum, 2026-12-12),
+             on his own finished cells (src/tutorial-muller-glia.ts). -->
+        <li>
+          <div class="logoutButton button nge-menu-item" @click="startTutorial(16); closeHamburger()">
+            <span class="nge-menu-num nge-menu-num--icon">🌿</span><span>Müller Glia Proofreading</span>
+          </div>
+        </li>
         </template>
         <li class="nge-menu-heading" @click.stop>Just for fun</li>
         <!-- Mind Control, the mini game (Ames 2026-11-13: "can we put this game
