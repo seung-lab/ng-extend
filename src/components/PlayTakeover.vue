@@ -28,7 +28,9 @@ const CILIA_LINK = '#nge-play=cilia-quest-2';
 /** Race the Lab (Ames 2026-11-30: "make the notif cool!"): the same full screen
  *  notification, with caped Nurro and the Race the Lab button, which opens its card. */
 const RACE_LINK = '#nge-race-the-lab';
-const isLink = (b: string) => b.includes(PLAY_LINK) || b.includes(ROGUE_LINK) || b.includes(CILIA_LINK) || b.includes(RACE_LINK);
+/** Glia Stage 2's announcement (Ames 2026-12-20): Play opens Glia Stage 2, in the Cilia Quest 2 button. */
+const GLIA_LINK = '#nge-play=glia-stage-2';
+const isLink = (b: string) => b.includes(PLAY_LINK) || b.includes(ROGUE_LINK) || b.includes(CILIA_LINK) || b.includes(RACE_LINK) || b.includes(GLIA_LINK);
 const SHOWN_KEY = 'nge-takeover-shown-v1';
 function shownIds(): number[] {
   try { return JSON.parse(localStorage.getItem(SHOWN_KEY) || '[]'); } catch { return []; }
@@ -79,7 +81,8 @@ const race = computed(() => String(current.value?.body || '').includes(RACE_LINK
 /** Rogue Nuclei's announcement: its own button words, and it snows (Ames 2026-12-18: "can you make it snow in the notification"). */
 const rogue = computed(() => String(current.value?.body || '').includes(ROGUE_LINK));
 const ciliaQuest = computed(() => String(current.value?.body || '').includes(CILIA_LINK));
-const modeName = computed(() => rogue.value ? 'Rogue Nuclei' : ciliaQuest.value ? 'Cilia Quest 2' : 'Lost Fragments');
+const glia = computed(() => String(current.value?.body || '').includes(GLIA_LINK));
+const modeName = computed(() => rogue.value ? 'Rogue Nuclei' : ciliaQuest.value ? 'Cilia Quest 2' : glia.value ? 'Glia Stage 2' : 'Lost Fragments');
 const playName = computed(() => 'Play ' + modeName.value);
 /** Confetti for the Achievement, from behind its picture: three bursts in its own colors, none with motion reduced. */
 const confetti = ref<InstanceType<typeof ConfettiCelebration> | null>(null);
@@ -129,7 +132,7 @@ async function play() {
   try {
     if (!canQuest()) await settleAccess().catch(() => undefined);
     if (!canQuest()) { blocked.value = true; return; }
-    const mode = rogue.value ? 'rogue' : ciliaQuest.value ? 'quests2' : 'fragments';
+    const mode = rogue.value ? 'rogue' : ciliaQuest.value ? 'quests2' : glia.value ? 'gliasplit' : 'fragments';
     close();
     void flyNurroAcross();
     void (mode === 'fragments' ? startPlay('fragments') : startMode(mode));
@@ -210,7 +213,7 @@ watch(current, c => {
               <span>{{ playName }}</span>
               <svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2l7 4-7 4z" fill="currentColor"/></svg>
             </button>
-            <button v-else-if="ciliaQuest" class="nge-tk-play nge-tk-play--cilia" :disabled="busy" @click="play">
+            <button v-else-if="ciliaQuest || glia" class="nge-tk-play nge-tk-play--cilia" :disabled="busy" @click="play">
               <span>{{ playName }}</span>
               <svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2l7 4-7 4z" fill="currentColor"/></svg>
             </button>
