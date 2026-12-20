@@ -55,6 +55,8 @@ import AnnotationQuestsTab from './AnnotationQuestsTab.vue';
 import RetinaCastTab from './RetinaCastTab.vue';
 // Orphan segments MOCKUP (Ames 2026-11-19): Retina, test sites only.
 import OrphanSegmentsTab from './OrphanSegmentsTab.vue';
+import GliaSplitStage from './GliaSplitStage.vue';
+import { gliaStage } from '../glia_split';
 import { ON_TEST_SITE } from '../hunt';
 import { orphanName } from '../data/orphan-segments';
 import { fragmentsToDo } from '../util/fragment_milestones';
@@ -2685,11 +2687,12 @@ watch(orphansHere, here => { if (!here && filter.value === 'orphans') filter.val
 const orphanTitle = orphanName().title;
 /** Rogue Nuclei (Ames 2026-12-18): its own tab, on test sites until its server code is deployed. */
 const rogueTabHere = computed(() => orphansHere.value && rogueHere());
-watch(rogueTabHere, here => { if (!here && fragmentFocus.group === 'rogue') setFragmentFocus(''); }, { immediate: true });
+// Only where the quest does not exist at all: while the page loads, access is not known yet and the pick must survive it.
+watch(rogueTabHere, here => { if (!here && !rogueHere() && fragmentFocus.group === 'rogue') setFragmentFocus(''); }, { immediate: true });
 /** Glia Quest (Ames 2026-12-18): its own tab too, on test sites until its server code is deployed. */
 const gliaCensusTabHere = computed(() => orphansHere.value && gliaCensusHere());
-watch(gliaCensusTabHere, here => { if (!here && fragmentFocus.group === 'gliadec') setFragmentFocus(''); }, { immediate: true });
-const focusName = () => focusTitleOf(fragmentFocus.group);
+watch(gliaCensusTabHere, here => { if (!here && !gliaCensusHere() && fragmentFocus.group === 'gliadec') setFragmentFocus(''); }, { immediate: true });
+const focusName = () => fragmentFocus.group === 'gliadec' && gliaStage.n === 2 ? 'Glia Stage 2' : focusTitleOf(fragmentFocus.group);
 /** Lost Fragments or B/K Dendrites in front (util/fragment_focus.ts). */
 function openFragmentsTab(g: FragmentFocus) { setFragmentFocus(g); filter.value = 'orphans'; }
 /** The lab's fragments still to do (toknow #610: it showed the first sample
@@ -4337,7 +4340,7 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
               </button>
               <!-- Glia Quest (Ames 2026-12-18): the lab's December glia, sorted, a point in each trunk. -->
               <button v-if="gliaCensusTabHere" :class="{ active: filter === 'orphans' && fragmentFocus.group === 'gliadec', 'nge-cl-orphans-tab': true, 'nge-cl-bk-tab': true, 'nge-cl-gliadec-tab': true }" @click="openFragmentsTab('gliadec')"
-                      title="Glia Quest, Stage 1: is it a glia, yes or no?">
+                      title="Glia Quest: is it a glia, then cut the fused ones apart">
                 {{ GLIA_CENSUS_TAB_TITLE }} <b v-if="fragmentFocus.gliaOpen" title="Still to do">{{ fragmentFocus.gliaOpen.toLocaleString('en-US') }}</b>
               </button>
               <!-- Race the Lab (Ames 2026-11-30), on Retina while it runs: opens its card. -->
@@ -4862,7 +4865,9 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
 
         <!-- ═══ ORPHAN SEGMENTS (mockup, test sites only) ═══ -->
         <div v-else-if="filter === 'orphans' && orphansHere" class="nge-cl-list">
-          <orphan-segments-tab :play-tick="fragmentPlay" :slim="slimOrphan" />
+          <!-- Glia Quest Stage 2 (Ames 2026-12-20: "Split fused glia") takes the tab's place. -->
+          <glia-split-stage v-if="fragmentFocus.group === 'gliadec' && gliaStage.n === 2" :slim="slimOrphan" />
+          <orphan-segments-tab v-else :play-tick="fragmentPlay" :slim="slimOrphan" />
           <button v-if="slimOrphan" class="nge-cl-slim-expand" title="Full view" aria-label="Full view" @click="expandAndStay">
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>

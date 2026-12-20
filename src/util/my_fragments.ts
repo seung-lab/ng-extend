@@ -14,6 +14,7 @@ import { mintShortStateLink } from './state_link';
 import { visibleSegIds } from './cell_link';
 import { useProofreadingBackendStore } from '../store';
 import { ORPHANS_LARGE, ORPHANS_SMALLER, ORPHANS_GLIA, ORPHANS_SOMA } from '../data/orphan-segments';
+import { GLIA_DEC } from '../data/glia-dec';
 
 export const FRAGMENT_LIMIT = 5;
 /** The unfinished answer, saved as the player goes (fragments.progress). */
@@ -72,6 +73,8 @@ const GROUP_OF = new Map<string, string>();
 for (const [rows, label] of [[ORPHANS_LARGE, 'Large'], [ORPHANS_SMALLER, 'Small'], [ORPHANS_GLIA, 'Glia-like'], [ORPHANS_SOMA, 'Soma-like']] as const) {
   for (const r of rows) GROUP_OF.set(r.id, label);
 }
+// A glia is in Glia Quest only (Ames 2026-12-20).
+for (const g of GLIA_DEC) GROUP_OF.set(g[2], 'Glia Quest');
 /** How far the unfinished answer got: of the three steps (fix, ends, point). */
 export function draftSteps(d?: FragmentDraft | null): number {
   return d ? (d.fixed ? 1 : 0) + (d.ends ? 1 : 0) + (d.point && d.pointOk ? 1 : 0) : 0;

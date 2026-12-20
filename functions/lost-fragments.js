@@ -168,7 +168,7 @@ const GLIA_DEC_SHEET_ID = '17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4';
 const GLIA_DEC_TAB = 'Sheet1';
 const GLIA_TRUNK_MAX = 50;
 /** Column J, Glia merge status (free text in the lab's sheet). */
-const GLIA_DEC_SORT = { yes: 'Glia', several: 'Several glia merged', no: 'Not a glia' };
+const GLIA_DEC_SORT = { yes: 'Glia', one: 'One glia', several: 'Several glia merged', no: 'Not a glia' };
 /** The player's answer to "Does it look like a long, straight dendrite?" */
 const BK_STRAIGHT = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
 const POOL_COLS = 'fragment_id,rank,difficulty,cls,split_from,sheet_index,likely_soma,vol_ipl_um3,vol_total_um3,dist_um,anchor,bk,bk_tier';
@@ -333,18 +333,18 @@ function fragmentPoints({ um3, merges, cuts, um3Added, nucleus }) {
 
 /** A glia answer is a "yes" vote in the Glia Quest's first stage, on the
  *  cell it already has for this segment or a new one: a Quest. */
-async function gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from = 'Lost Fragments' }) {
+async function gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from = 'Lost Fragments', answer = 'yes' }) {
   try {
     let cell = (await sb(`muller_glia_cells?segment_id=${eq(rootId)}&stage=eq.1&select=id&limit=1`))[0];
     if (!cell) {
       const made = await sb('muller_glia_cells?on_conflict=sheet_index', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
         body: JSON.stringify({ sheet_index: `LF-${fragmentId}`, segment_id: rootId, soma_coords: pt.join(','), stage: 1,
-          guess: fused === 'several' ? `${from}: several cells fused` : fused === 'one' ? `${from}: one glia` : `${from}: glia` }) });
+          guess: answer === 'no' ? `${from}: not a glia` : fused === 'several' ? `${from}: several cells fused` : fused === 'one' ? `${from}: one glia` : `${from}: glia` }) });
       cell = (made && made[0]) || (await sb(`muller_glia_cells?sheet_index=${eq(`LF-${fragmentId}`)}&select=id&limit=1`))[0];
     }
     if (!cell) return false;
     await sb('muller_glia_answers?on_conflict=cell_id,user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ cell_id: cell.id, user_id: me.id, answer: 'yes', answered_at: now }) });
+      body: JSON.stringify({ cell_id: cell.id, user_id: me.id, answer, answered_at: now }) });
     return true;
   } catch (e) { console.warn('[fragments] glia quest:', e && e.message); return false; }
 }
@@ -760,8 +760,10 @@ async function fragmentsAction(action, args, io) {
     const had = (await sb(`ew_lost_fragments?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}&select=id&limit=1`))[0];
     const now = new Date().toISOString();
     const glia = sort === 'yes';
-    // Two trunks or more is several glia in one; fewer says nothing either way.
-    const fused = glia && trunks.length > 1 ? 'several' : null;
+    // One, or several fused (Ames 2026-12-20): the fused ones go on to Stage 2.
+    // Two trunks or more is several whatever was pressed; Not sure is null.
+    const said = args.fused === 'one' || args.fused === 'several' ? args.fused : null;
+    const fused = !glia ? null : trunks.length > 1 ? 'several' : said;
     const fields = { fragment_id: fragmentId, group_key: GLIA_DEC, root_id: rootId, lab_flag: '',
       lab_um3: Number.isFinite(Number(args.labUm3)) ? Math.round(Number(args.labUm3) * 100) / 100 : null,
       fixed: false, ends: false, point_in: glia ? 'glia' : 'soma', pt, nucleus_id: '', no_nucleus: false, note,
@@ -771,7 +773,8 @@ async function fragmentsAction(action, args, io) {
     if (had) await sb(`ew_lost_fragments?id=eq.${had.id}`, { method: 'PATCH', body: JSON.stringify(fields) });
     else await sb('ew_lost_fragments', { method: 'POST', body: JSON.stringify({ user_id: me.id, ...fields, submitted_at: now }) });
     await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}`, { method: 'DELETE' }).catch(() => undefined);
-    const quest = glia ? await gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from: 'Glia Quest' }) : false;
+    // Yes or no, the answer is a Quest (Ames 2026-12-01: "a yes/no glia answer counts as 1 full Quest everywhere").
+    const quest = await gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from: 'Glia Quest', answer: sort });
     return { saved: true, first: !had, quest };
   }
 
@@ -971,7 +974,7 @@ const ptText = p => `(${p.join(', ')})`;
 function gliaDecCells(row) {
   const day = String(row.updated_at || row.submitted_at || new Date().toISOString()).slice(0, 10);
   const glia = row.kind !== 'not_glia';
-  const sort = !glia ? 'no' : row.glia_fused === 'several' ? 'several' : 'yes';
+  const sort = !glia ? 'no' : row.glia_fused === 'several' ? 'several' : row.glia_fused === 'one' ? 'one' : 'yes';
   const trunks = Array.isArray(row.glia_trunks) ? row.glia_trunks : [];
   const notes = [
     glia && trunks.length ? `${trunks.length === 1 ? 'Trunk point' : 'Trunk points'}: ${trunks.map(ptText).join('; ')}.` : '',

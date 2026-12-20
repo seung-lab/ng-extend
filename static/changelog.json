@@ -2,13 +2,24 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
-      "at": "2026-12-20T18:05:00Z",
+      "at": "2026-12-20T18:06:00Z",
       "title": "Rogue Nuclei: the last few",
       "items": [
         "Skip works again when no new nuclei are free. It takes you to one you started, or closes the nucleus and tells you how many are with other players.",
         "A nucleus you release or skip stays released, even right after an edit.",
         "A nucleus is held for 48 hours after you last worked on it, then another player can take it.",
         "When all 97 are done, everyone who sent one in earns the Rogue Nuclei Achievement."
+      ]
+    },
+    {
+      "at": "2026-12-20T17:49:00Z",
+      "title": "Glia Stage 2: split fused glia",
+      "digest": "headline",
+      "items": [
+        "Glia Stage 2 is under Map neurons in the Play menu: cut fused glia apart, press Check, and each split counts as a completed cell. It opens after 10 answers in Glia Quest.",
+        "Glia Quest answers are now One, Fused or No. Every answer counts as a Quest, No too, and the No answers already sent are counted.",
+        "The quest you pick is the quest you get: Glia Quest, Rogue Nuclei and Lost Fragments no longer mix.",
+        "The Play menu shows how many cells are done."
       ]
     },
     {

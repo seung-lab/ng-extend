@@ -610,7 +610,8 @@ test('Glia Quest Stage 1: yes or no is enough; trunks and the type are extra', a
   assert.equal(tables.muller_glia_answers[0].answer, 'yes');
   // Changed to not a glia: the same row, its type, no trunks; no new Quest.
   const r2 = await go({ sort: 'no', type: 'Unknown', typeOther: ' a pericyte ' });
-  assert.deepEqual([r2.first, r2.quest], [false, false]);
+  assert.deepEqual([r2.first, r2.quest], [false, true]);
+  assert.deepEqual(tables.muller_glia_answers.map(a => a.answer), ['no'], 'a No is a Quest too, and the Yes it replaces is not kept beside it');
   assert.equal(tables.ew_lost_fragments.length, 1);
   const n = tables.ew_lost_fragments[0];
   assert.deepEqual([n.kind, n.glia_fused, n.glia_trunks, n.glia_type, n.glia_type_other, n.point_in], ['not_glia', null, null, 'Unknown', 'a pericyte', 'soma']);
@@ -620,6 +621,18 @@ test('Glia Quest Stage 1: yes or no is enough; trunks and the type are extra', a
   const y = tables.ew_lost_fragments[0];
   assert.deepEqual([y.kind, y.glia_fused, y.glia_count, y.glia_trunk, y.glia_trunks, y.pt], ['glia', null, null, false, null, [37329, 40669, 1674]]);
   assert.deepEqual(gliaDecCells({ ...y, player_name: 'Kim' }).hk, ['', '', 'Glia', 'Kim']);
+  // One, or several fused, in one press; anything else is not kept.
+  await go({ sort: 'yes', fused: 'several' });
+  assert.deepEqual([tables.ew_lost_fragments[0].glia_fused, tables.ew_lost_fragments[0].glia_trunks], ['several', null]);
+  await go({ sort: 'yes', fused: 'one' });
+  assert.equal(tables.ew_lost_fragments[0].glia_fused, 'one');
+  assert.equal(gliaDecCells({ ...tables.ew_lost_fragments[0], player_name: 'Kim' }).hk[2], 'One glia');
+  await go({ sort: 'yes', fused: 'one', trunks: [[1, 2, 3], [4, 5, 6]] });
+  assert.equal(tables.ew_lost_fragments[0].glia_fused, 'several', 'two trunks are two glia');
+  await go({ sort: 'yes', fused: 'lots' });
+  assert.equal(tables.ew_lost_fragments[0].glia_fused, null);
+  await go({ sort: 'no', fused: 'several' });
+  assert.equal(tables.ew_lost_fragments[0].glia_fused, null);
   await go({ sort: 'no' });
   assert.deepEqual([tables.ew_lost_fragments[0].kind, tables.ew_lost_fragments[0].glia_type], ['not_glia', null]);
 });
