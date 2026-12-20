@@ -1,6 +1,8 @@
--- Christmas 2026 Achievement (Ames 2026-12-20: "we should have a special
--- christmas achievement"). Everyone who opens Pyr on Friday, December 25
--- (Eastern time) gets it, within about 15 minutes. Works like Thanksgiving's.
+-- Christmas 2026 Achievement (Ames 2026-12-20: "the achievement for players who
+-- do a cell on Christmas eve or day ... award it on Christmas").
+-- Everyone who completes a cell on December 24 or 25 (Eastern time) gets it.
+-- It is given from midnight Eastern as Christmas Day begins, then every 15
+-- minutes, so a cell completed on Christmas Day earns it within 15 minutes.
 --
 -- Run AFTER static/images/champions/christmas-2026.png is on the live site.
 -- Safe to run twice. Nobody gets it twice.
@@ -13,7 +15,7 @@ DECLARE
   day  CONSTANT DATE := DATE '2026-12-25';
   art  CONSTANT TEXT := 'https://raw.githubusercontent.com/seung-lab/ng-extend/eyewire-ii-community/static/images/champions/christmas-2026.png';
   nm   CONSTANT TEXT := 'Christmas 2026';
-  msg  CONSTANT TEXT := 'Merry Christmas from the Pyr Team! You are the best gift citizen science could ask for.';
+  msg  CONSTANT TEXT := 'You completed a cell on Christmas Eve or Christmas Day. Merry Christmas from the Pyr Team at Princeton!';
   bid  INTEGER;
   r    RECORD;
 BEGIN
@@ -34,14 +36,10 @@ BEGIN
   FOR r IN
     SELECT u.id AS uid, u.display_name AS dname
     FROM public.users u
-    WHERE (u.last_edit_date = day
-           OR EXISTS (SELECT 1 FROM public.edit_log e
-                      WHERE e.user_id = u.id AND e.success IS NOT FALSE
-                        AND e."timestamp" >= (day::timestamp AT TIME ZONE 'America/New_York')
-                        AND e."timestamp" <  ((day + 1)::timestamp AT TIME ZONE 'America/New_York'))
-           OR EXISTS (SELECT 1 FROM public.chat_presence c
-                      WHERE c.user_id = u.id
-                        AND (c.last_seen_at AT TIME ZONE 'America/New_York')::date = day))
+    WHERE EXISTS (SELECT 1 FROM public.ew_cell_completions c
+                  WHERE c.user_id = u.id
+                    AND c.done_at >= ((day - 1)::timestamp AT TIME ZONE 'America/New_York')
+                    AND c.done_at <  ((day + 1)::timestamp AT TIME ZONE 'America/New_York'))
       AND NOT EXISTS (SELECT 1 FROM public.special_badge_awards a
                       WHERE a.badge_id = bid AND a.user_id = u.id)
     ORDER BY u.created_at
@@ -50,7 +48,7 @@ BEGIN
     RETURN NEXT;
     CONTINUE WHEN p_dry;
     INSERT INTO public.special_badge_awards (badge_id, user_id, awarded_by, reason)
-    VALUES (bid, r.uid, NULL, 'Played Pyr on Christmas 2026')
+    VALUES (bid, r.uid, NULL, 'Completed a cell on Christmas Eve or Christmas Day 2026')
     ON CONFLICT (badge_id, user_id) DO NOTHING;
     INSERT INTO public.notifications (title, body, image_url, thumbnail_url, target_type, target_id, send_at, post_to_chat)
     VALUES ('New Achievement: ' || nm, 'You earned the "' || nm || '" award! ' || msg,
