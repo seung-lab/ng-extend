@@ -14,6 +14,7 @@ import { Uint64 } from 'neuroglancer/util/uint64';
 import { currentSegLayer } from '../datasets';
 import { useProofreadingBackendStore, useUserStatsStore } from '../store';
 import { cellAtCrosshair } from '../util/crosshair_cell';
+import { ancestorAmong } from '../widgets/pcg_service';
 import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
 import { GLIA_SPLIT_TITLE, GLIA_SPLIT_HOWTO as HOW } from '../util/glia_census';
 import { ON_TEST_SITE } from '../hunt';
@@ -35,8 +36,12 @@ const checking = ref(false);
 const error = ref('');
 const note = ref('');
 const help = ref(false);
+/** "Not fused" is only picked here; Submit sends it, as every answer in Pyr
+ *  (Ames 2026-12-20: "We still need the submit button. I think that should be
+ *  site-wide"). */
+const notFused = ref(false);
 const current = ref<GliaPair | null>(null);
-const marks = ref<[number, number, number][]>([]);
+const marks = ref<{ pt: [number, number, number]; root: string }[]>([]);
 const shown = ref<string[]>([]);
 
 function onHow(name: string) {
@@ -46,9 +51,20 @@ function onHow(name: string) {
 }
 
 const known = computed(() => (current.value?.glia.length || 0) > 1);
+const short = (id: string) => '…' + id.slice(-6);
 const letter = (i: number) => String.fromCharCode(65 + i);
 const fmt = (n: number) => n.toLocaleString('en-US');
 const xyz = (at?: string) => (String(at || '').match(/\d+(?:\.\d+)?/g) || []).map(Number).slice(0, 3);
+/** The one thing to do next, always on the bar (Ames 2026-12-20: "This is
+ *  really confusing ... Is that how it's supposed to work?"). */
+const nextStep = computed(() => {
+  if (notFused.value) return 'Press Submit to send it as just one glia. Press Not fused again to change your mind.';
+  if (known.value) return 'Cut them apart (C), then press Submit. The Glia buttons take you to each one.';
+  const n = marks.value.length;
+  if (!n) return 'Cut them apart (C). Then put the crosshairs in each finished glia and press Add glia.';
+  if (n === 1) return 'One added. Put the crosshairs in the next one and add it too.';
+  return `${n} glia added. Add any others, then press Submit.`;
+});
 const canCheck = computed(() => !!current.value && (known.value || marks.value.length > 1));
 
 function goTo(p: number[]) {
@@ -80,7 +96,7 @@ onMounted(load);
 
 /** Open the first one nobody else has. */
 async function next() {
-  current.value = null; marks.value = [];
+  current.value = null; marks.value = []; notFused.value = false;
   while (pairs.value.length) {
     const p = pairs.value[0];
     let roots: string[] = [];
@@ -100,17 +116,28 @@ async function next() {
     return;
   }
 }
+function onScreen(root: string): boolean {
+  if (shown.value.includes(root)) return true;
+  try { return !!currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments?.has(Uint64.parseString(root)); } catch { return false; }
+}
+/** Add the finished cell at the crosshairs, as Lost Fragments' other cells
+ *  (Ames 2026-12-20: "In lost fragments, you can add multiple segments, use
+ *  that system"). The crosshairs must be inside it, and each one added is a
+ *  cell of its own: the same cell twice means they are not cut apart yet. */
 async function mark() {
+  const p = current.value;
+  if (!p || busy.value) return;
   busy.value = true; note.value = ''; error.value = '';
   try {
-    const at = await cellAtCrosshair();
-    if (!at.root) { error.value = at.problem || 'Could not read the crosshairs.'; return; }
-    const visible = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value?.visibleSegments;
-    let on = shown.value.includes(at.root);
-    try { on = on || !!visible?.has(Uint64.parseString(at.root)); } catch { /* */ }
-    if (!on) { error.value = 'The crosshairs are not in these glia. Move them into a trunk and try again.'; return; }
-    if (marks.value.some(m => m.every((n, i) => n === at.position[i]))) { error.value = 'That point is marked already. Move to the next glia.'; return; }
-    marks.value.push(at.position);
+    let at = await cellAtCrosshair();
+    // The 2D may still be loading at this spot: ask again for a moment.
+    for (let i = 0; i < 4 && !at.supervoxel; i++) { await new Promise(r => setTimeout(r, 500)); at = await cellAtCrosshair(); }
+    if (!at.root) { error.value = 'The crosshairs are not inside a glia. Right-click inside one to bring them there, then press Add glia.'; return; }
+    const root = at.root;
+    if (marks.value.some(m => m.root === root)) { error.value = `That is the same cell as ${short(root)}, already added. Cut them apart first, then add the other one.`; return; }
+    if (!onScreen(root) && !(await ancestorAmong(root, [p.segmentId, ...shown.value]).catch(() => undefined))) { error.value = `The crosshairs are in ${short(root)}, which is not part of these glia. Right-click inside one of them.`; return; }
+    if (!onScreen(root)) showRoots([...shown.value, root]);
+    marks.value.push({ pt: at.position, root });
   } finally { busy.value = false; }
 }
 async function skip() {
@@ -154,10 +181,10 @@ async function check() {
   if (!p || !canCheck.value || checking.value) return;
   checking.value = true; note.value = ''; error.value = '';
   try {
-    const r = await gliaCheck(p.segmentId, known.value ? undefined : marks.value);
+    const r = await gliaCheck(p.segmentId, known.value ? undefined : marks.value.map(m => m.pt));
     if (r.split) {
       if (!r.already) {
-        countCompleted(p, r.roots[0], known.value ? xyz(p.glia[0].at) : marks.value[0]);
+        countCompleted(p, r.roots[0], known.value ? xyz(p.glia[0].at) : marks.value[0].pt);
         if (status.value) { status.value.split += 1; status.value.splitAll += 1; }
       }
       pairs.value = pairs.value.filter(x => x !== p);
@@ -180,12 +207,12 @@ async function check() {
     <template v-if="!slim">
       <div class="nge-gsplit-banner" :style="{ backgroundImage: `url(${bannerImg})` }" role="img" aria-label="Blue cubes tumbling apart with gold neuron branches running through them"><span>{{ GLIA_SPLIT_TITLE }}</span></div>
       <GliaStages />
-      <div v-if="ON_TEST_SITE" class="nge-gsplit-test">Test site: cuts and Check here are real.</div>
+      <div v-if="ON_TEST_SITE" class="nge-gsplit-test">Test site: cuts and Submit here are real.</div>
     </template>
     <div class="nge-gsplit-row">
       <img v-if="slim" :src="neuronIcon" class="nge-gsplit-icon" alt="" aria-hidden="true" />
       <div class="nge-gsplit-title">
-        <b>{{ slim ? GLIA_SPLIT_TITLE : 'Cut them apart, then press Check.' }}</b>
+        <b>{{ slim ? GLIA_SPLIT_TITLE : 'Cut them apart, then press Submit.' }}</b>
         <button v-if="slim" class="nge-gsplit-link" title="Back to Stage 1: is it a glia?" @click="setGliaStage(1)">Split fused glia</button>
       </div>
       <button class="nge-gsplit-q" :class="{ on: help }" title="How to split fused glia" aria-label="How to split fused glia" @click="help = !help">?</button>
@@ -194,20 +221,21 @@ async function check() {
           <button v-for="(g, i) in current.glia" :key="g.index" class="nge-gsplit-btn nge-gsplit-glia" :title="`Go to ${g.index}`" @click="goTo(xyz(g.at))">Glia {{ letter(i) }}</button>
         </template>
         <template v-else>
-          <span v-for="(m, i) in marks" :key="m.join()" class="nge-gsplit-mark">
-            <button class="nge-gsplit-btn nge-gsplit-glia" :title="`Go to glia ${letter(i)}: ${m.join(', ')}`" @click="goTo(m)">Glia {{ letter(i) }}</button>
-            <button class="nge-gsplit-x" :aria-label="`Remove glia ${letter(i)}`" title="Remove this point" @click="marks.splice(i, 1)">&times;</button>
+          <span v-for="(m, i) in marks" :key="m.root" class="nge-gsplit-mark">
+            <button class="nge-gsplit-btn nge-gsplit-glia" :title="`Cell ${m.root}. Go to it`" @click="goTo(m.pt)">{{ short(m.root) }}</button>
+            <button class="nge-gsplit-x" :aria-label="`Remove ${m.root}`" title="Take it off the list" @click="marks.splice(i, 1)">&times;</button>
           </span>
-          <button class="nge-gsplit-btn" :disabled="busy" title="Put the crosshairs in a glia's trunk, then press this. One point in each glia." @click="mark">Mark a glia</button>
+          <button class="nge-gsplit-btn" :disabled="busy" title="Put the crosshairs inside one glia, then press this. One point in each glia, so Pyr can check they are separate." @click="mark">{{ marks.length ? 'Add another glia' : 'Add glia' }}</button>
         </template>
         <span class="nge-gsplit-end">
-          <button v-if="current.from === 'quest'" class="nge-gsplit-btn" :disabled="busy" title="It is not fused: one glia, nothing to cut" @click="single">It is one glia</button>
+          <button v-if="current.from === 'quest'" class="nge-gsplit-btn" :disabled="busy" title="It is not fused: one glia, nothing to cut" :aria-pressed="notFused ? 'true' : 'false'" :class="{ on: notFused }" @click="notFused = !notFused">Not fused</button>
           <button class="nge-gsplit-btn" :disabled="busy || checking" title="Give this one back and go to the next" @click="skip">Skip</button>
-          <button class="nge-gsplit-btn nge-gsplit-check" :disabled="!canCheck || checking || busy" :title="canCheck ? 'Pyr checks that each glia is its own cell now' : 'Mark a point in each glia first, two or more'" @click="check">{{ checking ? 'Checking…' : 'Check' }}</button>
+          <button class="nge-gsplit-btn nge-gsplit-check" :disabled="!(notFused || canCheck) || checking || busy" :title="notFused ? 'Send it as one glia' : canCheck ? 'Pyr checks that each glia is its own cell now' : 'Add each glia first, two or more'" @click="notFused ? single() : check()">{{ checking ? 'Checking…' : 'Submit' }}</button>
         </span>
       </template>
     </div>
     <div v-if="error" class="nge-gsplit-msg nge-gsplit-msg--bad" role="alert">{{ error }}</div>
+    <div v-else-if="current" class="nge-gsplit-step" role="status"><span v-if="note" class="nge-gsplit-msg">{{ note }} </span>{{ nextStep }}</div>
     <div v-else-if="note" class="nge-gsplit-msg" role="status">{{ note }}</div>
     <div v-if="!backend.userId" class="nge-gsplit-empty">Sign in to take a quest.</div>
     <div v-else-if="loading" class="nge-gsplit-empty">Finding fused glia…</div>
@@ -236,6 +264,7 @@ async function check() {
 .nge-gsplit-btn { padding: 6px 11px; border: 1px solid rgba(120, 160, 255, 0.35); border-radius: 6px; background: transparent; color: #a8d1ff; font: 600 13px 'Inter', sans-serif; cursor: pointer; white-space: nowrap; }
 .nge-gsplit-btn:hover:not(:disabled) { color: #fff; border-color: #7fd8ff; background: rgba(74, 158, 255, 0.14); }
 .nge-gsplit-btn:disabled { opacity: 0.5; cursor: default; }
+.nge-gsplit-btn.on { color: #fff; background: rgba(74, 158, 255, 0.4); border-color: #7fd8ff; box-shadow: 0 0 12px rgba(74, 158, 255, 0.4); }
 .nge-gsplit-glia { border-color: rgba(103, 245, 203, 0.4); color: #a6ffd6; }
 .nge-gsplit-check { border-color: #3eecbe; background: #0c3a30; color: #eafff7; }
 .nge-gsplit-check:hover:not(:disabled) { background: #11503f; border-color: #8ff7d6; }
@@ -243,6 +272,7 @@ async function check() {
 .nge-gsplit-x { padding: 0 4px; border: 0; background: none; color: #93a0b6; font-size: 15px; line-height: 1; cursor: pointer; }
 .nge-gsplit-x:hover { color: #fff; }
 .nge-gsplit-end { display: inline-flex; gap: 8px; margin-left: auto; }
+.nge-gsplit-step { padding: 2px 28px 6px 2px; color: #bcd8f5; font-size: 13px; }
 .nge-gsplit-msg { padding: 4px 0; color: #a6ffd6; font-size: 13px; }
 .nge-gsplit-msg--bad { color: #ffb4c8; }
 .nge-gsplit-empty { padding: 10px 0; color: #93a0b6; }

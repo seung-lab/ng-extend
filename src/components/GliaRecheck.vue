@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Glia Recheck (Ames 2026-12-20: "Add the recheck"): the glia tagged Yes
- * before One and Fused were two answers, each shown again. One press sends it
- * and the next one opens; Undo takes the last one back. Each is a Quest for
+ * before One and Fused were two answers, each shown again. Pick One or
+ * Fused, press Submit, and the next one opens. Each is a Quest for
  * the player, unless they tagged that glia themselves. Fused ones go on to
  * Glia Stage 2 (functions/lost-fragments.js fragments.gliaFused).
  */
@@ -22,7 +22,8 @@ defineProps<{ slim?: boolean }>();
 const backend = useProofreadingBackendStore();
 const PT = new Map(GLIA_CENSUS_ROWS.map(r => [r.id, r.pt]));
 const queue = ref<{ id: string; root: string }[]>([]);
-const last = ref<{ id: string; root: string } | null>(null);
+/** Picked, not sent: only Submit sends (Ames 2026-12-20). */
+const pick = ref<'' | 'one' | 'several'>('');
 const loading = ref(true);
 const busy = ref(false);
 const error = ref('');
@@ -31,6 +32,7 @@ onUnmounted(() => { gone = true; });
 
 function show() {
   const c = queue.value[0];
+  pick.value = '';
   gliaStage.recheckLeft = queue.value.length;
   if (!c || gone) return;
   const gs = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value;
@@ -54,29 +56,16 @@ async function load() {
   finally { loading.value = false; }
 }
 onMounted(load);
-async function say(fused: 'one' | 'several') {
-  const c = queue.value[0];
-  if (!c || busy.value) return;
+async function submit() {
+  const c = queue.value[0], fused = pick.value;
+  if (!c || !fused || busy.value) return;
   busy.value = true; error.value = '';
   try {
     const r = await secureWrite<{ saved: boolean; already: boolean; quest: boolean }>('fragments.gliaFused', { fragmentId: c.id, fused });
-    last.value = r.saved ? c : null;
     if (r.quest) document.dispatchEvent(new CustomEvent('nge:quest-confetti', { detail: {} }));
     queue.value = queue.value.slice(1);
     show();
   } catch (e: any) { error.value = e?.message || 'Could not send it. Try again in a moment.'; }
-  finally { busy.value = false; }
-}
-async function undo() {
-  const c = last.value;
-  if (!c || busy.value) return;
-  busy.value = true; error.value = '';
-  try {
-    await secureWrite('fragments.gliaFused', { fragmentId: c.id, fused: null });
-    last.value = null;
-    queue.value = [c, ...queue.value];
-    show();
-  } catch (e: any) { error.value = e?.message || 'Could not take it back. Try again in a moment.'; }
   finally { busy.value = false; }
 }
 function skip() { if (queue.value.length > 1 && !busy.value) { queue.value = [...queue.value.slice(1), queue.value[0]]; show(); } }
@@ -93,11 +82,11 @@ function skip() { if (queue.value.length > 1 && !busy.value) { queue.value = [..
       <div v-if="slim" class="nge-grec-title"><b>Glia Recheck</b><span>{{ queue.length ? `${queue.length.toLocaleString('en-US')} to go` : 'All done' }}</span></div>
       <template v-if="queue.length">
         <b class="nge-grec-q">One glia, or fused?</b>
-        <button class="nge-grec-btn nge-grec-one" :disabled="busy" title="One glia: one tall column" @click="say('one')">One</button>
-        <button class="nge-grec-btn nge-grec-fused" :disabled="busy" title="Two or more columns stuck together. It goes on to Glia Stage 2, to be cut apart" @click="say('several')">Fused</button>
+        <button class="nge-grec-btn nge-grec-one" :disabled="busy" title="One glia: one tall column" :aria-pressed="pick === 'one' ? 'true' : 'false'" :class="{ on: pick === 'one' }" @click="pick = 'one'">One</button>
+        <button class="nge-grec-btn nge-grec-fused" :disabled="busy" title="Two or more columns stuck together. It goes on to Glia Stage 2, to be cut apart" :aria-pressed="pick === 'several' ? 'true' : 'false'" :class="{ on: pick === 'several' }" @click="pick = 'several'">Fused</button>
         <span class="nge-grec-end">
-          <button class="nge-grec-btn" :disabled="!last || busy" title="Take your last answer back" @click="undo">Undo</button>
           <button class="nge-grec-btn" :disabled="busy || queue.length < 2" title="Not sure: go to the next one" @click="skip">Skip</button>
+          <button class="nge-grec-btn nge-grec-submit" :disabled="!pick || busy" :title="pick ? 'Send your answer' : 'Pick One or Fused first'" @click="submit">Submit</button>
         </span>
       </template>
     </div>
@@ -125,7 +114,10 @@ function skip() { if (queue.value.length > 1 && !busy.value) { queue.value = [..
 .nge-grec-btn { padding: 6px 12px; border: 1px solid rgba(120, 160, 255, 0.35); border-radius: 6px; background: transparent; color: #a8d1ff; font: 600 13px 'Inter', sans-serif; cursor: pointer; white-space: nowrap; }
 .nge-grec-btn:hover:not(:disabled) { color: #fff; border-color: #7fd8ff; background: rgba(74, 158, 255, 0.14); }
 .nge-grec-btn:disabled { opacity: 0.45; cursor: default; }
-.nge-grec-one, .nge-grec-fused { min-width: 68px; border-color: #7fb8ff; background: rgba(74, 158, 255, 0.22); color: #fff; font-weight: 700; }
+.nge-grec-one, .nge-grec-fused { min-width: 68px; color: #fff; font-weight: 700; }
+.nge-grec-btn.on { color: #fff; background: rgba(74, 158, 255, 0.4); border-color: #7fd8ff; box-shadow: 0 0 12px rgba(74, 158, 255, 0.4); }
+.nge-grec-submit { border-color: #3eecbe; background: #0c3a30; color: #eafff7; }
+.nge-grec-submit:hover:not(:disabled) { background: #11503f; border-color: #8ff7d6; }
 .nge-grec-end { display: inline-flex; gap: 8px; margin-left: auto; }
 .nge-grec-empty { padding: 8px 0; color: #93a0b6; }
 .nge-grec-empty b { color: #ffd35a; }

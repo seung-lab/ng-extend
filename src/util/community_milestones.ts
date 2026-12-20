@@ -30,6 +30,9 @@ export const ROGUE_AWARD = 'Rogue Nuclei';
 /** Glia Quest finished (Ames 2026-12-20, "a super celebration"): value is how
  *  many glia there were. Its art, lightning, more fireworks, and Nurro twice. */
 export const GLIA_AWARD = 'Glia Quest';
+/** How the 1,833 came out, the final count (Ames 2026-12-20: "how many were
+ *  tagged as Glia and how many were tagged as not Glia"). */
+export const GLIA_TALLY = [{ n: 1633, label: 'tagged glia' }, { n: 200, label: 'not glia' }];
 export const isTrack = (t: unknown): t is Track => TRACKS.includes(t as Track);
 /** Tracks read from community_progress (Lost Fragments counts on Firebase). */
 const COUNTED = ['cells', 'edits', 'players', 'quests'] as const;

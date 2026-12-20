@@ -31,7 +31,7 @@ import { flyNurroAcross } from '../util/nurro_fly';
 import { fragmentsDone, setFragmentsDone } from '../util/fragment_milestones';
 import {
   celebration, communityCounts, loadCommunityCounts, loadCommunityMilestones, markSeen, milestoneParts,
-  nextMilestoneAfter, reopen, summaryStats, isTrack, BK_SET_AWARD, ROGUE_AWARD, GLIA_AWARD, type Track,
+  nextMilestoneAfter, reopen, summaryStats, isTrack, BK_SET_AWARD, ROGUE_AWARD, GLIA_AWARD, GLIA_TALLY, type Track,
 } from '../util/community_milestones';
 
 const backend = useProofreadingBackendStore();
@@ -228,6 +228,9 @@ onUnmounted(() => {
         <div class="nge-cm-next nge-cm-note"><span><b>Test Celebration.</b> More confetti is coming as we reach new community milestones!</span></div>
       </template>
       <div v-else class="nge-cm-sub">{{ parts[0] }}<b>{{ parts[1] }}</b>{{ parts[2] }}</div>
+      <div v-if="shown.track === 'glia'" class="nge-cm-stats">
+        <div v-for="(s, i) in GLIA_TALLY" :key="s.label" class="nge-cm-stat" :style="{ '--i': i }"><b>{{ fmt(s.n) }}</b><span>{{ s.label }}</span></div>
+      </div>
       <div v-if="bkAward" class="nge-cm-next nge-cm-note"><span>Everyone who helped gets the <b>{{ bkAward }}</b> Achievement.</span></div>
       <div v-if="!isSummary && next > 0" class="nge-cm-next">
         <span>{{ fmt(toGo) }} to go until {{ fmt(next) }}.</span>

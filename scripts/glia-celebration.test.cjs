@@ -16,6 +16,6 @@ const srv = http.createServer((q, s) => { const f = path.join(DIST, decodeURICom
   for (let i = 0; i < 16; i++) { await p.waitForTimeout(250); await p.screenshot({ path: path.join(OUT, `c${i}.png`) }); }
   const r = await p.evaluate(() => ({ text: document.querySelector('.nge-cm')?.innerText, art: document.querySelector('.nge-cm-art')?.naturalWidth, lit: window.__lit }));
   await p.waitForTimeout(11000); const gone = await p.evaluate(() => !document.querySelector('.nge-storm'));
-  const ok = /all 1,833 glia/.test(r.text) && /Glia Quest\s+Achievement/.test(r.text) && r.art === 512 && r.lit > 3 && gone && !errs.some(e => !/Failed to fetch/.test(e));
+  const ok = /1,633\s+tagged glia\s+200\s+not glia/.test(r.text) && /all 1,833 glia/.test(r.text) && /Glia Quest\s+Achievement/.test(r.text) && r.art === 512 && r.lit > 3 && gone && !errs.some(e => !/Failed to fetch/.test(e));
   console.log(ok ? 'PASS' : 'FAIL', JSON.stringify(r), 'storm ends:', gone, errs); await b.close(); srv.close(); process.exit(ok ? 0 : 1);
 })();
