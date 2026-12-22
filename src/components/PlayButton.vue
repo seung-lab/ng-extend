@@ -17,7 +17,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { play, pressPlay, startPlay, stopPlay, savedKind, canQuest, canViewRetina, mappingWhere, retinaHub, openPlayMenu, onQuestDataset, playSpots, viewDataset, startMode, mappingDataset, mappingName, nextPlayLabel, settleAccess, playSets, setPlaySets, setsApply, SET_SIZE, type PlayKind, type PlaySpot, type PlayMode } from '../util/play';
 import { playStats, loadCellStats, loadFragmentStats, loadQuestStats, loadRogueStats, loadGliaCensusStats, loadGliaSplitStats, loadGliaRecheckStats, cellsKey, ciliaLead } from '../util/play_stats';
-import { gliaCensusHere, GLIA_HOWTO, GLIA_SPLIT_HOWTO, GLIA_CENSUS_TITLE } from '../util/glia_census';
+import { gliaCensusHere, GLIA_HOWTO, GLIA_SPLIT_HOWTO, GLIA_CENSUS_TITLE, GLIA_SPLIT_TITLE } from '../util/glia_census';
 import { gliaStage, gliaRecheckOn } from '../glia_split';
 import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
 import { rogueHere, ROGUE_HOWTO_LINES, openRogueExample } from '../util/rogue_nuclei';
@@ -92,7 +92,7 @@ function awayModes(s: PlaySpot): AwayMode[] {
     add('fragments', 'Lost Fragments');
     if (playStats.bk) add('bk', 'B/K Dendrites');
     if (rogueOk.value) add('rogue', ROGUE_TITLE);
-    if (gliaCensusOk.value) add('gliadec', GLIA_CENSUS_TITLE);
+    if (gliaCensusOk.value) { if (playStats.gliadec?.open === 0) add('gliasplit', GLIA_SPLIT_TITLE); else add('gliadec', GLIA_CENSUS_TITLE); }
     add(ciliaLead(), 'Cilia Quest');
   }
   return out;

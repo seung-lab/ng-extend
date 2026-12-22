@@ -58,8 +58,13 @@ function taskRow(t: any): Row {
 
 function addRows(ds: string, rows: Row[]) {
   const g = groupFor(ds);
-  const seen = new Set(g.rows.map(r => r.segId));
-  for (const r of rows) if (r.segId && !seen.has(r.segId)) { g.rows.push(r); seen.add(r.segId); }
+  const seen = new Map(g.rows.map(r => [r.segId, r]));
+  for (const r of rows) {
+    const had = seen.get(r.segId);
+    // The same cell from this device's history brings its spot and type.
+    if (had) { had.pos ??= r.pos; had.cellType ??= r.cellType; continue; }
+    if (r.segId) { g.rows.push(r); seen.set(r.segId, r); }
+  }
   g.rows.sort((a, b) => b.when.localeCompare(a.when));
 }
 
@@ -83,6 +88,20 @@ async function loadFirst() {
     addRows(ds, ts.map(taskRow));
     const g = groupFor(ds); g.serverRows = ts.length; g.serverDone = all;
   }
+  // Cells completed outside the Cell Library: Lost Fragments, B/K Dendrites,
+  // Rogue Nuclei, Glia Stage 2. They are not claims, so only the completions
+  // list has them (annkri, report 794: "b/k cells do not show in the my
+  // completed cells list in profile").
+  try {
+    const { data: done } = await supabase.from('ew_cell_completions').select('dataset,cell,done_at')
+      .eq('user_id', props.userId).not('cell', 'like', 'task:%').not('cell', 'like', 'at:%')
+      .order('done_at', { ascending: false }).limit(FIRST);
+    for (const c of done ?? []) {
+      if (!/^\d+$/.test(String(c.cell))) continue;
+      const ds = canonicalDataset(c.dataset) || c.dataset || 'unknown';
+      addRows(ds, [{ key: 'c' + c.cell, segId: String(c.cell), status: 'completed', when: c.done_at }]);
+    }
+  } catch { /* the claims still show */ }
   if (props.isSelf) {
     const history = useCellHistoryStore();
     for (const c of history.cells) {

@@ -277,6 +277,8 @@ function openHowTo() {
  *  dataset's own config counts; the unregistered fallback is the Retina's. */
 const availableLabel = computed(() => (isRegisteredDataset(activeDataset.value) && getDatasetCaveConfig(activeDataset.value).availableLabel) || 'Available');
 const availableIsChallenge = computed(() => availableLabel.value !== 'Available');
+/** The task's name on the slim bar: BC Challenge on Retina, else mapping. */
+const slimTaskName = computed(() => availableIsChallenge.value ? availableLabel.value : 'Cell mapping');
 const howToTitle = computed(() => (isRegisteredDataset(activeDataset.value) && getDatasetCaveConfig(activeDataset.value).howToTitle) || 'How to map a cell');
 /** The picture beside the steps: a Retina bipolar cell (Ames 2026-11-08).
  *  Other datasets start without one; admins can add one in the box. */
@@ -5310,6 +5312,8 @@ import { announceRaceDone, announceRaceEnded } from '../util/race_cheer';
             <div class="nge-cl-row-left">
               <span class="nge-cl-pip" :class="statusClass(cell.status)"></span>
               <div class="nge-cl-row-info">
+                <!-- The slim bar names the task, as Lost Fragments' and the Glia Quest's do (Nseraf, report 803). -->
+                <div v-if="slim && !slimQuest && !slimOrphan" class="nge-cl-slim-task">{{ slimTaskName }}</div>
                 <div class="nge-cl-row-name" @click="!slim && copyId(cell.segId)" :title="slim ? undefined : 'Click to copy ' + cell.segId">
                   <span :title="cell.liveSegId ? `Updated after edits. Listed as ${cell.segId}` : undefined">{{ history.getNickname(cell.segId) || cell.liveSegId || cell.segId }}</span>
                   <span v-if="copiedId === cell.segId" class="nge-cl-copied">copied</span>
@@ -7830,6 +7834,7 @@ body.nge-calm .nge-cl-solved, body.nge-calm .nge-cl-solved-check { animation: no
    and buttons, all one shape; no jump arrow (you are on the cell already);
    Complete in green, the thing to do. */
 .nge-cl-panel--slim .nge-cl-row-name { font-size: 17px; }
+.nge-cl-slim-task { font: 700 12px 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #9fd0ff; line-height: 1.2; }
 .nge-cl-panel--slim .nge-cl-row-meta { font-size: 13px; }
 /* A little narrower, so the four buttons of a claim (Save view, + Annotation,
    Skip, Complete) fit beside the cell's name in the usual width instead of
