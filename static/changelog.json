@@ -2,6 +2,15 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-22T14:58:32Z",
+      "title": "Glia Stage 2: a reload keeps your view",
+      "items": [
+        "After a reload, Glia Stage 2 leaves your camera and the segments you had on screen where they were.",
+        "When the next glia opens, the last one and the pieces you cut off it leave the segment list.",
+        "Once Stage 1 is finished, the dataset menu offers Glia Stage 2."
+      ]
+    },
+    {
       "at": "2026-12-20T21:13:00Z",
       "title": "Glia Stage 2: every glia you finish is a completed cell",
       "items": [

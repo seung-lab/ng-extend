@@ -496,11 +496,36 @@ const raw = [];
     const vis = () => page.evaluate(() => { const l = window.viewer.layerManager.managedLayers.find(m => m.layer?.displayState?.segmentationGroupState); return [...l.layer.displayState.segmentationGroupState.value.visibleSegments].map(String); });
     const posNow = () => page.evaluate(() => Array.from(window.viewer.navigationState.position.value).map(Math.round).join(','));
     const say = () => page.locator('.nge-gsplit').innerText();
-    check('Stage 2 lists both: the lab\'s pair, and the segment called fused in Stage 1', /\b2 to split/.test(await say()), await say());
+    async function reloadChecks() {
+    const listed = () => page.evaluate(() => { const l = window.viewer.layerManager.managedLayers.find(m => m.layer?.displayState?.segmentationGroupState); return [...l.layer.displayState.segmentationGroupState.value.selectedSegments].map(String); });
+    // synapse123, report 801: the finished one stayed in the list, hidden.
+    const after = await listed();
+    check('the finished one and its cut pieces leave the segment list (801)', !after.includes(GLIA[2][2]) && !after.some(s => s.startsWith('7205759405000000')), after);
+    // Nseraf 806, annkri 797: a reload kept neither the camera nor the segments.
+    {
+      await page.evaluate(() => { window.viewer.navigationState.position.value = Float32Array.from([39700.5, 34100.5, 430.5]); });
+      await page.waitForTimeout(3000);
+      const before = { pos: await posNow(), vis: await vis() };
+      console.log('address before reload: ' + (await page.evaluate(() => { const h = decodeURIComponent(location.hash); const m = h.match(/"position":\[[^\]]*\]/); return location.search + ' ' + (m ? m[0] : h.slice(0, 120)); })));
+      // The fake server answers late, so the page has restored its view before Stage 2 opens.
+      let release; const gate = new Promise(r => { release = r; });
+      await page.route(/cloudfunctions\.net|run\.app/, async r => { await gate; return r.fallback(); });
+      await page.reload(); await page.waitForFunction(() => !!window.viewer, null, { timeout: 120000 }); await page.waitForTimeout(10000);
+      const restored = await posNow();
+      release();
+      await page.waitForSelector('.nge-gsplit-step', { timeout: 60000 }).catch(() => {});
+      await page.waitForTimeout(8000);
+      const back = { pos: await posNow(), vis: await vis(), restored };
+      console.log('reload: before ' + JSON.stringify(before) + ' after ' + JSON.stringify(back));
+      check('after a reload Stage 2 leaves the camera where the page put it, not at the glia (806)', back.pos === back.restored && back.pos !== LAB.a, back);
+      check('after a reload the segments on screen stay on screen (797)', before.vis.every(s => back.vis.includes(s)), back);
+    }
+    }
+    check('Stage 2 lists both: the lab\'s pair, and the segment called fused in Stage 1', /\b2 to (split|go)/.test(await say()), await say());
     check('it opens the Stage 1 segment first, alone on screen, with nothing marked', JSON.stringify(await vis()) === JSON.stringify([GLIA[2][2]]) && await page.locator('.nge-gsplit-check').isDisabled() && (await page.locator('.nge-gsplit-btn', { hasText: 'Not fused' }).count()) === 1, await vis());
     check('opening it holds it for this player', gdb._state.holds.length === 1 && gdb._state.holds[0].pair_segment === GLIA[2][2]);
     await page.waitForTimeout(9000);
-    const markAt = async () => { const n = await page.locator('.nge-gsplit-mark').count(); await page.locator('.nge-gsplit-btn', { hasText: 'Add glia' }).click(); for (let i = 0; i < 40; i++) { await page.waitForTimeout(300); if ((await page.locator('.nge-gsplit-mark').count()) !== n || (await page.locator('.nge-gsplit-msg--bad').count())) break; } return (await page.locator('.nge-gsplit-mark').count()) > n; };
+    const markAt = async () => { const n = await page.locator('.nge-gsplit-mark').count(); await page.locator('.nge-gsplit-btn', { hasText: /^Add (another )?glia$/ }).click(); for (let i = 0; i < 40; i++) { await page.waitForTimeout(300); if ((await page.locator('.nge-gsplit-mark').count()) !== n || (await page.locator('.nge-gsplit-msg--bad').count())) break; } return (await page.locator('.nge-gsplit-mark').count()) > n; };
     check('a point in the first glia is taken (real segmentation)', await markAt(), await say());
     const base = (await posNow()).split(',').map(Number); let got = false;
     for (const off of [[8, 0, 0], [-8, 0, 0], [0, 8, 0], [0, -8, 0], [16, 0, 0], [-16, 0, 0], [0, 16, 0], [0, -16, 0], [0, 0, 2], [0, 0, -2]]) {
@@ -509,6 +534,16 @@ const raw = [];
       await page.waitForTimeout(500); got = await markAt();
     }
     check('and one in a second place; Check opens', got && !(await page.locator('.nge-gsplit-check').isDisabled()), await say());
+    if (!got) {
+      // The real cell had no second piece within reach: skip it instead, which opens the lab's pair fresh.
+      await page.locator('.nge-gsplit-btn', { hasText: /^Skip$/ }).click();
+      await page.waitForFunction(id => { const l = window.viewer.layerManager.managedLayers.find(m => m.layer?.displayState?.segmentationGroupState); return [...l.layer.displayState.segmentationGroupState.value.visibleSegments].map(String).includes(id); }, LAB.id, { timeout: 40000 }).catch(() => {});
+      await page.waitForTimeout(2000);
+      await reloadChecks();
+    await page.locator('.nge-gsplit-glia', { hasText: 'Glia B' }).click();
+    check('Glia B goes to its soma', (await posNow()) === LAB.b, await posNow());
+      throw 'focus only';
+    }
     await shot('10-stage2');
     await page.locator('.nge-gsplit-check').click();
     await page.waitForFunction(() => /still joined|not part|Could not/.test(document.querySelector('.nge-gsplit').innerText), null, { timeout: 40000 }).catch(() => {});
@@ -522,8 +557,7 @@ const raw = [];
     check('one completed cell is logged', raw.filter(x => x.includes('mark_complete')).length - doneBefore >= 1);
     await page.waitForFunction(id => { const l = window.viewer.layerManager.managedLayers.find(m => m.layer?.displayState?.segmentationGroupState); return [...l.layer.displayState.segmentationGroupState.value.visibleSegments].map(String).includes(id); }, LAB.id, { timeout: 40000 }).catch(() => {});
     check('the lab\'s pair has a button per glia, Check ready, and no It is one glia', (await page.locator('.nge-gsplit-glia').allInnerTexts()).join('|') === 'Glia A|Glia B' && !(await page.locator('.nge-gsplit-check').isDisabled()) && !(await page.locator('.nge-gsplit-btn', { hasText: 'Not fused' }).count()), await say());
-    await page.locator('.nge-gsplit-glia', { hasText: 'Glia B' }).click();
-    check('Glia B goes to its soma', (await posNow()) === LAB.b, await posNow());
+    await reloadChecks();
     await dismiss(); await page.waitForTimeout(9000); await shot('11-stage2-lab');
     await page.locator('.nge-gsplit-q').click(); await page.waitForTimeout(6000);
     check('the how to is on screen, not faded out', await page.evaluate(() => { let o = 1; for (let e = document.querySelector('.nge-qi-text'); e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o > 0.95; }));

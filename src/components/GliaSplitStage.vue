@@ -71,18 +71,34 @@ function goTo(p: number[]) {
   if (p.length !== 3) return;
   try { (window as any).viewer.navigationState.position.value = Float32Array.from(p); } catch { /* the viewer is not ready */ }
 }
-/** Only this segment, or what it is in now. */
-function showRoots(roots: string[]) {
+/** Only this segment, or what it is in now.
+ *  fresh: a new one is opening, so the last one's cells leave the segment list
+ *  altogether, the pieces cut off it too, not only the ones Pyr put there
+ *  (synapse123 2026-12-21: "After submitting a cell, that cell stays hidden in
+ *  the 'in view' section").
+ *  keep: back after a reload, so what the player had on screen stays and the
+ *  glia are only added (Nseraf 2026-12-21: "After refresh of page game
+ *  auto-repositions cursor and hides segs"; annkri: "hide every visible
+ *  segment except one"). */
+function showRoots(roots: string[], how: 'fresh' | 'keep' | 'same' = 'same') {
   const gs = currentSegLayer()?.layer?.displayState?.segmentationGroupState?.value;
   if (!gs?.visibleSegments) { error.value = 'No segmentation layer is open.'; return; }
   const next = [...new Set(roots)];
-  // The glia from the last one leave the segment list too, not only the view
-  // (Nseraf 2026-12-20: "it wont remove previously completed glias/cells").
-  for (const r of shown.value) if (!next.includes(r)) { try { gs.selectedSegments?.delete(Uint64.parseString(r)); } catch { /* not there */ } }
+  if (how === 'keep') {
+    shown.value = next;
+    for (const r of next) { try { gs.visibleSegments.add(Uint64.parseString(r)); } catch { /* not an id */ } }
+    return;
+  }
+  if (how === 'fresh') { try { gs.selectedSegments?.clear(); } catch { /* older viewer */ } }
+  else for (const r of shown.value) if (!next.includes(r)) { try { gs.selectedSegments?.delete(Uint64.parseString(r)); } catch { /* not there */ } }
   shown.value = next;
   gs.visibleSegments.clear();
   for (const r of shown.value) gs.visibleSegments.add(Uint64.parseString(r));
 }
+/** The first one opened on this page: if it is still this player's, they were
+ *  working on it before a reload. */
+let firstOpen = true;
+const OPEN_KEY = 'nge-gsplit-open';
 
 async function load() {
   if (!backend.userId) { loading.value = false; return; }
@@ -117,8 +133,15 @@ async function next() {
     current.value = p;
     // Glia added before a reload come back (Nseraf 2026-12-20: "added glias are lost if/when F5").
     marks.value = loadMarks(p.segmentId);
-    showRoots([...(roots.length ? roots : [p.segmentId]), ...marks.value.map(m => m.root)]);
-    goTo(xyz(p.glia[0]?.at || p.at));
+    // Back after a reload: leave the camera and the segments where they were.
+    const want = [...(roots.length ? roots : [p.segmentId]), ...marks.value.map(m => m.root)];
+    // This tab had it open before (sessionStorage lives through a reload, not a new tab).
+    let lastOpen = '';
+    try { lastOpen = sessionStorage.getItem(OPEN_KEY) || ''; sessionStorage.setItem(OPEN_KEY, p.segmentId); } catch { /* private window */ }
+    const resumed = firstOpen && !!p.mine && lastOpen === p.segmentId;
+    firstOpen = false;
+    showRoots(want, resumed ? 'keep' : 'fresh');
+    if (!resumed) goTo(xyz(p.glia[0]?.at || p.at));
     return;
   }
 }
