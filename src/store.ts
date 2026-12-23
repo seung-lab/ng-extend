@@ -5825,7 +5825,7 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
   /** Trigger badge celebration from notification click — AchievementToast watches this */
   const pendingBadgeCelebration = ref<{ title: string; body: string; imageUrl: string } | null>(null);
   /** kind 'axon': an MEC cell completed as Axon complete (its own wording). */
-  const pendingCellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string; kind?: 'axon' } | null>(null);
+  const pendingCellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string; kind?: 'axon' | 'set'; setCells?: number } | null>(null);
 
   /** Read, or an automatic Pyr Update (sent to everyone by the game, with
    *  no sender) more than 5 days old: those count as read, so the daily
@@ -6428,14 +6428,14 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
     // earned (Nseraf's 6,000 edits, 2026-10-11: saved, never announced). It
     // is kept and asked again, across a reload too, until the server agrees.
     const wait = waitingAnnouncements();
-    if (!wait.some(w => w.track === track && w.badgeId === badgeId)) wait.push({ track, badgeId, tries: 0 });
+    if (!wait.some(w => w.track === track && w.badgeId === badgeId)) wait.push({ track, badgeId, tries: 0, since: Date.now() });
     keepAnnouncements(wait);
     // Asked 3 seconds after it is earned (Ames 2026-10-11), which gives the
     // server time to count the edit or cell; asked again if it still says no.
     setTimeout(() => { void sendAnnouncements(); }, 3000);
   }
   const ANNOUNCE_KEY = 'nge_announce_waiting_v1';
-  type WaitingAnnouncement = { track: string; badgeId: number; tries: number };
+  type WaitingAnnouncement = { track: string; badgeId: number; tries: number; since?: number };
   function waitingAnnouncements(): WaitingAnnouncement[] {
     try {
       const all = JSON.parse(localStorage.getItem(ANNOUNCE_KEY) || '{}') || {};
@@ -6458,12 +6458,18 @@ export const useProofreadingBackendStore = defineStore('proofreadingBackend', ()
       for (const w of waitingAnnouncements()) {
         try { await secureWrite('chat.achievement', { track: w.track, badgeId: w.badgeId }); }   // posted, or already there
         catch (e: any) {
-          // Only "not yet" is worth asking again, and not for ever (8 tries, about 15 minutes).
-          if (/not earned yet/i.test(String(e?.message || '')) && w.tries < 7) still.push({ ...w, tries: w.tries + 1 });
+          // "Not yet", or too many asks at once, is worth asking again, for up
+          // to 2 days. The game can count a cell well before the server does
+          // (Nseraf, report 805: Touch Sensor at 5,500 cells was given up on
+          // after 15 minutes, and the server reached 5,500 after that).
+          const msg = String(e?.message || '');
+          const since = w.since || Date.now();
+          if ((/not earned yet/i.test(msg) || e?.status === 429 || /too many|rate/i.test(msg)) && Date.now() - since < 2 * 86400000) still.push({ ...w, since, tries: w.tries + 1 });
         }
       }
       keepAnnouncements(still);
-      if (still.length) announceTimer = setTimeout(() => { void sendAnnouncements(); }, Math.min(240000, 20000 * 2 ** Math.min(still[0].tries - 1, 4)));
+      // Quick at first, then every half hour once the first quarter hour is past.
+      if (still.length) announceTimer = setTimeout(() => { void sendAnnouncements(); }, still[0].tries > 7 ? 1800000 : Math.min(240000, 20000 * 2 ** Math.min(still[0].tries - 1, 4)));
     } finally { announcing = false; }
   }
   // Anything still waiting from before a reload is asked again once signed in.

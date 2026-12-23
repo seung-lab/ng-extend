@@ -2,7 +2,114 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-23T03:00:00Z",
+      "title": "Santa's sleigh bells",
+      "items": [
+        "On Christmas Eve, Santa's sleigh glides smoothly and Jingle Bells plays as he flies by, when your game sound is on."
+      ]
+    },
+    {
+<<<<<<< HEAD
       "at": "2026-12-20T16:14:00Z",
+=======
+      "at": "2026-12-22T15:52:23Z",
+      "title": "My cells lists every cell you completed",
+      "items": [
+        "My cells on your profile now lists the cells you completed in Lost Fragments, B/K Dendrites, Rogue Nuclei and Glia Stage 2, not only the ones you claimed.",
+        "An Achievement you earn always shows in chat, even when the count takes a while to catch up.",
+        "The minimized Cell Library bar names your task, such as BC Challenge."
+      ]
+    },
+    {
+      "at": "2026-12-22T14:58:32Z",
+      "title": "Glia Stage 2: a reload keeps your view",
+      "items": [
+        "After a reload, Glia Stage 2 leaves your camera and the segments you had on screen where they were.",
+        "When the next glia opens, the last one and the pieces you cut off it leave the segment list.",
+        "Once Stage 1 is finished, the dataset menu offers Glia Stage 2."
+      ]
+    },
+    {
+      "at": "2026-12-20T21:13:00Z",
+      "title": "Glia Stage 2: every glia you finish is a completed cell",
+      "items": [
+        "A glia that is just one, sent with Not fused and Submit, now counts as a completed cell, just like a split.",
+        "Glia you add are kept if you reload the page, until you Submit or Skip.",
+        "Glia from the last one now leave your Segments list when the next one opens.",
+        "The hint under the Glia Stage 2 bar has its spacing back and clearer words.",
+        "The Glia Stage 2 announcement has its own Play button that takes you straight in."
+      ]
+    },
+    {
+      "at": "2026-12-20T19:05:00Z",
+      "title": "Glia Stage 2 is open to everyone",
+      "items": [
+        "Nearly 1,400 more glia are in Glia Stage 2: every one from Glia Quest that nobody has called one or fused yet. You no longer need 10 Glia Quest answers to play it.",
+        "Fused? Cut them apart and add each one, and it counts as a completed cell. Just one glia? Press Not fused, then Submit, and it counts as a Quest if you had not tagged that glia before.",
+        "Glia Recheck is gone, since Stage 2 now does both."
+      ]
+    },
+    {
+      "at": "2026-12-20T18:41:00Z",
+      "title": "Glia Stage 2 tells you what to do next",
+      "digest": "minor",
+      "items": [
+        "The Glia Quest celebration shows the final count: 1,633 tagged glia and 200 not glia.",
+        "Glia Stage 2 shows the next step: cut the glia apart, add each finished one, then press Submit. It works like adding cells in Lost Fragments.",
+        "In Glia Stage 2 and Glia Recheck, nothing is sent until you press Submit."
+      ]
+    },
+    {
+      "at": "2026-12-20T18:26:00Z",
+      "title": "Glia Quest is complete!",
+      "digest": "headline",
+      "items": [
+        "All 1,833 glia are sorted. Everyone who helped gets the new Glia Quest Achievement, and the celebration has lightning.",
+        "Next up is Glia Recheck: glia tagged Yes before Fused was an answer need one more look. Play it under Quests in the Play menu: pick One or Fused, then Submit.",
+        "Each one counts as a Quest, unless you tagged that glia yourself. Fused ones go on to Glia Stage 2.",
+        "The Play menu scrolls on smaller windows, so Start playing is never cut off."
+      ]
+    },
+    {
+      "at": "2026-12-20T18:17:00Z",
+      "title": "New Sonar Array art",
+      "items": [
+        "The Sonar Array Achievement at 4,250 cells has new art: a glowing sonar beam hologram."
+      ]
+    },
+    {
+      "at": "2026-12-20T18:06:00Z",
+      "title": "Rogue Nuclei: the last few",
+      "items": [
+        "Skip works again when no new nuclei are free. It takes you to one you started, or closes the nucleus and tells you how many are with other players.",
+        "A nucleus you release or skip stays released, even right after an edit.",
+        "A nucleus is held for 48 hours after you last worked on it, then another player can take it.",
+        "When all 97 are done, everyone who sent one in earns the Rogue Nuclei Achievement."
+      ]
+    },
+    {
+      "at": "2026-12-20T17:49:00Z",
+      "title": "Glia Stage 2: split fused glia",
+      "digest": "headline",
+      "items": [
+        "Glia Stage 2 is under Map neurons in the Play menu: cut fused glia apart, press Check, and each split counts as a completed cell. It opens after 10 answers in Glia Quest.",
+        "Glia Quest answers are now One, Fused or No. Every answer counts as a Quest, No too, and the No answers already sent are counted.",
+        "The quest you pick is the quest you get: Glia Quest, Rogue Nuclei and Lost Fragments no longer mix.",
+        "The Play menu shows how many cells are done."
+      ]
+    },
+    {
+      "at": "2026-12-20T17:31:00Z",
+      "title": "Play in sets of 10",
+      "items": [
+        "New choice when you play BC Challenge: one cell after another, as before, or a set of 10 claimed at once. Annkri's idea!",
+        "Pick it in the Cell Library under Play BC Challenge, in the Play menu, or with Make it a set of 10 on the bar while you play.",
+        "The bar counts your way through the set, and finishing all 10 gets its own celebration. Sets are 8 cells in MEC."
+      ]
+    },
+    {
+      "at": "2026-12-20T16:20:00Z",
+>>>>>>> origin/eyewire-ii-community
       "title": "Christmas in Pyr",
       "items": [
         "Complete a cell on December 24 or 25, Eastern time, to earn the Christmas 2026 Achievement, given out on Christmas Day.",

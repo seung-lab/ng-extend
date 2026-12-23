@@ -10,11 +10,12 @@
  * plays; closing it marks it read. It stays in the bell like any other.
  * Without edit access on Retina it says so and points to the access form.
  */
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
+import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { takeTurn } from '../util/popup_queue';
 import { useProofreadingBackendStore } from '../store';
 import { startPlay, startMode, canQuest, settleAccess } from '../util/play';
 import { flyNurroAcross } from '../util/nurro_fly';
+import { runPanelTrace } from '../util/holo_trace';
 import { RACE_ENDS } from '../data/race-the-lab';
 import ConfettiCelebration from 'components/ConfettiCelebration.vue';
 
@@ -28,7 +29,9 @@ const CILIA_LINK = '#nge-play=cilia-quest-2';
 /** Race the Lab (Ames 2026-11-30: "make the notif cool!"): the same full screen
  *  notification, with caped Nurro and the Race the Lab button, which opens its card. */
 const RACE_LINK = '#nge-race-the-lab';
-const isLink = (b: string) => b.includes(PLAY_LINK) || b.includes(ROGUE_LINK) || b.includes(CILIA_LINK) || b.includes(RACE_LINK);
+/** Glia Stage 2's announcement (Ames 2026-12-20): Play opens Glia Stage 2, in the Cilia Quest 2 button. */
+const GLIA_LINK = '#nge-play=glia-stage-2';
+const isLink = (b: string) => b.includes(PLAY_LINK) || b.includes(ROGUE_LINK) || b.includes(CILIA_LINK) || b.includes(RACE_LINK) || b.includes(GLIA_LINK);
 const SHOWN_KEY = 'nge-takeover-shown-v1';
 function shownIds(): number[] {
   try { return JSON.parse(localStorage.getItem(SHOWN_KEY) || '[]'); } catch { return []; }
@@ -79,7 +82,8 @@ const race = computed(() => String(current.value?.body || '').includes(RACE_LINK
 /** Rogue Nuclei's announcement: its own button words, and it snows (Ames 2026-12-18: "can you make it snow in the notification"). */
 const rogue = computed(() => String(current.value?.body || '').includes(ROGUE_LINK));
 const ciliaQuest = computed(() => String(current.value?.body || '').includes(CILIA_LINK));
-const modeName = computed(() => rogue.value ? 'Rogue Nuclei' : ciliaQuest.value ? 'Cilia Quest 2' : 'Lost Fragments');
+const glia = computed(() => String(current.value?.body || '').includes(GLIA_LINK));
+const modeName = computed(() => rogue.value ? 'Rogue Nuclei' : ciliaQuest.value ? 'Cilia Quest 2' : glia.value ? 'Glia Stage 2' : 'Lost Fragments');
 const playName = computed(() => 'Play ' + modeName.value);
 /** Confetti for the Achievement, from behind its picture: three bursts in its own colors, none with motion reduced. */
 const confetti = ref<InstanceType<typeof ConfettiCelebration> | null>(null);
@@ -116,7 +120,9 @@ const paragraphs = computed(() => words.value.split(/\n\s*\n/).map(p => p.trim()
  *  the stars, 2026-11-23). Everything is escaped first, so nothing else is HTML. */
 function boldOnly(p: string): string {
   const esc = p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  return esc.replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>');
+  // A link to the blog opens it in a new tab (Ames 2026-12-20: "For more info, check out the blog").
+  return esc.replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>')
+    .replace(/\[([^\]]+)\]\((https:\/\/connectome\.quest\/[^)\s]*)\)/g, '<a class="nge-tk-link" href="$2" target="_blank" rel="noopener">$1</a>');
 }
 
 function close() {
@@ -129,7 +135,7 @@ async function play() {
   try {
     if (!canQuest()) await settleAccess().catch(() => undefined);
     if (!canQuest()) { blocked.value = true; return; }
-    const mode = rogue.value ? 'rogue' : ciliaQuest.value ? 'quests2' : 'fragments';
+    const mode = rogue.value ? 'rogue' : ciliaQuest.value ? 'quests2' : glia.value ? 'gliasplit' : 'fragments';
     close();
     void flyNurroAcross();
     void (mode === 'fragments' ? startPlay('fragments') : startMode(mode));
@@ -143,7 +149,18 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && current.value) { e.
 watch(current, c => {
   if (c) window.addEventListener('keydown', onKey, true); else window.removeEventListener('keydown', onKey, true);
   if (c && ciliaQuest.value) celebrate(); else stopBursts();
+  if (c && glia.value) void traceGlia(c);
 });
+/** Glia Stage 2's picture gets the scifi-ui particle trace (Ames 2026-12-20: "make sure there is a
+ *  particle trace on the popup"): once the picture has loaded and finished arriving, an arc of light
+ *  runs its edge once and breaks into particles (holo_trace.ts). */
+async function traceGlia(c: any) {
+  await nextTick();
+  const img = pictureEl.value?.querySelector('img');
+  if (img && !img.complete) await new Promise(r => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); });
+  await new Promise(r => setTimeout(r, 650));
+  if (current.value === c && pictureEl.value) runPanelTrace(pictureEl.value, 14);
+}
 </script>
 
 <template>
@@ -165,7 +182,7 @@ watch(current, c => {
                 <ul v-for="n in 4" :key="n" :aria-hidden="n > 1 ? 'true' : undefined"><li v-for="name in rollLeft" :key="name">{{ name }}</li></ul>
               </div>
             </div>
-          <button ref="pictureEl" class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race, 'nge-tk-picture--award': ciliaQuest }" :title="race ? 'Race the Lab' : playName" @click="race ? goRace() : play()">
+          <button ref="pictureEl" class="nge-tk-picture" :class="{ 'nge-tk-picture--race': race, 'nge-tk-picture--award': ciliaQuest, 'nge-tk-picture--glia': glia }" :title="race ? 'Race the Lab' : playName" @click="race ? goRace() : play()">
             <img :src="current.image_url || current.thumbnail_url" :alt="current.title" />
           </button>
             <div v-if="roll.length" class="nge-tk-roll nge-tk-roll--side">
@@ -210,7 +227,7 @@ watch(current, c => {
               <span>{{ playName }}</span>
               <svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2l7 4-7 4z" fill="currentColor"/></svg>
             </button>
-            <button v-else-if="ciliaQuest" class="nge-tk-play nge-tk-play--cilia" :disabled="busy" @click="play">
+            <button v-else-if="ciliaQuest || glia" class="nge-tk-play nge-tk-play--cilia" :disabled="busy" @click="play">
               <span>{{ playName }}</span>
               <svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2l7 4-7 4z" fill="currentColor"/></svg>
             </button>
@@ -239,6 +256,8 @@ watch(current, c => {
 .nge-tk-text { width: min(860px, 100%); text-align: center; color: #cfe4fa; }
 .nge-tk-title { margin: 0 0 10px; font: 700 26px/1.25 'Orbitron', Inter, sans-serif; letter-spacing: 0.03em; color: #fff; text-shadow: 0 0 16px rgba(126, 210, 255, 0.5); }
 .nge-tk-p { margin: 0 0 8px; font: 400 16px/1.55 Inter, system-ui, sans-serif; }
+.nge-tk-p :deep(.nge-tk-link) { color: #8fd6ff; text-decoration: underline; text-underline-offset: 3px; }
+.nge-tk-p :deep(.nge-tk-link:hover) { color: #fff; }
 .nge-tk-row { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .nge-tk-play { display: inline-flex; align-items: center; gap: 10px; padding: 14px 30px; border-radius: 12px; border: 1px solid rgba(255, 211, 90, 0.85);
   background: linear-gradient(180deg, #ffd35a, #e6a91f); color: #1a1203; font: 700 18px/1 Inter, system-ui, sans-serif; cursor: pointer;
@@ -311,6 +330,9 @@ watch(current, c => {
 @keyframes nge-tk-spin { to { transform: rotate(360deg); } }
 @keyframes nge-tk-icepulse { 50% { filter: drop-shadow(0 0 24px rgba(160, 225, 255, 0.95)) drop-shadow(0 6px 28px rgba(74, 158, 255, 0.6)); } }
 @media (prefers-reduced-motion: reduce) { .nge-tk-play--rogue, .nge-tk-play--rogue::after, .nge-tk-flakeicon { animation: none; } }
+/* Glia Stage 2: the picture's box hugs the image, so the particle trace runs its real edge. */
+.nge-tk-picture--glia { position: relative; width: auto; max-width: 100%; border-radius: 6px; }
+.nge-tk-picture--glia img { width: auto; max-width: 100%; border-radius: 6px; }
 /* Cilia Quest 2's button, in the Achievement's colors: blue into violet, a gold
    edge and a gleam (Ames 2026-12-18: "make the button cooler"). */
 .nge-tk-picture--award img { max-height: min(46vh, calc(100vh - 400px)); }

@@ -16,8 +16,8 @@ import { useProofreadingBackendStore } from '../store';
 import { skipNextViewRestoreOffer } from '../util/view_autosave';
 import { basicsDone } from '../util/start_playing';
 import { startPlay, openMyCell, retinaHub, canQuest, startMode, mappingName, type PlayMode } from '../util/play';
-import { gliaCensusHere, GLIA_CENSUS_TITLE } from '../util/glia_census';
-import { playStats, loadCellStats, loadFragmentStats, loadGliaCensusStats, cellsKey, ciliaLead, type ModeStats } from '../util/play_stats';
+import { gliaCensusHere, GLIA_CENSUS_TITLE, GLIA_SPLIT_TITLE } from '../util/glia_census';
+import { playStats, loadCellStats, loadFragmentStats, loadGliaCensusStats, loadGliaSplitStats, cellsKey, ciliaLead, type ModeStats } from '../util/play_stats';
 import RequestAccessButton from './RequestAccessButton.vue';
 import lockIcon from '../images/lock-icon.png';
 import { needsRetinaFirst } from '../dataset_access_request';
@@ -58,7 +58,7 @@ onMounted(() => {
     // The counts on each card's play rows: small reads, and never the quest
     // list (it has a daily cap), whose number shows only when the page has it.
     for (const ds of DATASETS) if (ds.cellTasks && ds.section !== 'sandbox' && canClaim(ds)) void loadCellStats(ds, false);
-    if (canQuest() && retinaHub()) { void loadFragmentStats(false); if (gliaCensusHere()) void loadGliaCensusStats(); }
+    if (canQuest() && retinaHub()) { void loadFragmentStats(false); if (gliaCensusHere()) { void loadGliaCensusStats(); void loadGliaSplitStats(); } }
   });
 });
 /** After Merge and Cut the Sandbox card's button is "Start playing": a
@@ -89,7 +89,12 @@ function cardModes(ds: DatasetEntry): CardMode[] {
     if (ciliaLead() === 'quests2') add('quests2', 'Cilia Quest', playStats.quests2);
     else add('quests', 'Cilia Quest', playStats.quests ?? (questState.loaded ? { open: questOpenCount() } : undefined));
     // Glia Quest makes the four (Ames 2026-12-18: "I don't see it here"); View dataset moved to the card's corner.
-    if (retinaHub() && gliaCensusHere()) add('gliadec', GLIA_CENSUS_TITLE, playStats.gliadec);
+    // Stage 1 is done (0 open), so the button plays Stage 2 (synapse123, report 802:
+    // "Opening the menu doesn't show glia quests when I'm in BC mapping").
+    if (retinaHub() && gliaCensusHere()) {
+      if (playStats.gliadec?.open === 0) add('gliasplit', GLIA_SPLIT_TITLE, playStats.gliasplit);
+      else add('gliadec', GLIA_CENSUS_TITLE, playStats.gliadec);
+    }
   }
   return out;
 }

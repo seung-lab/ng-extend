@@ -109,6 +109,50 @@ const ROGUE_TAB = 'Sheet1';
 const ROGUE_NUCLEUS = { real: 'Real nucleus', none: 'No nucleus' };
 const ROGUE_LOOK = { normal: 'Normal', abnormal: 'Not normal' };
 const ROGUE_TYPES = ['Amacrine', 'dRGC', 'Bipolar', 'Muller', 'Vessel-related', 'Unknown', 'Glia', 'Horizontal', 'SAC'];
+/** Rogue Nuclei finished (Ames 2026-12-20: "once they are all completed send a
+ *  site-wide celebration and award achievements"): every playable nucleus has
+ *  an answer, so everyone who sent one in, and Ames, gets the Achievement with
+ *  a notice of their own, and the whole site gets one banner and one
+ *  notification (track 'rogue', value = how many nuclei). Safe to run again:
+ *  nobody gets it twice, and the milestone row is the record. */
+const ROGUE_AWARD = 'rogue-nuclei';
+async function awardRogueIfDone(sb) {
+  const ids = [...ROGUE_IDS];
+  const done = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    done.push(...await sb(`ew_lost_fragments?fragment_id=in.(${ids.slice(i, i + 50).join(',')})&select=fragment_id,user_id&limit=1000`));
+  }
+  const doneIds = new Set(done.map(r => String(r.fragment_id)));
+  if (ids.some(id => !doneIds.has(id))) return 0;
+  const badge = (await sb(`special_badges?slug=eq.${ROGUE_AWARD}&select=id,name,description,image_url,thumbnail_url&limit=1`))[0];
+  if (!badge) return 0;
+  const users = [...new Set([...done.map(r => String(r.user_id)), AMES])];
+  const had = new Set((await sb(`special_badge_awards?badge_id=eq.${badge.id}&select=user_id&limit=1000`)).map(a => String(a.user_id)));
+  const fresh = users.filter(u => !had.has(u));
+  const art = badge.image_url || badge.thumbnail_url || null;
+  if (fresh.length) {
+    await sb('special_badge_awards?on_conflict=badge_id,user_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+      body: JSON.stringify(fresh.map(user_id => ({ badge_id: badge.id, user_id, reason: 'Rogue Nuclei: every nucleus done' }))) });
+    await sb('notifications', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(fresh.map(target_id => ({
+      title: `🏆 New Achievement: ${badge.name}`,
+      body: `You helped finish Rogue Nuclei and earned the "${badge.name}" achievement. ${badge.description || ''}`.trim(),
+      image_url: art, thumbnail_url: badge.thumbnail_url || art, target_type: 'user', target_id, send_at: new Date().toISOString(), post_to_chat: false,
+    }))) }).catch(e => console.warn('[fragments] Rogue Nuclei award notes:', e && e.message));
+  }
+  await celebrateRogue(sb, ids.length, badge, art).catch(e => console.warn('[fragments] Rogue Nuclei celebration:', e && e.message));
+  return users.length;
+}
+async function celebrateRogue(sb, n, badge, art) {
+  if ((await sb(`community_milestones?track=eq.rogue&value=eq.${n}&select=value&limit=1`)).length) return false;
+  const note = (await sb('notifications', { method: 'POST', body: JSON.stringify({
+    title: '🎊 Congrats! Rogue Nuclei is complete',
+    body: `Together we finished all ${n} Rogue Nuclei. Everyone who helped gets the ${badge.name} Achievement.\n\n[See the celebration again](#nge-milestone=rogue:${n})`,
+    image_url: art, thumbnail_url: art, target_type: 'all', target_id: null, send_at: new Date().toISOString(), post_to_chat: false,
+  }) }))[0];
+  await sb('community_milestones?on_conflict=track,value', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+    body: JSON.stringify({ track: 'rogue', value: n, reached_at: new Date().toISOString(), banner: true, notification_id: note ? note.id : null }) });
+  return true;
+}
 /** Glia Quest (Ames 2026-12-18: "Glia are ready!"): the lab's 1,833 December
  *  glia candidates, "Glia Dec 2026 Handover" (glia-dec.json, made by
  *  scripts/make-glia-dec.py), copied to the Google Sheet "Pyr Glia Dec 2026".
@@ -124,7 +168,7 @@ const GLIA_DEC_SHEET_ID = '17R-G3I4Zl1YvMcmhD_G1jZ2rPjqiVOjp1-8dnOh96Y4';
 const GLIA_DEC_TAB = 'Sheet1';
 const GLIA_TRUNK_MAX = 50;
 /** Column J, Glia merge status (free text in the lab's sheet). */
-const GLIA_DEC_SORT = { yes: 'Glia', several: 'Several glia merged', no: 'Not a glia' };
+const GLIA_DEC_SORT = { yes: 'Glia', one: 'One glia', several: 'Several glia merged', no: 'Not a glia' };
 /** The player's answer to "Does it look like a long, straight dendrite?" */
 const BK_STRAIGHT = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
 const POOL_COLS = 'fragment_id,rank,difficulty,cls,split_from,sheet_index,likely_soma,vol_ipl_um3,vol_total_um3,dist_um,anchor,bk,bk_tier';
@@ -252,7 +296,7 @@ async function bkPieceIds(sb) {
   return ids;
 }
 /** When a claim on this fragment lapses, as an ISO cutoff: claimed_at must be after it. */
-const cutoffFor = (fragmentId, bkIds) => (bkIds.has(String(fragmentId)) ? bkClaimCutoff() : claimCutoff());
+const cutoffFor = (fragmentId, bkIds) => (bkIds.has(String(fragmentId)) || ROGUE_IDS.has(String(fragmentId)) ? bkClaimCutoff() : claimCutoff());
 /** Claims that still hold. */
 const holding = (claims, bkIds) => claims.filter(c => c.claimed_at > cutoffFor(c.fragment_id, bkIds));
 /** This player's claims, less the fragments they have already completed. A
@@ -289,18 +333,18 @@ function fragmentPoints({ um3, merges, cuts, um3Added, nucleus }) {
 
 /** A glia answer is a "yes" vote in the Glia Quest's first stage, on the
  *  cell it already has for this segment or a new one: a Quest. */
-async function gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from = 'Lost Fragments' }) {
+async function gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from = 'Lost Fragments', answer = 'yes' }) {
   try {
     let cell = (await sb(`muller_glia_cells?segment_id=${eq(rootId)}&stage=eq.1&select=id&limit=1`))[0];
     if (!cell) {
       const made = await sb('muller_glia_cells?on_conflict=sheet_index', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
         body: JSON.stringify({ sheet_index: `LF-${fragmentId}`, segment_id: rootId, soma_coords: pt.join(','), stage: 1,
-          guess: fused === 'several' ? `${from}: several cells fused` : fused === 'one' ? `${from}: one glia` : `${from}: glia` }) });
+          guess: answer === 'no' ? `${from}: not a glia` : fused === 'several' ? `${from}: several cells fused` : fused === 'one' ? `${from}: one glia` : `${from}: glia` }) });
       cell = (made && made[0]) || (await sb(`muller_glia_cells?sheet_index=${eq(`LF-${fragmentId}`)}&select=id&limit=1`))[0];
     }
     if (!cell) return false;
     await sb('muller_glia_answers?on_conflict=cell_id,user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ cell_id: cell.id, user_id: me.id, answer: 'yes', answered_at: now }) });
+      body: JSON.stringify({ cell_id: cell.id, user_id: me.id, answer, answered_at: now }) });
     return true;
   } catch (e) { console.warn('[fragments] glia quest:', e && e.message); return false; }
 }
@@ -685,6 +729,38 @@ async function fragmentsAction(action, args, io) {
     return { stashed: true };
   }
 
+  // Glia Quest recheck (Ames 2026-12-20: "Add the recheck"): the glia called
+  // Yes before One and Fused were two answers, each shown again for one press.
+  //   fragments.gliaRecheck            the ones still without the word
+  //   fragments.gliaFused {fragmentId, fused}   one, several, or null to take
+  //                                    back this player's own answer
+  // The Stage 1 row keeps its player and date; glia_fused_by says who answered
+  // here. A player's answer is their vote on that glia, so a Quest, once.
+  if (action === 'fragments.gliaRecheck') {
+    const rows = await readAll(sb, `ew_lost_fragments?group_key=eq.${GLIA_DEC}&kind=eq.glia&select=fragment_id,root_id,glia_fused&order=id`);
+    const said = new Set(rows.filter(r => r.glia_fused).map(r => String(r.fragment_id)));
+    const open = new Map();
+    for (const r of rows) if (!said.has(String(r.fragment_id)) && GLIA_DEC_ROW.has(String(r.fragment_id))) open.set(String(r.fragment_id), String(r.root_id || r.fragment_id));
+    return { open: [...open], done: (await readAll(sb, `ew_lost_fragments?group_key=eq.${GLIA_DEC}&glia_fused_by=not.is.null&select=fragment_id&order=id`)).length };
+  }
+  if (action === 'fragments.gliaFused') {
+    const fragmentId = String(args && args.fragmentId || '');
+    if (!GLIA_DEC_ROW.has(fragmentId)) throw bad('That segment is not on the Glia Quest list.');
+    const fused = args.fused === null ? null : args.fused === 'one' || args.fused === 'several' ? args.fused : undefined;
+    if (fused === undefined) throw bad('One glia, or fused?');
+    const rows = await sb(`ew_lost_fragments?group_key=eq.${GLIA_DEC}&kind=eq.glia&fragment_id=${eq(fragmentId)}&select=id,root_id,pt,glia_fused,glia_fused_by&order=id&limit=50`);
+    if (!rows.length) throw bad('That one is not tagged as a glia.', 404);
+    const mine = rows.some(r => r.glia_fused_by && String(r.glia_fused_by) === String(me.id));
+    if (!mine && (fused === null || rows.some(r => r.glia_fused))) return { saved: false, already: true, quest: false };
+    for (const r of rows) {
+      if (r.glia_fused_by && String(r.glia_fused_by) !== String(me.id)) continue;
+      if (r.glia_fused && !r.glia_fused_by) continue;
+      await sb(`ew_lost_fragments?id=eq.${r.id}`, { method: 'PATCH', body: JSON.stringify({ glia_fused: fused, glia_fused_by: fused ? me.id : null, sheet_dirty: true }) });
+    }
+    const quest = fused ? await gliaQuestYes(sb, me, { fragmentId, rootId: String(rows[0].root_id || fragmentId), pt: rows[0].pt, fused, now: new Date().toISOString(), from: 'Glia Quest' }) : false;
+    return { saved: true, already: false, quest };
+  }
+
   // Glia Quest Stage 1: is it a glia, yes or no; trunk points and, for a no,
   // the cell type are optional. Saved as a finished fragment; a glia is a Quest.
   if (action === 'fragments.sortGlia') {
@@ -716,8 +792,10 @@ async function fragmentsAction(action, args, io) {
     const had = (await sb(`ew_lost_fragments?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}&select=id&limit=1`))[0];
     const now = new Date().toISOString();
     const glia = sort === 'yes';
-    // Two trunks or more is several glia in one; fewer says nothing either way.
-    const fused = glia && trunks.length > 1 ? 'several' : null;
+    // One, or several fused (Ames 2026-12-20): the fused ones go on to Stage 2.
+    // Two trunks or more is several whatever was pressed; Not sure is null.
+    const said = args.fused === 'one' || args.fused === 'several' ? args.fused : null;
+    const fused = !glia ? null : trunks.length > 1 ? 'several' : said;
     const fields = { fragment_id: fragmentId, group_key: GLIA_DEC, root_id: rootId, lab_flag: '',
       lab_um3: Number.isFinite(Number(args.labUm3)) ? Math.round(Number(args.labUm3) * 100) / 100 : null,
       fixed: false, ends: false, point_in: glia ? 'glia' : 'soma', pt, nucleus_id: '', no_nucleus: false, note,
@@ -727,7 +805,8 @@ async function fragmentsAction(action, args, io) {
     if (had) await sb(`ew_lost_fragments?id=eq.${had.id}`, { method: 'PATCH', body: JSON.stringify(fields) });
     else await sb('ew_lost_fragments', { method: 'POST', body: JSON.stringify({ user_id: me.id, ...fields, submitted_at: now }) });
     await sb(`ew_lost_fragment_claims?user_id=${eq(me.id)}&fragment_id=${eq(fragmentId)}`, { method: 'DELETE' }).catch(() => undefined);
-    const quest = glia ? await gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from: 'Glia Quest' }) : false;
+    // Yes or no, the answer is a Quest (Ames 2026-12-01: "a yes/no glia answer counts as 1 full Quest everywhere").
+    const quest = await gliaQuestYes(sb, me, { fragmentId, rootId, pt, fused, now, from: 'Glia Quest', answer: sort });
     return { saved: true, first: !had, quest };
   }
 
@@ -808,6 +887,10 @@ async function fragmentsAction(action, args, io) {
         const p = (await sb(`ew_lost_fragment_pool?fragment_id=${eq(answer.fragment_id)}&select=difficulty,bk&limit=1`))[0];
         if (bkSetOf(p)) award = await awardSetIfDone(sb, bkSetOf(p));
       } catch (e) { console.warn('[fragments] B/K award:', e && e.message); }
+    }
+    // The last Rogue Nucleus gives everyone who helped theirs.
+    if (row && ROGUE_IDS.has(String(answer.fragment_id))) {
+      try { award = await awardRogueIfDone(sb); } catch (e) { console.warn('[fragments] Rogue Nuclei award:', e && e.message); }
     }
     return { saved: true, first: !had, points, award: award > 0, sheet: row ? 'queued' : 'failed', merges: counts.merges, cuts: counts.cuts, um3Added: counts.um3_added, um3Removed: counts.um3_removed };
   }
@@ -923,7 +1006,7 @@ const ptText = p => `(${p.join(', ')})`;
 function gliaDecCells(row) {
   const day = String(row.updated_at || row.submitted_at || new Date().toISOString()).slice(0, 10);
   const glia = row.kind !== 'not_glia';
-  const sort = !glia ? 'no' : row.glia_fused === 'several' ? 'several' : 'yes';
+  const sort = !glia ? 'no' : row.glia_fused === 'several' ? 'several' : row.glia_fused === 'one' ? 'one' : 'yes';
   const trunks = Array.isArray(row.glia_trunks) ? row.glia_trunks : [];
   const notes = [
     glia && trunks.length ? `${trunks.length === 1 ? 'Trunk point' : 'Trunk points'}: ${trunks.map(ptText).join('; ')}.` : '',
@@ -989,4 +1072,4 @@ async function syncSheet({ sb, sheets }) {
   return { waiting: rows.length, written, failed, wac };
 }
 
-module.exports = { gliaDecCells, writeGliaDecSheet, GLIA_DEC_ROW, rogueCells, writeRogueSheet, ROGUE_IDS, ROGUE_TYPES, wacCells, poolRow, awardSetIfDone, celebrateSet, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, BK_CLAIM_HOURS, OTHER, KEEP_LIMIT, _resetBkIds: () => { bkIdCache = null; } };
+module.exports = { gliaDecCells, writeGliaDecSheet, GLIA_DEC_ROW, rogueCells, writeRogueSheet, ROGUE_IDS, ROGUE_TYPES, wacCells, poolRow, awardSetIfDone, celebrateSet, awardRogueIfDone, bkSetOf, SET_AWARDS, DIFFICULTIES, cleanProgress, fragmentPoints, sizePoints, POINTS, syncSheet, fragmentsAction, cleanAnswer, sheetRow, measure, TESTERS, OPEN, CLAIM_DAYS, BK_CLAIM_HOURS, OTHER, KEEP_LIMIT, _resetBkIds: () => { bkIdCache = null; } };

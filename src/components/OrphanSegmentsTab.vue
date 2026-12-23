@@ -48,8 +48,10 @@ import {
 } from '../data/orphan-segments';
 import { noteFragmentGroup } from '../util/my_fragments';
 import { fragmentFocus, setFragmentFocus, BK_TITLE, ROGUE_TITLE, GLIA_CENSUS_TAB_TITLE } from '../util/fragment_focus';
-import { GLIA_CENSUS_ROWS, GLIA_SORTS, GLIA_HOWTO, gliaCensusServerOn, GLIA_CENSUS_PREVIEW_NOTE, type GliaSort } from '../util/glia_census';
+import { GLIA_CENSUS_ROWS, GLIA_CENSUS_IDS, GLIA_SORTS, GLIA_HOWTO, gliaCensusServerOn, GLIA_CENSUS_PREVIEW_NOTE, type GliaSort } from '../util/glia_census';
 import { showGliaExample, startGliaTutorial } from '../util/glia_examples';
+import GliaStages from './GliaStages.vue';
+import { gliaStage2ServerOn, GLIA_STAGE2_PREVIEW_NOTE } from '../glia_split';
 import { ROGUE_ROWS, ROGUE_TYPES, ROGUE_HOWTO_LINES, rogueTypeLabel, openRogueExample, rogueServerOn, ROGUE_PREVIEW_NOTE } from '../util/rogue_nuclei';
 import { rebindToolSoon } from '../util/keep_tool_across_views';
 
@@ -120,7 +122,7 @@ const GROUPS: { key: GroupKey; label: string; about: string; more?: string; blog
   // Glia Quest (Ames 2026-12-18): the lab's December glia, its own tab and
   // Play card. The list is in the game (util/glia_census.ts), not the pool.
   { key: 'gliadec', label: 'Glia Quest', color: '#7ee0c0', rows: GLIA_CENSUS_ROWS,
-    about: 'Stage 1: is it a glia, yes or no? Do not proofread yet.' },
+    about: 'Is it one glia, several fused together, or not a glia?' },
   { key: 'stashed', label: 'Stashed', color: '#ffd35a', rows: STASHED,
     about: 'Cells another player found attached to a fragment and saved for later. Proofread the whole cell.' },
 ];
@@ -136,6 +138,8 @@ function remember(g: GroupKey, row: OrphanSeg) {
   ROWS.set(row.id, { g, row });
   if (!isPool(g)) noteFragmentGroup(row.id, GROUPS.find(x => x.key === g)?.label || OLD_GROUPS.find(x => x.key === g)?.label || '');
 }
+// A glia is in Glia Quest only (Ames 2026-12-20: "they should only be in one category").
+for (const og of OLD_GROUPS) og.rows = og.rows.filter(r => !GLIA_CENSUS_IDS.has(r.id));
 for (const og of OLD_GROUPS) for (const row of og.rows) if (!ROWS.has(row.id)) ROWS.set(row.id, { g: og.key, row });
 for (const row of ROGUE_ROWS) { ROWS.set(row.id, { g: 'rogue', row }); noteFragmentGroup(row.id, ROGUE_TITLE); }
 for (const row of GLIA_CENSUS_ROWS) { ROWS.set(row.id, { g: 'gliadec', row }); noteFragmentGroup(row.id, GLIA_CENSUS_TAB_TITLE); }
@@ -544,8 +548,12 @@ async function restoreDraft() {
   try {
     const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
     if (!d) return;
-    if (GROUPS.some(g => g.key === d.group)) group.value = d.group;
     const f = d.id ? await ensureRow(d.id) : null;
+    // Left open in another quest than the one now picked: it stays in My Cells
+    // and does not take over (Ames 2026-12-20: "trying to play glia quest
+    // still sends me to lost fragments").
+    if (f ? !inFocus(f) : !GROUPS.some(g => g.key === d.group) || (gliaOnly.value && d.group !== 'gliadec') || (rogueOnly.value && d.group !== 'rogue') || (bkOnly.value && !isBkKey(d.group))) return;
+    if (GROUPS.some(g => g.key === d.group)) group.value = d.group;
     if (!f || active.value) return;
     group.value = f.g;
     const row = f.row;
@@ -856,10 +864,16 @@ async function flushProgress() {
   await sendProgress(p.id, { draft: p.draft, anchorSv: anchors[p.id], rootId: active.value?.id === p.id && shownRoot.value !== p.id ? shownRoot.value || undefined : undefined });
 }
 /** Saves on the claim; working on a fragment claims it, as Play would. */
+/** When each was skipped or released here. */
+const letGoAt = new Map<string, number>();
 async function sendProgress(id: string, body: { draft?: FragmentDraft; anchorSv?: string; rootId?: string | null }) {
+  const sentAt = performance.now();
   try {
     const res = await secureWrite<{ saved: boolean; kept?: boolean; reason?: string; keptIds?: string[] }>('fragments.progress', { fragmentId: id, ...body });
     if (res && res.saved) {
+      // Skipped or released while this save was on its way: the server took it
+      // for a new claim, so it is given back again (found 2026-12-20).
+      if ((letGoAt.get(id) ?? -1) > sentAt) { void secureWrite('fragments.release', { fragmentId: id }).catch(() => undefined); return; }
       if (!heldOf(id)) heldFragments.list.push({ id, kept: !!res.kept, at: new Date().toISOString() });
       const h = heldOf(id)!;
       if (res.kept) markKept(id);
@@ -922,7 +936,7 @@ async function step(d: number) {
 }
 // ── Play (util/play.ts): Submit, then the next one not yet done ─────
 /** Fragments skipped on this page: Play does not hand them back. */
-const skippedHere = new Set<string>();
+const skippedHere = reactive(new Set<string>());
 /** The next fragment: a stashed one first when playing Stashed, else the
  *  server's most central one not done, held or edited, from this difficulty
  *  on (fragments.next). */
@@ -953,6 +967,22 @@ async function nextUndone(): Promise<{ g: GroupKey; row: OrphanSeg } | null | 'e
   return null;
 }
 const allDone = ref(false);
+/** Why Play has none to give. Rogue Nuclei said "You have answered every
+ *  fragment here" with 8 of 97 still held by players (Ames 2026-12-20). */
+const noneLeft = computed(() => {
+  const list = group.value === 'rogue' ? ROGUE_ROWS : group.value === 'gliadec' ? GLIA_CENSUS_ROWS : null;
+  if (!list) {
+    const n = heldLeft.value;
+    return n > 0 ? `The ${fmt(n)} left here ${n === 1 ? 'is' : 'are'} being worked on by other players. Thank you!` : 'You have answered every fragment here. Thank you!';
+  }
+  const left = list.filter(r => !saves[r.id] && !taken.has(r.id) && !isMine(r.id));
+  const skipped = left.filter(r => skippedHere.has(r.id) && !held.has(r.id)).length;
+  const others = left.length - skipped;
+  if (others && skipped) return `No new ones right now: ${fmt(others)} ${others === 1 ? 'is' : 'are'} with other players, and you skipped ${fmt(skipped)}.`;
+  if (others) return `The ${fmt(others)} left here ${others === 1 ? 'is' : 'are'} being worked on by other players. Thank you!`;
+  if (skipped) return `Only the ${skipped === 1 ? 'one' : fmt(skipped)} you skipped ${skipped === 1 ? 'is' : 'are'} left. The full view lists ${skipped === 1 ? 'it' : 'them'}.`;
+  return 'You have answered every fragment here. Thank you!';
+});
 /** Play could not ask the server for the next one: it asks again shortly. */
 const waitNote = ref('');
 /** Play landed here: hold it for this player. If someone got there first,
@@ -1019,6 +1049,7 @@ async function releaseActive() {
   pending = null; clearTimeout(saveTimer);
   logLetGo(a.id, shownRoot.value);
   keepingNuclei.delete(a.id);
+  letGoAt.set(a.id, performance.now());
   dropHeld(a.id);
   freshNext = true;
   await secureWrite('fragments.release', { fragmentId: a.id }).catch(() => undefined);
@@ -1037,7 +1068,9 @@ function nextKept(): { g: GroupKey; row: OrphanSeg } | null {
     if (inFocus(f)) return f;
     other = other || f;
   }
-  return other;
+  // Glia Quest is one press each and keeps nothing, so a full set of started
+  // Lost Fragments does not stop it (Ames 2026-12-20).
+  return gliaOnly.value ? null : other;
 }
 /** A B/K fragment this player holds and has not sent, if any. */
 function heldBk(): { g: GroupKey; row: OrphanSeg } | null {
@@ -1048,12 +1081,20 @@ function heldBk(): { g: GroupKey; row: OrphanSeg } | null {
   return null;
 }
 const isBk = (f: { g: GroupKey; row: OrphanSeg }) => isBkKey(f.g) || !!f.row.bk;
-/** In the group in front: B/K on the B/K tab, Rogue Nuclei on its tab, anything on Lost Fragments. */
-const inFocus = (f: { g: GroupKey; row: OrphanSeg }) => bkOnly.value ? isBk(f) : rogueOnly.value ? f.g === 'rogue' : gliaOnly.value ? f.g === 'gliadec' : true;
+/** In the group in front: B/K on the B/K tab, Rogue Nuclei and Glia Quest on theirs, the rest on Lost Fragments. */
+const inFocus = (f: { g: GroupKey; row: OrphanSeg }) => bkOnly.value ? isBk(f) : rogueOnly.value ? f.g === 'rogue' : gliaOnly.value ? f.g === 'gliadec' : f.g !== 'rogue' && f.g !== 'gliadec';
 function heldInFocus(): { g: GroupKey; row: OrphanSeg } | null {
   for (const h of heldFragments.list) {
     const f = findRow(h.id);
     if (f && inFocus(f) && !saves[f.row.id]) return f;
+  }
+  return null;
+}
+/** One this player started in the group in front, other than the one open and the ones skipped here. */
+function startedInFocus(): { g: GroupKey; row: OrphanSeg } | null {
+  for (const h of heldFragments.list) {
+    const f = findRow(h.id);
+    if (f && inFocus(f) && !saves[f.row.id] && !taken.has(f.row.id) && !held.has(f.row.id) && f.row.id !== active.value?.id && !skippedHere.has(f.row.id)) return f;
   }
   return null;
 }
@@ -1081,7 +1122,29 @@ async function playNext() {
     return;
   }
   waitNote.value = ''; retryDone('next');
-  if (!n) { allDone.value = true; return; }
+  if (!n) {
+    if (active.value?.id !== at) return;
+    // Nothing new, but one you started is still yours: back to that one.
+    const mine = startedInFocus();
+    if (mine) {
+      allDone.value = false;
+      group.value = bkOnly.value && isBk(mine) ? bkGroupOf(mine) : mine.g;
+      void open(mine.row);
+      void claimHere(mine.row);
+      document.dispatchEvent(new CustomEvent('nge:play-landed', { detail: { title: 'Your Cell', cell: 'Cell ID: ' + idNow(mine.row.id) } }));
+      return;
+    }
+    allDone.value = true;
+    // Skipped, or another player's: it closes. It stayed on the bar, and Skip
+    // looked dead (Ames 2026-12-20: "I can't skip", Rogue Nuclei).
+    const a = active.value;
+    if (a && !saves[a.id] && !isMine(a.id)) {
+      if (activeFragment.id === a.id) activeFragment.id = null;
+      active.value = null;
+      finishing.value = false;
+    }
+    return;
+  }
   allDone.value = false;
   group.value = n.g;
   void open(n.row);
@@ -1129,6 +1192,7 @@ function skip() {
     if (pending?.id === a.id) { pending = null; clearTimeout(saveTimer); }
     logLetGo(a.id, shownRoot.value);
     keepingNuclei.delete(a.id);
+  letGoAt.set(a.id, performance.now());
     dropHeld(a.id);
     freshNext = true;
     skippedHere.add(a.id);
@@ -1167,7 +1231,8 @@ async function playResume() {
     await Promise.race([listLoad, new Promise(res => setTimeout(res, 6000))]);
   }
   const a = active.value;
-  if (a && !saves[a.id]) {
+  const af = a ? findRow(a.id) : null;
+  if (a && !saves[a.id] && (!af || inFocus(af))) {
     void claimHere(a);
     // Back on it after a reload: it autosaves again and My Cells says Active (report 705).
     if (activeFragment.id !== a.id && fragmentInView(a.id)) { activeFragment.id = a.id; firstViewSave(a.id, false); }
@@ -1178,7 +1243,9 @@ async function playResume() {
   // On B/K, a B/K one: an Easy/Medium/Hard claim does not pull the player out of B/K (Nseraf, report 737).
   let mine = myClaim.value ? findRow(myClaim.value) : null;
   if (bkOnly.value && mine && !isBk(mine)) mine = heldBk();
-  else if (listOnly.value && mine && !inFocus(mine)) mine = heldInFocus();
+  else if (mine && !inFocus(mine)) mine = heldInFocus();
+  // The list to play from is the picked quest's own.
+  if (gliaOnly.value) group.value = 'gliadec'; else if (rogueOnly.value) group.value = 'rogue';
   if (mine && !saves[mine.row.id]) {
     group.value = bkOnly.value && isBk(mine) ? bkGroupOf(mine) : mine.g;
     void open(mine.row);
@@ -1250,9 +1317,18 @@ function pickGroup(g: GroupKey) {
   if (active.value && !playing.value && !GROUPS.find(x => x.key === g)!.rows.some(r => r.id === active.value!.id)) active.value = null;
 }
 onMounted(() => { const g = group.value; if (isPool(g)) void loadPage(g); });
-watch(bkOnly, on => {
-  if (on && !isBkKey(group.value)) pickGroup(firstOpenBk());
-  else if (!on && isBkKey(group.value)) pickGroup('easy');
+// The picked quest sets the list, in one step. It was one watcher per quest:
+// from Rogue Nuclei to Glia Quest the first put the list on Easy before the
+// second could set it, which read as "Lost Fragments picked" (Ames and illy
+// 2026-12-20: "trying to play glia quest still sends me to lost fragments").
+// What is open in another quest closes with it, also while playing; it stays
+// yours, in My Cells.
+watch(() => fragmentFocus.group, f => {
+  if (f === 'bk') { if (!isBkKey(group.value)) pickGroup(firstOpenBk()); }
+  else if (f) { if (group.value !== f) pickGroup(f); }
+  else if (isBkKey(group.value) || group.value === 'rogue' || group.value === 'gliadec') pickGroup('easy');
+  const a = active.value, at = a ? findRow(a.id) : null;
+  if (at && !inFocus(at)) { void flushProgress(); active.value = null; }
 }, { immediate: true });
 // The first B/K set has nothing left to play: the tab opens on the second.
 watch(() => [pool.counts.bk, pool.counts.bk2, pool.counts.bk3], () => {
@@ -1260,16 +1336,10 @@ watch(() => [pool.counts.bk, pool.counts.bk2, pool.counts.bk3], () => {
 });
 // A fragment from another group opened here (My Cells, a reload): Lost Fragments is in front again.
 watch(group, g => { if ((bkOnly.value && !isBkKey(g)) || (rogueOnly.value && g !== 'rogue') || (gliaOnly.value && g !== 'gliadec')) setFragmentFocus(''); });
-watch(rogueOnly, on => {
-  if (on && group.value !== 'rogue') pickGroup('rogue');
-  else if (!on && group.value === 'rogue') pickGroup('easy');
-}, { immediate: true });
 watch(rogueLeft, n => { fragmentFocus.rogueOpen = n; }, { immediate: true });
-watch(gliaOnly, on => {
-  if (on && group.value !== 'gliadec') pickGroup('gliadec');
-  else if (!on && group.value === 'gliadec') pickGroup('easy');
-}, { immediate: true });
 watch(gliaLeft, n => { fragmentFocus.gliaOpen = n; }, { immediate: true });
+// One of these opened from My Cells: its own quest is in front, not Lost Fragments.
+watch(group, g => { if (!fragmentFocus.group && (g === 'rogue' || g === 'gliadec')) setFragmentFocus(g); });
 
 /** Complete opens the checklist and reads the crosshairs straight away, so
  *  the point is filled in if they already sit in the fragment (Ames
@@ -1350,11 +1420,12 @@ async function submitCensus() {
   const row = active.value;
   if (!row || censusMissing.value.length || sending.value) return;
   if (!gliaCensusServerOn()) { sendError.value = GLIA_CENSUS_PREVIEW_NOTE; return; }
+  if (census.sort === 'several' && !gliaStage2ServerOn()) { sendError.value = GLIA_STAGE2_PREVIEW_NOTE; return; }
   sending.value = true; sendError.value = ''; lastSent.value = '';
-  const glia = census.sort === 'yes';
+  const glia = census.sort !== 'no';
   try {
     const res = await secureWrite<{ saved: boolean; first: boolean; quest: boolean }>('fragments.sortGlia', {
-      fragmentId: row.id, rootId: shownRoot.value || row.id, sort: census.sort,
+      fragmentId: row.id, rootId: shownRoot.value || row.id, sort: glia ? 'yes' : 'no', fused: glia ? census.sort : undefined,
       trunks: glia ? census.trunks : [], pt: row.pt, labUm3: row.um3, note: form.note.trim(),
       type: glia ? undefined : census.type || undefined, typeOther: !glia && census.type === 'Unknown' ? census.typeOther.trim() || undefined : undefined,
     });
@@ -1370,7 +1441,8 @@ async function submitCensus() {
     dropHeld(row.id);
     freshNext = true;
     if (res && res.quest && res.first) document.dispatchEvent(new CustomEvent('nge:quest-confetti', { detail: {} }));
-    lastSent.value = glia ? (res && res.quest ? 'Tagged as glia. It counts as a Quest, and goes on to Stage 2, proofreading.' : 'Sent to the lab.') : 'Sent to the lab. Thank you!';
+    const fusedNow = census.sort === 'several' || (glia && census.trunks.length > 1);
+    lastSent.value = !(res && res.quest) ? 'Sent to the lab. Thank you!' : fusedNow ? 'Tagged as fused glia. It counts as a Quest, and goes on to Stage 2.' : glia ? 'Tagged as glia. It counts as a Quest.' : 'Not a glia. It counts as a Quest.';
   } catch (e: any) {
     sendError.value = String((e && e.message) || 'Could not send it. Try again in a moment.');
     return;
@@ -1798,6 +1870,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <!-- Glia Quest counts its own list (Ames 2026-12-18). -->
       <div v-else-if="gliaOnly" class="nge-orph-countdown">Together we have sorted <b>{{ fmt(gliaDone) }}</b> of {{ fmt(GLIA_CENSUS_ROWS.length) }}. <b class="nge-orph-countdown-num">{{ fmt(gliaLeft) }}</b> to go!</div>
       <div v-else-if="!bkOnly && fragmentsDone != null" class="nge-orph-countdown">Together we have completed <b>{{ fmt(fragmentsDone) }}</b><template v-if="poolTotal && fragmentsDone > poolDone">, counting {{ fmt(fragmentsDone - poolDone) }} from the first sample list</template>. <b class="nge-orph-countdown-num">{{ fmt(nextMilestone(fragmentsDone) - fragmentsDone) }}</b> to go until we celebrate {{ fmt(nextMilestone(fragmentsDone)) }}!</div>
+      <GliaStages v-if="gliaOnly" />
       <div v-if="rogueOnly && !rogueServerOn()" class="nge-orph-mock">{{ ROGUE_PREVIEW_NOTE }}</div>
       <div v-else-if="gliaOnly && !gliaCensusServerOn()" class="nge-orph-mock">{{ GLIA_CENSUS_PREVIEW_NOTE }}</div>
       <div v-else-if="ON_TEST_SITE || !serverOn" class="nge-orph-mock">{{ !serverOn ? 'Pyr could not reach the server, so Complete will not save yet.' : 'Test site: Complete here is real. It goes to the lab and counts as a completed cell.' }}</div>
@@ -1817,14 +1890,13 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <div v-if="cur.more && aboutMore" class="nge-orph-aboutmore">{{ cur.more }}</div>
     </div>
     <!-- Start playing is the Cell Library's one Play bar now, in the same place on every tab (Ames 2026-12-14). -->
-    <div v-if="slim && !active" class="nge-orph-note nge-orph-slim-empty">No fragment open. Open the full view to pick one.</div>
+    <div v-if="slim && !active && !(playing && allDone)" class="nge-orph-note nge-orph-slim-empty">No fragment open. Open the full view to pick one.</div>
 
     <!-- Nothing left to hand out is not the same as nothing left (Nseraf 2026-12-11:
          B/K said "answered every fragment" with some still to go, held by other players). -->
     <!-- Only once the server has answered: a refused read is not "all done" (Nseraf, report 764). -->
     <div v-if="playing && waitNote && !allDone" class="nge-orph-note">{{ waitNote }}</div>
-    <div v-if="playing && allDone && countsKnown && heldLeft > 0" class="nge-orph-note nge-orph-note--ok">The {{ fmt(heldLeft) }} left here {{ heldLeft === 1 ? 'is' : 'are' }} being worked on by other players. Thank you!</div>
-    <div v-else-if="playing && allDone && countsKnown" class="nge-orph-note nge-orph-note--ok">You have answered every fragment here. Thank you!</div>
+    <div v-if="playing && allDone && countsKnown" class="nge-orph-note nge-orph-note--ok" :class="{ 'nge-orph-noneleft': slim && !active }">{{ noneLeft }}</div>
     <!-- The slim bar's header (Ames 2026-11-19: "needs a header"). -->
     <!-- Slim: one row, like the BC Challenge slim row (Ames 2026-11-19: "make
          it styled ACTUALLY slim"); Complete opens the checklist under it. -->
@@ -1836,7 +1908,7 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <div class="nge-orph-slimtop"><span class="nge-orph-slimlabel">{{ focusTitle }}</span></div>
         <!-- No Easy, Medium or Hard on the bar (Ames 2026-12-01): they are for picking a group. -->
         <div v-if="group === 'stashed'" class="nge-orph-slimmeta" :style="{ color: cur.color }">{{ cur.label }}</div>
-        <div v-if="active.gliaCensus" class="nge-orph-slimmeta nge-orph-slimstage" title="Proofreading is Stage 2">Stage 1. Do not proofread yet</div>
+        <div v-if="active.gliaCensus" class="nge-orph-slimmeta nge-orph-slimstage" title="Fused glia are cut apart in Stage 2">Stage 1. No cutting yet</div>
       </div>
       <!-- Glia Quest's one question is in the bar itself, nothing under it (Ames
            2026-12-18: "Slim is supposed to be like a very slim bar"). Trunks,
@@ -1844,8 +1916,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
       <template v-if="active.gliaCensus">
         <b class="nge-orph-slimq">Is it a glia?</b>
         <span class="nge-orph-censusyn" role="radiogroup" aria-label="Is it a glia?">
-          <button v-for="o in GLIA_SORTS" :key="o.key" type="button" role="radio" :aria-checked="census.sort === o.key ? 'true' : 'false'" :class="{ on: census.sort === o.key }" :disabled="form.saved"
-                  @click="census.sort = o.key; census.msg = ''">{{ o.label }}</button>
+          <button v-for="o in GLIA_SORTS" :key="o.key" type="button" role="radio" :aria-checked="census.sort === o.key ? 'true' : 'false'" :class="{ on: census.sort === o.key }" :title="o.tip" :disabled="form.saved"
+                  @click="census.sort = o.key; census.msg = ''">{{ o.short }}</button>
         </span>
         <button class="nge-orph-help-btn" :class="{ on: helpOpen }" title="How to do a Glia Quest" aria-label="How to do a Glia Quest" @click="helpOpen = !helpOpen">?</button>
       </template>
@@ -1961,21 +2033,21 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
         <div class="nge-orph-censusq">
           <b>Is it a glia?</b>
           <span class="nge-orph-censusyn" role="radiogroup" aria-label="Is it a glia?">
-            <button v-for="o in GLIA_SORTS" :key="o.key" type="button" role="radio" :aria-checked="census.sort === o.key ? 'true' : 'false'" :class="{ on: census.sort === o.key }"
+            <button v-for="o in GLIA_SORTS" :key="o.key" type="button" role="radio" :aria-checked="census.sort === o.key ? 'true' : 'false'" :class="{ on: census.sort === o.key }" :title="o.tip"
                     @click="census.sort = o.key; census.msg = ''">{{ o.label }}</button>
           </span>
           <button class="nge-orph-help-btn nge-orph-info" :class="{ on: census.info }" :aria-expanded="census.info ? 'true' : 'false'" title="What a glia looks like" @click="census.info = !census.info">i</button>
         </div>
-        <div class="nge-orph-censusno">Do not proofread yet. Proofreading is Stage 2.</div>
+        <div class="nge-orph-censusno">Do not cut or proofread yet. Fused glia are cut apart in Stage 2.</div>
         <div v-if="census.info" class="nge-orph-censusinfo">
-          A glia is one tall column, covered in little barb-like projections. Several glia fused together still count as Yes.
+          A glia is one tall column, covered in little barb-like projections. Two or more columns stuck together are fused glia.
           <div class="nge-orph-rlinks">
             <button class="nge-orph-link" @click="showGliaExample('one')" title="Opens a Müller glia in a new tab">See a glia</button>
             <button class="nge-orph-link" @click="showGliaExample('fused')" title="Opens Müller glia fused together, in a new tab">See glia fused together</button>
           </div>
         </div>
         <!-- Optional: a point in each glia's trunk. -->
-        <div v-if="census.sort === 'yes'" class="nge-orph-censusmore">
+        <div v-if="census.sort === 'one' || census.sort === 'several'" class="nge-orph-censusmore">
           <div class="nge-orph-censusrow">
             <span class="nge-orph-censuslbl">Trunks <i>optional</i></span>
             <button class="nge-orph-btn nge-orph-addtrunk" :disabled="form.checking" @click="addTrunk"
@@ -2208,6 +2280,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 0 
 <style scoped>
 .nge-orph--slim .nge-orph-task { margin-top: 8px; }
 .nge-orph-slim-empty { padding: 10px 12px; }
+/* Alone on the slim bar: as tall as the bar's round buttons need. */
+.nge-orph-noneleft { display: flex; align-items: center; min-height: 58px; margin: 0; padding: 4px 12px; box-sizing: border-box; }
 .nge-orph--slim .nge-orph-task { margin: 4px 6px 6px; padding: 7px 9px; gap: 5px; }
 /* The checklist runs under the open caret too, no empty strip beside it (Ames 2026-12-06: "this is wasted space"). */
 .nge-orph--slim .nge-orph-task { margin-left: -40px; }

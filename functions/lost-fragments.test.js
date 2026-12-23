@@ -413,6 +413,41 @@ test('B/K Dendrites second set: its own group, Next goes on from set 1, tiers, a
   assert.ok(!/[\u2013\u2014]/.test(tables.notifications.map(n => n.title + n.body).join('')), 'no dashes');
 });
 
+test('Rogue Nuclei: the last nucleus gives everyone who helped the Achievement and the site one celebration (Ames 2026-12-20)', async () => {
+  const { tables, sb } = fakeDb();
+  const { awardRogueIfDone, ROGUE_IDS } = require('./lost-fragments');
+  const ids = [...ROGUE_IDS];
+  assert.equal(ids.length, 97);
+  tables.special_badges.push({ id: 9, slug: 'rogue-nuclei', name: 'Rogue Nuclei', description: '97 nuclei went rogue. You brought them in.', image_url: 'r.png' });
+  ids.slice(0, 95).forEach((id, i) => tables.ew_lost_fragments.push({ fragment_id: id, user_id: i < 90 ? 'u-3' : 'u-4' }));
+  const io = { sb, me: ME, isAdmin: false };
+  const send = id => fragmentsAction('fragments.submit', { ...ANSWER, fragmentId: id, rootId: id, group: 'rogue', rogueNucleus: 'real', rogueLook: 'normal' }, io);
+  // One still to go: nothing is given and nothing is sent.
+  assert.equal((await send(ids[95])).award, false);
+  assert.equal(tables.special_badge_awards.length + tables.notifications.length + tables.community_milestones.length, 0);
+  assert.equal((await send(ids[96])).award, true);
+  assert.deepEqual(tables.special_badge_awards.map(a => a.user_id).sort(), ['146a3fec-ee5c-46f9-b1ac-b1ea57501f81', 'u-1', 'u-3', 'u-4']);
+  assert.deepEqual(tables.community_milestones.map(m => [m.track, m.value, m.banner]), [['rogue', 97, true]]);
+  const all = tables.notifications.filter(n => n.target_type === 'all'), own = tables.notifications.filter(n => n.target_type === 'user');
+  assert.equal(all.length, 1); assert.equal(own.length, 4);
+  assert.match(all[0].body, /all 97 Rogue Nuclei\. Everyone who helped gets the Rogue Nuclei Achievement\.[\s\S]*#nge-milestone=rogue:97\)$/);
+  assert.equal(own[0].body, 'You helped finish Rogue Nuclei and earned the "Rogue Nuclei" achievement. 97 nuclei went rogue. You brought them in.');
+  assert.ok(!/[\u2013\u2014]/.test(tables.notifications.map(n => n.title + n.body).join('')), 'no dashes');
+  // An answer sent again, or a second run, sends nothing more.
+  await send(ids[96]); await awardRogueIfDone(sb);
+  assert.equal(tables.notifications.length, 5); assert.equal(tables.special_badge_awards.length, 4); assert.equal(tables.community_milestones.length, 1);
+});
+
+test('A Rogue Nucleus left alone for 48 hours is free again, as a B/K piece is', async () => {
+  const { tables, sb } = fakeDb();
+  const { ROGUE_IDS } = require('./lost-fragments');
+  const [a, b] = [...ROGUE_IDS], ago = h => new Date(Date.now() - h * 36e5).toISOString();
+  tables.ew_lost_fragment_claims.push({ fragment_id: a, user_id: 'u-9', claimed_at: ago(49), kept: true }, { fragment_id: b, user_id: 'u-9', claimed_at: ago(47), kept: false });
+  const io = { sb, me: ME, isAdmin: false };
+  assert.equal((await fragmentsAction('fragments.claim', { fragmentId: b }, io)).reason, 'held');
+  assert.equal((await fragmentsAction('fragments.claim', { fragmentId: a }, io)).claimed, true);
+});
+
 test('B/K second set answers reach their own tab of the shared sheet', async () => {
   const { tables, sb } = fakeDb();
   tables.ew_lost_fragment_pool.push({ fragment_id: '720575940500000311', difficulty: 'bk2', bk: false, rank: 1 });
@@ -575,7 +610,8 @@ test('Glia Quest Stage 1: yes or no is enough; trunks and the type are extra', a
   assert.equal(tables.muller_glia_answers[0].answer, 'yes');
   // Changed to not a glia: the same row, its type, no trunks; no new Quest.
   const r2 = await go({ sort: 'no', type: 'Unknown', typeOther: ' a pericyte ' });
-  assert.deepEqual([r2.first, r2.quest], [false, false]);
+  assert.deepEqual([r2.first, r2.quest], [false, true]);
+  assert.deepEqual(tables.muller_glia_answers.map(a => a.answer), ['no'], 'a No is a Quest too, and the Yes it replaces is not kept beside it');
   assert.equal(tables.ew_lost_fragments.length, 1);
   const n = tables.ew_lost_fragments[0];
   assert.deepEqual([n.kind, n.glia_fused, n.glia_trunks, n.glia_type, n.glia_type_other, n.point_in], ['not_glia', null, null, 'Unknown', 'a pericyte', 'soma']);
@@ -585,6 +621,18 @@ test('Glia Quest Stage 1: yes or no is enough; trunks and the type are extra', a
   const y = tables.ew_lost_fragments[0];
   assert.deepEqual([y.kind, y.glia_fused, y.glia_count, y.glia_trunk, y.glia_trunks, y.pt], ['glia', null, null, false, null, [37329, 40669, 1674]]);
   assert.deepEqual(gliaDecCells({ ...y, player_name: 'Kim' }).hk, ['', '', 'Glia', 'Kim']);
+  // One, or several fused, in one press; anything else is not kept.
+  await go({ sort: 'yes', fused: 'several' });
+  assert.deepEqual([tables.ew_lost_fragments[0].glia_fused, tables.ew_lost_fragments[0].glia_trunks], ['several', null]);
+  await go({ sort: 'yes', fused: 'one' });
+  assert.equal(tables.ew_lost_fragments[0].glia_fused, 'one');
+  assert.equal(gliaDecCells({ ...tables.ew_lost_fragments[0], player_name: 'Kim' }).hk[2], 'One glia');
+  await go({ sort: 'yes', fused: 'one', trunks: [[1, 2, 3], [4, 5, 6]] });
+  assert.equal(tables.ew_lost_fragments[0].glia_fused, 'several', 'two trunks are two glia');
+  await go({ sort: 'yes', fused: 'lots' });
+  assert.equal(tables.ew_lost_fragments[0].glia_fused, null);
+  await go({ sort: 'no', fused: 'several' });
+  assert.equal(tables.ew_lost_fragments[0].glia_fused, null);
   await go({ sort: 'no' });
   assert.deepEqual([tables.ew_lost_fragments[0].kind, tables.ew_lost_fragments[0].glia_type], ['not_glia', null]);
 });
@@ -635,4 +683,34 @@ test('B/K pieces past the first 1,000 still lapse after 48 hours (report 787)', 
   tables.ew_lost_fragment_claims.push({ fragment_id: last, user_id: 'u-7', kept: true, claimed_at: new Date(Date.now() - 50 * 36e5).toISOString() });
   const io = { sb, me: ME, isAdmin: false };
   assert.equal((await fragmentsAction('fragments.claim', { fragmentId: last }, io)).claimed, true);  // was refused as held: Next offered it again and again
+});
+
+test('Glia Quest recheck: one or fused, for the glia tagged Yes before that was asked', async () => {
+  const { tables, sb } = fakeDb();
+  const as = id => ({ sb, me: { id, display_name: id }, isAdmin: false });
+  const G2 = '720575940570607135';
+  const sort = (who, fragmentId, a) => fragmentsAction('fragments.sortGlia', { fragmentId, rootId: fragmentId, pt: [1, 2, 3], sort: 'yes', ...a }, as(who));
+  await sort('u1', GLIA1, {}); await sort('u1', G2, { fused: 'one' });
+  tables.ew_lost_fragments.forEach(r => { r.sheet_dirty = false; });
+  const list = who => fragmentsAction('fragments.gliaRecheck', {}, as(who));
+  const say = (who, fragmentId, fused) => fragmentsAction('fragments.gliaFused', { fragmentId, fused }, as(who));
+  assert.deepEqual(await list('u2'), { open: [[GLIA1, GLIA1]], done: 0 });
+  await assert.rejects(say('u2', GLIA1, 'maybe'), /One glia, or fused/);
+  await assert.rejects(say('u2', '720575940500000999', 'one'), /not on the Glia Quest list/);
+  assert.deepEqual(await say('u2', GLIA1, 'several'), { saved: true, already: false, quest: true });
+  const row = tables.ew_lost_fragments.find(r => r.fragment_id === GLIA1);
+  assert.deepEqual([row.user_id, row.glia_fused, row.glia_fused_by, row.sheet_dirty], ['u1', 'several', 'u2', true], 'the Stage 1 row keeps its player, and the sheet is written again');
+  assert.deepEqual(tables.muller_glia_answers.filter(a => a.user_id === 'u2').map(a => a.answer), ['yes'], 'a Quest for the player who rechecked it');
+  assert.deepEqual(await list('u2'), { open: [], done: 1 });
+  // Someone else got there first, or it was said in Stage 1: nothing changes.
+  assert.equal((await say('u3', GLIA1, 'one')).already, true);
+  assert.equal((await say('u3', G2, 'several')).already, true);
+  assert.equal((await say('u3', GLIA1, null)).already, true);
+  assert.equal(row.glia_fused === 'several' && tables.ew_lost_fragments.find(r => r.fragment_id === G2).glia_fused === 'one', true);
+  // The player's own answer can be changed, or taken back.
+  await say('u2', GLIA1, 'one');
+  assert.equal(tables.ew_lost_fragments.find(r => r.fragment_id === GLIA1).glia_fused, 'one');
+  await say('u2', GLIA1, null);
+  assert.deepEqual((await list('u1')).open, [[GLIA1, GLIA1]]);
+  assert.equal(tables.muller_glia_answers.filter(a => a.user_id === 'u2').length, 1, 'never a second Quest for the same glia');
 });

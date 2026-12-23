@@ -22,6 +22,7 @@
  */
 import { reactive } from 'vue';
 import { fragmentFocus, setFragmentFocus, focusTitleOf } from './fragment_focus';
+import { setGliaStage, gliaStageTitle } from '../glia_split';
 import { DATASETS, findDatasetBySegName, findDatasetByCanonical, currentSegLayerName, onTrainingCopy, canonicalDataset, segLayerName, switchToDataset, type DatasetEntry } from '../datasets';
 import { datasetAccess, loadDatasetPermissions, refreshDatasetPermissions } from './dataset_access';
 import { startDatasetTransition, transitionDone } from './dataset_transition';
@@ -231,11 +232,15 @@ export function mappingName(ds: DatasetEntry | undefined): string {
 }
 function labelFor(k: PlayKind | null): string {
   if (k === 'quests') return questPicked.key === QUEST_V2 ? QUEST_V2_TITLE : QUEST_TITLE;
-  if (k === 'fragments') return focusTitleOf(fragmentFocus.group) || 'Lost Fragments';
+  if (k === 'fragments') return (fragmentFocus.group === 'gliadec' ? gliaStageTitle() : focusTitleOf(fragmentFocus.group)) || 'Lost Fragments';
   return mappingName(mappingDataset());
 }
 /** What is being played, for the top bar: "BC Challenge", "Cilia Quest". */
-export function playLabel(): string { return labelFor(play.on); }
+export function playLabel(): string {
+  const base = labelFor(play.on);
+  // Playing a set: "BC Challenge · 4 of 10".
+  return play.on === 'cells' && playSets.on && playSets.total ? `${base} · ${playSets.done} of ${playSets.total}` : base;
+}
 
 /** What the Play button would start, for its label: the kind last chosen
  *  where it can be played, else mapping here. Empty when Play would open the
@@ -256,11 +261,13 @@ export function onQuestDataset(): boolean { return isQuestDataset(datasetHere())
 
 /** Everything Play can start. The two Cilia Quests share the quests loop and
  *  B/K Dendrites the Lost Fragments one; which is the pick each keeps. */
-export type PlayMode = PlayKind | 'quests2' | 'bk' | 'rogue' | 'gliadec';
+export type PlayMode = PlayKind | 'quests2' | 'bk' | 'rogue' | 'gliadec' | 'gliasplit' | 'gliarecheck';
 export function startMode(m: PlayMode, on?: DatasetEntry): Promise<boolean> {
   if (m === 'quests' || m === 'quests2') pickQuest(m === 'quests2' || QUEST_1_RETIRED ? QUEST_V2 : 'retina_cilia');
-  if (m === 'bk' || m === 'rogue' || m === 'gliadec' || m === 'fragments') setFragmentFocus(m === 'fragments' ? '' : m);
-  return startPlay(m === 'quests2' ? 'quests' : m === 'bk' || m === 'rogue' || m === 'gliadec' ? 'fragments' : m, on);
+  // Glia Quest's two stages are two cards and one tab (Ames 2026-12-20: "Where should I see Glia stage 2?").
+  if (m === 'gliadec' || m === 'gliasplit' || m === 'gliarecheck') { setGliaStage(m === 'gliasplit' ? 2 : m === 'gliarecheck' ? 3 : 1); setFragmentFocus('gliadec'); }
+  else if (m === 'bk' || m === 'rogue' || m === 'fragments') setFragmentFocus(m === 'fragments' ? '' : m);
+  return startPlay(m === 'quests2' ? 'quests' : m === 'bk' || m === 'rogue' || m === 'gliadec' || m === 'gliasplit' || m === 'gliarecheck' ? 'fragments' : m, on);
 }
 
 /** The datasets with cells to map, for the Play menu's "On other datasets"
@@ -339,3 +346,45 @@ export function pressPlay(): Promise<boolean> | null {
 /** Open the choice card to change the kind; off Retina, just play here. */
 let accessSettled = false;
 export function choosePlay() { play.choosing = true; }
+
+// ── Play in sets (Annkri in chat 2026-12-18) ────────────────────────────────
+// "getting my list of 10 cells finished is a kind of reward instead of just
+// working on an endless list". With sets on, Play claims a set of cells at
+// once (10, or the dataset's claim limit when that is lower: 8 on MEC), takes
+// the player through them, and after the last Complete stops and celebrates
+// instead of claiming the next cell. "Claim the next set" starts another.
+// Off (the default), Play claims one cell after another as before. Mapping
+// only: quests and Lost Fragments keep their own loops, and the Sandbox's
+// Training Sim stays one cell at a time.
+export const SET_SIZE = 10;
+const SETS_KEY = 'nge-play-sets';
+const SET_KEY = 'nge_play_set_v1';
+/** The set being played on a dataset: its claims, and the ones completed. */
+export interface PlaySet { ds: string; ids: number[]; done: number[]; at: number }
+
+export const playSets = reactive({
+  /** Sets on: the player's choice, kept in this browser. */
+  on: (() => { try { return localStorage.getItem(SETS_KEY) === '1'; } catch { return false; } })(),
+  /** The set in hand, as the Cell Library counts it, for the top bar's pill. */
+  done: 0,
+  total: 0,
+});
+export function setPlaySets(on: boolean) {
+  playSets.on = on;
+  try { if (on) localStorage.setItem(SETS_KEY, '1'); else localStorage.removeItem(SETS_KEY); } catch { /* private window */ }
+}
+/** Do sets apply to this dataset? Mapping off the Sandbox. */
+export function setsApply(ds: DatasetEntry | undefined): boolean { return !!ds && ds.section !== 'sandbox'; }
+function readSets(): Record<string, PlaySet> {
+  try { const v = JSON.parse(localStorage.getItem(SET_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+/** The set kept for a dataset (canonical name), or null. */
+export function loadPlaySet(ds: string): PlaySet | null {
+  const s = readSets()[ds];
+  return s && Array.isArray(s.ids) && Array.isArray(s.done) ? s : null;
+}
+export function savePlaySet(s: PlaySet | null, ds: string) {
+  const all = readSets();
+  if (s) all[ds] = s; else delete all[ds];
+  try { localStorage.setItem(SET_KEY, JSON.stringify(all)); } catch { /* private window */ }
+}

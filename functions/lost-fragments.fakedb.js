@@ -28,6 +28,7 @@ function fakeDb() {
     const match = r => [...p.entries()].every(([k, v]) => {
       if (['select', 'limit', 'offset', 'order', 'on_conflict'].includes(k)) return true;
       if (v === 'is.null') return r[k] == null;
+      if (v === 'not.is.null') return r[k] != null;
       if (v === 'is.true') return r[k] === true;
       if (v === 'is.false') return !r[k];
       const [op, ...rest] = v.split('.'); const want = decodeURIComponent(rest.join('.'));

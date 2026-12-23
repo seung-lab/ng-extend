@@ -10,7 +10,7 @@ import { QUIET_TEST_HOST } from '../util/test_host';
  * Cell-completion milestone toasts (10/25/50…) were removed — those moments
  * are now covered by the proper exploration-badge hero popup.
  */
-import { ref, watch, onMounted, nextTick } from 'vue';
+import { ref, watch, onMounted, nextTick, computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useUserStatsStore, useProofreadingQueueStore, useProofreadingBackendStore } from '../store';
 import { BUILDING_BADGES, EXPLORATION_BADGES, LOYALTY_BADGES, LOYALTY_TEST_ONLY, QUEST_BADGES, BadgeDefinition, statKeyForTrack } from '../widgets/badge_definitions';
@@ -26,6 +26,7 @@ import pyrIcon from '../../static/badges/pyr/pyr-icon.png';
 import { isAwardTitle } from '../util/award_title';
 import { takeTurn } from '../util/popup_queue';
 import { isCalm } from '../util/calm';
+import { startPlay, SET_SIZE } from '../util/play';
 
 const statsStore = useUserStatsStore();
 const { stats } = storeToRefs(statsStore);
@@ -585,7 +586,7 @@ watch(() => backend.pendingBadgeCelebration, (pending) => {
 });
 
 // ── Cell completion celebration ──
-const cellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string; datasetLabel?: string; datasetCells?: number; counted?: boolean; kind?: 'axon'; datasetAxons?: number; sandboxAccuracy?: number; sandboxCells?: number } | null>(null);
+const cellCelebration = ref<{ totalCells: number; imageUrl: string; batchCount?: number; segId?: string; datasetLabel?: string; datasetCells?: number; counted?: boolean; kind?: 'axon' | 'set'; setCells?: number; datasetAxons?: number; sandboxAccuracy?: number; sandboxCells?: number } | null>(null);
 
 /** How much a completed cell shows (Settings): the full congratulations, a
  *  small note at the top, or nothing. Read when a cell is completed, so a
@@ -667,15 +668,42 @@ watch(() => backend.pendingCellCelebration, async (pending) => {
     playBatchChime();
     // No auto-dismiss for the batch hero — user must click X or outside the
     // card. Weeks of work deserve as long a stare as they want.
+  } else if (pending.kind === 'set') {
+    celebrateSet(pending.setCells || 1);
   } else {
     fireConfetti('cyan', 2);
-    setTimeout(() => { cellCelebration.value = null; }, 6000);
+    // Only its own card: a set's card may have taken its place meanwhile.
+    setTimeout(() => { if (cellCelebration.value?.kind !== 'set') cellCelebration.value = null; }, 6000);
   }
 });
 
 function dismissCellCelebration() {
   cellCelebration.value = null;
 }
+
+/** A finished set in Play (Ames 2026-12-18): its lights come on one by one,
+ *  and fireworks go up as the last one lands. The card stays until it is
+ *  closed: the set was the reward. Calm screen: the card alone. */
+const SET_LIGHT_MS = 110;
+function celebrateSet(cells: number) {
+  if (isCalm()) return;
+  fireConfetti('cyan', 1.2);
+  setTimeout(() => {
+    if (cellCelebration.value?.kind !== 'set') return;  // closed already
+    const w = window.innerWidth, h = window.innerHeight;
+    fireConfetti('champions', 2.2);
+    confettiRef.value?.fireworks('champions', [
+      { x: w * 0.2, y: h * 0.28 }, { x: w * 0.8, y: h * 0.24, at: 250 }, { x: w * 0.35, y: h * 0.16, at: 700 },
+      { x: w * 0.66, y: h * 0.18, at: 1000 }, { x: w * 0.12, y: h * 0.36, at: 1500 }, { x: w * 0.88, y: h * 0.34, at: 1750 },
+    ]);
+    setTimeout(() => fireConfetti('gold', 1.4), 600);
+    playBatchChime();
+  }, 500 + cells * SET_LIGHT_MS);
+}
+/** "Claim the next 10": Play starts another set. */
+function nextSet() { dismissCellCelebration(); void startPlay('cells'); }
+/** What the next set holds: the dataset's own set size (8 on MEC). */
+const nextSetSize = computed(() => Math.min(SET_SIZE, backend.claimLimitFor()));
 
 /**
  * Asgardian batch chime — procedural synth via Web Audio API. No asset files.
@@ -811,7 +839,7 @@ function playBatchChime() {
     <Transition name="nge-cell-chip">
       <button v-if="cellCelebration && cellMessageMode === 'small'" type="button" class="nge-cell-chip" title="Click to dismiss" @click="dismissCellCelebration">
         <span class="nge-cell-chip-check" aria-hidden="true">✓</span>
-        <span class="nge-cell-chip-title">{{ cellCelebration.batchCount && cellCelebration.batchCount > 1 ? cellCelebration.batchCount + ' cells complete' : cellCelebration.kind === 'axon' ? 'Axon complete' : 'Cell complete' }}</span>
+        <span class="nge-cell-chip-title">{{ cellCelebration.batchCount && cellCelebration.batchCount > 1 ? cellCelebration.batchCount + ' cells complete' : cellCelebration.kind === 'set' ? `Set of ${cellCelebration.setCells} complete` : cellCelebration.kind === 'axon' ? 'Axon complete' : 'Cell complete' }}</span>
         <span v-if="cellCelebration.batchCount && cellCelebration.batchCount > 1" class="nge-cell-chip-count"><b>{{ cellCelebration.totalCells }}</b> in all</span>
         <template v-else-if="cellCelebration.counted">
           <span v-if="cellCelebration.datasetLabel" class="nge-cell-chip-count">{{ cellCelebration.datasetLabel }} <b>{{ cellCelebration.datasetCells }}</b></span>
@@ -820,9 +848,26 @@ function playBatchChime() {
       </button>
     </Transition>
 
+    <!-- A finished set in Play: the set's own card. -->
+    <Transition name="nge-cell-celebrate">
+      <div v-if="cellCelebration && cellMessageMode === 'full' && cellCelebration.kind === 'set'" class="nge-cell-overlay nge-set-overlay" role="dialog" aria-label="Set complete" @click.self="dismissCellCelebration">
+        <div class="nge-cell-card nge-set-card">
+          <img :src="cellCelebration.imageUrl" class="nge-cell-nurro" alt="" />
+          <div class="nge-set-title">Set complete!</div>
+          <div class="nge-set-lights" aria-hidden="true"><i v-for="i in cellCelebration.setCells" :key="i" :style="{ animationDelay: 400 + i * SET_LIGHT_MS + 'ms' }" /></div>
+          <div class="nge-set-line">You finished all {{ cellCelebration.setCells }} cells. Thank you for helping to map the brain.</div>
+          <div v-if="cellCelebration.counted && cellCelebration.datasetLabel" class="nge-cell-stats">Your {{ cellCelebration.datasetLabel }} total is now <strong>{{ cellCelebration.datasetCells }}</strong></div>
+          <div class="nge-set-btns">
+            <button type="button" class="nge-set-btn nge-set-btn--go" @click="nextSet">Claim the next {{ nextSetSize }}</button>
+            <button type="button" class="nge-set-btn" @click="dismissCellCelebration">Take a break</button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
     <!-- Single-cell celebration overlay (compact) -->
     <Transition name="nge-cell-celebrate">
-      <div v-if="cellCelebration && cellMessageMode === 'full' && (!cellCelebration.batchCount || cellCelebration.batchCount <= 1)" class="nge-cell-overlay" @click="dismissCellCelebration">
+      <div v-if="cellCelebration && cellCelebration.kind !== 'set' && cellMessageMode === 'full' && (!cellCelebration.batchCount || cellCelebration.batchCount <= 1)" class="nge-cell-overlay" @click="dismissCellCelebration">
         <div class="nge-cell-card">
           <img v-if="cellCelebration.imageUrl" :src="cellCelebration.imageUrl" class="nge-cell-nurro" />
           <div class="nge-cell-text">
@@ -1662,6 +1707,26 @@ function playBatchChime() {
   letter-spacing: 0.1em;
   animation: nge-cell-fade-in 0.4s ease-out 1.2s both;
 }
+
+/* A finished set: Nurro's trophy, the set's lights, what next. */
+/* Under the confetti canvas, and clear enough to see it: the fireworks were lost behind the cell card's dark blur. */
+.nge-cell-overlay.nge-set-overlay { z-index: 99990; background: rgba(0, 8, 20, 0.72); backdrop-filter: none; }
+.nge-set-card { cursor: default; max-width: 560px; animation: none; }
+.nge-set-title { font: 700 34px/1.1 'Orbitron', Inter, sans-serif; letter-spacing: 0.05em; color: #d6ecff; text-shadow: 0 0 22px rgba(80, 170, 255, 0.6); animation: nge-cell-title-in 0.5s ease-out 0.2s both; }
+.nge-set-lights { display: flex; justify-content: center; gap: 12px; margin: 22px 0 18px; }
+.nge-set-lights i { width: 18px; height: 18px; border-radius: 50%; background: #ffd76e; box-shadow: 0 0 14px rgba(255, 215, 110, 0.85); animation: nge-set-light 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.nge-set-line { font: 400 16px/1.5 Inter, sans-serif; color: #c4d8ec; }
+.nge-set-btns { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.nge-set-btn { padding: 12px 22px; border-radius: 999px; border: 1px solid rgba(110, 190, 255, 0.45); background: rgba(8, 20, 40, 0.6); color: #cfe6ff; font: 600 15px Inter, sans-serif; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.nge-set-btn:hover, .nge-set-btn:focus-visible { background: rgba(80, 170, 255, 0.22); color: #fff; }
+.nge-set-btn--go { background: rgba(80, 170, 255, 0.34); color: #fff; }
+.nge-set-btn--go:hover, .nge-set-btn--go:focus-visible { background: rgba(80, 170, 255, 0.5); }
+@keyframes nge-set-light {
+  0% { transform: scale(0.5); background: rgba(110, 190, 255, 0.15); box-shadow: 0 0 0 1px rgba(110, 190, 255, 0.55); }
+  60% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .nge-set-lights i, .nge-set-title { animation: none; } }
 
 @keyframes nge-cell-bounce {
   0% { transform: scale(0.3) translateY(40px); opacity: 0; }
