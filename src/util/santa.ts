@@ -5,7 +5,7 @@
  * On December 24, by the player's own clock, he crosses the sky once at the
  * top of every hour, in the game and on the forest's link. The forest's link
  * is often open for a minute or two, so there he also comes by once soon after
- * the forest has grown in.
+ * the forest has grown in, and in the game once 10 seconds after Pyr opens.
  *
  * He is drawn on one see-through canvas that ignores the mouse, so he is never
  * in the way and takes no clicks. The sleigh and team keep their shape and glide
@@ -167,6 +167,20 @@ export function startSanta() {
     }, 9000);
     if (onForest() && !document.body.classList.contains('nge-tree-ready')) document.addEventListener('nge:tree-ready', go, { once: true });
     else go();
+  } else if (christmasEve()) {
+    // Opening Pyr on Christmas Eve brings him by once, 10 seconds in (Ames 2026-12-24,
+    // who logged in between hours and missed him). A tab opened in the background
+    // waits until it is first looked at.
+    const hello = () => {
+      if (document.hidden) { document.addEventListener('visibilitychange', hello, { once: true }); return; }
+      setTimeout(() => {
+        if (!welcome()) return;
+        const d = new Date();
+        if (d.getMinutes() <= 4) lastHour = d.getHours();
+        void santaFlies();
+      }, 10_000);
+    };
+    hello();
   }
   // Looked at every 20 seconds, but only around Christmas Eve: a page left open since the 23rd still sees him.
   const d = seasonToday();
