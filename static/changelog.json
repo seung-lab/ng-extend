@@ -2,13 +2,6 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
-      "at": "2026-12-24T19:50:00Z",
-      "title": "Santa says hello",
-      "items": [
-        "On Christmas Eve, Santa now flies by a few seconds after you open Pyr, as well as at the top of every hour."
-      ]
-    },
-    {
       "at": "2026-12-23T03:00:00Z",
       "title": "Santa's sleigh bells",
       "items": [
