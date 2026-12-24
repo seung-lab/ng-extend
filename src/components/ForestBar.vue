@@ -13,6 +13,7 @@ import { ensureIntroStyle, introFrameSvg } from '../util/intro_tour';
 import { FOREST_FIRST, FOREST_LAST, forestAll, forestCells, forestFocus, forestNotYet, forestToday } from '../util/forest';
 import { forestFly, forestIsWhole, forestLightsOn, toggleForestLights } from '../util/neuron_lights';
 import { forestMusicPlaying as forestMusicOn, forestMusicWaiting, toggleForestMusic } from '../util/forest_music';
+import ForestPresents from './ForestPresents.vue';
 
 const arrived = ref(false);
 const embedded = location.pathname === '/forest-embed';
@@ -95,6 +96,8 @@ onBeforeUnmount(() => { obs?.disconnect(); if (timer) clearTimeout(timer); docum
 <template>
   <teleport to="body">
     <nav v-if="arrived && forestAll.length" class="ng-extend nge-forest-bar" :class="{ 'nge-forest-bar--folded': folded, 'nge-forest-embed': embedded }" aria-label="The forest, day by day">
+     <!-- presents under the tree on Christmas Day (Ames 2026-12-24) -->
+     <forest-presents />
      <div ref="plateEl" class="nge-forest-plate nge-intro--in">
       <span class="nge-intro-plate-bg"></span><span ref="frameEl" class="nge-frame-host"></span><span class="nge-intro-scan"></span>
       <div class="nge-forest-head">

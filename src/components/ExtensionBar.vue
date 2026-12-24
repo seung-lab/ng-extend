@@ -66,6 +66,7 @@ import HuntPanel from "components/HuntPanel.vue";
 import HuntGemFx from "components/HuntGemFx.vue";
 import HuntBegins from "components/HuntBegins.vue";
 import BlackFridayBanner from "components/BlackFridayBanner.vue";
+import ChristmasCard from "components/ChristmasCard.vue";
 import HolidayLights from "components/HolidayLights.vue";
 import HuntOpening from "components/HuntOpening.vue";
 import { huntState, loadHunts, featuredHunt, phaseNow, countdown, takeHuntAfterSwitch, goToHunt, startGemWatch, openTestHunt, clockParts } from '../hunt';
@@ -1533,6 +1534,7 @@ onUnmounted(() => { window.removeEventListener('mousemove', onBarMouseMove, { ca
   <hunt-gem-fx />
   <hunt-begins @open="openHunt" />
   <black-friday-banner />
+  <christmas-card />
   <hunt-opening />
   <notification-feed-panel :visible="showNotifications" @hide="showNotifications = false" @open-help="cellLibraryInitialTab = 'help'; showCellLibrary = true" />
   <chat-panel v-if="showChat" @hide="showChat = false" />
