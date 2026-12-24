@@ -112,7 +112,9 @@ const sparks = Array.from({ length: 14 }, (_, i) => ({ a: -150 + (i * 300) / 13 
   display: flex; gap: 0.9em; align-items: flex-end; pointer-events: auto;
 }
 .nge-present {
-  position: relative; width: 4.2em; height: 4.2em; min-width: 52px; min-height: 52px; padding: 0; border: 0; background: none; cursor: pointer;
+  position: relative; width: clamp(60px, 5.6em, 96px); height: clamp(60px, 5.6em, 96px); padding: 0; cursor: pointer;
+  /* not the forest bar's round buttons */
+  border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
   filter: drop-shadow(0 0 8px rgba(255, 220, 140, 0.45)); animation: nge-present-bob 3.2s ease-in-out infinite;
 }
 .nge-present svg { width: 100%; height: 100%; overflow: visible; }
