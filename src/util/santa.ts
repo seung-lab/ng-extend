@@ -36,7 +36,7 @@ const christmasEve = () => { const d = seasonToday(); return d.getMonth() === 11
 const onForest = () => { try { return new URLSearchParams(location.search).get('tree') === 'forest'; } catch { return false; } };
 const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 function welcome(): boolean {
-  if (isCalm() || reduced() || document.hidden) return false;
+  if (isCalm() || reduced() || document.hidden || document.querySelector('.nge-login-blocker')) return false;
   try { return useUserPreferencesStore().prefs.hideLights !== true; } catch { return true; }
 }
 
@@ -171,8 +171,10 @@ export function startSanta() {
     // Opening Pyr on Christmas Eve brings him by once, 10 seconds in (Ames 2026-12-24,
     // who logged in between hours and missed him). A tab opened in the background
     // waits until it is first looked at.
+    // Not behind the sign-in screen: he waits until the player is in the game.
     const hello = () => {
       if (document.hidden) { document.addEventListener('visibilitychange', hello, { once: true }); return; }
+      if (document.querySelector('.nge-login-blocker')) { setTimeout(hello, 1500); return; }
       setTimeout(() => {
         if (!welcome()) return;
         const d = new Date();
