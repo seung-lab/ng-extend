@@ -62,7 +62,10 @@ onMounted(() => {
 onUnmounted(() => { if (waiting) clearInterval(waiting); });
 
 function close() { showing.value = false; }
-const presentsLink = `${location.origin}/?tree=forest&day=25`;
+// The test server's ?christmas preview carries over as ?peek=25, so the
+// forest there opens on Christmas Day's cell with its presents (Ames
+// 2026-12-24 clicked through on the 24th and got the whole forest instead).
+const presentsLink = `${location.origin}/?tree=forest&day=25${new URLSearchParams(location.search).has('christmas') ? '&peek=25&christmas' : ''}`;
 </script>
 
 <template>
@@ -78,14 +81,14 @@ const presentsLink = `${location.origin}/?tree=forest&day=25`;
           and completed <b>{{ fmt(totals.cells) }}</b> cells, mapping real neurons for brain science.
         </p>
         <p v-else class="nge-xmas-year">This year, players like you mapped real neurons for brain science, one edit at a time.</p>
-        <p v-if="mine > 0" class="nge-xmas-mine">{{ mine === 1 ? 'One of those cells was yours.' : `${fmt(mine)} of those cells were yours.` }} Thank you!</p>
-        <p v-else class="nge-xmas-mine">Thank you for being part of it!</p>
+        <p v-if="mine > 0" class="nge-xmas-mine">{{ mine === 1 ? 'One of those cells was yours.' : `${fmt(mine)} of those cells were yours.` }}</p>
+        <p class="nge-xmas-mine">Thank you for being on this amazing brain mapping journey with us for all these years.</p>
         <p class="nge-xmas-gift">There are presents waiting under the tree in today's advent forest.</p>
         <div class="nge-xmas-actions">
           <a class="nge-xmas-btn nge-xmas-btn--gold" :href="presentsLink" target="_blank" rel="noopener" @click="close">Open your presents</a>
           <button class="nge-xmas-btn" type="button" @click="close">Merry Christmas!</button>
         </div>
-        <div class="nge-xmas-sign">With love and thanks,<br>the Pyr Team at Princeton</div>
+        <div class="nge-xmas-sign">For science,<br>Amy Sterling and the Pyr Team at Princeton</div>
       </div>
     </div>
   </div>
