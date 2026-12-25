@@ -2,6 +2,16 @@
   "about": "What changed in Pyr, for players. Newest first. Every deploy that changes something a player can see or do adds an entry at the top: 'at' is when it went live (UTC), the title names it, and each item is one plain sentence a player would understand, with no code words. The game shows these in the 'New version ready' notice. See CHANGELOG-RULE in README.md.",
   "entries": [
     {
+      "at": "2026-12-25T02:11:00Z",
+      "title": "Christmas Day in Pyr",
+      "items": [
+        "On December 25 snow falls over the game. The Snow switch on the holiday lights card turns it off.",
+        "A Christmas card from the Pyr Team shows once on Christmas Day, with what everybody mapped this year.",
+        "Three holographic presents wait under the tree in the advent forest on Christmas Day, including a Christmas cracker with fireworks and brain jokes.",
+        "On Christmas Eve, Santa now waits until you are past the sign-in screen before he flies by."
+      ]
+    },
+    {
       "at": "2026-12-23T03:00:00Z",
       "title": "Santa's sleigh bells",
       "items": [
