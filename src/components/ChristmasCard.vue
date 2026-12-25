@@ -76,19 +76,22 @@ const presentsLink = `${location.origin}/?tree=forest&day=25${new URLSearchParam
       <div class="nge-xmas-body">
         <div class="nge-xmas-eyebrow">December 25, 2026</div>
         <h2 class="nge-xmas-title">Merry Christmas from Pyr!</h2>
+        <blockquote class="nge-xmas-amy">
+          Thank you for being on this amazing brain mapping journey with us for all these years.
+          <cite>Amy Sterling</cite>
+        </blockquote>
         <p v-if="totals" class="nge-xmas-year">
           This year <b>{{ fmt(totals.players) }}</b> players made <b>{{ fmt(totals.edits) }}</b> edits
           and completed <b>{{ fmt(totals.cells) }}</b> cells, mapping real neurons for brain science.
         </p>
         <p v-else class="nge-xmas-year">This year, players like you mapped real neurons for brain science, one edit at a time.</p>
         <p v-if="mine > 0" class="nge-xmas-mine">{{ mine === 1 ? 'One of those cells was yours.' : `${fmt(mine)} of those cells were yours.` }}</p>
-        <p class="nge-xmas-mine">Thank you for being on this amazing brain mapping journey with us for all these years.</p>
         <p class="nge-xmas-gift">There are presents waiting under the tree in today's advent forest.</p>
         <div class="nge-xmas-actions">
           <a class="nge-xmas-btn nge-xmas-btn--gold" :href="presentsLink" target="_blank" rel="noopener" @click="close">Open your presents</a>
           <button class="nge-xmas-btn" type="button" @click="close">Merry Christmas!</button>
         </div>
-        <div class="nge-xmas-sign">For science,<br>Amy Sterling and the Pyr Team at Princeton</div>
+        <div class="nge-xmas-sign">For science,<br>the Pyr Team at Princeton</div>
       </div>
     </div>
   </div>
@@ -130,6 +133,11 @@ const presentsLink = `${location.origin}/?tree=forest&day=25${new URLSearchParam
 .nge-xmas-btn:hover { background: rgba(159, 208, 255, 0.2); }
 .nge-xmas-btn--gold { border-color: rgba(245, 209, 66, 0.8); background: rgba(245, 209, 66, 0.16); color: #ffe68a; }
 .nge-xmas-btn--gold:hover { background: rgba(245, 209, 66, 0.28); }
+.nge-xmas-amy {
+  margin: 0 auto 14px; max-width: 28em; padding: 10px 14px; border-left: 3px solid #f5d142; border-radius: 6px;
+  background: rgba(245, 209, 66, 0.08); font: italic 16px/1.5 'Inter', sans-serif; color: #fff; text-align: left;
+}
+.nge-xmas-amy cite { display: block; margin-top: 4px; font: 600 13px 'Inter', sans-serif; font-style: normal; color: #f5d142; text-align: right; }
 .nge-xmas-sign { font: italic 14px/1.5 'Inter', sans-serif; color: #9fb3d1; }
 @keyframes nge-xmas-dim { from { opacity: 0; } to { opacity: 1; } }
 @keyframes nge-xmas-in { from { transform: translateY(24px) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
